@@ -8,9 +8,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
+import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 
-const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], leads: [], falha: false, falhaGetDocs: false }));
+const fs = vi.hoisted(() => ({ grades: [], aulas: [], fixos: [], leads: [], titulos: [], falha: false, falhaGetDocs: false }));
 const grava = vi.hoisted(() => ({
   marcarAluno: vi.fn(), cancelarReserva: vi.fn(), porFixo: vi.fn(), tirarFixo: vi.fn(),
   entrarNaFila: vi.fn(), sairDaFila: vi.fn(), cancelarAulasDaAcademia: vi.fn(),
@@ -37,7 +38,8 @@ vi.mock('firebase/firestore', async (original) => {
       if (fs.falha) { erro(new Error('negado')); return () => {}; }
       const lista = ref.caminho.endsWith('stronix_grades') ? fs.grades
         : ref.caminho.endsWith('stronix_agenda_fixos') ? fs.fixos
-          : fs.aulas;
+          : ref.caminho.endsWith('stronix_titulos') ? fs.titulos
+            : fs.aulas;
       ok({ docs: lista.map((d) => ({ id: d.id, data: () => ({ ...d }) })) });
       return () => {};
     },
@@ -76,17 +78,17 @@ function Espiao() {
   return null;
 }
 const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
-async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = [], planos = [], contratosProntos = false } = {}) {
+async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = [], planos = [], contratosProntos = false, financeiro = null } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [entrada] }, h(ToastContext.Provider, { value: toast },
       h(Espiao),
-      h(AgendaView, {
+      h(GeneralConfigContext.Provider, { value: { financeiro } }, h(AgendaView, {
         db: {}, appUser, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: PROFS,
         contratos, planos, contratosProntos, listenersActive: true,
-      }))));
+      })))));
   });
 }
 beforeEach(() => {
@@ -415,6 +417,33 @@ describe('Gaveta da aula', () => {
     expect(cancelados.textContent).toContain('Carolina Dias');
     expect(cancelados.textContent).toContain('Cancelou em 08/12 às 09:12, fora do prazo.');
     expect(status()).toContain('1 vaga livre.');
+  });
+
+  describe('com o bloqueio por inadimplência ligado', () => {
+    const financeiro = { bloqueio: { ligado: true, dias: 5 } };
+    beforeEach(() => { fs.titulos = [{ id: 't1', leadId: 'l9', status: 'aberto', vencimento: '2026-11-28', valorCentavos: 100 }]; });
+    afterEach(() => { fs.titulos = []; });
+
+    it('quem deve além da folga aparece bloqueado e não é marcado; os outros entram', async () => {
+      await abrirMarcar({ financeiro });
+      expect(resultado('Carla Bento').textContent).toContain('Bloqueado: parcela vencida há 10 dias');
+      expect(resultado('Carla Bento').querySelector('button')).toBeNull();
+      expect(resultado('Cauã Ferraz').textContent).not.toContain('Bloqueado');
+    });
+
+    it('quem está liberado é marcado normal', async () => {
+      fs.leads = fs.leads.map((l) => (l.id === 'l9' ? { ...l, bloqueioLiberado: { ate: '2026-12-08' } } : l));
+      await abrirMarcar({ financeiro });
+      expect(resultado('Carla Bento').textContent).toContain('0 de 3 nesta semana');
+      await clicar(resultado('Carla Bento').querySelector('button'));
+      await clicar(botao('Marcar Carla'));
+      expect(grava.marcarAluno).toHaveBeenCalledTimes(1);
+    });
+
+    it('com a chave da equipe desligada, ninguém é barrado na Agenda', async () => {
+      await abrirMarcar({ financeiro: { bloqueio: { ...financeiro.bloqueio, equipe: false } } });
+      expect(resultado('Carla Bento').textContent).not.toContain('Bloqueado');
+    });
   });
 
   it('a busca só mostra clientes, com a conta da semana, e marcar grava a reserva', async () => {

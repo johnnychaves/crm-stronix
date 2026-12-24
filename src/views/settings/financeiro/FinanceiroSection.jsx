@@ -1,77 +1,26 @@
 // src/views/settings/financeiro/FinanceiroSection.jsx
 // Configurações → Administrativo → Financeiro, só com o Stronix 2.0 (spec
 // 2026-12-01-financeiro-c, "A configuração do Financeiro"). A multa, os juros ao
-// mês e a tolerância da parcela vencida, e a taxa da maquininha por forma e,
-// no crédito, por vez (PR 3). A nota fiscal de serviço se liga e se configura
+// mês e a tolerância da parcela vencida, o bloqueio por inadimplência, e a taxa
+// da maquininha por forma e, no crédito, por vez (PR 3). A nota fiscal de serviço se liga e se configura
 // na Loja (views/loja/NotaFiscalPagina.jsx); aqui fica só o caminho até ela.
 // Cada campo grava sozinho ao sair dele (blur ou Enter), com merge; o que não passa mostra o problema e não grava. A
 // configuração chega pelo GeneralConfigContext (o App assina o documento).
-import { useId, useState } from 'react';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
 import { SettingsPanel, SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { acrescimoDe } from '../../../lib/financeiro/acrescimo.js';
-import { cobraAcrescimo, configFinanceiro, CREDITO_VEZES_NA_TELA, lerDias, lerPercentual, percentualTexto, problemaDoCampo, TAXA_FORMAS } from '../../../lib/financeiro/config.js';
+import { cobraAcrescimo, configFinanceiro, CREDITO_VEZES_NA_TELA, lerDias, lerPercentual, percentualTexto, TAXA_FORMAS } from '../../../lib/financeiro/config.js';
 import { gravarConfigFinanceiro } from '../../../lib/financeiro/configWrites.js';
 import { fmtBRL } from '../../../lib/format.js';
-import { cn } from '../../../lib/utils.js';
+import { donoFiltro } from '../../../lib/acesso.js';
 import { BOTAO_PEQUENO } from '../../financeiro/estilos.js';
+import { BloqueioPanel } from './BloqueioPanel.jsx';
+import { CampoConfig } from './CampoConfig.jsx';
 
 const brl = (c) => fmtBRL(c / 100);
 const diasTexto = (n) => (n ? String(n) : '');
-
-// Um campo da configuração. O texto digitado fica aqui; quando o valor muda por
-// fora (outra aba gravou), o texto acompanha.
-export function CampoConfig({ campo, rotulo, unidade, ajuda, vazio, valor, ler, texto, onSalvar }) {
-  const id = useId();
-  const ajudaId = useId();
-  const erroId = useId();
-  const [rascunho, setRascunho] = useState(() => texto(valor));
-  const [visto, setVisto] = useState(valor);
-  const [erro, setErro] = useState('');
-  if (!Object.is(visto, valor)) {
-    setVisto(valor);
-    setRascunho(texto(valor));
-  }
-  async function salvar() {
-    const n = ler(rascunho);
-    if (Object.is(n, valor)) { setErro(''); return; }
-    const problema = problemaDoCampo(campo, n);
-    if (problema) { setErro(problema); return; }
-    setErro('');
-    try {
-      await onSalvar(campo, n);
-    } catch (e) {
-      // Só a recusa da validação tem texto para a tela; a do Firestore vem em inglês.
-      if (e?.code !== 'invalido') console.error('Erro ao salvar a configuração do Financeiro:', e);
-      setErro(e?.code === 'invalido' ? e.message : 'Não deu para salvar. Tente de novo.');
-    }
-  }
-  return (
-    <div className="flex w-[200px] flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-semibold text-foreground">{rotulo}</label>
-      <div className={cn('inline-flex h-10 items-center gap-1.5 rounded-[11px] border bg-card px-3 focus-within:anel-foco', erro ? 'border-rose-500' : 'border-border')}>
-        <input
-          id={id}
-          inputMode="decimal"
-          autoComplete="off"
-          value={rascunho}
-          placeholder={vazio}
-          aria-invalid={erro ? true : undefined}
-          aria-describedby={erro ? `${ajudaId} ${erroId}` : ajudaId}
-          onChange={(e) => { setErro(''); setRascunho(e.target.value); }}
-          onBlur={salvar}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-          className="w-full min-w-0 border-0 bg-transparent p-0 text-right text-[15px] font-semibold tabular-nums outline-none placeholder:text-[12px] placeholder:font-medium placeholder:text-muted-foreground"
-        />
-        <span className="text-[12.5px] text-muted-foreground">{unidade}</span>
-      </div>
-      <p id={ajudaId} className="text-[12.5px] leading-snug text-muted-foreground">{ajuda}</p>
-      {erro && <p id={erroId} role="alert" className="text-[12.5px] font-medium text-rose-700 dark:text-rose-300">{erro}</p>}
-    </div>
-  );
-}
 
 function exemploTexto(cfg) {
   if (!cobraAcrescimo(cfg)) return 'Sem multa e sem juros, o Receber cobra só o valor da parcela.';
@@ -80,7 +29,7 @@ function exemploTexto(cfg) {
   return `Exemplo: uma parcela de R$ 100,00 paga 10 dias depois do vencimento fica ${brl(10000 + a.multaCentavos + a.jurosCentavos)} (multa de ${brl(a.multaCentavos)} e juros de ${brl(a.jurosCentavos)}).`;
 }
 
-export function FinanceiroSection({ db, appUser, notaFiscalHref = null }) {
+export function FinanceiroSection({ db, appUser, notaFiscalHref = null, bloqueadosHref = null }) {
   const toast = useToast();
   const lido = useGeneralConfig()?.financeiro;
   const cfg = configFinanceiro(lido);
@@ -104,6 +53,7 @@ export function FinanceiroSection({ db, appUser, notaFiscalHref = null }) {
           </div>
           <p data-slot="exemplo" className="mt-5 rounded-xl bg-muted px-3 py-2.5 text-[13px] text-foreground">{exemploTexto(cfg)}</p>
         </SettingsPanel>
+        <BloqueioPanel db={db} bloqueio={cfg.bloqueio} dono={donoFiltro(appUser, 'financeiro')} bloqueadosHref={bloqueadosHref} onSalvar={salvar} />
         <SettingsPanel title="Taxa da maquininha" hint="O que a maquininha ou o banco desconta de cada forma, de 0 a 30%. O Caixa do dia mostra o valor líquido com ela. Não muda o que o aluno paga." padded>
           <div className="flex flex-wrap gap-6">
             {TAXA_FORMAS.map((f) => (
@@ -123,7 +73,7 @@ export function FinanceiroSection({ db, appUser, notaFiscalHref = null }) {
   }
   return (
     <div className="flex flex-col gap-4">
-      <SettingsSectionHeader title="Financeiro" hint="A multa e os juros da parcela vencida e a taxa da maquininha. Valem para os próximos recebimentos." />
+      <SettingsSectionHeader title="Financeiro" hint="A multa e os juros da parcela vencida, o bloqueio de quem está devendo e a taxa da maquininha." />
       {corpo}
       {notaFiscalHref && (
         <div data-slot="nota-na-loja" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3.5 shadow-card">

@@ -14,7 +14,9 @@ import { useLeadTitulos } from '../hooks/useLeadTitulos.js';
 import { FinanceiroTab } from '../components/profile/financeiro/FinanceiroTab.jsx';
 import { useFaltosoDoAluno } from '../hooks/useFaltosoDoAluno.js';
 import { usePresencasDoAluno } from '../hooks/usePresencasDoAluno.js';
+import { BloqueioBanner } from '../components/profile/BloqueioBanner.jsx';
 import { FaltaBanner } from '../components/profile/FaltaBanner.jsx';
+import { bloqueioDoCliente, textoDoBloqueio, travaEm, vencidasPorCliente } from '../lib/bloqueioInadimplencia.js';
 import { FrequenciaTab } from '../components/profile/frequencia/FrequenciaTab.jsx';
 import { contratosDaAgenda } from '../lib/agenda/aluno.js';
 import { RiscoPilula } from '../components/profile/RiscoPilula.jsx';
@@ -145,7 +147,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a ficha é a de antes.
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
-  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita } = useGeneralConfig();
+  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita, financeiro } = useGeneralConfig();
   // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js):
   // valem para todas as academias (Johnny, 10/12/2026). Com algum horário
   // cadastrado, o Agendar aberto lê ao vivo os agendamentos dos próximos dias
@@ -1116,6 +1118,10 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     ate: mesPresencas ? mesAntes(mesPresencas, 3) : null,
   });
   const faixaFalta = presencasOn ? faixaDe(faltoso, hojeDia, professorNameById(professores, faltoso?.professorId)) : null;
+  // O bloqueio por inadimplência, calculado das parcelas já lidas.
+  const bloqueio = financeiroOn && isClient
+    ? bloqueioDoCliente({ maisAntiga: vencidasPorCliente(titulos, hojeDia).get(lead.id)?.maisAntiga, lead, config: financeiro, hoje: hojeDia })
+    : null;
   const parcelaVencida = financeiroOn && (titulos || []).some((t) => situacaoDoTitulo(t, hojeEmBrasilia()) === 'vencido');
   // Cadastro à mão de indicações (botão Indicações do cabeçalho e aba Indicações). Só existe
   // com o funil Indicações e a etapa de entrada, a mesma trava do "É uma
@@ -1499,7 +1505,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
                     onClick={() => onTab('financeiro')}
                     className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full bg-rose-50 px-2.5 text-[12.5px] font-semibold text-rose-700 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:anel-foco dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
                   >
-                    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />Parcela vencida
+                    <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{bloqueio?.bloqueado ? 'Bloqueado' : 'Parcela vencida'}
                   </button>
                 )}
               </div>
@@ -1660,6 +1666,11 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             </div>
           )}
         </div>
+        <BloqueioBanner
+          bloqueio={bloqueio} config={financeiro} db={db} lead={lead} appUser={appUser} hoje={hojeDia}
+          podeLiberar={can(appUser, ACTIONS.FIN_RECEBER) && isSeller(appUser)}
+          onVerFinanceiro={() => onTab('financeiro')}
+        />
         <FaltaBanner faixa={faixaFalta} onVerPresencas={goToPresencas} />
       </section>
 
@@ -2009,6 +2020,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               usuarios={usersList} onVerNaLinha={verNaLinhaDoTempo}
               agendaOn={aulasOn} db={db} appUser={appUser} lead={lead} contratos={contratos}
               planos={planos} modalities={modalities} listenersActive={listenersActive}
+              bloqueado={travaEm(bloqueio, 'equipe', financeiro) ? textoDoBloqueio(bloqueio) : null}
             />
           </TabsContent>
         )}

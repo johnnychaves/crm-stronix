@@ -7,11 +7,16 @@
 // recepção, e o aluno com aviso entra na lista dos bloqueados. Quando o Gestão
 // passar a decidir, a mesma conta diz quem a catraca barra.
 //
+// Com o bloqueio por inadimplência ligado para a recepção (Configurações →
+// Financeiro, bloqueioInadimplencia.js), quem está bloqueado aparece primeiro,
+// como "Bloqueado", no lugar do aviso da parcela.
+//
 // Puro: a api (catraca-alunos e catraca-config) e a tela de Conexões leem daqui.
 import { deriveLeadContractStatus, CONTRACT_STATUS } from './contracts.js';
 import { diasEntre, diaValido, ddmm } from './faltosos/dias.js';
 import { diaDeBrasilia, isoDoDia } from '../../api/_horarioDeBrasilia.js';
 import { getSafeDateOrNull } from './dates.js';
+import { bloqueioDoCliente, textoDoBloqueio, travaEm } from './bloqueioInadimplencia.js';
 
 export const TIPOS_DE_AVISO = Object.freeze(['vencido', 'trancado', 'semContrato', 'parcela']);
 
@@ -81,11 +86,15 @@ const plural = (n, um, varios) => (n === 1 ? um : varios);
 
 // Os avisos de um aluno agora. `parcelaMaisAntiga` é o vencimento (AAAA-MM-DD)
 // da parcela em aberto mais antiga, ou null. Devolve [{ tipo, texto }], no
-// máximo um por tipo, na ordem de TIPOS_DE_AVISO.
-export function avisosDoAluno({ lead, parcelaMaisAntiga = null, avisos, hoje, agora = new Date() }) {
+// máximo um por tipo, na ordem de TIPOS_DE_AVISO, com o bloqueio na frente.
+// `financeiro` é o documento da configuração do Financeiro.
+export function avisosDoAluno({ lead, parcelaMaisAntiga = null, avisos, financeiro = null, hoje, agora = new Date() }) {
   const regras = avisos || avisosDe(null);
   const saida = [];
   const status = lead ? deriveLeadContractStatus(lead, agora) : null;
+  const bloqueio = bloqueioDoCliente({ maisAntiga: parcelaMaisAntiga, lead, config: financeiro, hoje });
+  const bloqueado = travaEm(bloqueio, 'recepcao', financeiro);
+  if (bloqueado) saida.push({ tipo: 'bloqueado', texto: textoDoBloqueio(bloqueio) });
 
   if (status === CONTRACT_STATUS.VENCIDO && regras.vencido.ligado) {
     const fim = fimDoContrato(lead);
@@ -104,7 +113,7 @@ export function avisosDoAluno({ lead, parcelaMaisAntiga = null, avisos, hoje, ag
       : status === CONTRACT_STATUS.CANCELADO ? 'Contrato cancelado' : 'Sem contrato';
     saida.push({ tipo: 'semContrato', texto });
   }
-  if (diaValido(parcelaMaisAntiga) && regras.parcela.ligado) {
+  if (!bloqueado && diaValido(parcelaMaisAntiga) && regras.parcela.ligado) {
     const atraso = diasEntre(parcelaMaisAntiga, hoje);
     if (atraso > regras.parcela.dias) {
       saida.push({ tipo: 'parcela', texto: `Parcela vencida há ${atraso} ${plural(atraso, 'dia', 'dias')}` });

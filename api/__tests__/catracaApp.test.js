@@ -142,6 +142,23 @@ describe('catraca-alunos', () => {
     expect(ana.avisos).toEqual([{ tipo: 'parcela', texto: 'Parcela vencida há 13 dias' }]);
     expect(JSON.stringify(r.corpo)).not.toMatch(/12345678901|51999999999/);
   });
+
+  it('com o bloqueio por inadimplência ligado, o devedor aparece bloqueado, e o liberado não', async () => {
+    const imp = aparelho('impressao');
+    const base = { lifecycleBucket: 'cliente', currentContractStatus: 'ativo', currentContractStartsAt: dia('2026-06-01'), currentContractEndsAt: dia('2027-06-01') };
+    ctx.banco.semear(A('stronix_leads', 'l1'), { name: 'Ana', ...base });
+    ctx.banco.semear(A('stronix_leads', 'l2'), { name: 'Bia', ...base, bloqueioLiberado: { ate: '2026-12-16' } });
+    ctx.banco.semear(A('stronix_leads', 'l3'), { name: 'Caio', ...base });
+    ['l1', 'l2'].forEach((leadId) => ctx.banco.semear(A('stronix_titulos', `t-${leadId}`), { leadId, status: 'aberto', vencimento: '2026-12-01' }));
+    ctx.banco.semear(A('stronix_config', 'financeiro'), { bloqueio: { ligado: true, dias: 5 } });
+    const textos = async () => (await chamar('catraca-alunos', {}, { chave: imp.key })).corpo.alunos.map((a) => a.avisos.map((x) => x.texto));
+    const [ana, bia, caio] = await textos();
+    expect(ana).toEqual(['Bloqueado: parcela vencida há 13 dias']);
+    expect(bia).toEqual(['Parcela vencida há 13 dias']);
+    expect(caio).toEqual([]);
+    ctx.banco.semear(A('stronix_config', 'financeiro'), { bloqueio: { ligado: true, dias: 5, recepcao: false } });
+    expect((await textos())[0]).toEqual(['Parcela vencida há 13 dias']);
+  });
 });
 
 describe('catraca-chegadas', () => {

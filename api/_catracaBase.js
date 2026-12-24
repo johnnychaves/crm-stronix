@@ -25,6 +25,7 @@ export const PATHS = Object.freeze({
   LIBERACOES: 'stronix_catraca_liberacoes',
   TITULOS: 'stronix_titulos',
   REGISTRO: 'stronix_registro',
+  CONFIG: 'stronix_config',
 });
 
 // O uso de cada computador com o STRONIX Catraca: o da recepção lê a catraca e

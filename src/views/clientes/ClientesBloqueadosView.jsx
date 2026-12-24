@@ -1,10 +1,11 @@
-// Clientes bloqueados (Modelos de contrato, etapa 2): quem a catraca deve
-// barrar porque não assinou o contrato no prazo, e quem passa a ser barrado
-// nos próximos dias. Enquanto a catraca passa pela Next Fit, a recepção
-// bloqueia lá; quando o aluno assina, ele sai daqui sozinho. Quando a Gestão
-// comandar a catraca, o bloqueio e o desbloqueio ficam automáticos.
-// No alto, quem já estava bloqueado na Next Fit quando a lista veio para cá
-// (bloqueioNextFit.js): esses saem pelo Liberar.
+// Clientes bloqueados: quem está bloqueado agora e por quê.
+// - Inadimplência: a Gestão bloqueia sozinha quem tem parcela vencida além da
+//   folga (bloqueioInadimplencia.js, ligado em Configurações → Financeiro) e
+//   solta quando ele paga. Dá para liberar por alguns dias.
+// - Falta de assinatura: quem não assinou o contrato no prazo (Modelos de
+//   contrato, etapa 2), e quem passa a ser barrado nos próximos dias.
+// - Vieram da Next Fit: quem já estava bloqueado lá quando a lista veio para cá
+//   (bloqueioNextFit.js). Não conta como bloqueio da Gestão; sai pelo Liberar.
 import { useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Lock, Clock } from 'lucide-react';
 import { CONTRACT_STATUS, deriveContractStatus } from '../../lib/contracts.js';
@@ -14,12 +15,20 @@ import { useBloqueadosNextFit } from '../../hooks/useBloqueadosNextFit.js';
 import { bloqueadosNaNextFit } from '../../lib/bloqueioNextFit.js';
 import { ACTIONS, can, donoFiltro, isSeller } from '../../lib/acesso.js';
 import { reais } from '../../lib/relatorios/clientes/comum.js';
+import { leParcelas } from '../../lib/financeiro/permissoes.js';
+import { useBloqueadosPorInadimplencia } from '../../hooks/useBloqueadosPorInadimplencia.js';
+import { bloquearDeNovo } from '../../lib/bloqueioInadimplenciaWrites.js';
+import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
+import { useToast } from '../../contexts/ToastContext.jsx';
+import { LiberarBloqueioModal } from '../../modals/LiberarBloqueioModal.jsx';
 import { LiberarNextFitModal } from '../../modals/LiberarNextFitModal.jsx';
 import { Button } from '../../components/ui/button.jsx';
 import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
-import { LeadLink } from '../../components/nav/AppLink.jsx';
+import { AppLink, LeadLink } from '../../components/nav/AppLink.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
 import { cn } from '../../lib/utils.js';
+import { BOTAO_PEQUENO } from '../financeiro/estilos.js';
 
 const CARD = 'rounded-2xl border border-border bg-card';
 const SEM_CONTRATOS = [];
@@ -76,33 +85,38 @@ const dividaTexto = ({ valorCentavos, devendoDesde }) => (valorCentavos
   ? `Devia ${reais(valorCentavos / 100)} na Next Fit${devendoDesde ? `, desde ${ddmmaaaa(devendoDesde)}` : ''}`
   : 'Sem dívida na Next Fit');
 
-function BloqueadosNaNextFit({ linhas, tituloRef, onLiberar }) {
+// As listas com botão em cada linha: a da inadimplência e a que veio da Next Fit.
+function ListaComBotao({ id, titulo, icone, linhas, tituloRef, vazio = null, nota = null }) {
   return (
-    <section aria-labelledby="sec-nextfit" className={CARD}>
-      <h3 id="sec-nextfit" ref={tituloRef} tabIndex={-1} className="flex items-center gap-2 rounded-t-2xl border-b border-border px-4 py-3 font-display text-[15px] font-bold text-foreground outline-none focus-visible:anel-foco">
-        <Lock className="size-4 text-red-600" aria-hidden="true" />Bloqueados por inadimplência
+    <section aria-labelledby={id} className={CARD}>
+      <h3 id={id} ref={tituloRef} tabIndex={-1} className="flex items-center gap-2 rounded-t-2xl border-b border-border px-4 py-3 font-display text-[15px] font-bold text-foreground outline-none focus-visible:anel-foco">
+        {icone}{titulo}
         <span className="ml-1 rounded-full bg-muted px-2 text-[12px] font-semibold text-muted-foreground">{linhas.length}</span>
       </h3>
-      <ul className="divide-y divide-border">
-        {linhas.map((l) => (
-          <li key={l.lead.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <LeadLink leadId={l.lead.id} className="block truncate font-semibold text-foreground hover:underline focus-visible:anel-foco rounded">
-                {l.lead.name || 'Sem nome'}
-              </LeadLink>
-              <p className="text-[13px] text-muted-foreground">{l.texto}</p>
-            </div>
-            {onLiberar && (
-              <Button variant="outline" size="sm" aria-label={`Liberar ${l.lead.name || 'cliente'}`} onClick={() => onLiberar(l)}>Liberar</Button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {nota && <p className="border-b border-border px-4 py-2.5 text-[13px] text-muted-foreground">{nota}</p>}
+      {linhas.length ? (
+        <ul className="divide-y divide-border">
+          {linhas.map((l) => (
+            <li key={l.lead.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+              <div className="min-w-0 flex-1 basis-[220px]">
+                <LeadLink leadId={l.lead.id} className="block truncate font-semibold text-foreground hover:underline focus-visible:anel-foco rounded">
+                  {l.lead.name || 'Sem nome'}
+                </LeadLink>
+                <p className="text-[13px] text-muted-foreground">{l.texto}</p>
+              </div>
+              {l.estado && <p className={cn('text-right text-[13px] font-semibold', l.solto ? 'text-amber-800 dark:text-amber-300' : 'text-red-700 dark:text-red-400')}>{l.estado}</p>}
+              {l.acao && <Button variant="outline" size="sm" aria-label={`${l.acao.nome} ${l.lead.name || 'cliente'}`} onClick={l.acao.fazer}>{l.acao.nome}</Button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="px-4 py-6 text-sm text-muted-foreground">{vazio}</p>}
     </section>
   );
 }
 
-export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS, contratosProntos = false, listenersActive = true }) {
+const diaMes = (dia) => dia.split('-').reverse().slice(0, 2).join('/');
+
+export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS, contratosProntos = false, listenersActive = true, configurarHref = null }) {
   const relogio = useMinuteClock();
   const agora = useFrozenWhileIdle(relogio, listenersActive).getTime();
   const { docs, erro } = useBloqueadosPorAssinatura({ db, active: listenersActive });
@@ -117,6 +131,38 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
   // Quem recebe é quem libera; gravar no lead pede também quem atende (firestore.rules).
   const podeLiberar = can(appUser, ACTIONS.FIN_RECEBER) && isSeller(appUser);
   const [liberando, setLiberando] = useState(null);
+  const toast = useToast();
+  const financeiro = useGeneralConfig()?.financeiro;
+  const ligado = Boolean(financeiro?.bloqueio?.ligado);
+  const configLida = Boolean(financeiro?.pronta);
+  const hoje = hojeEmBrasilia(new Date(agora));
+  // O cliente de teste entra aqui, para dar para testar o bloqueio com ele.
+  const devendo = useBloqueadosPorInadimplencia({ db, config: financeiro, hoje, dono, active: listenersActive && leParcelas(appUser), comTeste: true });
+  const [soltando, setSoltando] = useState(null);
+  const tituloDevendo = useRef(null);
+  const voltarABloquear = async (lead) => {
+    try {
+      await bloquearDeNovo({ db, lead, appUser });
+      toast.success('O bloqueio voltou a valer.');
+      tituloDevendo.current?.focus();
+    } catch (e) {
+      if (e?.code !== 'ja-bloqueado') console.error('Erro ao bloquear de novo:', e?.code);
+      toast.error(e?.code === 'ja-bloqueado' ? e.message : 'Não foi possível bloquear. Tente de novo.');
+    }
+  };
+  const linhasDevendo = (devendo.linhas || []).map((l) => {
+    const { bloqueio: b } = l;
+    const parcelas = l.parcelas === 1 ? '1 parcela vencida' : `${l.parcelas} parcelas vencidas`;
+    return {
+      ...l,
+      texto: `${parcelas}${veDivida ? `, ${reais(l.centavos / 100)}` : ''} · ${l.parcelas === 1 ? 'venceu' : 'a mais antiga venceu'} em ${diaMes(b.vencimento)}, há ${dias(b.atraso)}${!b.bloqueado && l.lead.bloqueioLiberado?.motivo ? `. Motivo: ${l.lead.bloqueioLiberado.motivo}` : ''}`,
+      estado: b.bloqueado ? `Bloqueado desde ${diaMes(b.desde)}` : `Liberado até ${diaMes(b.liberadoAte)}`,
+      solto: !b.bloqueado,
+      acao: !podeLiberar ? null : b.bloqueado
+        ? { nome: 'Liberar por alguns dias', fazer: () => setSoltando(l) }
+        : { nome: 'Bloquear de novo', fazer: () => voltarABloquear(l.lead) },
+    };
+  }).sort((a, b) => Number(a.solto) - Number(b.solto));
   const topo = useRef(null);
   const tituloNextFit = useRef(null);
   // A linha de quem foi liberado some com o botão: o foco vai ao título da lista ou, sem ela, ao aviso do alto.
@@ -139,36 +185,58 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4">
-      <div ref={topo} tabIndex={-1} className={cn(CARD, 'flex gap-3 outline-none focus-visible:anel-foco border-amber-300 bg-amber-50 p-4 text-[14px] text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100')}>
-        <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p>
-          Quem está bloqueado na Next Fit aparece aqui como inadimplência. Quem não assinou o contrato no prazo, bloqueie lá: quando ele
-          assina, sai desta lista sozinho, e aí é só desbloquear na Next Fit. Quem bloqueia e com quantos dias se escolhe em cada contrato, em Configurações → Contratos.
+      <div ref={topo} tabIndex={-1} className={cn(CARD, 'flex flex-wrap items-center gap-x-4 gap-y-2 p-4 text-[14px] outline-none focus-visible:anel-foco')}>
+        <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <p className="min-w-0 flex-1 basis-[300px] text-foreground">
+          {!configLida ? 'Quem está bloqueado agora, e por quê.' : ligado
+            ? `Quem tem parcela vencida${financeiro.bloqueio.dias ? ` há mais de ${dias(financeiro.bloqueio.dias)}` : ''} fica bloqueado sozinho e sai daqui quando paga. Quem não assinou o contrato no prazo sai quando assina.`
+            : 'O bloqueio por inadimplência está desligado: parcela vencida não bloqueia ninguém. Aqui aparece quem não assinou o contrato no prazo.'}
         </p>
+        {configurarHref && configLida && <AppLink to={configurarHref} className={BOTAO_PEQUENO}>{ligado ? 'Configurar' : 'Ligar o bloqueio'}</AppLink>}
       </div>
 
-      {(erro || nextFit.erro) && <p role="alert" className={cn(CARD, 'p-4 text-sm text-red-700 dark:text-red-400')}>Não deu para ler a lista. Recarregue a página.</p>}
+      {(erro || nextFit.erro || devendo.erro) && <p role="alert" className={cn(CARD, 'p-4 text-sm text-red-700 dark:text-red-400')}>Não deu para ler a lista. Recarregue a página.</p>}
 
-      {!erro && !lista && (
+      {!erro && (!lista || (!devendo.linhas && !devendo.erro && leParcelas(appUser))) && (
         <div className="flex flex-col gap-3" aria-busy="true">
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
         </div>
       )}
 
-      {daNextFit.length > 0 && <BloqueadosNaNextFit linhas={daNextFit} tituloRef={tituloNextFit} onLiberar={podeLiberar ? setLiberando : null} />}
+      {ligado && devendo.linhas && (
+        <ListaComBotao
+          id="sec-devendo"
+          titulo="Bloqueados por inadimplência"
+          icone={<Lock className="size-4 text-red-600" aria-hidden="true" />}
+          linhas={linhasDevendo}
+          tituloRef={tituloDevendo}
+          vazio="Ninguém com parcela vencida além do prazo."
+          nota={dono ? 'Só os seus clientes: seu acesso ao Financeiro é o de "Só os dele".' : null}
+        />
+      )}
+      {soltando && (
+        <LiberarBloqueioModal
+          db={db}
+          lead={soltando.lead}
+          appUser={appUser}
+          bloqueio={soltando.bloqueio}
+          hoje={hoje}
+          onClose={(ok) => { setSoltando(null); if (ok) setTimeout(() => tituloDevendo.current?.focus(), 0); }}
+        />
+      )}
       {liberando && <LiberarNextFitModal db={db} lead={liberando.lead} appUser={appUser} context={liberando.texto} onClose={fechar} />}
 
       {lista && (
         <>
-          {nextFit.leads && !daNextFit.length && !lista.bloqueados.length && !lista.vaoBloquear.length && (
+          {!ligado && nextFit.leads && !daNextFit.length && !lista.bloqueados.length && !lista.vaoBloquear.length && (
             <p className={cn(CARD, 'flex items-center gap-2 p-4 text-sm text-foreground')}>
               <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
               Ninguém bloqueado. Todo contrato com a trava foi assinado ou ainda está no prazo.
             </p>
           )}
           <Secao
-            titulo={daNextFit.length ? 'Bloqueados por falta de assinatura' : 'Bloqueados'}
+            titulo="Bloqueados por falta de assinatura"
             icone={<Lock className="size-4 text-red-600" aria-hidden="true" />}
             linhas={lista.bloqueados}
             agora={agora}
@@ -184,6 +252,17 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
             vazio="Ninguém perto do prazo."
           />
         </>
+      )}
+
+      {daNextFit.length > 0 && (
+        <ListaComBotao
+          id="sec-nextfit"
+          titulo="Vieram bloqueados da Next Fit"
+          icone={<Clock className="size-4 text-muted-foreground" aria-hidden="true" />}
+          linhas={daNextFit.map((l) => ({ ...l, acao: podeLiberar ? { nome: 'Liberar', fazer: () => setLiberando(l) } : null }))}
+          tituloRef={tituloNextFit}
+          nota="A lista de quem estava bloqueado lá em 22/12. Não muda sozinha e não trava nada na Gestão. O Liberar tira o cliente daqui."
+        />
       )}
     </div>
   );

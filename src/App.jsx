@@ -2292,7 +2292,7 @@ useEffect(() => {
               {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {activeTab === 'kanban' && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
-              {activeTab === 'clientesBloqueados' && <ClientesBloqueadosView db={db} appUser={appUser} contratos={contratos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'clientesBloqueados' && <ClientesBloqueadosView db={db} appUser={appUser} contratos={contratos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive} configurarHref={can(appUser, ACTIONS.CFG_CONTRATOS) ? hrefFor(sessionTenant, 'settings', { sub: 'financeiro' }) : null}
                 key={sessionTenant} />}
               {activeTab === 'clientes' && <ClientsView appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} />}
               {/* Financeiro (spec 2026-12-01): a aba vem do endereço (sub), e

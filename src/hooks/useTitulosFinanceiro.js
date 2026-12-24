@@ -16,7 +16,7 @@ const col = (db) => collection(db, 'artifacts', appId, 'public', 'data', TITULOS
 // Uma assinatura por consulta, descrita por [campo, operador, valor]. O estado
 // guarda a chave da consulta, para a troca de janela não mostrar a lista de
 // antes. Devolve { titulos, erro }: titulos é null enquanto carrega e na falha.
-function useAoVivo(db, wheres, active) {
+function useAoVivo(db, wheres, active, comTeste = false) {
   const chave = wheres ? JSON.stringify(wheres) : null;
   const [estado, setEstado] = useState({ chave: null, titulos: null, erro: false });
   useEffect(() => {
@@ -29,8 +29,11 @@ function useAoVivo(db, wheres, active) {
       (e) => { console.error('financeiro: leitura dos títulos', e); setEstado({ chave, titulos: null, erro: true }); },
     );
   }, [db, chave, active]);
-  // As parcelas do cliente de teste ficam fora da tela (clienteTeste.js).
-  const titulos = useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
+  // As parcelas do cliente de teste ficam fora da tela (clienteTeste.js), menos
+  // com `comTeste`: o bloqueio por inadimplência vale para ele também.
+  const lidos = estado.chave === chave ? estado.titulos : null;
+  const semTeste = useSemTitulosDeTeste(lidos);
+  const titulos = comTeste ? lidos : semTeste;
   return estado.chave === chave ? { titulos, erro: estado.erro } : { titulos: null, erro: false };
 }
 
@@ -39,8 +42,8 @@ function useAoVivo(db, wheres, active) {
 // regra deixa ler (perfis de acesso, PR 5). Sem ele, a academia inteira.
 const comDono = (dono, wheres) => (wheres && dono ? [['donoAuthUid', '==', dono], ...wheres] : wheres);
 
-export const useTitulosVencidos = ({ db, hoje, dono = null, active = true }) =>
-  useAoVivo(db, comDono(dono, hoje ? [['status', '==', 'aberto'], ['vencimento', '<', hoje]] : null), active);
+export const useTitulosVencidos = ({ db, hoje, dono = null, active = true, comTeste = false }) =>
+  useAoVivo(db, comDono(dono, hoje ? [['status', '==', 'aberto'], ['vencimento', '<', hoje]] : null), active, comTeste);
 
 export const useTitulosAbertosEntre = ({ db, de, ate, dono = null, active = true }) =>
   useAoVivo(db, comDono(dono, de && ate ? [['status', '==', 'aberto'], ['vencimento', '>=', de], ['vencimento', '<=', ate]] : null), active);

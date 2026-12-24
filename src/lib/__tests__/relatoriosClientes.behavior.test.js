@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+import { configFinanceiro } from '../financeiro/config.js';
 import { hrefFor } from '../routes.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -70,6 +71,7 @@ const LEADS = ['ativa', 'nova', 'saiu', 'venceu', 'vence'].map((id) => ({
 const CONFIG = {
   contratos: CONTRATOS, planos: [{ id: 'p1', name: 'Clube' }, { id: 'p2', name: 'Funcional' }],
   professores: [{ id: 'f1', name: 'Rafa' }, { id: 'f2', name: 'Duda' }], renewalGraceDays: 15,
+  financeiro: { ...configFinanceiro(null), pronta: true, erro: false },
 };
 
 const profile = { openProfile: () => {}, leadHref: (leadId) => hrefFor('acad', 'ficha', { leadId }), from: 'relatorios' };
@@ -222,7 +224,7 @@ describe('Sem vir e Clientes bloqueados, só na Gestão', () => {
 
   const MARCA = { bloqueioNextFit: { ativo: true, em: '2026-12-20', devendoDesde: '2026-11-10', valorCentavos: 19990 } };
 
-  it('Bloqueados: só quem está bloqueado na Next Fit, sem ler parcela nem a catraca', async () => {
+  it('Bloqueados, com o bloqueio da Gestão desligado: só quem veio da Next Fit, sem ler parcela nem a catraca', async () => {
     m.leads = LEADS.map((l) => (l.id === 'ativa' ? { ...l, ...MARCA, ...comPresenca('2026-12-22') } : l));
     m.docs = {
       leads: m.leads.filter((l) => l.bloqueioNextFit),
@@ -231,13 +233,24 @@ describe('Sem vir e Clientes bloqueados, só na Gestão', () => {
     await montar('bloqueados', '', NA_GESTAO);
     // 'venceu' tem contrato vencido e 'nova' tem parcela em atraso: nenhum é bloqueado lá.
     expect(fichas()).toEqual(['ativa']);
-    expect(texto()).toContain('Inadimplência');
+    expect(texto()).toContain('O bloqueio por inadimplência está desligado');
     expect(texto()).toContain('R$ 199,90');
     expect(texto()).toContain('hoje, bloqueado');
     expect(m.lidos).not.toContain('titulos');
     expect(m.lidos.some((n) => n.startsWith('tenants/'))).toBe(false);
     await clicar(botao('Entraram mesmo assim'));
     expect(fichas()).toEqual(['ativa']);
+  });
+
+  it('Bloqueados, com o bloqueio ligado: entra quem tem parcela vencida além da folga', async () => {
+    m.docs = {
+      leads: LEADS.filter((l) => l.id === 'nova'),
+      titulos: [{ id: 't1', leadId: 'nova', vencimento: '2026-12-10', valorCentavos: 5000, status: 'aberto' }],
+    };
+    await montar('bloqueados', '', NA_GESTAO, { financeiro: { ...configFinanceiro({ bloqueio: { ligado: true, dias: 5 } }), pronta: true, erro: false } });
+    expect(fichas()).toEqual(['nova']);
+    expect(texto()).toContain('A Gestão bloqueia quem tem parcela vencida há mais de 5 dias.');
+    expect(texto()).toContain('R$ 50,00');
   });
 
   it('quem não abre o Financeiro vê quem está bloqueado sem o valor, e a tela diz isso', async () => {
