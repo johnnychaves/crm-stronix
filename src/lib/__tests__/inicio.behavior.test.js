@@ -162,6 +162,20 @@ describe('a meta de receita com "Só os dele" no Financeiro', () => {
 });
 
 describe('as notificações', () => {
+  // No Início a transferência em lote era um texto sem clique.
+  it('a transferência em lote abre a lista de quem passou', async () => {
+    const passado = (id) => ({ id, name: `Pessoa ${id}`, consultantId: 'ana', consultantChangedAt: AGORA, consultantChangedByName: 'Bruno', consultantChangedByAuthUid: 'x', consultantChangedLote: { id: 't', total: 12 } });
+    await montar({
+      appUser: { id: 'ana', name: 'Ana Souza', role: 'consultant', authUid: 'u-ana', tenantModules: MOD },
+      avisos: { leads: [], handoffLeads: ['1', '2', '3', '4', '5'].map(passado), cancelamentos: [], seenIds: [], lastSeenReferralsAt: 0 },
+    });
+    const linha = [...document.body.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('12 pessoas na sua carteira'));
+    expect(linha).toBeTruthy();
+    await act(async () => { linha.click(); });
+    expect(texto()).toContain('Pessoa 1');
+    expect(texto()).toContain('E mais 8 na sua carteira.');
+  });
+
   it('o "Marcar como lidas" chama o mesmo markAllSeen do sino', async () => {
     const onMarkAllSeen = vi.fn();
     await montar({

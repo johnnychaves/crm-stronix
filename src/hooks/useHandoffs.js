@@ -5,8 +5,8 @@
 // assinatura ao vivo só carrega o balde ATIVO (App.jsx, flip do G1), então
 // cliente reatribuído nunca apareceria. É ao vivo desde 24/12/2026, porque o
 // pop-up avisa na hora, presa ao portão de ociosidade, limitada a 30 docs e à
-// janela de 30 dias. A transferência em lote carimba o total em cada lead
-// (consultantChangedLote), então o limite não muda o número do aviso.
+// janela de 30 dias. A transferência em lote carimba só alguns leads, com o total
+// (consultantChangedLote), então um lote grande não enche os 30.
 //
 // O `where` em consultantChangedAt exclui de graça todo lead que nunca trocou
 // de dono (documento sem o campo não entra em where — a armadilha de sempre,

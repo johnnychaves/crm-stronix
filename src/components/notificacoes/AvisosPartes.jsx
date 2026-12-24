@@ -70,11 +70,12 @@ export function AvisoLinha({ aviso, onNavigate, className, agora }) {
 // Uma linha com o total, que abre a lista. As parcelas mostram as primeiras e
 // levam ao Financeiro; a transferência em lote diz quantas pessoas faltam.
 const NA_PILHA = 4;
-export function AvisoPilha({ aviso, onNavigate }) {
+// `plana` é a linha do Início, sem cartão nem pilha desenhada.
+export function AvisoPilha({ aviso, onNavigate, agora, plana = false }) {
   const [aberta, setAberta] = useState(false);
   const itens = aviso.itens.slice(0, NA_PILHA);
   const resto = (aviso.total ?? aviso.itens.length) - itens.length;
-  const empilha = !aberta && (aviso.total ?? aviso.itens.length) > 1;
+  const empilha = !plana && !aberta && (aviso.total ?? aviso.itens.length) > 1;
   return (
     <div className={cn('relative', empilha && 'mb-2.5')}>
       {empilha && (
@@ -83,9 +84,9 @@ export function AvisoPilha({ aviso, onNavigate }) {
           <span aria-hidden="true" className="aviso-cartao absolute inset-x-3 -bottom-[5px] h-6 rounded-[15px] opacity-85" />
         </>
       )}
-      <div className={cn('aviso-cartao relative overflow-hidden rounded-[18px]', empilha && 'aviso-solido')}>
+      <div className={cn('relative overflow-hidden', plana ? 'rounded-xl' : 'aviso-cartao rounded-[18px]', empilha && 'aviso-solido')}>
         <button type="button" aria-expanded={aberta} onClick={() => setAberta(!aberta)} className={cn(LINHA, TOQUE)}>
-          <Conteudo aviso={aviso} />
+          <Conteudo aviso={aviso} agora={agora} />
           <ChevronDown aria-hidden="true" size={16} className={cn('shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', aberta && 'rotate-180')} />
         </button>
         {aberta && (

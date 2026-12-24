@@ -7,7 +7,7 @@ import { DESFAZER_MS } from '../../src/lib/carteira/transferencia.js';
 // parcelas, quem mudou de dono no meio fica, e o Desfazer de 24 horas
 // devolve só quem continua com quem recebeu.
 const T = 'acad';
-const banco = vi.hoisted(() => ({ docs: new Map(), sessao: null, ultimoId: 0, relogio: 0 }));
+const banco = vi.hoisted(() => ({ docs: new Map(), sessao: null, ultimoId: 0, relogio: 0, falhaNoLote: null }));
 
 vi.mock('../_firebaseAdmin.js', () => {
   const ts = (ms) => ({ toMillis: () => ms, __ts: ms });
@@ -51,7 +51,10 @@ vi.mock('../_firebaseAdmin.js', () => {
     return {
       set: (alvo, dados) => { g.push(() => alvo.set(dados)); },
       update: (alvo, dados) => { g.push(() => alvo.update(dados)); },
-      commit: async () => { for (const fn of g) await fn(); },
+      commit: async () => {
+        if (banco.falhaNoLote != null && --banco.falhaNoLote < 0) { banco.falhaNoLote = null; throw new Error('indisponível'); }
+        for (const fn of g) await fn();
+      },
     };
   };
   return {
@@ -103,6 +106,7 @@ beforeEach(() => {
   semear();
   banco.sessao = { uid: 'gestor-1', tenantId: T, superAdmin: false };
   banco.ultimoId = 0;
+  banco.falhaNoLote = null;
   banco.relogio = Date.now();
   silencio = [vi.spyOn(console, 'info').mockImplementation(() => {}), vi.spyOn(console, 'error').mockImplementation(() => {})];
 });
@@ -181,6 +185,44 @@ describe('o aviso de quem recebeu', () => {
     const r = await transferir({ tipo: 'consultor', de: 'uid-ana', itens: [{ leadId: 'a1', para: 'uid-bia' }] });
     await chamar({ action: 'carteira-desfazer', transferenciaId: r.body.transferenciaId });
     expect(lead('a1')).toMatchObject({ consultantChangedAt: null, consultantChangedByName: null, consultantChangedByAuthUid: null, consultantChangedLote: null });
+  });
+
+  const carteira = (n) => {
+    const itens = Array.from({ length: n }, (_, i) => ({ leadId: `m${i}`, para: 'uid-bia' }));
+    itens.forEach(({ leadId }) => banco.docs.set(`${D}/stronix_leads/${leadId}`, { name: leadId, consultantId: 'uid-ana', consultantName: 'Ana', consultantAuthUid: 'uid-ana' }));
+    return itens;
+  };
+  const carimbados = () => docsDe('stronix_leads').filter((l) => l.consultantChangedAt);
+
+  // Com o carimbo em todos, um lote de 30 tomava a consulta do sino inteira e
+  // escondia as transferências de antes.
+  it('o lote grande carimba só cinco leads, com o total de todos', async () => {
+    await transferir({ tipo: 'consultor', de: 'uid-ana', itens: carteira(40) });
+    expect(docsDe('stronix_leads').filter((l) => l.consultantId === 'uid-bia')).toHaveLength(41);
+    expect(carimbados()).toHaveLength(5);
+    expect(carimbados().every((l) => l.consultantChangedLote.total === 40)).toBe(true);
+  });
+
+  // O total ia no carimbo antes de gravar, e a falha no meio deixava "300
+  // pessoas" para quem recebeu 250.
+  it('a transferência que falha no meio avisa só do que passou', async () => {
+    banco.falhaNoLote = 1;
+    const res = await transferir({ tipo: 'consultor', de: 'uid-ana', itens: carteira(300) });
+    expect(res.statusCode).toBe(500);
+    const passados = docsDe('stronix_leads').filter((l) => l.consultantId === 'uid-bia' && /^m/.test(l.name));
+    expect(passados).toHaveLength(250);
+    expect(carimbados()).toHaveLength(5);
+    expect(carimbados().every((l) => l.consultantChangedLote.total === 250)).toBe(true);
+  });
+
+  // O Desfazer apagava também o aviso anterior do dono que recebia de volta.
+  it('o Desfazer devolve o carimbo que o lead tinha antes', async () => {
+    const antes = { consultantChangedAt: { __ts: banco.relogio - 1000 }, consultantChangedByName: 'Gestor', consultantChangedByAuthUid: 'gestor-1', consultantChangedLote: null };
+    banco.docs.set(`${D}/stronix_leads/a1`, { ...lead('a1'), ...antes });
+    const r = await transferir({ tipo: 'consultor', de: 'uid-ana', itens: [{ leadId: 'a1', para: 'uid-bia' }] });
+    expect(lead('a1').consultantChangedAt.__ts).toBe(banco.relogio);
+    await chamar({ action: 'carteira-desfazer', transferenciaId: r.body.transferenciaId });
+    expect(lead('a1')).toMatchObject({ consultantId: 'uid-ana', ...antes });
   });
 });
 
