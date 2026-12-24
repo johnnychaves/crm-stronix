@@ -23,12 +23,13 @@ import { alunosComContrato } from '../src/lib/feed/publico.js';
 import { COMENTARIO_MAX, instanteDe } from '../src/lib/feed/postagens.js';
 import {
   AVISO_JANELA_MS, alunoVePostagem, comentarioParaOApp, comentarioVisivel, contarComentarios, nomeDoAluno, ordenarParaOApp,
-  postagemParaAvisar, postagemParaOApp, quemRecebeOAviso, textoDoAviso, textoDoComentario,
+  pedeWhatsapp, postagemParaAvisar, postagemParaOApp, quemRecebeOAviso, textoDoAviso, textoDoComentario,
 } from './_coachFeedRegras.js';
 import {
   apagarComentario, criarComentarioDoAluno, gravarCurtida, gravarDenuncia, gravarVistas, lerAlunoComContratos,
   lerComentario, lerComentariosDaPostagem, lerComentariosDe, lerFixadas, lerMarcasDoAluno, lerPostagem,
-  lerContratosEPlanos, lerPostagens, lerPostagensAntes, lerPostagensEntre, marcarAvisada,
+  lerContratosEPlanos, lerPostagens, lerPostagensAntes, lerPostagensEntre, lerWhatsappDosPedidosGravado,
+  marcarAvisada,
 } from './_coachFeedDados.js';
 
 const HORA = 60 * 60 * 1000;
@@ -164,13 +165,14 @@ async function verFeed({ req, res, tenantId, leadId, modalidades, agora, academi
 
   const pagina = ordenarParaOApp(fixadas).concat(colhidas);
   const ids = pagina.map((p) => p.id);
-  const [marcas, comentarios] = await Promise.all([
+  const [marcas, comentarios, whatsapp] = await Promise.all([
     lerMarcasDoAluno(tenantId, ids, leadId),
     lerComentariosDe(tenantId, ids),
+    pedeWhatsapp(pagina) ? lerWhatsappDosPedidosGravado(tenantId) : null,
   ]);
   const contagem = contarComentarios(comentarios, leadId);
   const postagens = pagina.map((p) => postagemParaOApp(p, {
-    euCurti: marcas.curtidas.has(p.id), vista: marcas.vistas.has(p.id), comentariosTotal: contagem.get(p.id) ?? 0, academia,
+    euCurti: marcas.curtidas.has(p.id), vista: marcas.vistas.has(p.id), comentariosTotal: contagem.get(p.id) ?? 0, academia, whatsapp,
   }));
   return res.status(200).json({ ...base, postagens, proximo, naoVistas: postagens.filter((p) => !p.vista).length });
 }

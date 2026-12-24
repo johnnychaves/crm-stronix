@@ -129,6 +129,36 @@ describe('coach-feed (a lista)', () => {
     expect(midiaParaOApp({ tipo: 'video', video: { url: 'https://exemplo.com/v' } })).toEqual({ tipo: 'nenhuma' });
   });
 
+  describe('o produto', () => {
+    const fotos = { tipo: 'fotos', fotos: [{ url: 'https://firebasestorage.googleapis.com/c.jpg', path: 'tenants/acad/feed/c/1.jpg', largura: 1200, altura: 1500 }], video: null };
+    const produto = { nome: 'Camiseta STRONIX', precoCentavos: 8990, botao: 'whatsapp', link: null };
+    const semearNumero = () => ctx.banco.semear(A('stronix_feed_config', 'pedidos'), { tenantId: ACAD, whatsapp: '51999990000', atualizadoPorNome: 'Gestor' });
+
+    it('vai com os quatro campos e o endereço pronto; na postagem comum vai null', async () => {
+      semearNumero();
+      ctx.banco.semear(POST('camiseta'), postagem({ texto: 'P, M e G', midia: fotos, produto, publicarEm: antes(1) }));
+      ctx.banco.semear(POST('whey'), postagem({ midia: fotos, produto: { nome: 'Whey', precoCentavos: null, botao: 'link', link: 'https://loja.com.br/whey' }, publicarEm: antes(2) }));
+      ctx.banco.semear(POST('nova'), postagem({ produto: null, publicarEm: antes(3) }));
+      ctx.banco.semear(POST('antiga'), postagem({ publicarEm: antes(4) }));
+      const [camiseta, whey, nova, antiga] = (await feed('ana')).corpo.postagens;
+      expect(camiseta).toMatchObject({ texto: 'P, M e G', midia: { tipo: 'fotos' } });
+      expect({ ...camiseta.produto, url: null }).toEqual({ nome: 'Camiseta STRONIX', precoCentavos: 8990, botao: 'whatsapp', url: null });
+      const u = new URL(camiseta.produto.url);
+      expect(u.origin + u.pathname).toBe('https://wa.me/5551999990000');
+      expect(u.searchParams.get('text').replace(/\s/g, ' ')).toBe('Oi! Vi no app e quero: Camiseta STRONIX, R$ 89,90.');
+      expect(whey.produto).toEqual({ nome: 'Whey', precoCentavos: null, botao: 'link', url: 'https://loja.com.br/whey' });
+      expect(nova.produto).toBeNull();
+      expect(antiga.produto).toBeNull();
+    });
+
+    it('sem número gravado, ou com o link estragado no banco, vai como postagem de fotos', async () => {
+      ctx.banco.semear(POST('camiseta'), postagem({ midia: fotos, produto, publicarEm: antes(1) }));
+      ctx.banco.semear(POST('ruim'), postagem({ midia: fotos, produto: { ...produto, botao: 'link', link: 'http://loja.com.br' }, publicarEm: antes(2) }));
+      const r = await feed('ana');
+      expect(r.corpo.postagens.map((p) => [p.midia.tipo, p.produto])).toEqual([['fotos', null], ['fotos', null]]);
+    });
+  });
+
   it('pagina por antesDe, pulando as postagens de outra modalidade', async () => {
     for (let i = 0; i < FEED_LOTE + 10; i += 1) {
       ctx.banco.semear(POST(`p${String(i).padStart(3, '0')}`), postagem({ publicarEm: antes(i + 1), modalidades: i % 2 ? ['pil'] : [] }));
@@ -310,6 +340,10 @@ describe('coach-feed-avisos (aviso no celular)', () => {
     expect(textoDoAviso({ texto: '', midia: { tipo: 'fotos', fotos: [{}] } })).toBe('A academia postou uma foto nova.');
     expect(textoDoAviso({ texto: '', midia: { tipo: 'fotos', fotos: [{}, {}] } })).toBe('A academia postou fotos novas.');
     expect(textoDoAviso({ texto: '', midia: { tipo: 'video' } })).toBe('A academia postou um vídeo novo.');
+    // O produto sem descrição avisa com o nome dele.
+    const produto = { nome: 'Camiseta STRONIX', precoCentavos: 8990, botao: 'whatsapp', link: null };
+    expect(textoDoAviso({ texto: '', produto, midia: { tipo: 'fotos', fotos: [{}] } })).toBe('Camiseta STRONIX');
+    expect(textoDoAviso({ texto: 'Chegou!', produto, midia: { tipo: 'fotos', fotos: [{}] } })).toBe('Chegou!');
     expect(postagemParaAvisar(null)).toBe(false);
   });
 

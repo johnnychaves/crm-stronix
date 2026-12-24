@@ -921,7 +921,8 @@ service cloud.firestore {
     // O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
     // 18/12/2026), só com o Stronix 2.0. Quem tem feed.postar grava as
     // postagens pelo navegador (src/lib/feed/feedWrites.js), com exatamente as
-    // chaves que o feedRules.test.js compara. Os contadores (curtidas,
+    // chaves que o feedRules.test.js compara. O `produto` é opcional, para a
+    // aba aberta com a versão antiga continuar gravando. Os contadores (curtidas,
     // comentariosTotal, vistas, avisadaEm) só o servidor grava, pela ponte do
     // app: o navegador não toca neles. A data de publicar só muda enquanto a
     // postagem não saiu, e agendar vai até 90 dias à frente.
@@ -939,10 +940,24 @@ service cloud.firestore {
             && m.video.url.matches('https://(www[.])?(youtube[.]com|vimeo[.]com|instagram[.]com)/.*')))
           && (m.tipo == 'video' || m.video == null);
       }
+      // O Produto (24/12/2026): null na postagem comum. O preço é em centavos, e
+      // o link de compra só existe no botão Comprar.
+      function produtoOk(p, m) {
+        return p == null || (p is map
+          && p.keys().hasOnly(['nome', 'precoCentavos', 'botao', 'link']) && p.keys().hasAll(['nome', 'precoCentavos', 'botao', 'link'])
+          && p.nome is string && p.nome.size() > 0 && p.nome.size() <= 80
+          && (p.precoCentavos == null || (p.precoCentavos is int && p.precoCentavos > 0 && p.precoCentavos <= 100000000))
+          && p.botao in ['whatsapp', 'link']
+          && (p.botao == 'whatsapp'
+            ? p.link == null
+            : p.link is string && p.link.size() <= 500 && p.link.matches('https://[^ ]+'))
+          && m.tipo == 'fotos');
+      }
       function postagemOk(d) {
         return d.tenantId == appId
           && d.texto is string && d.texto.size() <= 2000
           && midiaOk(d.midia)
+          && produtoOk(d.get('produto', null), d.midia)
           && (d.texto.size() > 0 || d.midia.tipo != 'nenhuma')
           && d.modalidades is list && d.modalidades.size() <= 20
           && d.comentarios is bool && d.fixada is bool && d.avisar is bool
@@ -953,7 +968,7 @@ service cloud.firestore {
         && hasModule(appId, 'faltosos');
       allow create: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'texto', 'midia', 'produto', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
         && request.resource.data.keys().hasAll(['tenantId', 'texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
         && postagemOk(request.resource.data)
         && request.resource.data.publicarEm >= request.time
@@ -961,13 +976,29 @@ service cloud.firestore {
         && request.resource.data.atualizadoEm == request.time;
       allow update: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texto', 'midia', 'produto', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
         && postagemOk(request.resource.data)
         && (!('atualizadoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.atualizadoEm == request.time)
         && (!('publicarEm' in request.resource.data.diff(resource.data).affectedKeys())
           || (resource.data.publicarEm > request.time && request.resource.data.publicarEm >= request.time));
       allow delete: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos');
+    }
+
+    // O WhatsApp que recebe os pedidos dos produtos do Feed (24/12/2026): um só
+    // por academia, em DDD e número. Quem posta no Feed escolhe, e o endereço
+    // do pedido quem monta é a ponte do app.
+    match /artifacts/{appId}/public/data/stronix_feed_config/{id} {
+      allow read: if id == 'pedidos' && pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if id == 'pedidos' && pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'whatsapp', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'whatsapp', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('[1-9][1-9][0-9]{8,9}')
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
     }
 
     // Os comentários do Feed. O do aluno só o servidor cria (a ponte do app),
