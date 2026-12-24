@@ -208,7 +208,7 @@ describe('cadastro pelo gestor (create)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toMatchObject({ ok: true, authUid: 'uid-lu', role: 'professor', isExtra: false });
     expect(cadastro('uid-lu')).toMatchObject({ role: 'professor', professorId: 'prof-lu', authUid: 'uid-lu', tenantId: T });
-    expect(contas.setCustomUserClaims).toHaveBeenCalledWith('uid-lu', { tenantId: T });
+    expect(contas.setCustomUserClaims).toHaveBeenCalledWith('uid-lu', { tenantId: T, role: 'authenticated' }); // Gestão: com a marca do Supabase
   });
 
   it('consultor continua barrado com as duas vagas ocupadas', async () => {

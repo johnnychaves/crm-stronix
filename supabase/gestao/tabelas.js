@@ -794,3 +794,116 @@ export const TABELAS = [
   },
 ];
 
+
+// As coleções que só o servidor (a api/) lê e grava. O navegador não alcança:
+// têm RLS sem política e a regra de gravação recusa. O espelho não as copia, e
+// o preenchimento de hora em hora não mexe nelas (espelho = false no banco), então
+// o que a api/ gravar fica. Três formas além das de cima:
+//   pai: 'tenants'  subcoleção da academia (tenants/<academia>/<coleção>/<id>)
+//   raiz: true      coleção do topo, sem academia (<coleção>/<id>)
+// Mudou esta lista, rode `node scripts/gerar-tabelas-gestao.js`.
+export const TABELAS_SERVIDOR = [
+  {
+    tabela: 'academias_privado',
+    colecao: 'private',
+    pai: 'tenants',
+    comentario: 'Dados privados da academia (o documento profile): perfil e WhatsApp do responsável.',
+    colunas: [
+      ['perfil', 'profile', 'json'],
+      ['telefone_responsavel', 'responsiblePhone', 't'],
+    ],
+  },
+  {
+    tabela: 'convites',
+    colecao: 'invites',
+    pai: 'tenants',
+    comentario: 'Convites da equipe (o link que o gestor manda).',
+    colunas: [
+      ['email', 'email', 't'],
+      ['papel', 'role', 't'],
+      ['token', 'token', 't'],
+      ['status', 'status', 't'],
+      ['expira_em', 'expiresAt', 'ts'],
+      ['professor_id', 'professorId', 't'],
+      ['ficha_id', 'fichaId', 't'],
+      ['perfil_id', 'perfilId', 't'],
+      ['extra_aprovado', 'extraApproved', 'bool'],
+      ['criado_em', 'createdAt', 'ts'],
+      ['criado_por', 'createdBy', 't'],
+    ],
+    indices: [['token']],
+  },
+  {
+    tabela: 'nps_respostas',
+    colecao: 'stronix_nps_respostas',
+    comentario: 'Respostas da pesquisa de NPS (id é pesquisa_lead).',
+    colunas: [
+      ['pesquisa_id', 'pesquisaId', 't'],
+      ['professor_id', 'professorId', 't'],
+      ['lead_id', 'leadId', 't'],
+      ['nome', 'nome', 't'],
+      ['notas', 'notas', 'json'],
+      ['comentario', 'comentario', 't'],
+      ['criada_em', 'criadaEm', 'ts'],
+    ],
+    indices: [['pesquisa_id']],
+  },
+  {
+    tabela: 'nps_totais',
+    colecao: 'stronix_nps_totais',
+    comentario: 'Totais da pesquisa de NPS por professor (id é pesquisa_professor).',
+    colunas: [
+      ['pesquisa_id', 'pesquisaId', 't'],
+      ['professor_id', 'professorId', 't'],
+      ['turma', 'turma', 'int'],
+      ['atualizado_em', 'atualizadoEm', 'ts'],
+    ],
+    indices: [['professor_id']],
+  },
+  {
+    tabela: 'transferencias',
+    colecao: 'stronix_transferencias',
+    comentario: 'Transferências de carteira, para o Desfazer de 24 horas.',
+    colunas: [
+      ['tipo', 'tipo', 't'],
+      ['de', 'de', 't'],
+      ['de_nome', 'deNome', 't'],
+      ['de_auth_uid', 'deAuthUid', 't'],
+      ['itens', 'itens', 'json'],
+      ['nomes', 'nomes', 'json'],
+      ['total', 'total', 'int'],
+      ['em', 'em', 'ts'],
+      ['por_id', 'porId', 't'],
+      ['por_nome', 'porNome', 't'],
+      ['por_auth_uid', 'porAuthUid', 't'],
+      ['desfeita_em', 'desfeitaEm', 'ts'],
+    ],
+    indices: [['em']],
+  },
+  {
+    tabela: 'limites',
+    colecao: '_ratelimit',
+    raiz: true,
+    comentario: 'Limite de pedidos por chave (janela fixa).',
+    colunas: [
+      ['contagem', 'count', 'int'],
+      ['janela_inicio_ms', 'windowStartMs', 'num'],
+      ['expira_em', 'expiresAt', 'ts'],
+    ],
+    indices: [['expira_em']],
+  },
+  {
+    tabela: 'senha_codigos',
+    colecao: '_password_reset',
+    raiz: true,
+    comentario: 'Código do Esqueci a senha (id é o uid; o código só como HMAC).',
+    colunas: [
+      ['academia', 'tenantId', 't'],
+      ['codigo_hash', 'codeHash', 't'],
+      ['expira_em_ms', 'expiresAtMs', 'num'],
+      ['tentativas', 'attempts', 'int'],
+      ['usado_em_ms', 'usedAtMs', 'num'],
+      ['atualizado_em', 'updatedAt', 'ts'],
+    ],
+  },
+];
