@@ -191,6 +191,14 @@ describe('a tarefa de hora em hora', () => {
     expect(focus.emissoes()).toHaveLength(1);
   });
 
+  it('parcela importada da Next Fit: recebida, não cria nota', async () => {
+    ctx.banco.semear(`${BASE}/stronix_titulos/nf-1`, { origem: 'nextfit' });
+    comprovante('cmp1', { itens: [{ tituloId: 'nf-1', rotulo: '3/12', valorCentavos: 19990 }], tituloIds: ['nf-1'] });
+    expect((await hora()).corpo.falhas).toEqual([]);
+    expect(notas()).toHaveLength(0);
+    expect(focus.emissoes()).toHaveLength(0);
+  });
+
   it('rodar de novo não repete nota, nem com duas rodadas ao mesmo tempo', async () => {
     comprovante('cmp1');
     await Promise.all([hora(), hora()]);
