@@ -145,6 +145,8 @@ export function vencimentoDe(lead, { agora, hojeDia, tolerancia }) {
   if (!VALENDO.has(status) || faltam < 0 || faltam > ACOMPANHAR_DIAS) return null;
   // Com um contrato em uso antes do último, o último já é a renovação.
   if (lead.inUseContractId) return null;
+  // Renova sozinho no cartão (STRONIX Pay): só volta à lista se vencer sem renovar.
+  if (lead.renovacaoAutomatica && lead.renovacaoAutomatica === lead.currentContractId) return null;
   return { area: faltam > RENOVACAO_DIAS ? 'depois' : 'renovacao', ...base };
 }
 

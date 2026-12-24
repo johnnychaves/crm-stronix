@@ -10,12 +10,17 @@
 //   recorrencia { ... }                      só o servidor grava:
 //     status, renova, avisoDias, ambiente, linkId, linkAte, cartaoId,
 //     cartao { bandeira, final, venceEm, titular }, tentativa, bloqueadaEm,
-//     saida { pedidaEm, ate, porNome }, avisoRenovacao { em, valorCentavos }
+//     saida { pedidaEm, ate, motivo, porNome },
+//     avisoRenovacao { em, fimDia, meses, valorCentavos, totalCentavos, planoCentavos, adicionais },
+//     semRenovacao ('plano': o plano saiu de venda ou deixou de ser recorrente),
+//     avisoCobranca (a parcela avisada), avisoCartao (a validade avisada)
 // O link, o aceite e os códigos do cartão na Stripe moram em
 // stronix_pay_cartoes, que nem a equipe lê pelo navegador.
 import { fmtBRL } from '../format.js';
 import { isValidCpf } from '../brazilLookups.js';
 import { somarMeses } from '../financeiro/titulos.js';
+import { adicionaisDoContrato, adicionaisOferecidos, adicionalLinha, somaAdicionais } from '../adicionais.js';
+import { ehRecorrente } from '../contratosRegras.js';
 
 export const REC_STATUS = Object.freeze({
   AGUARDANDO: 'aguardando', // falta o aluno cadastrar o cartão
@@ -67,6 +72,8 @@ export function parcelaDoCadastro({ contratoId, titulos, hoje, temCartao }) {
 export function cobraHoje({ contrato, titulo, hoje, forcar = false }) {
   const rec = contrato?.recorrencia;
   if (!titulo || !rec?.cartaoId || contrato.status === 'cancelado' || contrato.status === 'trancado') return false;
+  // No aviso prévio, só o que vence até o último dia.
+  if (rec.saida?.ate && titulo.vencimento > rec.saida.ate) return false;
   if (rec.status !== REC_STATUS.ATIVA && rec.status !== REC_STATUS.RECUSADA && !(forcar && rec.status === REC_STATUS.BLOQUEADA)) return false;
   const t = rec.tentativa;
   if (forcar) return true;
@@ -148,6 +155,96 @@ export function proximaCobranca({ contrato, titulos, hoje }) {
 
 // O dia em que o contrato novo começaria (ou acaba): o início mais a duração.
 export const fimDaRecorrencia = (inicio, meses) => somarMeses(inicio, Number(meses) || 0);
+
+// --- O fim do plano ------------------------------------------------------------
+
+export const DIAS_PARA_RENOVAR = 10; // depois do fim, com parcela por resolver
+export const DIAS_DO_AVISO_DE_COBRANCA = 3;
+export const diasAte = (hoje, dia) => Math.round((Date.parse(`${dia}T12:00:00Z`) - Date.parse(`${hoje}T12:00:00Z`)) / 86400000);
+
+// O que falta fazer hoje com um contrato que renova sozinho: 'avisar',
+// 'renovar' ou null. Com parcela vencida em aberto ou cartão recusado, a
+// renovação espera até 10 dias; depois disso o contrato vence como qualquer
+// outro e vai para a equipe.
+export function passoDaRenovacao({ contrato, titulos, hoje, fimDia }) {
+  const rec = contrato?.recorrencia;
+  if (!fimDia || !rec?.cartaoId || !renovaDoContrato(contrato) || rec.saida || contrato.status !== 'ativo') return null;
+  if (rec.status === REC_STATUS.ENCERRADA || rec.status === REC_STATUS.AGUARDANDO) return null;
+  const faltam = diasAte(hoje, fimDia);
+  if (faltam < -DIAS_PARA_RENOVAR) return null;
+  // O fim que andou (dias de bônus, trancamento) pede outro aviso, com a data certa.
+  const avisado = rec.avisoRenovacao && (rec.avisoRenovacao.fimDia === fimDia || faltam <= 0);
+  if (!avisado) return faltam <= avisoDoContrato(contrato) ? 'avisar' : null;
+  if (faltam > 0 || rec.avisoRenovacao.em >= hoje || rec.status !== REC_STATUS.ATIVA || cartaoVencido(rec.cartao, hoje)) return null;
+  return abertasDoContrato(contrato.id, titulos).some((t) => t.vencimento <= hoje) ? null : 'renovar';
+}
+
+// O preço da renovação: o do plano hoje (decisão 2A), sem o desconto da venda,
+// com os adicionais do contrato que o plano ainda aceita. null quando o plano
+// saiu de venda ou deixou de ser recorrente.
+export function precoDaRenovacao({ plano, contrato, catalogo }) {
+  if (!plano || plano.active === false || !ehRecorrente(plano)) return null;
+  const meses = Number(plano.durationMonths) || 0;
+  const planoCentavos = Math.round((Number(plano.value) || 0) * 100);
+  if (meses < 1 || planoCentavos <= 0) return null;
+  const tinha = new Set(adicionaisDoContrato(contrato).map((l) => l.id));
+  const adicionais = adicionaisOferecidos({ plano, catalogo }).filter((a) => tinha.has(a.id)).map((adicional) => adicionalLinha({ adicional, meses }));
+  const totalCentavos = planoCentavos + Math.round(somaAdicionais(adicionais).total * 100);
+  return { meses, planoCentavos, totalCentavos, valorCentavos: Math.floor(totalCentavos / meses), adicionais };
+}
+
+// O pedido de saída. O problema é a frase para quem pediu, ou ''.
+export function saidaNova({ contrato, fimDia, hoje, motivo, porNome }) {
+  const ate = somarDias(hoje, AVISO_PREVIO_DIAS);
+  const rec = contrato?.recorrencia;
+  if (contrato?.status === 'cancelado' || rec?.status === REC_STATUS.ENCERRADA) return { problema: 'Esse contrato já acabou.' };
+  if (rec?.saida) return { problema: `O aviso prévio já corre até ${data(rec.saida.ate)}.` };
+  if (fimDia && fimDia <= ate) return { problema: `O contrato já termina em ${data(fimDia)}, antes dos ${AVISO_PREVIO_DIAS} dias. É só desligar a renovação automática.` };
+  return { problema: '', saida: { pedidaEm: hoje, ate, motivo, porNome: porNome || null } };
+}
+
+// As parcelas que deixam de ser cobradas quando o aviso prévio acaba.
+export const parcelasDepoisDaSaida = (contratoId, titulos, ate) => doContrato(contratoId, titulos).filter((t) => t.status === 'aberto' && t.vencimento > ate);
+
+// O contrato de recorrência que não tem mais nada a cobrar nem a renovar.
+export function acabou({ contrato, titulos, hoje, fimDia }) {
+  if (contrato.status === 'cancelado') return true;
+  if (!fimDia || diasAte(hoje, fimDia) >= 0 || abertasDoContrato(contrato.id, titulos).length) return false;
+  return !renovaDoContrato(contrato) || diasAte(hoje, fimDia) < -DIAS_PARA_RENOVAR;
+}
+
+// O que o aluno recebe por e-mail e WhatsApp. Só o primeiro nome e o final do cartão.
+const ola = (nome) => (nome ? `Olá, ${nome}!` : 'Olá!');
+export const avisosDoAluno = Object.freeze({
+  renovacao: ({ nome, plano, fimDia, meses, valorCentavos, cartao }) => ({
+    assunto: `Seu ${plano} renova em ${ddmm(fimDia)}`,
+    texto: `${ola(nome)} Seu ${plano} renova em ${data(fimDia)} por mais ${meses} meses, com ${reais(valorCentavos)} por mês no ${cartaoTexto(cartao)}.\nVocê não precisa fazer nada. Se não quiser renovar, avise a recepção antes desse dia.`,
+  }),
+  renovou: ({ nome, plano, meses, valorCentavos, cartao }) => ({
+    assunto: `Seu ${plano} foi renovado`,
+    texto: `${ola(nome)} Seu ${plano} foi renovado por mais ${meses} meses. São ${reais(valorCentavos)} por mês no ${cartaoTexto(cartao)}.`,
+  }),
+  cobranca: ({ nome, plano, dia, valorCentavos, cartao }) => ({
+    assunto: `Cobrança do seu ${plano} em ${ddmm(dia)}`,
+    texto: `${ola(nome)} Em ${ddmm(dia)} vamos cobrar ${reais(valorCentavos)} do seu ${plano} no ${cartaoTexto(cartao)}.\nVocê não precisa fazer nada.`,
+  }),
+  recusa: ({ nome, plano, valorCentavos, cartao, proximaEm, url }) => ({
+    assunto: `Não deu para cobrar o seu ${plano}`,
+    texto: [
+      `${ola(nome)} O banco não aprovou a cobrança de ${reais(valorCentavos)} do seu ${plano} no ${cartaoTexto(cartao)}.`,
+      proximaEm ? `Vamos tentar de novo em ${ddmm(proximaEm)}. Se preferir, troque o cartão ou pague por Pix agora:` : 'Para continuar treinando, troque o cartão ou pague por Pix:',
+      url,
+    ].join('\n'),
+  }),
+  cartaoAVencer: ({ nome, plano, cartao, url }) => ({
+    assunto: 'Seu cartão está para vencer',
+    texto: [`${ola(nome)} O ${cartaoTexto(cartao)}, usado no seu ${plano}, vence em ${cartao.venceEm.slice(5)}/${cartao.venceEm.slice(0, 4)}. Cadastre o novo por aqui:`, url].join('\n'),
+  }),
+  saida: ({ nome, plano, ate }) => ({
+    assunto: `Aviso prévio do seu ${plano}`,
+    texto: `${ola(nome)} Recebemos o seu pedido para sair do ${plano}. Você treina normalmente até ${data(ate)}, as cobranças até esse dia continuam, e depois disso nada mais é cobrado.`,
+  }),
+});
 
 // O que o aluno autoriza. Fica guardado palavra por palavra com a data e a
 // hora do servidor: é a prova que a Stripe pede numa contestação.

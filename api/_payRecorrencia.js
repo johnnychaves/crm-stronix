@@ -6,8 +6,8 @@
 //   cartao-pix (paga só a parcela recusada, sem trocar o cartão), na api/tenant-resolve.js. O id é o segredo do link (24 letras e números).
 // - Equipe (POST do api/zap.js, pelo _pay.js): pay-cartao-link, pay-rec-cobrar,
 //   pay-rec-renova e pay-rec-sair.
-// - Tarefa da manhã (GET acao=pay-diario): cobra as que venceram e tenta de
-//   novo as recusadas.
+// - Tarefa da manhã (GET acao=pay-diario): cobra as que venceram, tenta de novo
+//   as recusadas e cuida do fim do plano (_payRenovacao.js).
 //
 // O documento do cartão (stronix_pay_cartoes) não tem regra no firestore.rules
 // de propósito: só o servidor lê e grava. O número do cartão nunca passa por
@@ -31,13 +31,16 @@ import {
   ID_CLIENTE_RE, ID_METODO_RE, cobrarNaStripe, configDaStripe, criarSessaoNaStripe, expirarSessaoNaStripe, lerSessaoDoCartao,
   motivoDaStripe, pagamentosDoCliente, soltarCartaoNaStripe,
 } from './_stripePay.js';
+import { avisarAluno } from './_payAvisos.js';
+import { fimDosPlanosDaAcademia, mudarRenovacao, mudarSaida } from './_payRenovacao.js';
+import { CONTRACT_CANCEL_REASONS } from '../src/lib/contracts.js';
 import { TENANT_SLUG_READ_RE, enderecoDaAcademia, idDaAcademia, isReservedTenantSlug } from '../src/lib/tenantSlug.js';
 import { ACTIONS, alcanceDe } from '../src/lib/acesso.js';
 import { primeiroNome } from '../src/lib/contratoModelos/assinatura.js';
 import { STATUS_TITULO, hojeEmBrasilia } from '../src/lib/financeiro/titulos.js';
 import { linkDoCartao, recebimentoDoCartao, recebimentoDoPedido } from '../src/lib/pay/link.js';
 import {
-  ID_CARTAO_RE, LINK_CARTAO_DIAS, REC_STATUS, abertasDoContrato, avisoDoContrato, cartaoDaStripe, cobraHoje, depoisDaRecusa, depoisDeResolver,
+  ID_CARTAO_RE, LINK_CARTAO_DIAS, REC_STATUS, abertasDoContrato, avisoDoContrato, avisosDoAluno, cartaoDaStripe, cobraHoje, depoisDaRecusa, depoisDeResolver,
   ehContratoRecorrente, mensagemDoCartao, motivoDaRecusa, numeroDaTentativa, paginaDoCartao, parcelaDaVez, parcelaDoCadastro, renovaDoContrato,
   somarDias, textoDaRecusa, titularLimpo,
 } from '../src/lib/pay/recorrencia.js';
@@ -310,9 +313,11 @@ export async function processarSessaoDoCartao({ tenantId, sessaoId, agora = new 
 
 // O cartão que não vale mais sai da Stripe e o documento fica como histórico
 // (o aceite é a prova das cobranças que ele fez).
-async function soltarCartao(tenantId, id, menosEste, opts) {
+// Com `doContrato`, só o cartão que ainda é dele: o da renovação passou adiante.
+export async function soltarCartao(tenantId, id, menosEste, opts, doContrato = null) {
+  if (!ID_CARTAO_RE.test(id || '')) return;
   const doc = await lerDoc(cartaoRef(tenantId, id));
-  if (!doc) return;
+  if (!doc || (doContrato && doc.contratoId !== doContrato)) return;
   if (doc.metodoId && doc.metodoId !== menosEste) await soltarCartaoNaStripe(doc.metodoId, opts);
   await cartaoRef(tenantId, id).update({ status: CARTAO_STATUS.TROCADO });
 }
@@ -404,18 +409,37 @@ export async function cobrarContrato({ tenantId, contratoId, forcar = false, ago
     return r;
   }
   const motivo = motivoDaRecusa(recusa || pi?.last_payment_error?.decline_code || pi?.last_payment_error?.code);
-  await adminDb.runTransaction(async (tx) => {
+  const marcada = await adminDb.runTransaction(async (tx) => {
     const cRef = col(tenantId, COLECOES.contratos).doc(contratoId);
     const [cSnap, lSnap] = await tx.getAll(cRef, col(tenantId, COLECOES.leads).doc(contrato.leadId || '_'));
     const rec = cSnap.data()?.recorrencia;
-    if (rec?.tentativa?.tituloId !== titulo.id || rec.tentativa.n !== n || !rec.tentativa.processando) return;
+    if (rec?.tentativa?.tituloId !== titulo.id || rec.tentativa.n !== n || !rec.tentativa.processando) return null;
     const novo = depoisDaRecusa({ rec, tituloId: titulo.id, n, hoje, motivo });
     tx.update(cRef, { recorrencia: novo });
     // A marca na parcela: a tela mostra a recusa e, quando alguém recebe à mão, pede para soltar o contrato.
     tx.update(col(tenantId, COLECOES.titulos).doc(titulo.id), { cartaoRecusado: { em: hoje, n, motivo } });
     if (lSnap.exists) tx.set(col(tenantId, COLECOES.interacoes).doc(), linhaDoSistema(lSnap, textoDaRecusa({ titulo, rec: novo })));
+    return lSnap.exists ? { leadSnap: lSnap, rec: novo } : null;
   });
+  if (marcada) await avisarRecusa({ tenantId, contrato, titulo, ...marcada, agora, opts });
   return 'recusado';
+}
+
+// O aluno fica sabendo na hora, com o link para trocar o cartão ou pagar por Pix.
+async function avisarRecusa({ tenantId, contrato, titulo, leadSnap, rec, agora, opts }) {
+  try {
+    const tSnap = await tenantRef(tenantId).get();
+    const tenant = tSnap.exists ? tSnap.data() : null;
+    const novo = await criarLinkDoCartao({ tenantId, tenant, contratoId: contrato.id, quem: { id: null, name: 'Sistema' }, agora, opts });
+    if (!novo.link) return;
+    const aviso = avisosDoAluno.recusa({
+      nome: primeiroNome(leadSnap.data().name), plano: contrato.planName ? `plano ${contrato.planName}` : 'plano', valorCentavos: titulo.valorCentavos,
+      cartao: rec.cartao, proximaEm: rec.tentativa?.proximaEm || null, url: novo.link.url,
+    });
+    await avisarAluno({ tenantId, tenant, leadSnap, aviso, oQue: 'a cobrança recusada', agora, opts });
+  } catch (err) {
+    await captureError(err);
+  }
 }
 
 // A linha do tempo no nome "Sistema", no balde do Financeiro. Não é contato.
@@ -499,7 +523,11 @@ export async function handlePayDiario(req, res, { agora = new Date(), opts, env 
     const tenant = snap.exists ? snap.data() : null;
     if (!academiaDoPay(tenantId, tenant) || tenant.integrations?.pay?.ligado !== true) continue;
     try {
-      academias.push({ tenantId, ...await cobrancasDaAcademia({ tenantId, agora, ate, aoFalhar: (err) => captureError(err, req), opts }) });
+      const aoFalhar = (err) => captureError(err, req);
+      const cobrancas = await cobrancasDaAcademia({ tenantId, agora, ate, aoFalhar, opts });
+      const planos = await fimDosPlanosDaAcademia({ tenantId, tenant, agora, ate, aoFalhar, opts });
+      const falharam = (cobrancas.falharam || 0) + (planos.falharam || 0);
+      academias.push({ tenantId, ...cobrancas, ...planos, ...(falharam ? { falharam } : {}), ...(cobrancas.faltou ? { faltou: true } : {}) });
     } catch (err) {
       await captureError(err, req);
       academias.push({ tenantId, falhou: true });
@@ -547,7 +575,16 @@ export async function handleRecorrencia(req, res, { opts, agora = new Date() } =
       const recusa = recusaDoCobrar(resultado);
       return recusa ? responder(res, recusa) : res.status(200).json({ resultado });
     }
-    return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
+    const autor = { id: quem.id, name: quem.name, authUid: uid };
+    let r = null;
+    if (action === 'pay-rec-renova' && typeof req.body.renova === 'boolean') {
+      r = await mudarRenovacao({ tenantId, contratoId, renova: req.body.renova, quem: autor, agora });
+    } else if (action === 'pay-rec-sair' && typeof req.body.sair === 'boolean') {
+      const motivo = String(req.body.motivo || '');
+      if (!req.body.sair || CONTRACT_CANCEL_REASONS.includes(motivo)) r = await mudarSaida({ tenantId, tenant, contratoId, sair: req.body.sair, motivo, quem: autor, agora, opts });
+    }
+    if (!r) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
+    return r.problema ? responder(res, refusal(409, 'recusado', r.problema)) : res.status(200).json({ recorrencia: r.rec });
   } catch (err) {
     await captureError(err, req);
     return responder(res, refusal(500, 'falhou', PAY_MSG.stripeFora));

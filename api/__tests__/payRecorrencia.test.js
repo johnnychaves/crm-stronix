@@ -269,3 +269,143 @@ describe('a tarefa da manhã', () => {
     expect(ler(COLECOES.contratos, 'k1').recorrencia).toMatchObject({ status: 'ativa', tentativa: null });
   });
 });
+
+describe('o fim do plano', () => {
+  const PLANO = { name: 'Clube+ Flow', value: 3600, durationMonths: 12, tipo: 'com_recorrencia', active: true, recorrencia: { renova: true, avisoDias: 30 } };
+  // O contrato de 24/12/2026 a 23/12/2027, com tudo pago menos o que o teste mudar.
+  const noFim = (extra = {}, resto = {}) => {
+    comCartao(extra, { t1: { status: 'pago' }, t2: { status: 'pago' }, ...resto, contrato: { planId: 'p1', value: 3286.8, startsAt: new Date('2026-12-24T03:00:00Z'), endsAt: new Date('2027-12-23T03:00:00Z'), ...resto.contrato } });
+    ctx.banco.semear(A('stronix_planos', 'p1'), { ...PLANO, ...resto.plano });
+    ctx.banco.semear(A(COLECOES.leads, 'l1'), {
+      name: 'Carla Menezes', email: 'carla@exemplo.com', consultantId: 'c1', consultantName: 'Bia', consultantAuthUid: 'u-dono', lifecycleStage: 'cliente', status: 'Venda',
+      currentContractId: 'k1', currentContractStatus: 'ativo', currentContractEndsAt: new Date('2027-12-23T03:00:00Z'), ...resto.lead,
+    });
+  };
+  const rodar = async (em, s = stripeFalsa({ 'POST /payment_methods/pm_Abc12345/detach': [200, {}] })) => {
+    const emails = [];
+    const [saida, res] = resposta();
+    const opts = { ...s.opts, sendMail: async (m) => { emails.push(m); } };
+    await handlePayDiario({ method: 'GET', headers: { authorization: 'Bearer x' } }, res, { agora: dia(em), opts, env: { CRON_SECRET: 'x' } });
+    return { conta: saida.corpo.academias[0], emails, s };
+  };
+  const contrato = (id = 'k1') => ler(COLECOES.contratos, id);
+  const lead = () => ler(COLECOES.leads, 'l1');
+
+  it('avisa 30 dias antes, uma vez, com o preço do plano congelado', async () => {
+    noFim();
+    expect((await rodar('2027-11-22')).conta).toMatchObject({ avisados: 0 });
+    expect(lead().renovacaoAutomatica).toBe('k1');
+    const r = await rodar('2027-11-23');
+    expect(r.conta).toMatchObject({ avisados: 1 });
+    expect(r.emails).toHaveLength(1);
+    expect(r.emails[0].subject).toBe('Seu plano Clube+ Flow renova em 23/12');
+    expect(r.emails[0].text).toContain('R$ 300,00 por mês');
+    expect(contrato().recorrencia.avisoRenovacao).toMatchObject({ em: '2027-11-23', fimDia: '2027-12-23', meses: 12, totalCentavos: 360000, valorCentavos: 30000 });
+    expect((await rodar('2027-11-24')).emails).toHaveLength(0);
+  });
+  it('renova no último dia pelo preço avisado, com 12 parcelas, o mesmo cartão e sem comissão', async () => {
+    noFim();
+    await rodar('2027-11-23');
+    ctx.banco.semear(A('stronix_planos', 'p1'), { ...PLANO, value: 4800, active: false });
+    expect((await rodar('2027-12-22')).conta.renovados).toBe(0);
+    expect((await rodar('2027-12-23')).conta.renovados).toBe(1);
+    const novo = contrato('k1-r');
+    expect(novo).toMatchObject({
+      renewedFromId: 'k1', value: 3600, seamless: true, status: 'ativo', consultantId: 'c1', renovadoSozinho: true,
+      comissaoRegra: { geraComissao: false }, recorrencia: { status: 'ativa', renova: true, cartaoId: CARTAO, cartao: { final: '4242' } },
+    });
+    expect(novo.startsAt).toEqual(new Date('2027-12-24T03:00:00Z'));
+    const parcelas = lista(COLECOES.titulos).filter((t) => t.contratoId === 'k1-r');
+    expect(parcelas).toHaveLength(12);
+    expect(parcelas.map((t) => t.vencimento).sort()[0]).toBe('2027-12-24');
+    expect(parcelas.every((t) => t.valorCentavos === 30000 && t.status === 'aberto' && t.donoAuthUid === 'u-dono')).toBe(true);
+    expect(contrato().recorrencia.status).toBe('encerrada');
+    expect(contrato().endsAt).toEqual(new Date('2027-12-23T03:00:00Z'));
+    expect(lead()).toMatchObject({ currentContractId: 'k1-r', renovacaoAutomatica: null });
+    expect(ler(CARTOES, CARTAO)).toMatchObject({ contratoId: 'k1-r', contratoInicialId: 'k1', status: 'cadastrado' });
+    expect(lista(COLECOES.registro).some((l) => l.tipo === 'renovacao_lancada' && l.porNome === 'Sistema')).toBe(true);
+    // De novo no mesmo dia: nada muda.
+    expect((await rodar('2027-12-23')).conta.renovados).toBe(0);
+    expect(lista(COLECOES.titulos).filter((t) => t.contratoId === 'k1-r')).toHaveLength(12);
+  });
+  it('a primeira parcela da renovação é cobrada no dia seguinte, no mesmo cartão', async () => {
+    noFim({ avisoRenovacao: { em: '2027-11-23', fimDia: '2027-12-23', meses: 12, planoCentavos: 360000, totalCentavos: 360000, valorCentavos: 30000, adicionais: [] } });
+    await rodar('2027-12-23');
+    const s = stripeFalsa({ 'POST /payment_intents': [200, cobranca({ amount: 30000, amount_received: 30000 })] });
+    expect((await rodar('2027-12-24', s)).conta.cobrados).toBe(1);
+    expect(s.feitos('POST /payment_intents')[0].corpo).toMatchObject({ customer: 'cus_Abc12345', amount: '30000' });
+  });
+  it('com parcela vencida, espera; resolvida, renova; depois de 10 dias desiste', async () => {
+    const avisoRenovacao = { em: '2027-11-23', fimDia: '2027-12-23', meses: 12, planoCentavos: 360000, totalCentavos: 360000, valorCentavos: 30000, adicionais: [] };
+    noFim({ status: 'bloqueada', tentativa: { tituloId: 't2', n: 3 }, avisoRenovacao }, { t2: { status: 'aberto', vencimento: '2027-11-24' } });
+    expect((await rodar('2027-12-23')).conta.renovados).toBe(0);
+    ctx.banco.semear(A(COLECOES.titulos, 't2'), { ...ler(COLECOES.titulos, 't2'), status: 'pago' });
+    expect((await rodar('2027-12-28')).conta.renovados).toBe(1);
+    noFim({ avisoRenovacao });
+    const tarde = await rodar('2028-01-05');
+    expect(tarde.conta).toMatchObject({ renovados: 0, encerrados: 1 });
+    expect(tarde.s.feitos('POST /payment_methods/pm_Abc12345/detach')).toHaveLength(1);
+  });
+  it('não renova: plano fora de venda, renovação desligada ou outro contrato já lançado', async () => {
+    noFim({}, { plano: { active: false } });
+    await rodar('2027-11-23');
+    expect(contrato().recorrencia).toMatchObject({ semRenovacao: 'plano' });
+    expect(lead().renovacaoAutomatica || null).toBeNull();
+    noFim({ renova: false });
+    expect((await rodar('2027-11-23')).emails).toHaveLength(0);
+    expect(lead().renovacaoAutomatica || null).toBeNull();
+    expect((await rodar('2027-12-24')).conta.encerrados).toBe(1);
+    noFim({ avisoRenovacao: { em: '2027-11-23', fimDia: '2027-12-23' } }, { lead: { currentContractId: 'k9' } });
+    expect((await rodar('2027-12-23')).conta.renovados).toBe(0);
+  });
+  it('avisa a cobrança 3 dias antes, só por e-mail e uma vez', async () => {
+    noFim({}, { t2: { status: 'aberto' } });
+    expect((await rodar('2027-01-20')).emails).toHaveLength(0);
+    const r = await rodar('2027-01-21');
+    expect(r.emails[0].text).toContain('Em 24/01 vamos cobrar R$ 273,90 do seu plano Clube+ Flow no Visa final 4242.');
+    expect((await rodar('2027-01-22')).emails).toHaveLength(0);
+  });
+  it('desligar e ligar a renovação fica no Registro geral e esquece o preço avisado', async () => {
+    noFim({ avisoRenovacao: { em: '2027-11-23', fimDia: '2027-12-23' } });
+    const r = await equipe('pay-rec-renova', { renova: false }, stripeFalsa().opts, dia('2027-11-25'));
+    expect(r.corpo.recorrencia).toMatchObject({ renova: false, avisoRenovacao: null, cartaoId: CARTAO });
+    expect(lista(COLECOES.registro)[0]).toMatchObject({ tipo: 'renovacao_automatica', porNome: 'Ana Gestora' });
+    await equipe('pay-rec-renova', { renova: true }, stripeFalsa().opts, dia('2027-11-26'));
+    expect(lead().renovacaoAutomatica).toBe('k1');
+    expect((await equipe('pay-rec-renova', {}, stripeFalsa().opts)).status).toBe(400);
+  });
+  it('aviso prévio: cobra até o último dia, cancela no seguinte e não cobra o resto', async () => {
+    noFim({}, { t2: { status: 'aberto' } });
+    ctx.banco.semear(A(COLECOES.titulos, 't3'), parcela(3));
+    const r = await equipe('pay-rec-sair', { sair: true, motivo: 'Mudou de cidade' }, stripeFalsa().opts, dia('2027-01-05'));
+    expect(r.corpo.recorrencia.saida).toEqual({ pedidaEm: '2027-01-05', ate: '2027-02-04', motivo: 'Mudou de cidade', porNome: 'Ana Gestora' });
+    expect((await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-01-06'))).status).toBe(409);
+    const s = stripeFalsa({ 'POST /payment_intents': [200, cobranca({ metadata: { tituloId: 't2' } })], 'POST /payment_methods/pm_Abc12345/detach': [200, {}] });
+    expect((await rodar('2027-01-24', s)).conta.cobrados).toBe(1);
+    expect((await rodar('2027-02-04', s)).conta.cancelados).toBe(0);
+    expect((await rodar('2027-02-05', s)).conta.cancelados).toBe(1);
+    expect(contrato()).toMatchObject({ status: 'cancelado', cancelReason: 'Mudou de cidade', recorrencia: { status: 'encerrada' } });
+    expect(contrato().cancelledAt).toEqual(new Date('2027-02-04T03:00:00Z'));
+    expect(ler(COLECOES.titulos, 't3')).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'Contrato cancelado', porNome: 'Sistema' } });
+    expect(ler(COLECOES.titulos, 't2').status).toBe('pago');
+    expect(lead().currentContractStatus).toBe('cancelado');
+    expect((await rodar('2027-02-24', s)).conta.cobrados).toBe(0);
+    expect(s.feitos('POST /payment_intents')).toHaveLength(1);
+  });
+  it('o aviso prévio se desfaz, e não cabe perto do fim do contrato', async () => {
+    noFim();
+    await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-01-05'));
+    expect((await equipe('pay-rec-sair', { sair: false }, stripeFalsa().opts, dia('2027-01-10'))).corpo.recorrencia.saida).toBeNull();
+    const r = await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-12-01'));
+    expect(r.status).toBe(409);
+    expect(r.corpo.message).toContain('desligar a renovação');
+  });
+  it('a recusa avisa o aluno com um link novo do cartão', async () => {
+    noFim({}, { t1: { status: 'aberto' } });
+    const r = await rodar('2026-12-24', stripeFalsa({ 'POST /payment_intents': recusa() }));
+    const m = r.emails.find((e) => e.subject.startsWith('Não deu para cobrar'));
+    expect(m.text).toMatch(/Vamos tentar de novo em 27\/12.*\nhttps:\/\/\S+\/cartao\/\S+\/[A-Za-z0-9]{24}$/s);
+    expect(contrato().recorrencia.linkId).not.toBe(CARTAO);
+    expect(contrato().recorrencia.cartaoId).toBe(CARTAO);
+  });
+});

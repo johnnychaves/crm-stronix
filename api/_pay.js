@@ -482,9 +482,9 @@ export async function handlePayAviso(req, res, { agora = new Date(), opts } = {}
 
 // --- As ações da equipe ------------------------------------------------------------
 
-export async function handlePay(req, res, { opts } = {}) {
+export async function handlePay(req, res, { opts, agora } = {}) {
   const action = req.body?.action;
-  if (ACOES_DA_RECORRENCIA.includes(action)) return handleRecorrencia(req, res, { opts });
+  if (ACOES_DA_RECORRENCIA.includes(action)) return handleRecorrencia(req, res, { opts, agora });
   const deConexao = ['pay-situacao', 'pay-ligar', 'pay-desligar'].includes(action);
   if (!deConexao && !['pay-link-criar', 'pay-link-cancelar'].includes(action)) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
   const aberto = await abrirPelaEquipe(req, deConexao ? ACTIONS.CFG_CONEXOES : ACTIONS.FIN_RECEBER);

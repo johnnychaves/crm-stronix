@@ -92,6 +92,12 @@ describe('shouldPromptRenewal — corte limpo no vencimento', () => {
     expect(shouldPromptRenewal(l, NOW, [90, 60, 30])).toBe(false);
   });
 
+  it('quem renova sozinho no cartão não vira tarefa, só enquanto a marca é deste contrato', () => {
+    const l = cliente({ currentContractId: 'k1', currentContractEndsAt: endsInDays(1) });
+    expect(shouldPromptRenewal({ ...l, renovacaoAutomatica: 'k1' }, NOW, [90, 60, 30])).toBe(false);
+    expect(shouldPromptRenewal({ ...l, renovacaoAutomatica: 'k0' }, NOW, [90, 60, 30])).toBe(true);
+  });
+
   it('o último dia de vigência ainda cobra renovação', () => {
     const l = cliente({ currentContractEndsAt: endsInDays(1) });
     expect(shouldPromptRenewal(l, NOW, [90, 60, 30])).toBe(true);

@@ -448,7 +448,7 @@ async function mandarEmail({ para, academia, texto, link, codigo, req }) {
 
 // O WhatsApp escolhido em Mensagens → Ajustes para falar com os alunos. A
 // leitura que falha não segura o contrato: vai pelo número da conversa.
-async function canalDosAlunos(tenantId) {
+export async function canalDosAlunos(tenantId) {
   try {
     const snap = await dataCollection(tenantId, 'stronix_mensagens_config').doc('ajustes').get();
     return canalDosAjustes(dadosDo(snap)).zapCanalId;

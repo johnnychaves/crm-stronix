@@ -18,6 +18,13 @@ describe('vencimento', () => {
     expect([area('2027-02-21'), area('2027-02-22'), area('2027-03-23'), area('2027-03-24')]).toEqual(['renovacao', 'depois', 'depois', null]);
     expect([area('2026-12-22'), area('2026-12-08'), area('2026-12-07')]).toEqual(['vencido', 'vencido', null]);
   });
+  it('quem renova sozinho no cartão sai da lista, e volta se vencer ou trocar de contrato', () => {
+    const area = (fim, extra) => vencimentoDe(cliente(fim, extra), quando)?.area ?? null;
+    expect(area('2027-01-20', { renovacaoAutomatica: 'k1' })).toBeNull();
+    expect(area('2026-12-22', { renovacaoAutomatica: 'k1' })).toBe('vencido');
+    expect(area('2027-01-20', { renovacaoAutomatica: 'k0' })).toBe('renovacao');
+    expect(area('2027-01-20', { currentContractId: undefined })).toBe('renovacao');
+  });
   it('contrato novo começa conversa nova', () => {
     const lead = cliente('2027-01-20');
     const v = vencimentoDe(lead, quando);
