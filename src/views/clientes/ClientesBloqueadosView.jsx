@@ -11,6 +11,7 @@ import { CONTRACT_STATUS, deriveContractStatus } from '../../lib/contracts.js';
 import { listaDeBloqueados, DIAS_DO_AVISO } from '../../lib/contratoModelos/assinatura.js';
 import { useBloqueadosPorAssinatura } from '../../hooks/useBloqueadosPorAssinatura.js';
 import { useBloqueadosNextFit } from '../../hooks/useBloqueadosNextFit.js';
+import { bloqueadosNoCartao } from '../../lib/pay/recorrencia.js';
 import { bloqueadosNaNextFit } from '../../lib/bloqueioNextFit.js';
 import { ACTIONS, can, donoFiltro, isSeller } from '../../lib/acesso.js';
 import { reais } from '../../lib/relatorios/clientes/comum.js';
@@ -40,7 +41,7 @@ function quandoTexto(linha, agora, bloqueado) {
 }
 
 function Linha({ linha, agora, bloqueado }) {
-  const link = linha.linkVencido ? 'Link vencido: mande de novo pela ficha' : linha.abriu ? 'Abriu o link e não assinou' : 'Ainda não abriu o link';
+  const link = linha.detalhe || (linha.linkVencido ? 'Link vencido: mande de novo pela ficha' : linha.abriu ? 'Abriu o link e não assinou' : 'Ainda não abriu o link');
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
       <div className="min-w-0 flex-1">
@@ -57,10 +58,11 @@ function Linha({ linha, agora, bloqueado }) {
   );
 }
 
-function Secao({ titulo, icone, linhas, agora, bloqueado, vazio }) {
+function Secao({ id = null, titulo, icone, linhas, agora, bloqueado, vazio }) {
+  const cabeca = id || `sec-${bloqueado ? 'bloq' : 'vao'}`;
   return (
-    <section aria-labelledby={`sec-${bloqueado ? 'bloq' : 'vao'}`} className={CARD}>
-      <h3 id={`sec-${bloqueado ? 'bloq' : 'vao'}`} className="flex items-center gap-2 border-b border-border px-4 py-3 font-display text-[15px] font-bold text-foreground">
+    <section aria-labelledby={cabeca} className={CARD}>
+      <h3 id={cabeca} className="flex items-center gap-2 border-b border-border px-4 py-3 font-display text-[15px] font-bold text-foreground">
         {icone}{titulo}<span className="ml-1 rounded-full bg-muted px-2 text-[12px] font-semibold text-muted-foreground">{linhas.length}</span>
       </h3>
       {linhas.length
@@ -125,6 +127,11 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
     if (liberado) setTimeout(() => (tituloNextFit.current || topo.current)?.focus(), 0);
   };
 
+  // As tentativas no cartão do plano recorrente acabaram (STRONIX Pay).
+  const noCartao = useMemo(() => bloqueadosNoCartao(contratosProntos ? contratos : SEM_CONTRATOS).map((c) => ({
+    ...c, bloqueiaEm: Date.parse(`${c.desde}T12:00:00-03:00`), motivo: 'Cartão recusado', detalhe: c.motivo,
+  })), [contratos, contratosProntos]);
+
   const lista = useMemo(() => {
     if (!docs) return null;
     const porId = new Map((contratosProntos ? contratos : SEM_CONTRATOS).map((c) => [c.id, c]));
@@ -142,8 +149,8 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
       <div ref={topo} tabIndex={-1} className={cn(CARD, 'flex gap-3 outline-none focus-visible:anel-foco border-amber-300 bg-amber-50 p-4 text-[14px] text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100')}>
         <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
-          Quem está bloqueado na Next Fit aparece aqui como inadimplência. Quem não assinou o contrato no prazo, bloqueie lá: quando ele
-          assina, sai desta lista sozinho, e aí é só desbloquear na Next Fit. Quem bloqueia e com quantos dias se escolhe em cada contrato, em Configurações → Contratos.
+          Quem está bloqueado na Next Fit aparece aqui como inadimplência. Quem não assinou o contrato no prazo ou teve o cartão recusado,
+          bloqueie lá: quando ele assina ou paga, sai desta lista sozinho, e aí é só desbloquear na Next Fit. Quem bloqueia por assinatura e com quantos dias se escolhe em cada contrato, em Configurações → Contratos.
         </p>
       </div>
 
@@ -159,16 +166,20 @@ export function ClientesBloqueadosView({ db, appUser, contratos = SEM_CONTRATOS,
       {daNextFit.length > 0 && <BloqueadosNaNextFit linhas={daNextFit} tituloRef={tituloNextFit} onLiberar={podeLiberar ? setLiberando : null} />}
       {liberando && <LiberarNextFitModal db={db} lead={liberando.lead} appUser={appUser} context={liberando.texto} onClose={fechar} />}
 
+      {noCartao.length > 0 && (
+        <Secao id="sec-cartao" titulo="Bloqueados por cartão recusado" icone={<Lock className="size-4 text-red-600" aria-hidden="true" />} linhas={noCartao} agora={agora} bloqueado />
+      )}
+
       {lista && (
         <>
-          {nextFit.leads && !daNextFit.length && !lista.bloqueados.length && !lista.vaoBloquear.length && (
+          {nextFit.leads && !daNextFit.length && !noCartao.length && !lista.bloqueados.length && !lista.vaoBloquear.length && (
             <p className={cn(CARD, 'flex items-center gap-2 p-4 text-sm text-foreground')}>
               <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
               Ninguém bloqueado. Todo contrato com a trava foi assinado ou ainda está no prazo.
             </p>
           )}
           <Secao
-            titulo={daNextFit.length ? 'Bloqueados por falta de assinatura' : 'Bloqueados'}
+            titulo={daNextFit.length || noCartao.length ? 'Bloqueados por falta de assinatura' : 'Bloqueados'}
             icone={<Lock className="size-4 text-red-600" aria-hidden="true" />}
             linhas={lista.bloqueados}
             agora={agora}

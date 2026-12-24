@@ -41,7 +41,7 @@ import {
   nomeNoLink, problemaDoLink, recebimentoDoPedido, ultimoDiaDoLink, valorDoLink,
 } from '../src/lib/pay/link.js';
 import { depoisDeResolver } from '../src/lib/pay/recorrencia.js';
-import { ACOES_DA_RECORRENCIA, handleRecorrencia, processarSessaoDoCartao } from './_payRecorrencia.js';
+import { ACOES_DA_RECORRENCIA, handleRecorrencia, processarSessaoDoCartao, soltarParcelasResolvidas } from './_payRecorrencia.js';
 
 const HORA = 60 * 60 * 1000;
 // O tipo da linha do tempo do Financeiro (FINANCEIRO_TYPE de src/lib/leads.js).
@@ -553,6 +553,7 @@ export async function handlePay(req, res, { opts } = {}) {
     const motivo = req.body?.motivo === 'equipe' ? 'equipe' : 'parcela-mudou';
     if (!ids.length) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
     const cancelados = await cancelarLinksDasParcelas({ tenantId, tituloIds: ids, motivo, quem: { id: quem.id, name: quem.name }, donoAuthUid: dono, opts });
+    await soltarParcelasResolvidas({ tenantId, tituloIds: ids, donoAuthUid: dono });
     return res.status(200).json({ cancelados });
   } catch (err) {
     await captureError(err, req);

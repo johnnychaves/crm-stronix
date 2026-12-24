@@ -21,11 +21,12 @@ export async function chamarPay(acao, extra = {}) {
 }
 
 // Desativa na Stripe os links ativos das parcelas que acabaram de ser
-// recebidas, canceladas ou renegociadas à mão. Nunca falha para quem chama:
+// recebidas, canceladas ou renegociadas à mão, e tira de Clientes bloqueados
+// quem devia uma parcela recusada no cartão. Nunca falha para quem chama:
 // se o link ficar ativo e o aluno pagar, o aviso marca o pagamento para
 // conferir.
 export async function cancelarLinksDasParcelas(titulos) {
-  const ids = (titulos || []).filter((t) => t?.pagamentoLink?.status === 'ativo').map((t) => t.id);
+  const ids = (titulos || []).filter((t) => t?.pagamentoLink?.status === 'ativo' || t?.cartaoRecusado).map((t) => t.id);
   if (ids.length === 0) return;
   try { await chamarPay('pay-link-cancelar', { tituloIds: ids, motivo: 'parcela-mudou' }); } catch { /* o aviso cuida */ }
 }

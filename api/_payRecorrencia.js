@@ -411,6 +411,8 @@ export async function cobrarContrato({ tenantId, contratoId, forcar = false, ago
     if (rec?.tentativa?.tituloId !== titulo.id || rec.tentativa.n !== n || !rec.tentativa.processando) return;
     const novo = depoisDaRecusa({ rec, tituloId: titulo.id, n, hoje, motivo });
     tx.update(cRef, { recorrencia: novo });
+    // A marca na parcela: a tela mostra a recusa e, quando alguém recebe à mão, pede para soltar o contrato.
+    tx.update(col(tenantId, COLECOES.titulos).doc(titulo.id), { cartaoRecusado: { em: hoje, n, motivo } });
     if (lSnap.exists) tx.set(col(tenantId, COLECOES.interacoes).doc(), linhaDoSistema(lSnap, textoDaRecusa({ titulo, rec: novo })));
   });
   return 'recusado';
@@ -436,6 +438,17 @@ export function soltarTentativa({ tenantId, contratoId, tituloId, hoje = null })
     tx.update(ref, { recorrencia: depoisDeResolver(rec, hoje) });
     return true;
   });
+}
+
+// A equipe recebeu, cancelou ou renegociou à mão uma parcela recusada: o
+// contrato sai de Clientes bloqueados na hora, sem esperar a tarefa da manhã.
+export async function soltarParcelasResolvidas({ tenantId, tituloIds, donoAuthUid = null }) {
+  for (const id of tituloIds) {
+    const t = await lerDoc(col(tenantId, COLECOES.titulos).doc(id));
+    if (!t?.contratoId || !t.cartaoRecusado || t.status === STATUS_TITULO.ABERTO) continue;
+    if (donoAuthUid && t.donoAuthUid !== donoAuthUid) continue;
+    await soltarTentativa({ tenantId, contratoId: t.contratoId, tituloId: id });
+  }
 }
 
 // Uma academia na tarefa da manhã: solta quem já resolveu e cobra o que venceu.

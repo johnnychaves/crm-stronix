@@ -229,6 +229,18 @@ describe('a cobrança do mês', () => {
     expect((await equipe('pay-rec-cobrar', {}, s.opts)).corpo).toEqual({ resultado: 'pago' });
     expect(ler(COLECOES.contratos, 'k1').recorrencia).toMatchObject({ status: 'ativa', bloqueadaEm: null, tentativa: null });
   });
+  it('a recusa marca a parcela, e receber no balcão tira de Clientes bloqueados na hora', async () => {
+    comCartao();
+    const s = stripeFalsa({ 'POST /payment_intents': recusa() });
+    for (const d of ['2026-12-24', '2026-12-27', '2026-12-30']) await cobrar(s, dia(d));
+    expect(ler(COLECOES.titulos, 't1').cartaoRecusado).toMatchObject({ em: '2026-12-30', n: 3, motivo: 'Sem limite no cartão' });
+    // Ainda em aberto, continua preso.
+    await equipe('pay-link-cancelar', { tituloIds: ['t1'] }, s.opts);
+    expect(ler(COLECOES.contratos, 'k1').recorrencia.status).toBe('bloqueada');
+    ctx.banco.semear(A(COLECOES.titulos, 't1'), { ...ler(COLECOES.titulos, 't1'), status: 'pago' });
+    await equipe('pay-link-cancelar', { tituloIds: ['t1'] }, s.opts);
+    expect(ler(COLECOES.contratos, 'k1').recorrencia).toMatchObject({ status: 'ativa', bloqueadaEm: null, tentativa: null });
+  });
   it('sem cartão, a equipe recebe o motivo', async () => {
     semear({ recorrencia: { status: 'aguardando', cartaoId: null } });
     expect((await equipe('pay-rec-cobrar', {}, stripeFalsa().opts)).status).toBe(409);

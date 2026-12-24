@@ -102,6 +102,16 @@ export function depoisDeResolver(rec, hoje = null) {
   return { ...rec, status: parada ? REC_STATUS.ATIVA : rec.status, tentativa: null, bloqueadaEm: null, ...(hoje ? { ultimaEm: hoje } : {}) };
 }
 
+// Quem a recepção deve bloquear na catraca porque as tentativas acabaram
+// (decisão 3B do Johnny, 24/12/2026). Sai sozinho quando a parcela é paga.
+export const bloqueadosNoCartao = (contratos) => (contratos || [])
+  .filter((c) => c?.recorrencia?.status === REC_STATUS.BLOQUEADA && c.recorrencia.bloqueadaEm && c.status !== 'cancelado')
+  .map((c) => ({
+    id: c.id, leadId: c.leadId, nome: c.leadName || '', plano: c.planName || '', desde: c.recorrencia.bloqueadaEm,
+    motivo: c.recorrencia.tentativa?.motivo || 'O banco não aprovou',
+  }))
+  .sort((a, b) => (a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : a.nome.localeCompare(b.nome, 'pt-BR')));
+
 // Por que o banco recusou, em português. O código vem da Stripe.
 const MOTIVOS = {
   insufficient_funds: 'Sem limite no cartão',
