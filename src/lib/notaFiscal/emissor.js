@@ -128,6 +128,10 @@ export function inscricaoPedida({ codigo, mensagem } = {}) {
   return null;
 }
 
+// O emissor ainda não terminou a tentativa anterior com a mesma referência. É
+// passageiro: a nota espera e vai de novo depois.
+export const aindaProcessando = ({ codigo, mensagem } = {}) => /em[ _]processamento/i.test(`${codigo || ''} ${mensagem || ''}`);
+
 const texto = (v, max = 500) => (v == null || v === '' ? null : String(v).slice(0, max));
 const https = (v) => (typeof v === 'string' && v.startsWith('https://') ? v.slice(0, 500) : null);
 

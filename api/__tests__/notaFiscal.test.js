@@ -351,6 +351,33 @@ describe('a tarefa de hora em hora', () => {
       expect(inscricoes()).toEqual(['27614921', null, null]);
     });
 
+    // O ensaio de 24/12/2026: o reenvio chegou antes de o emissor fechar a
+    // tentativa recusada, e a nota virava erro até alguém clicar de novo.
+    it('o emissor ainda está fechando a tentativa anterior: a nota espera e vai sozinha', async () => {
+      comprovante('cmp1');
+      await hora();
+      recusar(E0120);
+      focus.aoEmitir = () => [422, { codigo: 'em_processamento', mensagem: 'Nota fiscal em processamento' }];
+      await aviso({ ref: 'cmp1p1' });
+      expect(nota('cmp1_1')).toMatchObject({ status: 'pendente', erro: null, tentativas: 2 });
+      focus.aoEmitir = null;
+      passar(60 * MIN);
+      await hora();
+      expect(nota('cmp1_1')).toMatchObject({ status: 'processando', erro: null });
+      expect(inscricoes()).toEqual(['27614921', null, null]);
+    });
+
+    it('o emissor que nunca termina: a nota para com o motivo, sem tentar para sempre', async () => {
+      comprovante('cmp1');
+      await hora();
+      recusar(E0120);
+      focus.aoEmitir = () => [422, { codigo: 'em_processamento', mensagem: 'Nota fiscal em processamento' }];
+      await aviso({ ref: 'cmp1p1' });
+      for (let i = 0; i < 6; i += 1) { passar(60 * MIN); await hora(); }
+      expect(focus.emissoes()).toHaveLength(5);
+      expect(nota('cmp1_1')).toMatchObject({ status: 'erro', erro: { tipo: 'dados', mensagem: 'Nota fiscal em processamento' } });
+    });
+
     it('as que saíram juntas com a inscrição se acertam todas', async () => {
       comprovante('cmp1');
       comprovante('cmp2');

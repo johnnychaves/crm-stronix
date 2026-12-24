@@ -41,7 +41,7 @@ import { hasModule, MODULES } from '../src/lib/modules.js';
 import { enderecoDoProdutoDe } from '../src/lib/produto.js';
 import { centavosTexto, dataTexto, montarRegistro } from '../src/lib/registro.js';
 import { configNotaFiscal, faltaParaEmitir, listaTexto } from '../src/lib/notaFiscal/config.js';
-import { codigoIbgeDe, erroDoEmissor, inscricaoPedida, justificativaDe, pedidoDaNota, refDaNota, REF_RE, situacaoNoEmissor } from '../src/lib/notaFiscal/emissor.js';
+import { aindaProcessando, codigoIbgeDe, erroDoEmissor, inscricaoPedida, justificativaDe, pedidoDaNota, refDaNota, REF_RE, situacaoNoEmissor } from '../src/lib/notaFiscal/emissor.js';
 import {
   notasDoComprovante, notasFuturasDoContrato, notasQueChegaram, oQueFazerAoDesfazer, podeMudar, STATUS_NOTA as S, tomadorDaNota, tomadorParaGravar,
 } from '../src/lib/notaFiscal/notas.js';
@@ -312,8 +312,13 @@ async function enviarNota(ctx, id) {
     const c = await noEmissor(ctx, (f) => consultarNoEmissor(f, ref));
     const { situacao } = situacaoNoEmissor(c.corpo);
     if (c.tipo === 'ok' && situacao !== 'erro' && situacao !== 'desconhecida') return aplicarSituacao(ctx, presa, c.corpo);
+    const erro = erroDoEmissor(r.corpo);
+    // Volta para a fila e tenta na próxima rodada, até o limite de tentativas.
+    if (aindaProcessando(erro) && presa.tentativas < TENTATIVAS_MAX) {
+      return mudarNota(ctx, id, S.PROCESSANDO, () => ({ status: S.PENDENTE }));
+    }
     if (c.tipo !== 'ok' && c.tipo !== 'nao_achada') return presa;
-    return notaRecusada(ctx, presa, 'dados', erroDoEmissor(r.corpo));
+    return notaRecusada(ctx, presa, 'dados', erro);
   }
   // Sem resposta: o emissor pode ter recebido. A conferência descobre.
   return presa;
