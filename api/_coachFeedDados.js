@@ -16,6 +16,7 @@ const COL = Object.freeze({
   COMENTARIOS: 'stronix_feed_comentarios',
   CURTIDAS: 'stronix_feed_curtidas',
   VISTAS: 'stronix_feed_vistas',
+  CONFIG: 'stronix_feed_config',
 });
 const IN_MAX = 30;
 // Quem denunciou fica no comentário, para ninguém denunciar duas vezes.
@@ -65,6 +66,12 @@ export async function lerPostagens(tenantId, ids) {
   if (!ids.length) return [];
   const snaps = await adminDb.getAll(...ids.map((id) => col(tenantId, COL.POSTAGENS).doc(id)));
   return snaps.map(doSnap).filter(Boolean);
+}
+
+// O WhatsApp que a academia escolheu para receber os pedidos dos produtos, ou
+// null.
+export async function lerWhatsappDosPedidosGravado(tenantId) {
+  return doSnap(await col(tenantId, COL.CONFIG).doc('pedidos').get())?.whatsapp ?? null;
 }
 
 // O que este aluno já curtiu e já viu, entre estas postagens.

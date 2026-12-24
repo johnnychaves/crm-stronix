@@ -3,6 +3,7 @@
 // _coachFeedDados.js (banco) usam estas contas. Só importa arquivos puros de
 // src/lib/feed/.
 import { COMENTARIO_MAX, estadoDaPostagem, instanteDe } from '../src/lib/feed/postagens.js';
+import { produtoDe, produtoParaOApp } from '../src/lib/feed/produto.js';
 import { alunoVe } from '../src/lib/feed/publico.js';
 import { capaDoVideo, embedDoVideo, lerVideo, NOME_DA_FONTE } from '../src/lib/feed/video.js';
 
@@ -57,12 +58,18 @@ export function midiaParaOApp(midia) {
   return { tipo: 'nenhuma' };
 }
 
-// A postagem como vai ao app. Nada de quem postou nem de quem curtiu.
-export function postagemParaOApp(p, { euCurti = false, vista = false, comentariosTotal = 0, academia = null } = {}) {
+// Alguma destas postagens é um produto pedido pelo WhatsApp? Só aí se lê o
+// número da academia.
+export const pedeWhatsapp = (postagens) => postagens.some((p) => produtoDe(p)?.botao === 'whatsapp');
+
+// A postagem como vai ao app. Nada de quem postou nem de quem curtiu. O
+// `produto` é null na postagem comum; nele, o `url` já vai pronto para abrir.
+export function postagemParaOApp(p, { euCurti = false, vista = false, comentariosTotal = 0, academia = null, whatsapp = null } = {}) {
   return {
     id: p.id,
     texto: typeof p.texto === 'string' ? p.texto : '',
     midia: midiaParaOApp(p.midia),
+    produto: produtoParaOApp(p, whatsapp),
     publicadaEm: iso(p.publicarEm),
     fixada: p.fixada === true,
     comentariosAbertos: p.comentarios !== false,
@@ -135,10 +142,13 @@ export function postagemParaAvisar(p, agora = new Date()) {
   return t <= agora.getTime() && t > agora.getTime() - AVISO_JANELA_MS;
 }
 
-// O texto do aviso: o começo da postagem, ou o que ela tem quando não tem texto.
+// O texto do aviso: o começo da postagem, o nome do produto sem descrição, ou o
+// que ela tem quando não tem texto.
 export function textoDoAviso(p) {
   const texto = String(p?.texto ?? '').replace(/\s+/g, ' ').trim();
   if (texto) return texto.length > 120 ? `${texto.slice(0, 119).trimEnd()}…` : texto;
+  const produto = produtoDe(p);
+  if (produto) return produto.nome;
   const m = p?.midia?.tipo;
   if (m === 'fotos') return (p.midia.fotos?.length ?? 0) > 1 ? 'A academia postou fotos novas.' : 'A academia postou uma foto nova.';
   if (m === 'video') return 'A academia postou um vídeo novo.';

@@ -1,8 +1,12 @@
 // A leitura do Feed na Gestão: as postagens e os comentários, ao vivo. `active`
-// é o portão de ociosidade do App. Devolve { postagens, comentarios, pronto, erro }.
+// é o portão de ociosidade do App. Devolve { postagens, comentarios, pedidos,
+// pronto, erro }. `pedidos` é o WhatsApp que recebe os pedidos dos produtos
+// ({ whatsapp, estado: 'lendo' | 'pronto' | 'erro' }), à parte: se ele não se
+// lê, o resto do Feed continua.
 import { useEffect, useMemo, useState } from 'react';
-import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
-import { appId, FEED_COMENTARIOS_PATH, FEED_POSTAGENS_PATH } from '../lib/firebase.js';
+import { collection, doc, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { lerWhatsappDosPedidos } from '../lib/feed/produto.js';
+import { appId, FEED_COMENTARIOS_PATH, FEED_CONFIG_PATH, FEED_PEDIDOS_ID, FEED_POSTAGENS_PATH } from '../lib/firebase.js';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 // O que a tela lê de uma vez. Passou disso, as mais velhas ficam de fora.
@@ -14,6 +18,7 @@ const comId = (snap) => snap.docs.map((d) => ({ ...d.data({ serverTimestamps: 'e
 export function useFeed({ db, active = true }) {
   const [postagens, setPostagens] = useState({ lista: null, erro: false });
   const [comentarios, setComentarios] = useState({ lista: null, erro: false });
+  const [pedidos, setPedidos] = useState({ whatsapp: null, estado: 'lendo' });
 
   useEffect(() => {
     if (!db || !active) return undefined;
@@ -33,10 +38,20 @@ export function useFeed({ db, active = true }) {
     );
   }, [db, active]);
 
+  useEffect(() => {
+    if (!db || !active) return undefined;
+    return onSnapshot(
+      doc(colecao(db, FEED_CONFIG_PATH), FEED_PEDIDOS_ID),
+      (snap) => setPedidos({ whatsapp: snap.exists() ? lerWhatsappDosPedidos(snap.data()?.whatsapp) : null, estado: 'pronto' }),
+      (e) => { console.error('feed: leitura do WhatsApp dos pedidos', e?.code); setPedidos({ whatsapp: null, estado: 'erro' }); },
+    );
+  }, [db, active]);
+
   return useMemo(() => ({
     postagens: postagens.lista || [],
     comentarios: comentarios.lista || [],
+    pedidos,
     pronto: postagens.lista !== null && comentarios.lista !== null,
     erro: postagens.erro || comentarios.erro,
-  }), [postagens, comentarios]);
+  }), [postagens, comentarios, pedidos]);
 }

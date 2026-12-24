@@ -6,8 +6,9 @@
 // As chaves são as que a regra aceita (feedRules.test.js): mudou aqui, muda a
 // regra e publica no console antes do merge.
 import { collection, deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, Timestamp } from 'firebase/firestore';
-import { appId, FEED_COMENTARIOS_PATH, FEED_POSTAGENS_PATH } from '../firebase.js';
-import { camposParaGravar, COMENTARIO_MAX, estadoDaPostagem, problemaDaPostagem } from './postagens.js';
+import { appId, FEED_COMENTARIOS_PATH, FEED_CONFIG_PATH, FEED_PEDIDOS_ID, FEED_POSTAGENS_PATH } from '../firebase.js';
+import { camposParaGravar, COMENTARIO_MAX, estadoDaPostagem, problemaDaPostagem, usaFotos } from './postagens.js';
+import { lerWhatsappDosPedidos } from './produto.js';
 import { apagarFotos, subirFotos } from './fotos.js';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
@@ -37,7 +38,7 @@ export async function criarPostagem({ db, storage, appUser, rascunho, agora = Da
   const p = problemaDaPostagem(rascunho, agora);
   if (p) throw erro(p.texto, 'invalido');
   const ref = doc(colecao(db, FEED_POSTAGENS_PATH));
-  const fotos = rascunho.midia === 'fotos'
+  const fotos = usaFotos(rascunho)
     ? await subirFotos({ storage, tenantId: appId, postagemId: ref.id, fotos: rascunho.fotos })
     : [];
   try {
@@ -66,7 +67,7 @@ export async function salvarPostagem({ db, storage, appUser, postagem, rascunho,
   const jaPublicada = estadoDaPostagem(postagem, agora) === 'publicada';
   const p = problemaDaPostagem(rascunho, agora, { jaPublicada });
   if (p) throw erro(p.texto, 'invalido');
-  const fotos = rascunho.midia === 'fotos'
+  const fotos = usaFotos(rascunho)
     ? await subirFotos({ storage, tenantId: appId, postagemId: postagem.id, fotos: rascunho.fotos })
     : [];
   const novas = fotos.filter((f) => !(postagem.midia?.fotos || []).some((a) => a.path === f.path)).map((f) => f.path);
@@ -85,6 +86,20 @@ export async function salvarPostagem({ db, storage, appUser, postagem, rascunho,
   const ficaram = new Set(fotos.map((f) => f.path));
   const tiradas = (postagem.midia?.fotos || []).map((f) => f.path).filter((path) => !ficaram.has(path));
   await apagarFotos({ storage, tenantId: appId, paths: tiradas });
+}
+
+// O WhatsApp que recebe os pedidos dos produtos. Um só por academia; trocar
+// vale também para as postagens que já saíram, porque o endereço se monta na
+// hora em que o aluno abre o Feed. Devolve o número gravado.
+export async function gravarWhatsappDosPedidos({ db, appUser, whatsapp }) {
+  const numero = lerWhatsappDosPedidos(whatsapp);
+  if (!numero) throw erro('Escreva o número com o DDD, como (51) 9 9999-0000.', 'invalido');
+  await setDoc(doc(colecao(db, FEED_CONFIG_PATH), FEED_PEDIDOS_ID), {
+    tenantId: appId,
+    whatsapp: numero,
+    ...atualizado(appUser),
+  });
+  return numero;
 }
 
 // Fixa (soltando a outra) ou solta a postagem.

@@ -1,10 +1,10 @@
 // A tela Feed (Administração → Feed, só com o Stronix 2.0 e a permissão
 // feed.postar): o que a academia posta no app do aluno do STRONIX Coach
-// (texto, fotos ou link de vídeo) e os comentários dos alunos. Decisões do
+// (texto, fotos, link de vídeo ou produto) e os comentários dos alunos. Decisões do
 // Johnny em 18/12/2026: a Gestão é a dona do Feed; o app lê pela ponte.
 // Abas no endereço: postagens (padrão) e comentarios.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, EyeOff, Flag, Heart, Info, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Plus, Reply, Trash2 } from 'lucide-react';
+import { CalendarClock, EyeOff, Flag, Heart, Info, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Plus, Reply, ShoppingBag, Trash2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
 import {
@@ -21,8 +21,10 @@ import { appId, storage } from '../../lib/firebase.js';
 import {
   alcanceTexto, COMENTARIO_MAX, estadoDaPostagem, haQuantoTempo, iniciais, instanteDe, ordenarPostagens, quandoTexto, seloDaMidia,
 } from '../../lib/feed/postagens.js';
+import { precoTexto, produtoDe } from '../../lib/feed/produto.js';
 import { alunosComContrato } from '../../lib/feed/publico.js';
 import { apagarComentarioDaAcademia, apagarPostagem, fixarPostagem, ocultarComentario, responderComentario } from '../../lib/feed/feedWrites.js';
+import { PedidosDialogo } from './PedidosDoFeed.jsx';
 import { PostagemGaveta } from './PostagemGaveta.jsx';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO, Miniatura, TAB_TRIGGER } from './partes.jsx';
 
@@ -60,7 +62,8 @@ function Aviso({ children, tom = 'info' }) {
 
 function LinhaDaPostagem({ p, agora, modalities, comentarios, novos, onEditar, onFixar, onApagar, onVerComentarios }) {
   const agendada = estadoDaPostagem(p, agora) === 'agendada';
-  const selo = seloDaMidia(p);
+  const produto = produtoDe(p);
+  const selo = produto ? null : seloDaMidia(p);
   return (
     <li className="relative flex gap-4 px-5 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] md:px-6">
       <Miniatura postagem={p} />
@@ -68,13 +71,15 @@ function LinhaDaPostagem({ p, agora, modalities, comentarios, novos, onEditar, o
         <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
           {agendada && <span className={cn(SELO, 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300')}><CalendarClock className="size-3" aria-hidden="true" />Agendada para {quandoTexto(p.publicarEm, agora).toLowerCase()}</span>}
           {p.fixada && <span className={cn(SELO, 'bg-accent-50 text-accent-600 dark:bg-accent-500/10 dark:text-accent-400')}><Pin className="size-3" aria-hidden="true" />Fixada</span>}
+          {produto && <span className={cn(SELO, 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300')}><ShoppingBag className="size-3" aria-hidden="true" />Produto</span>}
           {selo && <span className={cn(SELO, 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300')}>{selo}</span>}
           {!agendada && <span>{quandoTexto(p.publicarEm, agora)}{p.criadoPorNome ? ` · por ${p.criadoPorNome.split(' ')[0]}` : ''}</span>}
           <span className={cn(SELO, 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300')}>{alcanceTexto(p, modalities)}</span>
         </div>
         {/* O texto é o botão de abrir: a linha inteira responde ao clique. */}
         <button type="button" onClick={onEditar} className="mt-1 block w-full text-left outline-none after:absolute after:inset-0 focus-visible:after:anel-foco">
-          <span className={cn('line-clamp-2 text-[14px]', p.texto ? 'text-foreground' : 'italic text-muted-foreground')}>{p.texto || 'Sem texto'}</span>
+          {produto && <span className="block text-[15px] font-semibold text-foreground">{produto.nome} <span className="num font-normal text-muted-foreground">· {precoTexto(produto.precoCentavos)}</span></span>}
+          {(p.texto || !produto) && <span className={cn('line-clamp-2 text-[14px]', p.texto ? 'text-foreground' : 'italic text-muted-foreground')}>{p.texto || 'Sem texto'}</span>}
         </button>
         {!agendada && (
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
@@ -117,7 +122,7 @@ function Postagens({ postagens, agora, modalities, contagem, onEditar, onFixar, 
     return (
       <div className={cn(CARTAO, 'flex flex-col items-center gap-3 px-6 py-12 text-center')}>
         <p className="font-display text-[17px] font-bold">Nenhuma postagem ainda</p>
-        <p className="max-w-md text-[13.5px] text-muted-foreground">Poste um aviso, as fotos de um evento ou o link de um vídeo. Os alunos veem no Feed do app, curtem e comentam.</p>
+        <p className="max-w-md text-[13.5px] text-muted-foreground">Poste um aviso, as fotos de um evento, o link de um vídeo ou um produto. Os alunos veem no Feed do app, curtem e comentam.</p>
         <button type="button" onClick={onNova} className={BOTAO_CHEIO}><Plus className="size-4" aria-hidden="true" />Nova postagem</button>
       </div>
     );
@@ -218,7 +223,7 @@ function LinhaDoComentario({ c, post, agora, novo, db, appUser, respondendo, onR
             ? <LeadLink leadId={c.autor.leadId} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">{nome}</LeadLink>
             : <b className="font-semibold text-foreground">{aluno ? nome : `Academia${nome && nome !== 'Academia' ? ` (${nome.split(' ')[0]})` : ''}`}</b>}
           <span className="text-muted-foreground">
-            {c.respondeA?.nome ? `respondeu ${c.respondeA.nome} ` : ''}em “{resumo(post?.texto)}” · {haQuantoTempo(c.criadoEm, agora)}
+            {c.respondeA?.nome ? `respondeu ${c.respondeA.nome} ` : ''}em “{resumo(post?.texto || produtoDe(post)?.nome)}” · {haQuantoTempo(c.criadoEm, agora)}
           </span>
           {novo && <span className="size-2 rounded-full bg-brand-600" role="img" aria-label="Novo" />}
           {denuncias > 0 && <span className={cn(SELO, 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300')}><Flag className="size-3" aria-hidden="true" />{denuncias} {denuncias === 1 ? 'denúncia' : 'denúncias'}</span>}
@@ -314,12 +319,13 @@ export function FeedView({ db, appUser, tenantName = '', modalities = [], listen
   const agora = relogio.getTime();
   const abaAtual = ABAS.includes(aba) ? aba : 'postagens';
   const { contratos, planos } = useGeneralConfig();
-  const { postagens, comentarios, pronto, erro } = useFeed({ db, active: listenersActive });
+  const { postagens, comentarios, pedidos, pronto, erro } = useFeed({ db, active: listenersActive });
   const uid = appUser?.id;
   const [vistoAte, setVistoAte] = useState(() => lerVisto(uid));
   // { n, postagem }: a gaveta aberta (postagem null é nova), remontada a cada abertura.
   const [gaveta, setGaveta] = useState(null);
   const [paraApagar, setParaApagar] = useState(null);
+  const [pedidosAberto, setPedidosAberto] = useState(false);
   const contador = useRef(0);
 
   const alunos = useMemo(() => alunosComContrato({ contratos, planos, agora: new Date(agora) }), [contratos, planos, agora]);
@@ -367,11 +373,18 @@ export function FeedView({ db, appUser, tenantName = '', modalities = [], listen
 
   return (
     <div className="-m-4 font-sans md:-m-8">
-      <FilterBar title="Feed" subline="O que a academia posta no app do aluno: texto, fotos e vídeo. Os alunos curtem e comentam.">
+      <FilterBar title="Feed" subline="O que a academia posta no app do aluno: texto, fotos, vídeo e produtos. Os alunos curtem e comentam.">
         {pronto && !erro && (
-          <button type="button" onClick={() => abrir()} className={BOTAO_CHEIO}>
-            <Plus className="size-4" aria-hidden="true" /> Nova postagem
-          </button>
+          <>
+            {pedidos.estado === 'pronto' && (
+              <button type="button" onClick={() => setPedidosAberto(true)} className={BOTAO_CONTORNO}>
+                <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp dos pedidos
+              </button>
+            )}
+            <button type="button" onClick={() => abrir()} className={BOTAO_CHEIO}>
+              <Plus className="size-4" aria-hidden="true" /> Nova postagem
+            </button>
+          </>
         )}
       </FilterBar>
 
@@ -425,8 +438,10 @@ export function FeedView({ db, appUser, tenantName = '', modalities = [], listen
           alunos={alunos}
           academia={tenantName}
           agora={agora}
+          pedidos={pedidos}
         />
       )}
+      {pedidosAberto && <PedidosDialogo whatsapp={pedidos.whatsapp} onClose={() => setPedidosAberto(false)} db={db} appUser={appUser} />}
       <ApagarDialogo postagem={paraApagar} onClose={() => setParaApagar(null)} db={db} />
     </div>
   );
