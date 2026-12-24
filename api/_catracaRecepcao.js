@@ -91,6 +91,7 @@ async function desligarAparelho(req, res) {
 const CAMPOS_DO_ALUNO = [
   'name', 'photoUrl', 'currentPlanName', 'currentContractStatus', 'currentContractStartsAt', 'currentContractEndsAt',
   'currentContractSeamless', 'inUseContractId', 'inUseContractStatus', 'inUseContractEndsAt', 'presenca', 'professorName',
+  'bloqueioLiberado',
 ];
 
 const fotoDe = (lead) => {
@@ -113,10 +114,11 @@ async function handleAlunos(req, res) {
   if (!(await dentroDoLimite(res, 'alunos', tenantId))) return undefined;
   const agora = new Date();
   const hoje = hojeEmBrasilia(agora);
-  const [leadsSnap, vinculosSnap, titulosSnap] = await Promise.all([
+  const [leadsSnap, vinculosSnap, titulosSnap, configSnap] = await Promise.all([
     colecaoDaAcademia(tenantId, PATHS.LEADS).where('lifecycleBucket', '==', 'cliente').select(...CAMPOS_DO_ALUNO).get(),
     colecaoDaAcademia(tenantId, PATHS.VINCULOS).select('leadId').get(),
     colecaoDaAcademia(tenantId, PATHS.TITULOS).where('status', '==', 'aberto').where('vencimento', '<', hoje).select('leadId', 'vencimento').get(),
+    colecaoDaAcademia(tenantId, PATHS.CONFIG).doc('financeiro').get(),
   ]);
   const idsDoAluno = new Map();
   for (const d of vinculosSnap.docs) {
@@ -131,6 +133,7 @@ async function handleAlunos(req, res) {
     if (leadId && (!parcela.has(leadId) || vencimento < parcela.get(leadId))) parcela.set(leadId, vencimento);
   }
   const avisos = avisosDe(catraca);
+  const financeiro = configSnap.exists ? configSnap.data() : null;
   const alunos = leadsSnap.docs.map((d) => {
     const lead = { id: d.id, ...d.data() };
     const p = lead.presenca;
@@ -144,7 +147,7 @@ async function handleAlunos(req, res) {
       professor: texto(lead.professorName, 80) || null,
       ultimaPresenca: p?.ultimoDia ? { dia: p.ultimoDia, hora: p.ultimaHora ?? null } : null,
       idsCliente: idsDoAluno.get(d.id) || [],
-      avisos: avisosDoAluno({ lead, parcelaMaisAntiga: parcela.get(d.id) ?? null, avisos, hoje, agora }),
+      avisos: avisosDoAluno({ lead, parcelaMaisAntiga: parcela.get(d.id) ?? null, avisos, financeiro, hoje, agora }),
     };
   }).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return res.status(200).json({ ok: true, geradoEm: agora.toISOString(), hoje, avisos, alunos });

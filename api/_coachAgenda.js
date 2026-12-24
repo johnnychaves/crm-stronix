@@ -21,7 +21,7 @@ import {
   cancelarNoLido, entrarNaFilaDoLido, marcarNoLido, sairDaFilaDoLido,
 } from '../src/lib/agenda/reservas.js';
 import { acaoDoAluno, aulaParaOApp, aulaVisivel, modalidadesDoAluno, prazosDoAluno } from './_coachAgendaRegras.js';
-import { gravarNaAula, lerAluno, lerAulasDoAluno, lerContratosDe, lerSemana } from './_coachAgendaDados.js';
+import { gravarNaAula, lerAluno, lerAulasDoAluno, lerBloqueioNoApp, lerContratosDe, lerSemana } from './_coachAgendaDados.js';
 
 const HORA = 60 * 60 * 1000;
 // Por aluno: ver a semana várias vezes ao dia cabe folgado; gravar, menos.
@@ -88,6 +88,7 @@ export async function handleAgenda(req, res, abrirPeloCoach) {
     const aluno = await lerAluno(tenantId, leadId);
     if (!aluno) return responder(res, refusal(404, 'aluno_nao_encontrado', AGENDA_MENSAGENS.aluno));
     const agora = new Date();
+    aluno.bloqueado = await lerBloqueioNoApp(tenantId, aluno, hojeEmBrasilia(agora));
     if (acao === 'coach-agenda') return await ver(req, res, { tenantId, aluno, agora });
     return await gravar(req, res, { acao, tenantId, aluno, agora });
   } catch (e) {
@@ -134,10 +135,10 @@ export async function montarSemana({ tenantId, leadId, segunda, agora }) {
 
 const nomeDaModalidade = (modalidades, id) => modalidades.find((m) => m?.id === id)?.name ?? null;
 
-function acaoDe(sem, aula, leadId, agora) {
+function acaoDe(sem, aula, aluno, agora) {
   return acaoDoAluno({
-    aula, leadId, contratos: sem.contratos, planos: sem.planos, aulasDaSemana: sem.aulas,
-    modalities: sem.modalidades, saldoDe: sem.saldoDe, agora,
+    aula, leadId: aluno.id, contratos: sem.contratos, planos: sem.planos, aulasDaSemana: sem.aulas,
+    modalities: sem.modalidades, saldoDe: sem.saldoDe, agora, bloqueado: aluno.bloqueado,
   });
 }
 
@@ -161,7 +162,7 @@ async function ver(req, res, { tenantId, aluno, agora }) {
   const aulas = sem.aulas
     .filter((aula) => aulaVisivel({ aula, grade: gradesPor.get(aula.gradeId), leadId, contratos: sem.contratos, planos: sem.planos }))
     .map((aula) => aulaParaOApp({
-      aula, leadId, acao: acaoDe(sem, aula, leadId, agora),
+      aula, leadId, acao: acaoDe(sem, aula, aluno, agora),
       modalidadeNome: nomeDaModalidade(sem.modalidades, aula.modalidadeId), prazos: prazosDoAluno(aula, agora),
     }));
 
@@ -215,7 +216,7 @@ async function gravar(req, res, { acao, tenantId, aluno, agora }) {
   if (!aula || !aulaVisivel({ aula, grade, leadId, contratos: sem.contratos, planos: sem.planos })) {
     return responder(res, refusal(404, 'aula_nao_encontrada', AGENDA_MENSAGENS.aula));
   }
-  const pode = acaoDe(sem, aula, leadId, agora);
+  const pode = acaoDe(sem, aula, aluno, agora);
   // O mapa de quem não ocupa vaga nesta aula, que a gravação libera se precisar.
   const fora = Object.fromEntries(aula.reservas.filter((r) => r?.fora).map((r) => [r.leadId, r.fora]));
   const prazos = grade?.prazos ?? aula.prazos;

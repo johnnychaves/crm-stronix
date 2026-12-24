@@ -106,7 +106,7 @@ const Seta = ({ rotulo, disabled, onClick, children }) => (
 
 export function FrequenciaTab({
   estado, risco = null, presencas, hojeDia, mes = null, onMes, clienteSince = null, ultimoDia = null, interacoes = [], usuarios = [], onVerNaLinha = null,
-  agendaOn = false, db, appUser, lead, contratos = [], planos = [], modalities = [], listenersActive = true,
+  agendaOn = false, db, appUser, lead, contratos = [], planos = [], modalities = [], listenersActive = true, bloqueado = null,
 }) {
   const leadId = lead?.id;
   const agora = useFrozenWhileIdle(useMinuteClock(), listenersActive);
@@ -490,7 +490,9 @@ export function FrequenciaTab({
                   const uso = usoNaSemana({ aulas: daSemana, leadId, modalidadeId: mod });
                   const meus = lista(meusFixos[mod]);
                   const falta = faltaDe(mod);
-                  const podePor = podeFixo && PERMITE_POR_FIXO.has(r?.situacao);
+                  const serveParaFixo = podeFixo && PERMITE_POR_FIXO.has(r?.situacao);
+                  // Com parcela vencida além da folga, a academia pode barrar (bloqueioInadimplencia.js).
+                  const podePor = serveParaFixo && !bloqueado;
                   const aberto = podePor && porEm === mod;
                   const saldo = saldoDeReposicao({ leadId, modalidadeId: mod, dia: hoje, contratos, planos, docs, grades, fixos });
                   return (
@@ -507,6 +509,7 @@ export function FrequenciaTab({
                       falta={falta}
                       podeFixo={podeFixo}
                       podePor={podePor}
+                      bloqueado={serveParaFixo ? bloqueado : null}
                       aberto={aberto}
                       escolhidas={aberto ? escolhidas : []}
                       limiteDaEscolha={aberto ? limiteDaEscolha : 1}
@@ -591,7 +594,7 @@ export function FrequenciaTab({
 // O plano do aluno numa modalidade: a semana contra o contrato, os horários
 // fixos (com Tirar e Pôr horário) e a reposição.
 function PlanoDaModalidade({
-  mod, nome, r, limite, uso, trancado, meus, gradeDe, falta, podeFixo, podePor, aberto, escolhidas, limiteDaEscolha, tirando, gravando, ocupado, saldo, explicarPerdido,
+  mod, nome, r, limite, uso, trancado, meus, gradeDe, falta, podeFixo, podePor, bloqueado, aberto, escolhidas, limiteDaEscolha, tirando, gravando, ocupado, saldo, explicarPerdido,
   onTirarAbrir, onTirarManter, onTirar, onPorAbrir, onPorCancelar, onTirarDaEscolha, onPor,
 }) {
   const conta = trancado ? 'Trancado' : limite ? `${uso} de ${limite}` : plural(uso, 'aula', 'aulas');
@@ -666,6 +669,9 @@ function PlanoDaModalidade({
           <p className="mt-2 text-[12.5px] text-muted-foreground">{`O contrato começa em ${ddmm(diaEmBrasilia(r.contrato.startsAt))}.`}</p>
         )}
 
+        {bloqueado && (
+          <p className="mt-2 text-[12.5px] font-semibold text-rose-700 dark:text-rose-300">{`${bloqueado}. Não dá para pôr horário fixo.`}</p>
+        )}
         {podePor && !aberto && (
           <>
             <button

@@ -45,6 +45,21 @@ function lerTaxas(t) {
   return out;
 }
 
+// O bloqueio por inadimplência (bloqueioInadimplencia.js): nasce desligado. Os
+// dias são a folga (5 bloqueia no sexto dia de atraso), e cada lugar em que ele
+// vale se liga à parte.
+export const BLOQUEIO_DIAS_MAX = 90;
+export const BLOQUEIO_LUGARES = Object.freeze(['recepcao', 'app', 'equipe']);
+export const BLOQUEIO_PADRAO = Object.freeze({ ligado: false, dias: 5, recepcao: true, app: true, equipe: true });
+const diasDeBloqueioOk = (v) => Number.isInteger(v) && v >= 0 && v <= BLOQUEIO_DIAS_MAX;
+
+export function configBloqueio(b) {
+  const d = b && typeof b === 'object' ? b : {};
+  const out = { ligado: d.ligado === true, dias: diasDeBloqueioOk(d.dias) ? d.dias : BLOQUEIO_PADRAO.dias };
+  for (const lugar of BLOQUEIO_LUGARES) out[lugar] = d[lugar] !== false;
+  return out;
+}
+
 export function configFinanceiro(data) {
   const d = data && typeof data === 'object' ? data : {};
   const tol = d.toleranciaDias;
@@ -53,6 +68,7 @@ export function configFinanceiro(data) {
     jurosMesPercent: lerPct(d.jurosMesPercent, LIMITES.jurosMesPercent),
     toleranciaDias: Number.isInteger(tol) && tol >= 0 && tol <= TOLERANCIA_MAX ? tol : 0,
     taxas: lerTaxas(d.taxas),
+    bloqueio: configBloqueio(d.bloqueio),
   };
 }
 
@@ -79,6 +95,12 @@ export const percentualTexto = (v) => (v == null ? '' : String(v).replace('.', '
 export function problemaDoCampo(campo, valor) {
   if (campo === 'toleranciaDias') {
     return Number.isInteger(valor) && valor >= 0 && valor <= TOLERANCIA_MAX ? '' : `Use um número inteiro de 0 a ${TOLERANCIA_MAX} dias.`;
+  }
+  if (campo === 'bloqueio.dias') {
+    return diasDeBloqueioOk(valor) ? '' : `Use um número inteiro de 0 a ${BLOQUEIO_DIAS_MAX} dias.`;
+  }
+  if (campo === 'bloqueio.ligado' || BLOQUEIO_LUGARES.some((l) => campo === `bloqueio.${l}`)) {
+    return typeof valor === 'boolean' ? '' : 'Escolha ligado ou desligado.';
   }
   if (String(campo).startsWith('taxas.')) {
     if (!campoDeTaxa(campo)) return 'Campo desconhecido.';

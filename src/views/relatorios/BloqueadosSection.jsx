@@ -14,7 +14,7 @@ const HEADING = Object.freeze({
   title: 'Clientes bloqueados',
   question: 'Quem não deveria passar na catraca hoje, o motivo e há quanto tempo.',
 });
-const TOM = Object.freeze({ nextfit: 'rose', assinatura: 'amber' });
+const TOM = Object.freeze({ inadimplencia: 'rose', assinatura: 'amber', nextfit: 'slate' });
 const NUM = 'num whitespace-nowrap';
 const VAZIO = <span className="text-muted-foreground">—</span>;
 
@@ -71,7 +71,12 @@ export function BloqueadosSection({ report, listId, year, onCut, exportAction })
           cells={celulasDaLista(report, onCut)}
         />
         <ReportNotice>
-          Quem está bloqueado na Next Fit aparece aqui como inadimplência, com a dívida de lá. O tempo de bloqueio conta do dia em que a lista veio para cá.
+          {report.regra?.ligado && report.regra.semParcelas
+            ? 'O seu acesso não lê as parcelas, então quem está bloqueado por inadimplência não aparece aqui.'
+            : report.regra?.ligado
+            ? `A Gestão bloqueia quem tem parcela vencida${report.regra.dias ? ` há mais de ${plural(report.regra.dias, 'dia', 'dias')}` : ''}.`
+            : 'O bloqueio por inadimplência está desligado em Configurações, Financeiro.'}
+          {' Quem veio bloqueado da Next Fit conta do dia em que a lista chegou, com a dívida de lá.'}
           {report.divida === 'fora' && ' O seu acesso não abre o Financeiro, então o valor em atraso não aparece.'}
           {report.divida === 'minhas' && ' O valor em atraso é só o dos seus clientes.'}
         </ReportNotice>
@@ -87,7 +92,7 @@ export function BloqueadosSection({ report, listId, year, onCut, exportAction })
         rows={report.rows}
         heading={HEADING}
         emptyTitle={report.cut ? undefined : 'Ninguém bloqueado.'}
-        emptyText={report.cut ? undefined : 'Nenhum cliente bloqueado na Next Fit nem com contrato por assinar depois do prazo.'}
+        emptyText={report.cut ? undefined : 'Nenhum cliente bloqueado por inadimplência nem com contrato por assinar depois do prazo.'}
       />
     </div>
   );

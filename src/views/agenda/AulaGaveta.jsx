@@ -9,10 +9,13 @@
 // Planos: docs/superpowers/plans/2026-12-03-agendas-02-agenda.md, Tarefa 9, e
 // 2026-12-03-agendas-03-reposicao-e-fila.md, Tarefa 9 (mockup
 // 2026-12-03-agenda-reposicao-e-fila.html, proposta A, com o antes e depois da B).
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Ban, Lock, TriangleAlert, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
-import { ACTIONS, can } from '../../lib/acesso.js';
+import { ACTIONS, can, donoFiltro } from '../../lib/acesso.js';
+import { bloqueioDoCliente, textoDoBloqueio, travaEm, vencidasPorCliente } from '../../lib/bloqueioInadimplencia.js';
+import { configBloqueio } from '../../lib/financeiro/config.js';
+import { leParcelas } from '../../lib/financeiro/permissoes.js';
 import { isClientLead } from '../../lib/leads.js';
 import { searchPeople } from '../../lib/globalSearch.js';
 import { DIAS_DA_SEMANA } from '../../lib/agenda/grades.js';
@@ -28,7 +31,9 @@ import { ddmm, diaEmBrasilia, hojeEmBrasilia, somarDias } from '../../lib/faltos
 import { horaDeBrasilia } from '../../../api/_horarioDeBrasilia.js';
 import { aulasDoAluno, aulasGravadasDoHorario } from '../../lib/agenda/aulasGravadas.js';
 import { erroConhecido, fraseDoErro } from '../../lib/agenda/errosDaAgenda.js';
+import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useLeadSearch } from '../../hooks/useLeadSearch.js';
+import { useTitulosVencidos } from '../../hooks/useTitulosFinanceiro.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { RadioGroup, RadioGroupOption } from '../../components/ui/radio-group.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../components/ui/sheet.jsx';
@@ -194,6 +199,24 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     return foraDe ? fixosVigentes(doc).filter((a) => foraDe(a.leadId, grade?.modalidadeId, desde) === 'sem-contrato').map((a) => a.leadId) : [];
   };
 
+  // O bloqueio por inadimplência (bloqueioInadimplencia.js), quando a academia o
+  // liga para as aulas marcadas pela equipe. Quem não lê o Financeiro não
+  // confere, e com a leitura fora do ar ninguém fica travado.
+  const financeiro = useGeneralConfig()?.financeiro;
+  const hoje = hojeEmBrasilia(new Date(agoraT));
+  const regraBloqueio = configBloqueio(financeiro?.bloqueio);
+  const confereParcela = regraBloqueio.ligado && regraBloqueio.equipe && leParcelas(appUser);
+  const { titulos: vencidos, erro: vencidosErro } = useTitulosVencidos({
+    db, hoje, dono: donoFiltro(appUser, 'financeiro'), active: confereParcela && podeMarcar, comTeste: true,
+  });
+  const devendo = useMemo(() => vencidasPorCliente(vencidos, hoje), [vencidos, hoje]);
+  const lendoParcelas = confereParcela && !vencidos && !vencidosErro;
+  const comBloqueio = (lead, sit) => {
+    if (!sit.pode && sit.motivo !== 'limite' && !SEM_SALDO.has(sit.motivo)) return sit;
+    const b = bloqueioDoCliente({ maisAntiga: devendo.get(lead.id)?.maisAntiga, lead, config: financeiro, hoje });
+    return travaEm(b, 'equipe', financeiro) ? { pode: false, motivo: 'bloqueado', texto: textoDoBloqueio(b) } : sit;
+  };
+
   const saldoDo = (leadId, docs) => saldoDeReposicao({ leadId, modalidadeId: aula.modalidadeId, dia: aula.dia, contratos, planos, docs, grades, fixos });
   const situacao = (leadId, saldo) => (tela === 'fila'
     ? situacaoParaFila({ aula, aluno: { leadId }, contratos, planos, aulas, modalities, agora: agoraT, saldo })
@@ -202,11 +225,11 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     ? `Já fez ${sit.uso} de ${sit.limite} nesta semana.${ja ? '' : ' Escolha para conferir os créditos.'}`
     : sit.texto);
   const resultados = buscando
-    ? searchPeople(candidates, busca, { limit: 8, include: isClientLead }).results.map(({ lead }) => ({ lead, sit: situacao(lead.id) }))
+    ? searchPeople(candidates, busca, { limit: 8, include: isClientLead }).results.map(({ lead }) => ({ lead, sit: comBloqueio(lead, situacao(lead.id)) }))
     : [];
   const lidos = escolhido && creditos?.leadId === escolhido.id ? creditos : null;
   const saldoEsc = lidos?.docs ? saldoDo(escolhido.id, lidos.docs) : undefined;
-  const sitEsc = escolhido ? situacao(escolhido.id, saldoEsc) : null;
+  const sitEsc = escolhido ? comBloqueio(escolhido, situacao(escolhido.id, saldoEsc)) : null;
   const conferindo = sitEsc?.motivo === 'limite' && !lidos?.erro;
   const erroCreditos = sitEsc?.motivo === 'limite' && Boolean(lidos?.erro);
   const reposicao = tela === 'marcar' && sitEsc?.pode && sitEsc.motivo === 'reposicao';
@@ -287,8 +310,14 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
     }
   }
 
+  // Com o bloqueio ligado, ninguém entra antes de as parcelas chegarem.
+  const esperandoParcelas = () => {
+    if (lendoParcelas) setMsg({ texto: 'Conferindo as parcelas. Tente de novo em instantes.', erro: true });
+    return lendoParcelas;
+  };
+
   function marcar() {
-    if (gravando) return;
+    if (gravando || esperandoParcelas()) return;
     const aluno = { leadId: escolhido?.id, nome: escolhido?.name ?? null };
     if (comExcecao) {
       const motivo = motivoExc.trim();
@@ -329,7 +358,7 @@ export function AulaGaveta({ aula, grade, grades = [], aulas, fixos, contratos, 
   }
 
   function porNaFila() {
-    if (gravando || !alunoPode) return;
+    if (gravando || !alunoPode || esperandoParcelas()) return;
     const aluno = { leadId: escolhido.id, nome: escolhido.name ?? null };
     gravar(
       () => entrarNaFila({ db, appUser, aula, grade, aluno, agora: new Date(), fora }),

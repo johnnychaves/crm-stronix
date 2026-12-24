@@ -8,6 +8,8 @@ import { colecaoDaAcademia } from './_catracaBase.js';
 import { somarDias } from '../src/lib/faltosos/dias.js';
 import { docDaAula, horarioParaLer, montarLido } from '../src/lib/agenda/reservas.js';
 import { ehGradeDeAula } from '../src/lib/agenda/grades.js';
+import { configBloqueio } from '../src/lib/financeiro/config.js';
+import { bloqueioDoCliente, travaEm, vencidasPorCliente } from '../src/lib/bloqueioInadimplencia.js';
 
 const COL = Object.freeze({
   LEADS: 'stronix_leads',
@@ -18,6 +20,8 @@ const COL = Object.freeze({
   PLANOS: 'stronix_planos',
   MODALIDADES: 'stronix_modalities',
   PRESENCAS: 'stronix_presencas',
+  TITULOS: 'stronix_titulos',
+  CONFIG: 'stronix_config',
 });
 const IN_MAX = 30;
 
@@ -27,7 +31,19 @@ const col = (tenantId, nome) => colecaoDaAcademia(tenantId, nome);
 // O aluno ({ id, name }) ou null.
 export async function lerAluno(tenantId, leadId) {
   const snap = await col(tenantId, COL.LEADS).doc(leadId).get();
-  return snap.exists ? { id: snap.id, name: snap.data()?.name ?? null } : null;
+  return snap.exists ? { id: snap.id, name: snap.data()?.name ?? null, bloqueioLiberado: snap.data()?.bloqueioLiberado ?? null } : null;
+}
+
+// O bloqueio por inadimplência vale para o aluno marcar aula pelo app hoje? As
+// parcelas dele só são lidas com o bloqueio ligado para o app.
+export async function lerBloqueioNoApp(tenantId, aluno, hoje) {
+  const snap = await col(tenantId, COL.CONFIG).doc('financeiro').get();
+  const config = snap.exists ? snap.data() : null;
+  const regra = configBloqueio(config?.bloqueio);
+  if (!regra.ligado || !regra.app) return false;
+  const titulos = docs(await col(tenantId, COL.TITULOS).where('leadId', '==', aluno.id).get());
+  const maisAntiga = vencidasPorCliente(titulos, hoje).get(aluno.id)?.maisAntiga;
+  return travaEm(bloqueioDoCliente({ maisAntiga, lead: aluno, config, hoje }), 'app', config);
 }
 
 // As aulas gravadas em que o aluno tem reserva (o alunoIds guarda também as
