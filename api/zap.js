@@ -78,6 +78,7 @@ import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
 import { handleAulaPresenca } from './_aulaPresenca.js';
 import { handleMensagensZap } from './_mensagensZap.js';
+import { handleClube, handleClubeDiario } from './_clube.js';
 import { handleNotaAviso, handleNotaFiscal, handleNotasHora } from './_notaFiscal.js';
 import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
@@ -227,6 +228,8 @@ export default withSentry(async function handler(req, res) {
   if (req.method === 'GET' && req.query?.acao === 'mensagens-hora') return handleMensagensHora(req, res);
   // E as notas fiscais de serviço, também de hora em hora (api/_notaFiscal.js).
   if (req.method === 'GET' && req.query?.acao === 'notas-hora') return handleNotasHora(req, res);
+  // E os pontos do Clube de recompensas, uma vez por dia (api/_clube.js).
+  if (req.method === 'GET' && req.query?.acao === 'clube-diario') return handleClubeDiario(req, res);
 
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido' });
@@ -301,6 +304,9 @@ async function handlePost(req, res) {
   // As ações nota-* são da nota fiscal de serviço (equipe logada, pelo ID
   // token). Quem as atende é o api/_notaFiscal.js.
   if (typeof action === 'string' && action.startsWith('nota-')) return handleNotaFiscal(req, res);
+  // As ações clube-* são do Clube de recompensas (equipe logada, pelo ID token).
+  // Quem as atende é o api/_clube.js.
+  if (typeof action === 'string' && action.startsWith('clube-')) return handleClube(req, res);
   // As ações aula-* são da confirmação de presença pela Agenda (equipe logada,
   // pelo ID token). Quem as atende é o api/_aulaPresenca.js.
   if (typeof action === 'string' && action.startsWith('aula-')) return handleAulaPresenca(req, res);

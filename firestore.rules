@@ -1168,7 +1168,11 @@ service cloud.firestore {
         || (id == 'metas' && pode(appId, ['cfg.metas']))
         || (id == 'financeiro' && pode(appId, ['cfg.contratos']))
         || (id == 'carreira' && pode(appId, ['carreira.equipe']))
-        || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']));
+        || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']))
+        // O Clube de recompensas: quem cuida dele muda os pontos, o Pix e os
+        // prazos, mas ligar e desligar é só do gestor (o isAdmin, acima).
+        || (id == 'clube' && resource != null && request.resource != null && pode(appId, ['clube.montar'])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ligada', 'desde', 'desligadaEm']));
     }
 
     // Config geral da academia (doc único "general"). O id "comissoes" tem
@@ -1963,6 +1967,52 @@ service cloud.firestore {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && (pode(appId, ['carreira.equipe', 'pesquisas.montar'])
           || (daAula(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
+      allow write: if false;
+    }
+
+    // Clube de recompensas (Johnny, 23/12/2026; proposta
+    // https://claude.ai/artifact/NtGJa3x7g4CacoyNtZnaWA). Só com o módulo da
+    // STRONIX. Os prêmios: lê quem entrega ou cuida do clube, grava quem cuida
+    // (clube.montar). O documento guarda só o que mudou no prêmio pronto, então
+    // cada campo é conferido quando existe. Ninguém apaga: tirar do clube é a
+    // marca `excluido`, e o código já trocado continua valendo. O
+    // src/lib/__tests__/clubeRules.test.js lê estes blocos.
+    function veClube(appId) {
+      return podePadrao(appId, ['clube.entregar', 'clube.montar']) && !professorDeFabrica(appId)
+        && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+    }
+
+    function premioDoClubeOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nome', 'sub', 'pontos', 'estoque', 'desenho', 'retirar', 'ativo', 'excluido', 'atualizadoPorId', 'atualizadoEm'])
+        && d.get('nome', 'x') is string && d.get('nome', 'x').size() >= 1 && d.get('nome', 'x').size() <= 40
+        && d.get('sub', '') is string && d.get('sub', '').size() <= 60
+        && d.get('retirar', '') is string && d.get('retirar', '').size() <= 120
+        && d.get('desenho', '') is string && d.get('desenho', '').size() <= 20
+        && d.get('pontos', 1) is int && d.get('pontos', 1) >= 1 && d.get('pontos', 1) <= 100000
+        && (d.get('estoque', null) == null || (d.estoque is int && d.estoque >= 0 && d.estoque <= 9999))
+        && d.get('ativo', true) is bool
+        && d.get('excluido', false) is bool
+        && d.atualizadoEm == request.time;
+    }
+
+    match /artifacts/{appId}/public/data/stronix_clube_premios/{id} {
+      allow read: if veClube(appId);
+      allow create, update: if pode(appId, ['clube.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && premioDoClubeOk();
+      allow delete: if false;
+    }
+
+    // Os códigos trocados e o Pix das indicações: a tela lê, e só o servidor
+    // grava (api/_clubeDados.js), pelo Admin SDK. Os pontos de cada aluno
+    // (stronix_clube_pontos) e a soma deles (stronix_clube_estado) não têm
+    // regra de propósito: o navegador não lê nem grava.
+    match /artifacts/{appId}/public/data/stronix_clube_resgates/{id} {
+      allow read: if veClube(appId);
+      allow write: if false;
+    }
+    match /artifacts/{appId}/public/data/stronix_clube_pix/{id} {
+      allow read: if veClube(appId);
       allow write: if false;
     }
 

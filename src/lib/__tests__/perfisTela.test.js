@@ -30,7 +30,7 @@ describe('o mapa das áreas', () => {
 
 describe('o resumo do perfil', () => {
   it('conta as áreas ligadas, o Atende leads, o alcance e o Coach', () => {
-    expect(resumoDoPerfil(professor)).toEqual({ ligadas: 3, total: 14, atende: false, soOsDele: false, coach: 'Professor' });
+    expect(resumoDoPerfil(professor)).toEqual({ ligadas: 3, total: 15, atende: false, soOsDele: false, coach: 'Professor' });
     expect(resumoDoPerfil({ ...consultor, alcance: { financeiro: 'meu' } })).toMatchObject({ atende: true, soOsDele: true, coach: 'Sem acesso' });
   });
 

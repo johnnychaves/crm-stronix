@@ -55,6 +55,7 @@ describe('as regras conferem as permissões do perfil', () => {
     ['stronix_nps_pesquisas', ['pesquisas.montar']],
     ['stronix_nps_respostas', ['pesquisas.montar']],
     ['stronix_nps_totais', ['carreira.equipe', 'pesquisas.montar']],
+    ['stronix_clube_premios', ['clube.montar']],
     ['stronix_professores', ['carreira.equipe', 'cfg.equipe', 'pesquisas.montar']],
     ['stronix_equipe', ['cfg.equipe']],
     ['stronix_catraca_vinculos', ['cfg.conexoes']],
@@ -70,7 +71,7 @@ describe('as regras conferem as permissões do perfil', () => {
 
   it('cada documento de configuração tem a permissão dele (podeConfig)', () => {
     const fn = RULES.slice(RULES.indexOf('function podeConfig(appId, id)'), RULES.indexOf('match /artifacts/{appId}/public/data/stronix_config/{id}'));
-    for (const p of ['cfg.contratos', 'cfg.crm', 'cfg.diaadia', 'cfg.metas', 'carreira.equipe', 'faltosos.importar']) expect(chamadas(fn)).toContain(p);
+    for (const p of ['cfg.contratos', 'cfg.crm', 'cfg.diaadia', 'cfg.metas', 'carreira.equipe', 'faltosos.importar', 'clube.montar']) expect(chamadas(fn)).toContain(p);
     expect(blocoDe('stronix_config')).toContain("podeConfig(appId, id)");
   });
 

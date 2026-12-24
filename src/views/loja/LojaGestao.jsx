@@ -1,4 +1,4 @@
-import { ArrowRight, ClipboardList, ReceiptText } from 'lucide-react';
+import { ArrowRight, ClipboardList, Gift, ReceiptText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
@@ -9,6 +9,7 @@ import { configNotaFiscal } from '../../lib/notaFiscal/config.js';
 import { gravarConfigNota } from '../../lib/notaFiscalWrites.js';
 import { hrefFor } from '../../lib/routes.js';
 import { ChaveDasPesquisas } from './ChaveDasPesquisas.jsx';
+import { ChaveDoClube } from './ChaveDoClube.jsx';
 import { ChaveDaEmissao, SituacaoDaNota } from './EmissaoDaNota.jsx';
 import { BOTAO_DA_LOJA, LINK_DA_LOJA } from './lojaEstilos.js';
 import { CartaoDoProduto, HeroDaLoja } from './LojaPartes.jsx';
@@ -16,13 +17,13 @@ import { NotaFiscalPagina } from './NotaFiscalPagina.jsx';
 
 // A Loja da STRONIX Gestão (Johnny, 22/12/2026: "dentro de loja, tu deixa a
 // parte de desligar e ligar, que fica mais prático para o gestor"): as
-// Pesquisas dos alunos, só com a chave, e a nota fiscal de serviço, com a chave
-// no cartão e a página de configuração. As duas chegam ao vivo pelo
-// GeneralConfigContext; a do emissor é perguntada uma vez, ao abrir a Loja.
+// Pesquisas dos alunos e o Clube de recompensas, com a chave e a tela própria, e
+// a nota fiscal de serviço, com a chave no cartão e a página de configuração. As
+// três chegam ao vivo pelo GeneralConfigContext; a do emissor é perguntada uma vez, ao abrir a Loja.
 export function LojaGestao({ db, appUser, tenantId, pagina }) {
   const toast = useToast();
   const emissor = useEmissor();
-  const { financeiro: lido, pesquisas } = useGeneralConfig() ?? {};
+  const { financeiro: lido, pesquisas, clube } = useGeneralConfig() ?? {};
   const cfg = lido?.notaFiscal ?? configNotaFiscal(null);
   const gestor = isGestor(appUser);
   const vitrineHref = hrefFor(tenantId, 'loja');
@@ -53,6 +54,7 @@ export function LojaGestao({ db, appUser, tenantId, pagina }) {
         texto="Você liga, desliga e configura cada uma por aqui, num lugar só."
       />
       <CartaoDasPesquisas db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} pesquisas={pesquisas} />
+      <CartaoDoClube db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} clube={clube} />
       {aviso ?? <CartaoDoProduto
         icone={<ReceiptText size={26} aria-hidden="true" />}
         iconeClasse="bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
@@ -76,9 +78,9 @@ export function LojaGestao({ db, appUser, tenantId, pagina }) {
   );
 }
 
-const Selo = ({ ligada }) => (
+const Selo = ({ ligada, textos = ['Ligada', 'Desligada'] }) => (
   <span className={cn('whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold', ligada ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-muted text-muted-foreground')}>
-    {ligada ? 'Ligada' : 'Desligada'}
+    {textos[ligada ? 0 : 1]}
   </span>
 );
 
@@ -108,6 +110,38 @@ function CartaoDasPesquisas({ db, appUser, tenantId, gestor, pesquisas }) {
       {ligada && can(appUser, ACTIONS.PESQUISAS_MONTAR) && (
         <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
           <AppLink to={hrefFor(tenantId, 'pesquisas')} className={BOTAO_DA_LOJA}>Abrir as Pesquisas <ArrowRight className="size-4" aria-hidden="true" /></AppLink>
+        </div>
+      )}
+    </CartaoDoProduto>
+  );
+}
+
+// O Clube de recompensas do app do aluno (Johnny, 23/12/2026). Desligado, a tela
+// abre do mesmo jeito, para montar os prêmios antes de o aluno ver.
+function CartaoDoClube({ db, appUser, tenantId, gestor, clube }) {
+  const pronta = Boolean(clube?.pronta) && !clube.erro;
+  const ligada = Boolean(clube?.ligada);
+  const situacao = clube?.erro
+    ? 'Não deu para ler se o Clube está ligado. Recarregue a página.'
+    : !pronta ? 'Lendo a situação…'
+      : ligada ? 'Ligado. Os alunos veem o Clube no app.'
+        : gestor ? 'Desligado. Monte os prêmios antes e ligue quando estiver pronto.' : 'Desligado. Quem liga é o gestor.';
+  return (
+    <CartaoDoProduto
+      icone={<Gift size={26} aria-hidden="true" />}
+      iconeClasse="bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
+      nome="Clube de recompensas"
+      tipo="Pontos e prêmios, pelo app"
+      canto={pronta && (gestor ? <ChaveDoClube db={db} appUser={appUser} ligada={ligada} /> : <Selo ligada={ligada} textos={['Ligado', 'Desligado']} />)}
+      texto="O aluno indica amigos e treina, ganha pontos e troca por prêmios na recepção."
+      itens={['Pontos por indicar e pela frequência do mês, com os valores que você escolher', 'Pix para quem indica um amigo que fecha o plano de 12 meses', 'O aluno mostra um código de 4 números, e a recepção entrega']}
+      imagem="/loja/clube/clube"
+      imagemClasse="from-violet-50 to-brand-50 dark:from-violet-500/10 dark:to-brand-600/15"
+    >
+      <p role={clube?.erro ? 'alert' : undefined} className={cn('m-0 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] font-medium', ligada && 'text-emerald-700 dark:text-emerald-300', clube?.erro && 'text-rose-700 dark:text-rose-300')}>{situacao}</p>
+      {can(appUser, ACTIONS.CLUBE_ENTREGAR) && (
+        <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
+          <AppLink to={hrefFor(tenantId, 'clube', ligada ? undefined : { sub: 'premios' })} className={BOTAO_DA_LOJA}>{ligada ? 'Abrir o Clube' : 'Montar o Clube'} <ArrowRight className="size-4" aria-hidden="true" /></AppLink>
         </div>
       )}
     </CartaoDoProduto>

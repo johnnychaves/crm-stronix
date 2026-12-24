@@ -43,6 +43,8 @@ export function sidebarNav(appUser) {
     // As Pesquisas dos alunos. O App ainda junta a chave da Loja, que mora na
     // configuração da academia e não na sessão (src/lib/pesquisasLoja.js).
     pesquisas: tela('pesquisas'),
+    // O Clube de recompensas. O App junta a chave da Loja, como nas Pesquisas.
+    clube: tela('clube'),
     // A grade de horários: gestor com o módulo, ou quem tem a permissão no perfil.
     gradeHorarios: tela('gradeHorarios'),
     // Agenda da semana e Ocupação: só com o Stronix 2.0, pela permissão do perfil.
