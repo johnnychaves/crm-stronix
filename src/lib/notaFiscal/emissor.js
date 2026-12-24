@@ -65,15 +65,16 @@ export function codigoIbgeDe(corpo) {
 
 // O pedido de emissão. A competência é o dia em que o dinheiro entrou, nunca
 // depois de hoje. A hora da emissão vai dois minutos atrás, porque a prefeitura
-// recusa a nota com hora à frente do relógio dela.
-export function pedidoDaNota({ nota, tomador, config, hoje, agora }) {
+// recusa a nota com hora à frente do relógio dela. `comInscricao` false deixa a
+// inscrição municipal de fora (ver inscricaoPedida).
+export function pedidoDaNota({ nota, tomador, config, hoje, agora, comInscricao = true }) {
   const competencia = nota.emitirEm < hoje ? nota.emitirEm : hoje;
   return {
     data_emissao: horaDaEmissao(new Date(agora.getTime() - 2 * 60000)),
     data_competencia: competencia,
     codigo_municipio_emissora: Number(config.codigoMunicipio),
     cnpj_prestador: config.cnpj,
-    ...(config.inscricaoMunicipal ? { inscricao_municipal_prestador: config.inscricaoMunicipal } : {}),
+    ...(comInscricao && config.inscricaoMunicipal ? { inscricao_municipal_prestador: config.inscricaoMunicipal } : {}),
     codigo_opcao_simples_nacional: config.opcaoSimples,
     ...(config.opcaoSimples === 3 ? { regime_tributario_simples_nacional: config.regimeSimples } : {}),
     regime_especial_tributacao: 0,
@@ -114,6 +115,17 @@ export function erroDoEmissor(corpo, padrao = 'O emissor recusou a nota sem dize
     codigo: limpa(lista[0]?.codigo ?? c.codigo).slice(0, 60) || null,
     mensagem: textos.join(' ').slice(0, 300) || limpa(c.mensagem) || padrao,
   };
+}
+
+// A inscrição municipal só pode ir quando a prefeitura registrou a academia no
+// cadastro nacional de contribuintes (CNC): sem o registro a nota com ela é
+// recusada (E0120), e com o registro a nota sem ela é que é (E0116). Só a
+// resposta diz em qual caso a academia está. Devolve true quando a recusa pede a
+// inscrição, false quando pede para tirar e null quando é outro assunto.
+export function inscricaoPedida({ codigo, mensagem } = {}) {
+  if (codigo === 'E0120' || /IM do prestador não deve ser informad/i.test(mensagem || '')) return false;
+  if (codigo === 'E0116' || /A IM deve ser informada para o emitente prestador/i.test(mensagem || '')) return true;
+  return null;
 }
 
 const texto = (v, max = 500) => (v == null || v === '' ? null : String(v).slice(0, max));
