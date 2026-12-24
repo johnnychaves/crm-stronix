@@ -2,9 +2,10 @@ import { useId, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Switch } from '../../components/ui/switch.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { MINIMO_LIMITES, pixDaModalidade, PONTOS_MAX, PRAZOS_LIMITES } from '../../lib/clube/config.js';
+import { ganhoAoLigar, MINIMO_LIMITES, pixAoMudar, pixDaModalidade, PONTOS_MAX, PRAZOS_LIMITES } from '../../lib/clube/config.js';
 import { lerInteiro, lerPix, pixParaCampo, valorDosPontos } from '../../lib/clube/tela.js';
 import { salvarConfigDoClube } from '../../lib/clubeWrites.js';
+import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 import { CARTAO, ERRO } from './estilos.js';
 import { TituloDoCartao } from './partes.jsx';
 
@@ -82,7 +83,7 @@ export function ComoGanha({ db, appUser, config, modalidades, trava }) {
     }
   }
   const { ganhos, prazos } = config;
-  const ligar = (id) => (ligada) => salvar({ ganhos: { [id]: { ligada } } });
+  const ligar = (id) => (ligada) => salvar({ ganhos: { [id]: ganhoAoLigar(ganhos[id], ligada, hojeEmBrasilia(new Date())) } });
   const pontos = (id, rotulo) => (
     <Numero
       rotulo={`Pontos: ${rotulo}`} depois="pontos" valor={ganhos[id].pontos} trava={trava}
@@ -120,19 +121,20 @@ export function ComoGanha({ db, appUser, config, modalidades, trava }) {
           {!modalidades.length && <p className="m-0 border-t border-border px-6 py-6 text-[13.5px] text-muted-foreground">Cadastre as modalidades em Configurações para definir o Pix de cada uma.</p>}
           {modalidades.map((m) => {
             const p = pixDaModalidade(config, m);
+            const mudar = (novo) => salvar({ pix: { [m.id]: pixAoMudar(p, novo, hojeEmBrasilia(new Date())) } });
             return (
               <Linha
                 key={m.id} titulo={m.name} trava={trava}
                 ligada={p.ligado && p.centavos > 0}
                 onLigar={(ligado) => {
                   if (ligado && !p.centavos) { toast.warning('Diga primeiro o valor do Pix.'); return; }
-                  salvar({ pix: { [m.id]: { ligado, centavos: p.centavos } } });
+                  mudar({ ligado, centavos: p.centavos });
                 }}
               >
                 <Numero
                   rotulo={`Pix da modalidade ${m.name}`} antes="R$" valor={p.centavos} paraTexto={pixParaCampo} trava={trava} largura="w-[76px]"
                   ler={lerPix} erro="Use de R$ 0,01 a R$ 1.000."
-                  onSalvar={(centavos) => salvar({ pix: { [m.id]: { ligado: p.ligado || !p.centavos, centavos } } })}
+                  onSalvar={(centavos) => mudar({ ligado: p.ligado || !p.centavos, centavos })}
                 />
               </Linha>
             );

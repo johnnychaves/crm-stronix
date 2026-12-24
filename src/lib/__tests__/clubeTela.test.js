@@ -51,6 +51,7 @@ describe('o Pix das indicações', () => {
     expect(linhaDoPix({ ...pix, liberaEm: '2026-12-27' }, HOJE)).toBe('Libera em 27/12');
     expect(motivoDoPix(pix)).toBe('Paula Reis fechou Pilates, plano de 12 meses');
     expect(motivoDoPix({})).toBe('O amigo fechou o plano de 12 meses');
+    expect(motivoDoPix({ ...pix, meses: 24 })).toBe('Paula Reis fechou Pilates, plano de 24 meses');
     const msg = pedidoDaChave(pix, 'Mariana');
     expect(msg).toContain('Oi, Mariana!');
     expect(msg).toContain('indicou Paula,');

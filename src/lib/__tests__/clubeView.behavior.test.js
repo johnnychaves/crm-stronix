@@ -178,7 +178,7 @@ describe('como ganha', () => {
     const natacao = campo('Pix da modalidade Natação');
     await digitar(natacao, '80');
     await sair(natacao);
-    expect(w.config).toHaveBeenCalledWith({ db: {}, patch: { pix: { m2: { ligado: true, centavos: 8000 } } }, appUser: GESTOR });
+    expect(w.config).toHaveBeenCalledWith({ db: {}, patch: { pix: { m2: { ligado: true, centavos: 8000, desde: '2026-12-23' } } }, appUser: GESTOR });
   });
 
   it('quem cuida sem ser gestor espera a primeira ligada', async () => {

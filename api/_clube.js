@@ -42,6 +42,7 @@ export const CLUBE_EQUIPE_MSG = Object.freeze({
   mudou: 'A situação mudou em outra tela. Confira de novo.',
   venceu: 'Esse código já venceu. Os pontos voltam para o aluno.',
   cedo: 'Esse Pix ainda não está liberado.',
+  desfeito: 'O plano desse amigo foi desfeito, ou ele não é mais indicação desta pessoa. O Pix foi cancelado e não deve ser pago.',
   erro: 'Não deu para fazer isso agora. Tente de novo daqui a pouco.',
 });
 
@@ -96,7 +97,7 @@ export async function clubeDoDia(tenantId, agora, sobraTempo = () => true) {
   const config = await lerConfigDoClube(tenantId);
   if (!config.ligada) return null;
   const hojeDia = hojeEmBrasilia(agora);
-  const base = { tenantId, config, hojeDia, agora };
+  const base = { tenantId, config, hojeDia };
   const vencidos = await vencerCodigosDaAcademia(tenantId, hojeDia);
   let frequencia = 0;
   let emDia = 0;

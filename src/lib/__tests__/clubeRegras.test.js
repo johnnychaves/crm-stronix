@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clubeLigado, configDoClube, desdeAoLigar, pixDaModalidade, pixLigados } from '../clube/config.js';
+import { clubeLigado, configDoClube, contaDesde, desdeAoLigar, ganhoAoLigar, pixAoMudar, pixDaModalidade, pixLigados } from '../clube/config.js';
 import { camposDoPremio, DESENHOS, PREMIOS_PRONTOS, premiosDe, premiosDoApp, problemaDoPremio, rascunhoDe, RASCUNHO_NOVO } from '../clube/premios.js';
 import {
   bloqueioDe, codigoLivre, devolver, diasNoMes, extratoDe, gastar, mesAnterior, novaEntrada, resgateVenceu, saldoDe, vencimentosDe,
@@ -14,7 +14,7 @@ describe('clube: configuração', () => {
   it('sem documento é desligado e tem os valores aprovados', () => {
     const c = configDoClube(null);
     expect(c.ligada).toBe(false);
-    expect(c.ganhos).toEqual({
+    expect(c.ganhos).toMatchObject({
       primeiraAula: { ligada: true, pontos: 50 }, fechouPlano: { ligada: true, pontos: 200 },
       frequencia: { ligada: true, pontos: 20, minimo: 12 }, emDia: { ligada: false, pontos: 10 },
     });
@@ -25,10 +25,28 @@ describe('clube: configuração', () => {
     expect(clubeLigado({ ligada: 'sim', desde: HOJE })).toBe(false);
     expect(clubeLigado({ ligada: true, desde: HOJE })).toBe(true);
   });
+  it('ligar guarda o dia; desligar e trocar o valor não mexem nele', () => {
+    expect(ganhoAoLigar({ ligada: false }, true, HOJE)).toEqual({ ligada: true, desde: HOJE });
+    expect(ganhoAoLigar({ ligada: true }, false, HOJE)).toEqual({ ligada: false, desligadaEm: HOJE });
+    const ligado = { ligado: true, centavos: 5000 };
+    expect(pixAoMudar(ligado, { ligado: true, centavos: 6000 }, HOJE)).toEqual({ ligado: true, centavos: 6000 });
+    expect(pixAoMudar(ligado, { ligado: false, centavos: 5000 }, HOJE)).toEqual({ ligado: false, centavos: 5000, desligadaEm: HOJE });
+    expect(pixAoMudar({ ligado: false, centavos: 5000 }, ligado, HOJE)).toEqual({ ...ligado, desde: HOJE });
+    expect(pixAoMudar({ ligado: false, centavos: 0 }, ligado, HOJE)).toEqual({ ...ligado, desde: HOJE });
+    const c = configDoClube({ ligada: true, desde: '2026-12-01', ganhos: { emDia: { ligada: true, desde: '2026-12-10' } } });
+    expect(contaDesde(c, c.ganhos.emDia)).toBe('2026-12-10');
+    expect(contaDesde(c, c.ganhos.frequencia)).toBe('2026-12-01');
+  });
+  it('desligar sem querer e ligar no mesmo dia não perde a contagem do mês', () => {
+    const c = configDoClube({ ligada: true, desde: '2026-12-01', ganhos: { frequencia: { ligada: false, desligadaEm: HOJE } }, pix: { m1: { ligado: false, centavos: 5000, desligadaEm: HOJE } } });
+    expect(ganhoAoLigar(c.ganhos.frequencia, true, HOJE)).toEqual({ ligada: true });
+    expect(pixAoMudar(c.pix.m1, { ligado: true, centavos: 5000 }, HOJE)).toEqual({ ligado: true, centavos: 5000 });
+    expect(ganhoAoLigar(c.ganhos.frequencia, true, '2027-01-10')).toEqual({ ligada: true, desde: '2027-01-10' });
+  });
   it('valor fora do limite cai no padrão', () => {
     const c = configDoClube({ ganhos: { primeiraAula: { pontos: -5 }, frequencia: { minimo: 90, pontos: 1.5 } }, prazos: { meses: 0 } });
     expect(c.ganhos.primeiraAula.pontos).toBe(50);
-    expect(c.ganhos.frequencia).toEqual({ ligada: true, pontos: 20, minimo: 12 });
+    expect(c.ganhos.frequencia).toMatchObject({ ligada: true, pontos: 20, minimo: 12 });
     expect(c.prazos.meses).toBe(12);
   });
   it('o Pix nasce pelo nome da modalidade, e o gravado vence', () => {
@@ -201,8 +219,8 @@ describe('clube: amigos', () => {
     const a = acertoDoAmigo({ ...base, fatos: cheio });
     expect(a.criar.map((c) => [c.id, c.dados.pontos, c.dados.venceEm])).toEqual([['aula_f1', 50, '2027-12-09'], ['plano_f1', 200, '2027-12-10']]);
     const gravados = { aula_f1: { pontos: 50, restam: 50 }, plano_f1: { pontos: 200, restam: 120 } };
-    expect(acertoDoAmigo({ ...base, fatos: cheio, gravados })).toEqual({ criar: [], tirar: [] });
-    expect(acertoDoAmigo({ ...base, fatos: vazio, gravados })).toEqual({ criar: [], tirar: ['aula_f1'] });
+    expect(acertoDoAmigo({ ...base, fatos: cheio, gravados })).toEqual({ criar: [], tirar: [], passar: [] });
+    expect(acertoDoAmigo({ ...base, fatos: vazio, gravados })).toEqual({ criar: [], tirar: ['aula_f1'], passar: [] });
     const semAula = configDoClube({ ligada: true, desde: '2026-12-01', ganhos: { primeiraAula: { ligada: false } } });
     expect(acertoDoAmigo({ ...base, config: semAula, fatos: cheio }).criar.map((c) => c.id)).toEqual(['plano_f1']);
   });

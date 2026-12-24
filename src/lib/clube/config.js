@@ -54,6 +54,8 @@ const inteiro = (v, min, max, padrao) => (Number.isInteger(v) && v >= min && v <
 
 const ganho = (dados, padrao) => ({
   ligada: typeof dados?.ligada === 'boolean' ? dados.ligada : padrao.ligada,
+  desde: diaValido(dados?.desde) ? dados.desde : null,
+  desligadaEm: diaValido(dados?.desligadaEm) ? dados.desligadaEm : null,
   pontos: inteiro(dados?.pontos, 1, PONTOS_MAX, padrao.pontos),
 });
 
@@ -66,7 +68,10 @@ export function configDoClube(dados) {
   const p = dados?.prazos || {};
   const pix = {};
   for (const [id, v] of Object.entries(dados?.pix || {})) {
-    pix[id] = { ligado: v?.ligado === true, centavos: inteiro(v?.centavos, 0, PIX_MAX_CENTAVOS, 0) };
+    pix[id] = {
+      ligado: v?.ligado === true, centavos: inteiro(v?.centavos, 0, PIX_MAX_CENTAVOS, 0),
+      desde: diaValido(v?.desde) ? v.desde : null, desligadaEm: diaValido(v?.desligadaEm) ? v.desligadaEm : null,
+    };
   }
   return {
     ligada: clubeLigado(dados),
@@ -92,6 +97,25 @@ export function configDoClube(dados) {
 
 // O Pix de uma modalidade: o gravado ou, sem ele, o padrão pelo nome.
 export const pixDaModalidade = (config, modalidade) => config?.pix?.[modalidade?.id] ?? pixPadrao(modalidade);
+
+// Cada regra guarda o dia em que ligou, e só vale o que aconteceu dele em
+// diante: ligar um ganho hoje não paga o que é de antes. Sem o dia, ela está
+// ligada desde que o clube começou.
+export const regraValeNoDia = (regra, dia) => Boolean(dia) && (!regra?.desde || dia >= regra.desde);
+// O primeiro dia que conta para uma regra: o do clube ou, se ligou depois, o dela.
+export const contaDesde = (config, regra) => [config?.desde, regra?.desde].filter(Boolean).sort().at(-1) ?? null;
+
+// Desligar e ligar no mesmo dia (toque sem querer) não recomeça a contagem.
+const recomeca = (regra, hojeDia) => (regra?.desligadaEm === hojeDia ? {} : { desde: hojeDia });
+// O que gravar ao ligar ou desligar um ganho.
+export const ganhoAoLigar = (regra, ligada, hojeDia) => (ligada ? { ligada: true, ...recomeca(regra, hojeDia) } : { ligada: false, desligadaEm: hojeDia });
+// O que gravar ao mexer no Pix de uma modalidade. O dia só muda quando ele
+// passa de desligado para ligado: trocar o valor não recomeça a contagem.
+export function pixAoMudar(antes, { ligado, centavos }, hojeDia) {
+  const valia = antes.ligado && antes.centavos > 0;
+  const vale = ligado && centavos > 0;
+  return { ligado, centavos, ...(vale && !valia ? recomeca(antes, hojeDia) : {}), ...(valia && !vale ? { desligadaEm: hojeDia } : {}) };
+}
 
 // Os valores de Pix que o app mostra, do maior para o menor.
 export const pixLigados = (config, modalidades) => (modalidades || [])

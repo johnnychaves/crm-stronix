@@ -50,6 +50,10 @@ const cliente = (nome, over = {}) => ({
   name: nome, lifecycleBucket: 'cliente', createdAt: instante('2025-01-10'), currentContractId: `c-${nome}`, currentContractStatus: 'ativo',
   currentContractStartsAt: instante('2026-06-01'), currentContractEndsAt: instante('2027-06-01'), ...over,
 });
+// O contrato de quem é cliente, valendo de junho de 2026 a junho de 2027.
+const contratoDe = (leadId, over = {}) => por('stronix_contratos', `k-${leadId}`, {
+  leadId, planId: 'func12', status: 'ativo', startsAt: instante('2026-06-01'), endsAt: instante('2027-06-01'), createdAt: instante('2026-06-01'), ...over,
+});
 const entrada = (over = {}) => ({ tipo: 'plano', leadId: 'ana', pontos: 200, restam: 200, dia: '2027-01-15', venceEm: '2028-01-15', ...over });
 // O Beto, indicado pela Ana, que fez a aula, comprou 12 meses e pagou.
 function betoFechou() {
@@ -72,6 +76,7 @@ beforeEach(() => {
   por('stronix_modalities', 'func', { name: 'Funcional' });
   por('stronix_planos', 'func12', { name: 'Move', modalityIds: ['func'], durationMonths: 12 });
   por('stronix_leads', 'ana', cliente('Ana Lima'));
+  contratoDe('ana');
 });
 afterEach(() => vi.useRealTimers());
 
@@ -216,9 +221,11 @@ describe('a recepção', () => {
   });
 
   it('o Pix só se marca pago depois de liberado, e só por quem monta o clube', async () => {
-    por(PIX, 'beto', { leadId: 'ana', status: 'a_pagar', valorCentavos: 10000, liberaEm: '2027-02-11', pagoEm: null });
+    vi.setSystemTime(instante('2027-02-09'));
+    betoFechou();
+    await app('coach-clube');
     expect((await equipe('clube-pix-pago', { id: 'beto' })).corpo.error).toBe('cedo');
-    vi.setSystemTime(instante('2027-02-11'));
+    vi.setSystemTime(instante(HOJE));
     ctx.membro = { id: 'u1', name: 'Leo', role: 'consultor' };
     expect((await equipe('clube-pix-pago', { id: 'beto' })).status).toBe(403);
     ctx.membro = { id: 'u1', name: 'Rita', role: 'admin' };
@@ -246,8 +253,8 @@ describe('a tarefa da manhã', () => {
     por('stronix_presencas', 'ana_2027-01', { leadId: 'ana', mes: '2027-01', dias: dias('2027-01', 12) });
     por('stronix_presencas', 'bia_2027-01', { leadId: 'bia', mes: '2027-01', dias: dias('2027-01', 11) });
     por('stronix_presencas', 'edu_2027-01', { leadId: 'edu', mes: '2027-01', dias: dias('2027-01', 20) });
-    por('stronix_leads', 'bia', cliente('Bia'));
-    por('stronix_leads', 'edu', cliente('Edu', { currentContractStatus: 'cancelado' }));
+    contratoDe('bia');
+    contratoDe('edu', { status: 'cancelado', cancelledAt: instante('2026-12-20') });
     expect(await rodar('2027-02-01')).toMatchObject({ frequencia: 1, emDia: 0, pontos: 20 });
     expect(await rodar('2027-02-02')).toMatchObject({ frequencia: 0, pontos: 20 });
     expect(doc(PONTOS, 'freq_ana_2027-01')).toMatchObject({ pontos: 20, restam: 20, dia: '2027-02-01' });
@@ -264,6 +271,7 @@ describe('a tarefa da manhã', () => {
   it('mensalidade em dia só com a regra ligada e sem parcela vencida', async () => {
     por('stronix_config', 'clube', { ligada: true, desde: '2027-01-05', ganhos: { emDia: { ligada: true, pontos: 10 } } });
     por('stronix_leads', 'bia', cliente('Bia'));
+    contratoDe('bia');
     por('stronix_titulos', 'tv', { leadId: 'bia', status: 'aberto', vencimento: '2027-01-20', valorCentavos: 1000 });
     expect(await rodar('2027-02-01')).toMatchObject({ emDia: 1, pontos: 10 });
   });
@@ -288,5 +296,151 @@ describe('a tarefa da manhã', () => {
     por('stronix_config', 'clube', { ligada: false });
     expect(await chamar('Bearer segredo')).toEqual({ status: 200, corpo: { ok: true, ligadas: 0, falharam: 0 } });
     expect(doc('stronix_clube_estado', 'estado')).toBeUndefined();
+  });
+});
+
+// O code review de 24/12/2026: cada teste segura um dos pontos achados.
+describe('o que o code review achou', () => {
+  const rodar = async (dia, sobra) => { vi.setSystemTime(instante(dia)); return clubeDoDia(ACAD, new Date(), sobra); };
+  const ligado = (mais) => por('stronix_config', 'clube', { ligada: true, desde: '2027-01-05', ...mais });
+  const treinou = (leadId, n = 15) => por('stronix_presencas', `${leadId}_2027-01`, {
+    leadId, mes: '2027-01', dias: Object.fromEntries(Array.from({ length: n }, (_, i) => [`2027-01-${String(i + 6).padStart(2, '0')}`, {}])),
+  });
+
+  it('aumentar o prazo do Pix não desfaz a venda que já tinha passado do prazo', async () => {
+    betoFechou();
+    await app('coach-clube');
+    por('stronix_contratos', 'cb', { ...doc('stronix_contratos', 'cb'), status: 'cancelado', cancelledAt: instante('2027-02-20') });
+    ligado({ prazos: { diasPix: 30 } });
+    vi.setSystemTime(instante('2027-02-21'));
+    expect((await app('coach-clube')).corpo.pontos).toBe(250);
+    expect(doc(PIX, 'beto')).toMatchObject({ status: 'a_pagar', liberaEm: '2027-02-10' });
+  });
+
+  it('sem tempo para todos, o dia seguinte continua de onde parou', async () => {
+    for (const quem of ['ana', 'bia', 'caio']) {
+      por('stronix_leads', quem, cliente(quem));
+      por('stronix_leads', `amigo-${quem}`, { name: 'Amigo', referredById: quem, createdAt: instante('2027-02-01') });
+      por('stronix_aulas', `aula-${quem}`, { leadId: `amigo-${quem}`, status: 'attended', scheduledFor: instante('2027-02-02') });
+    }
+    const umPorDia = () => { let n = 0; return () => { n += 1; return n === 1; }; };
+    for (const dia of ['2027-02-10', '2027-02-11', '2027-02-12']) {
+      expect((await rodar(dia, umPorDia())).indicacoes).toEqual({ alunos: 1, faltaram: 2 });
+    }
+    for (const quem of ['ana', 'bia', 'caio']) expect(doc(PONTOS, `aula_amigo-${quem}`)).toMatchObject({ leadId: quem });
+  });
+
+  it('o amigo que passa para outra pessoa leva os pontos e o Pix, e o que foi gasto fica', async () => {
+    betoFechou();
+    await app('coach-clube');
+    por(PONTOS, 'aula_beto', { ...doc(PONTOS, 'aula_beto'), restam: 10 });
+    por('stronix_leads', 'bia', cliente('Bia Melo'));
+    por('stronix_leads', 'beto', { ...doc('stronix_leads', 'beto'), referredById: 'bia' });
+    const { corpo } = await app('coach-clube', { leadId: 'bia' });
+    expect(corpo).toMatchObject({ pontos: 200, amigos: [{ id: 'beto', pix: { status: 'a_pagar' } }] });
+    expect(doc(PONTOS, 'plano_beto')).toMatchObject({ leadId: 'bia', restam: 200 });
+    expect(doc(PONTOS, 'aula_beto')).toMatchObject({ leadId: 'ana', restam: 10 });
+    expect(doc(PIX, 'beto')).toMatchObject({ leadId: 'bia', leadNome: 'Bia Melo' });
+    expect((await app('coach-clube')).corpo).toMatchObject({ pontos: 10, amigos: [] });
+  });
+
+  it('quem recebe o amigo depois não vê o Pix que já foi pago para o outro', async () => {
+    betoFechou();
+    await app('coach-clube');
+    por(PIX, 'beto', { ...doc(PIX, 'beto'), status: 'pago', pagoEm: HOJE });
+    por('stronix_leads', 'bia', cliente('Bia Melo'));
+    por('stronix_leads', 'beto', { ...doc('stronix_leads', 'beto'), referredById: 'bia' });
+    expect((await app('coach-clube', { leadId: 'bia' })).corpo.amigos[0].pix).toBeNull();
+    expect(doc(PIX, 'beto')).toMatchObject({ leadId: 'ana', status: 'pago' });
+  });
+
+  it('tirar o "Indicado por" tira os pontos que ninguém gastou', async () => {
+    betoFechou();
+    await app('coach-clube');
+    por('stronix_leads', 'beto', { ...doc('stronix_leads', 'beto'), referredById: null });
+    expect((await app('coach-clube')).corpo).toMatchObject({ pontos: 0, amigos: [] });
+  });
+
+  it('o amigo que já rendeu tudo não é lido de novo de manhã, mas o Pix no prazo é', async () => {
+    betoFechou();
+    await rodar('2027-02-04');
+    por('stronix_titulos', 't1', { ...doc('stronix_titulos', 't1'), status: 'aberto', recebimento: null });
+    await rodar('2027-02-05');
+    expect(doc(PIX, 'beto').status).toBe('cancelado');
+    expect(doc(PONTOS, 'plano_beto')).toBeUndefined();
+  });
+
+  it('mensalidade em dia olha a virada do mês, e só credita quem já era aluno', async () => {
+    ligado({ ganhos: { emDia: { ligada: true, pontos: 10 } } });
+    for (const quem of ['bia', 'caio', 'duda']) por('stronix_leads', quem, cliente(quem));
+    // A Bia devia na virada e pagou no dia 1º, antes de a tarefa rodar.
+    contratoDe('bia');
+    por('stronix_titulos', 'tb', { leadId: 'bia', status: 'pago', vencimento: '2027-01-20', recebimento: { data: '2027-02-01' } });
+    // O Caio matriculou depois da virada.
+    contratoDe('caio', { startsAt: instante('2027-02-01'), endsAt: instante('2028-02-01') });
+    // A parcela da Duda vence depois da virada: ela virou o mês em dia.
+    contratoDe('duda');
+    por('stronix_titulos', 'td', { leadId: 'duda', status: 'aberto', vencimento: '2027-02-01' });
+    expect(await rodar('2027-02-02')).toMatchObject({ emDia: 2 });
+    expect(doc(PONTOS, 'emdia_ana_2027-01')).toBeTruthy();
+    expect(doc(PONTOS, 'emdia_duda_2027-01')).toBeTruthy();
+  });
+
+  it('quem trocou o vencimento depois da virada não entra na rodada do dia seguinte', async () => {
+    ligado({ ganhos: { emDia: { ligada: true, pontos: 10 } } });
+    por('stronix_titulos', 'ta', { leadId: 'ana', status: 'aberto', vencimento: '2027-01-20' });
+    expect(await rodar('2027-02-01')).toMatchObject({ emDia: 0 });
+    por('stronix_titulos', 'ta', { leadId: 'ana', status: 'aberto', vencimento: '2027-02-20' });
+    expect(await rodar('2027-02-02')).toMatchObject({ emDia: 0 });
+    expect(doc(PONTOS, 'emdia_ana_2027-01')).toBeUndefined();
+  });
+
+  it('a regra ligada nos primeiros dias do mês não paga o mês de antes', async () => {
+    treinou('ana');
+    ligado({ ganhos: { emDia: { ligada: true, pontos: 10, desde: '2027-02-02' }, frequencia: { ligada: true, pontos: 20, minimo: 12, desde: '2027-02-02' } } });
+    expect(await rodar('2027-02-03')).toMatchObject({ emDia: 0, frequencia: 0 });
+    // Ligada no meio do mês, só contam os treinos dali em diante.
+    ligado({ ganhos: { frequencia: { ligada: true, pontos: 20, minimo: 12, desde: '2027-01-10' } } });
+    expect(await rodar('2027-02-04')).toMatchObject({ frequencia: 0 });
+    ligado({ ganhos: { frequencia: { ligada: true, pontos: 20, minimo: 11, desde: '2027-01-10' } } });
+    expect(await rodar('2027-02-05')).toMatchObject({ frequencia: 1 });
+  });
+
+  it('a frequência olha o plano do mês treinado, e não o do dia da tarefa', async () => {
+    for (const quem of ['bia', 'caio']) treinou(quem);
+    // O plano da Bia acabou no fim de janeiro; o do Caio só começou em fevereiro.
+    contratoDe('bia', { endsAt: instante('2027-01-31') });
+    contratoDe('caio', { startsAt: instante('2027-02-01') });
+    expect(await rodar('2027-02-02')).toMatchObject({ frequencia: 1 });
+    expect(doc(PONTOS, 'freq_bia_2027-01')).toBeTruthy();
+  });
+
+  it('ligar um ganho ou um Pix depois não paga o que já tinha acontecido', async () => {
+    betoFechou();
+    ligado({ ganhos: { primeiraAula: { ligada: true, pontos: 50, desde: '2027-02-09' }, fechouPlano: { ligada: true, pontos: 200, desde: '2027-02-03' } }, pix: { func: { ligado: true, centavos: 10000, desde: '2027-02-09' } } });
+    expect((await app('coach-clube')).corpo.pontos).toBe(200);
+    expect(doc(PONTOS, 'aula_beto')).toBeUndefined();
+    expect(doc(PIX, 'beto')).toBeUndefined();
+  });
+
+  it('o código entregue não volta como novo quando o app repete o pedido', async () => {
+    por(PONTOS, 'e2', entrada());
+    await trocar();
+    await equipe('clube-entregar', { id: PEDIDO });
+    expect(await trocar()).toMatchObject({ status: 409, corpo: { error: 'pedido' } });
+    expect(doc(PONTOS, 'e2').restam).toBe(150);
+  });
+
+  it('o Pix da venda desfeita, ou do amigo que saiu, não se paga', async () => {
+    betoFechou();
+    await app('coach-clube');
+    por('stronix_titulos', 't1', { ...doc('stronix_titulos', 't1'), status: 'aberto', recebimento: null });
+    expect((await equipe('clube-pix-pago', { id: 'beto' }))).toMatchObject({ status: 409, corpo: { error: 'desfeito' } });
+    expect(doc(PIX, 'beto').status).toBe('cancelado');
+    betoFechou();
+    await app('coach-clube');
+    expect(doc(PIX, 'beto').status).toBe('a_pagar');
+    por('stronix_leads', 'beto', { ...doc('stronix_leads', 'beto'), referredById: null });
+    expect((await equipe('clube-pix-pago', { id: 'beto' })).corpo.error).toBe('desfeito');
   });
 });
