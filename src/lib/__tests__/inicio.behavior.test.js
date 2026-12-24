@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // O Início (spec 2026-11-29-inicio), em jsdom: a tela de cada papel (os três
-// números, as metas ou a turma do professor), e o "Marcar todas como lidas",
+// números, as metas ou a turma do professor), e o "Marcar como lidas",
 // que chama o mesmo markAllSeen do sino. As leituras são dublês.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
@@ -162,14 +162,18 @@ describe('a meta de receita com "Só os dele" no Financeiro', () => {
 });
 
 describe('as notificações', () => {
-  it('o "Marcar todas como lidas" chama o mesmo markAllSeen do sino', async () => {
+  it('o "Marcar como lidas" chama o mesmo markAllSeen do sino', async () => {
     const onMarkAllSeen = vi.fn();
     await montar({
       appUser: { id: 'g1', name: 'Johnny', role: 'admin', tenantModules: MOD },
-      avisos: { leads: [], handoffLeads: [], cancelamentos: [], seenIds: [], lastSeenReferralsAt: 0, onMarkAllSeen },
+      avisos: {
+        leads: [{ id: 'l1', name: 'João', referralVia: 'link', referredByName: 'Maria', createdAt: AGORA }],
+        handoffLeads: [], cancelamentos: [], seenIds: [], lastSeenReferralsAt: 0, onMarkAllSeen,
+      },
     });
-    const botao = [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'Marcar todas como lidas');
+    const botao = [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'Marcar como lidas');
     expect(botao).toBeTruthy();
+    expect(texto()).toContain('Indicação de Maria');
     await act(async () => { botao.click(); });
     expect(onMarkAllSeen).toHaveBeenCalledTimes(1);
     // O botão some: o foco vai para o título das notificações, e não para o body.

@@ -4,7 +4,6 @@
 
 import { describe, it, expect } from 'vitest';
 import { WIKI_ARTICLES, WIKI_CATEGORIES, BLOCK_KINDS, searchWiki, getWikiArticle } from '../wiki.js';
-import { ANNOUNCEMENTS } from '../announcements.js';
 
 describe('conteúdo da wiki', () => {
   it('todo artigo tem id único, título, resumo e pelo menos um bloco', () => {
@@ -57,14 +56,6 @@ describe('conteúdo da wiki', () => {
     expect(texto).toContain('renovação');
     expect(texto).toContain('não quis o upgrade');
     expect(texto).toContain('venda só');
-  });
-
-  // O sino manda o leitor direto pro artigo da novidade. Aviso apontando pra
-  // artigo que não existe abre a Central de ajuda em branco.
-  it('todo aviso do sino aponta para um artigo que existe', () => {
-    ANNOUNCEMENTS.filter((a) => a.articleId).forEach((a) => {
-      expect(getWikiArticle(a.articleId), `aviso "${a.id}" aponta pra artigo inexistente`).toBeTruthy();
-    });
   });
 });
 

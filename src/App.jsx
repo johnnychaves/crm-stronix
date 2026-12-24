@@ -149,7 +149,6 @@ import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
-import { WhatsNewModal } from './components/WhatsNewModal.jsx';
 import { WalkthroughModal } from './components/WalkthroughModal.jsx';
 import { MetaUrgentCount } from './components/dailygoal/MetaUrgentCount.jsx';
 import { HelpCenterModal } from './components/HelpCenterModal.jsx';
@@ -322,16 +321,13 @@ function AppInner() {
   const tickets = useMemo(() => (ticketsOn ? rawTickets : []), [ticketsOn, rawTickets]);
   const ticketsUnread = useMemo(() => countUnreadForClient(tickets), [tickets]);
   const [tutorialsOpen, setTutorialsOpen] = useState(false); // Central de ajuda (ícone 🎓 do topo)
-  // Artigo em que a Central de ajuda abre. O sino manda o leitor direto para o
-  // assunto da novidade em que ele clicou.
-  const [helpArticleId, setHelpArticleId] = useState(null);
-  const closeHelpCenter = () => { setTutorialsOpen(false); setHelpArticleId(null); };
-  // "Já li" do sino: ids das novidades vistas + carimbo das indicações.
+  const closeHelpCenter = () => setTutorialsOpen(false);
+  // "Já li" do sino: ids dos avisos vistos + carimbo das indicações.
   const { seenIds, lastSeenReferralsAt, markAllSeen } = useNotificationsSeen({ db, appUser });
   // Leads/clientes que passaram pra carteira desta pessoa (grupo do sino). O
   // professor não tem carteira nem esse grupo (isSeller), então a
   // leitura nem sai.
-  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && isSeller(appUser) });
+  const handoffLeads = useHandoffs({ db, appUser, enabled: !!appUser && !appUser.superAdminOnly && !professorAccessOff(appUser) && isSeller(appUser), listenersActive });
   const cancelamentos = useQuerCancelar({ db, enabled: !!appUser && !appUser.superAdminOnly && isGestor(appUser) && hasModule(appUser.tenantModules, MODULES.FALTOSOS) });
   // Menu do celular: aberto enquanto o endereço for o mesmo em que ele abriu
   // (location.key). Qualquer troca de endereço fecha o menu sozinha, inclusive
@@ -1572,21 +1568,14 @@ useEffect(() => {
   // Trocar de seção das Configurações ou de aba da ficha é trocar o endereço.
   // Quem já está na tela troca a entrada atual, porque sub-tela não é tela: o
   // voltar continua levando à tela anterior, e na ficha ele continua levando à
-  // lista. Quem vem de outra tela empilha, senão o "Configurar agora" de uma
-  // novidade apagaria do histórico a tela em que a pessoa estava. O state vai
-  // explícito porque o navigate não o repassa sozinho, e é nele que vive a
-  // origem da ficha.
+  // lista. Quem vem de outra tela empilha, senão o link apagaria do histórico
+  // a tela em que a pessoa estava. O state vai explícito porque o navigate não
+  // o repassa sozinho, e é nele que vive a origem da ficha.
   // `query` é a dos Relatórios: trocar de submenu leva o período e os filtros
   // junto (screenParamsQuery da tela, sem o recorte da lista).
   const goToSub = (screen, subId, extra, query = '') => {
     const href = hrefFor(sessionTenant, screen, { sub: subId, ...extra });
     if (href) navigate(href + query, { replace: shown.screen === screen, state: location.state });
-  };
-  // "Configurar agora" da novidade abre Configurações já em Metas e ritmo, e
-  // agora troca a seção com a tela já aberta, porque a seção está no endereço.
-  const openGoalSettings = () => {
-    goToSub('settings', 'pace');
-    closeDrawer();
   };
 
   // ── Badge de pendências da Meta Diária no menu lateral ──────────────────
@@ -2141,15 +2130,17 @@ useEffect(() => {
             {!appUser.superAdminOnly && (
               <SilentErrorBoundary>
                 <NotificationBell
+                  key={`${sessionTenant}:${appUser.id}`}
                   appUser={appUser}
+                  tenantId={sessionTenant}
                   leads={leads}
                   handoffLeads={handoffLeads}
                   cancelamentos={cancelamentos}
                   avisosNovos={avisosNovos}
+                  parcelasProntas={contratosEstado === 'pronto'}
                   seenIds={seenIds}
                   lastSeenReferralsAt={lastSeenReferralsAt}
                   onMarkAllSeen={markAllSeen}
-                  onOpenArticle={(id) => { setHelpArticleId(id); setTutorialsOpen(true); }}
                 />
               </SilentErrorBoundary>
             )}
@@ -2238,7 +2229,7 @@ useEffect(() => {
                   tenantId={sessionTenant}
                   listenersActive={listenersActive}
                   tarefas={isSeller(appUser) ? { total: dailyGoalTotal, pendentes: dailyGoalPending } : null}
-                  avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen, onOpenArticle: (id) => { setHelpArticleId(id); setTutorialsOpen(true); } }}
+                  avisos={{ leads, handoffLeads, cancelamentos, ...avisosNovos, seenIds, lastSeenReferralsAt, onMarkAllSeen: markAllSeen }}
                   contratosEstado={contratosEstado}
                   key={sessionTenant}
                 />
@@ -2385,7 +2376,7 @@ useEffect(() => {
       {/* Os modais daqui para baixo ficam fora do AppErrorBoundary. Cada um
           tem proteção própria: um erro nele troca o modal pelo aviso "Essa
           janela travou" e o resto do app fica de pé, em vez da tela branca.
-          Novidades e tour abrem sozinhos, então quebram em silêncio. */}
+          O tour abre sozinho, então quebra em silêncio. */}
       {/* Quick-add lead, alcançável de qualquer aba pelo botão do menu lateral
           ou pelo botão da LeadsView. O "Ver ficha" abre na hora a ficha do lead
           recém-criado, porque ela lê o documento pelo id. */}
@@ -2416,9 +2407,6 @@ useEffect(() => {
         </ModalErrorBoundary>
       )}
       <SilentErrorBoundary>
-        <WhatsNewModal appUser={appUser} onConfigure={openGoalSettings} />
-      </SilentErrorBoundary>
-      <SilentErrorBoundary>
         <WalkthroughModal appUser={appUser} />
       </SilentErrorBoundary>
       {/* O número de urgentes da Meta no título da aba. Não desenha nada. */}
@@ -2438,7 +2426,6 @@ useEffect(() => {
       <ModalErrorBoundary open={tutorialsOpen} onClose={closeHelpCenter}>
         <HelpCenterModal
           open={tutorialsOpen}
-          initialArticleId={helpArticleId}
           onClose={closeHelpCenter}
         />
       </ModalErrorBoundary>

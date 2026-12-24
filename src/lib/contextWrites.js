@@ -55,6 +55,9 @@ export async function saveContextField({ db, lead: aberto, appUser, field, value
         consultantChangedAt: serverTimestamp(),
         consultantChangedByName: appUser?.name || null,
         consultantChangedByAuthUid: appUser?.authUid || null,
+        // Sem isto a troca pela ficha herdaria o lote da última transferência, e
+        // o sino a contaria dentro dele.
+        consultantChangedLote: null,
       },
       (batch) => {
         for (const ref of [...parcelas, ...comprovantes]) batch.update(ref, { donoAuthUid: patch.consultantAuthUid ?? null });

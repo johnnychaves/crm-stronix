@@ -7,6 +7,8 @@
 //     que ele criou (criadoPorId; spec 2026-12-01-financeiro-contas-a-receber).
 //     O professor não vê, porque não lê títulos. Some quando a parcela é paga
 //     ou cancelada.
+//   - Parcela a vencer: a mesma regra, com o vencimento de hoje até daqui a
+//     DIAS_A_VENCER dias (Johnny, 24/12/2026).
 //   - Meta batida: meta do mês que passou do alvo. O consultor recebe também a
 //     parte dele batida, com um id próprio (`:parte`). Com níveis (spec
 //     2026-11-29-niveis-de-meta, seção 3), um aviso por nível alcançado: o da
@@ -23,8 +25,11 @@ import { carteiraAt } from '../professor/carteira.js';
 import { birthIsoOf } from '../aniversario.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { avisoDaCatraca } from '../catracaIntegration.js';
+import { somarDias } from '../financeiro/telaFinanceiro.js';
 
 export const idParcela = (tituloId) => `parcela:${tituloId}`;
+// Id próprio: a parcela já lida como "a vencer" volta como aviso novo quando vence.
+export const idAVencer = (tituloId) => `a-vencer:${tituloId}`;
 export const idMeta = (mes, metaId, parte = false, nivelId = NIVEL_META) =>
   `meta:${mes}:${metaId}${nivelId && nivelId !== NIVEL_META ? `:${nivelId}` : ''}${parte ? ':parte' : ''}`;
 // O título do aviso, no Início e no sino: "Supermeta batida: Faturamento".
@@ -65,20 +70,20 @@ const diaSeguinte = (iso) => {
 
 // `nomesDosLeads` ({ leadId: nome }) dá o nome da avulsa, que não tem contrato;
 // o título não guarda o nome (a regra não aceita), e sem ele fica 'Cliente'.
-export function parcelasVencidas({ titulos, contratos, appUser, hoje, nomesDosLeads = {} }) {
+function parcelasDe({ titulos, contratos, appUser, nomesDosLeads = {} }, cabe, idDe) {
   if (!appUser?.id || soDaAula(appUser)) return [];
   // Com "Só os dele" no Financeiro, a consulta já trouxe as parcelas dos leads
   // da pessoa, a mesma regra da tela Financeiro: não filtra de novo pelo contrato.
   const todas = isGestor(appUser) || Boolean(donoFiltro(appUser, 'financeiro'));
   const porId = new Map((contratos || []).map((c) => [c.id, c]));
   return (titulos || [])
-    .filter((t) => t?.status === 'aberto' && t.vencimento && t.vencimento < hoje)
+    .filter((t) => t?.status === 'aberto' && t.vencimento && cabe(t.vencimento))
     .flatMap((t) => {
       const c = porId.get(t.contratoId);
       const dono = t.contratoId ? c?.consultantId : t.criadoPorId;
       if (!todas && dono !== appUser.id) return [];
       return [{
-        id: idParcela(t.id),
+        id: idDe(t.id),
         tituloId: t.id,
         leadId: t.leadId,
         nome: (t.contratoId ? c?.leadName : nomesDosLeads[t.leadId]) || 'Cliente',
@@ -87,9 +92,20 @@ export function parcelasVencidas({ titulos, contratos, appUser, hoje, nomesDosLe
         vencimento: t.vencimento,
         at: diaSeguinte(t.vencimento),
       }];
-    })
-    .sort((a, b) => (a.vencimento === b.vencimento ? 0 : a.vencimento < b.vencimento ? 1 : -1));
+    });
 }
+const porVencimento = (a, b) => a.vencimento.localeCompare(b.vencimento);
+
+// As vencidas, da mais nova para a mais antiga.
+export const parcelasVencidas = (dados) => parcelasDe(dados, (v) => v < dados.hoje, idParcela).sort((a, b) => porVencimento(b, a));
+
+// As que vencem de hoje até daqui a DIAS_A_VENCER dias, a mais próxima primeiro.
+export const DIAS_A_VENCER = 3;
+export const limiteAVencer = (hoje) => somarDias(hoje, DIAS_A_VENCER);
+export const parcelasAVencer = (dados) => {
+  const ate = limiteAVencer(dados.hoje);
+  return parcelasDe(dados, (v) => v >= dados.hoje && v <= ate, idAVencer).sort(porVencimento);
+};
 
 // O dia do mês em que o acumulado passou do alvo, quando há acumulado por dia.
 function diaQueBateu(feitoPorDia, alvo, mes) {
