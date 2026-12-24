@@ -1,0 +1,183 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// A Comunidade no servidor: o app do aluno (coach-comunidade*) e a equipe
+// (comunidade-*), com o Firestore trocado pelo banco em memória.
+const ctx = vi.hoisted(() => ({ banco: null, limite: true, auth: null, membro: null }));
+
+vi.mock('../_firebaseAdmin.js', async () => {
+  const { criarBanco } = await import('./_catracaBanco.js');
+  ctx.banco = criarBanco();
+  return { adminDb: ctx.banco.adminDb, admin: ctx.banco.admin, adminAuth: {}, verifyRequest: async () => ctx.auth };
+});
+vi.mock('../_sentry.js', () => ({ captureError: async () => {} }));
+vi.mock('../_auth.js', () => ({ isTenantAdmin: async () => false }));
+vi.mock('../_perfis.js', () => ({ podeNoServidor: async () => ({ pode: true, gestor: false, membro: ctx.membro }) }));
+vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => ({ ok: ctx.limite }) }));
+
+const { handleCoach } = await import('../_coach.js');
+const { generateCoachKey } = await import('../_coachKey.js');
+const { handleComunidade } = await import('../_comunidade.js');
+
+const ACAD = 'acad';
+const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
+const { key: CHAVE, keyHash } = generateCoachKey();
+const HOJE = '2027-01-14'; // quinta
+const instante = (dia) => new Date(`${dia}T12:00:00-03:00`);
+const doc = (nome, id) => ctx.banco.ler(A(nome, id));
+const por = (nome, id, d) => ctx.banco.semear(A(nome, id), d);
+
+const resposta = () => {
+  const s = { status: null, corpo: null };
+  return { s, res: { setHeader() {}, status(c) { s.status = c; return this; }, json(b) { s.corpo = b; return this; } } };
+};
+async function app(corpo = {}, action = 'coach-comunidade') {
+  const { s, res } = resposta();
+  await handleCoach({ method: 'POST', headers: { 'x-coach-key': CHAVE }, body: { action, tenant: ACAD, leadId: 'ana', ...corpo } }, res);
+  return s;
+}
+async function equipe(action, corpo = {}) {
+  const { s, res } = resposta();
+  await handleComunidade({ body: { action, ...corpo } }, res);
+  return s;
+}
+const cliente = (id, name, over = {}) => por('stronix_leads', id, {
+  name, whatsapp: '11999990000', lifecycleBucket: 'cliente', currentContractId: `c-${id}`, currentContractStatus: 'ativo',
+  currentContractStartsAt: instante('2026-06-01'), currentContractEndsAt: instante('2027-06-01'), ...over,
+});
+const treinou = (leadId, mes, ...dias) => por('stronix_presencas', `${leadId}_${mes}`, {
+  leadId, mes, dias: Object.fromEntries(dias.map((n) => [`${mes}-${String(n).padStart(2, '0')}`, { hora: '07:00' }])),
+});
+const ligar = (extra = {}) => por('stronix_config', 'comunidade', { ligada: true, ...extra });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(instante(HOJE));
+  ctx.banco.limpar();
+  ctx.limite = true;
+  ctx.auth = { uid: 'uid-1', tenantId: ACAD };
+  ctx.membro = { id: 'uid-1', name: 'Bia Recepção', role: 'consultor' };
+  ctx.banco.semear(`tenants/${ACAD}`, { status: 'active', modules: ['faltosos'], integrations: { coach: { keyHash, revokedAt: null } } });
+  cliente('ana', 'Ana Souza');
+  cliente('bruno', 'Bruno Teixeira');
+  cliente('caio', 'Caio Lima', { isMinor: true });
+  cliente('teste', 'Cliente Teste', { teste: true });
+  treinou('ana', '2027-01', 4, 6, 8, 11, 13);
+  treinou('bruno', '2027-01', 4, 5, 6, 7, 8, 9, 11, 12, 14);
+  treinou('caio', '2027-01', 4, 5);
+  treinou('teste', '2027-01', 4, 5, 6);
+  treinou('ana', '2026-12', 1, 8, 15, 22, 29);
+  treinou('bruno', '2026-12', 29);
+});
+afterEach(() => vi.useRealTimers());
+
+describe('o app do aluno', () => {
+  it('desligada, só diz que está desligada e não guarda nada', async () => {
+    expect(await app()).toEqual({ status: 200, corpo: { ligada: false } });
+    expect(doc('stronix_comunidade_estado', 'retrato-2027-01')).toBeFalsy();
+  });
+
+  it('mostra a meta, o ranking e o que é da pessoa, sem o cliente de teste', async () => {
+    ligar({ metas: { '2027-01': { alvo: 15, premio: 'Café da manhã para todo mundo' } } });
+    const { status, corpo } = await app({ colegas: ['bruno', 'caio', 'ninguem'] });
+    expect(status).toBe(200);
+    expect(corpo.mes).toEqual({ id: '2027-01', nome: 'janeiro', dias: 31 });
+    expect(corpo.meta).toMatchObject({ alvo: 15, premio: 'Café da manhã para todo mundo', total: 16, bateuEm: '2027-01-13' });
+    expect(corpo.meta.porDia).toHaveLength(14);
+    expect(corpo.anterior).toEqual({ nome: 'dezembro', total: 6, bateu: false });
+    // Bruno veio 9 dias: contam 5 da primeira semana e 3 desta.
+    expect(corpo.ranking.lista).toEqual([
+      { lugar: 1, nome: 'Bruno T.', dias: 8, semanas: 3, eu: false },
+      { lugar: 2, nome: 'Ana S.', dias: 5, semanas: 7, eu: true },
+    ]);
+    expect(corpo.mural).toEqual({ total: 2, nomes: ['Bruno T.'] });
+    expect(corpo.eu).toMatchObject({ nome: 'Ana S.', alvo: 2, naMeta: true });
+    expect(corpo.eu).toMatchObject({ dias: 5, treinos: 5, semanas: 7, treinouHoje: false, passa: 0, diasDoMes: [4, 6, 8, 11, 13], semNome: null });
+    expect(corpo.nomes).toEqual({ bruno: 'Bruno T.' });
+    expect(corpo.pedirMetas).toBe(true);
+  });
+
+  it('nunca leva telefone, id de colega nem o nome inteiro', async () => {
+    ligar();
+    const texto = JSON.stringify((await app()).corpo);
+    for (const fora of ['11999990000', 'bruno', 'caio', 'Teixeira', 'Caio', 'Souza']) expect(texto).not.toContain(fora);
+  });
+
+  it('sem a meta escrita, vale a sugerida pelos meses anteriores', async () => {
+    ligar();
+    expect((await app()).corpo.meta).toMatchObject({ alvo: 10, premio: '' });
+  });
+
+  it('guarda a conta por 15 minutos, mas o que é da pessoa sai na hora', async () => {
+    ligar();
+    await app();
+    treinou('ana', '2027-01', 4, 6, 8, 11, 13, 14);
+    expect((await app()).corpo).toMatchObject({ meta: { total: 16 }, eu: { dias: 6, treinouHoje: true } });
+    vi.setSystemTime(new Date(instante(HOJE).getTime() + 16 * 60_000));
+    expect((await app()).corpo.meta.total).toBe(17);
+  });
+
+  it('usa a meta de cada aluno que o Coach mandou', async () => {
+    ligar();
+    expect((await app({ metas: { ana: 4, bruno: 5 } }, 'coach-comunidade-metas')).corpo).toEqual({ ok: true });
+    const { corpo } = await app();
+    expect(corpo.pedirMetas).toBe(false);
+    expect(corpo.mural).toEqual({ total: 1, nomes: ['Bruno T.'] });
+    expect(corpo.eu).toMatchObject({ alvo: 4, naMeta: false });
+    expect((await app({ metas: { ana: 9 } }, 'coach-comunidade-metas')).status).toBe(400);
+    expect((await app({ metas: [] }, 'coach-comunidade-metas')).status).toBe(400);
+  });
+
+  it('recusa pedido torto, aluno que não existe e excesso de pedidos', async () => {
+    ligar();
+    expect((await app({ leadId: '../x' })).status).toBe(400);
+    expect((await app({ colegas: Array(61).fill('a') })).status).toBe(400);
+    expect((await app({ leadId: 'ninguem' })).status).toBe(404);
+    expect((await app({}, 'coach-comunidade-outra')).status).toBe(400);
+    ctx.limite = false;
+    expect((await app()).status).toBe(429);
+  });
+});
+
+describe('a equipe', () => {
+  it('a recepção tira o nome, e vale na próxima abertura', async () => {
+    ligar();
+    await app();
+    expect(await equipe('comunidade-nome', { leadId: 'bruno', fazer: 'tirar' })).toEqual({ status: 200, corpo: { ok: true, comunidadeSemNome: true } });
+    const { corpo } = await app({ colegas: ['bruno'] });
+    expect(corpo.ranking.lista.map((p) => p.nome)).toEqual(['Ana S.']);
+    expect(corpo.nomes).toEqual({});
+    expect(corpo.meta.total).toBe(16); // o treino continua somando
+    expect((await app({ leadId: 'bruno' })).corpo.eu).toMatchObject({ semNome: 'pediu', dias: 8, lugar: 1 });
+    await equipe('comunidade-nome', { leadId: 'bruno', fazer: 'tirar' });
+    const linhas = ctx.banco.listar(A('stronix_registro', '').slice(0, -1)).map((c) => ctx.banco.ler(c));
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toMatchObject({ tipo: 'comunidade_nome', leadId: 'bruno', porNome: 'Bia Recepção', tenantId: ACAD });
+  });
+
+  it('o menor só aparece com a autorização do responsável', async () => {
+    ligar();
+    expect((await app({ leadId: 'caio' })).corpo.eu.semNome).toBe('menor');
+    await equipe('comunidade-nome', { leadId: 'caio', fazer: 'autorizar' });
+    expect((await app({ colegas: ['caio'] })).corpo.nomes).toEqual({ caio: 'Caio L.' });
+    await equipe('comunidade-nome', { leadId: 'caio', fazer: 'desautorizar' });
+    expect((await app({ colegas: ['caio'] })).corpo.nomes).toEqual({});
+    expect((await equipe('comunidade-nome', { leadId: 'ana', fazer: 'autorizar' })).status).toBe(409);
+  });
+
+  it('o resumo sai mesmo desligada, com a sugestão e quem está sem o nome', async () => {
+    ctx.membro = { id: 'uid-1', name: 'Gestor', role: 'admin' };
+    expect((await equipe('comunidade-resumo')).corpo).toMatchObject({
+      mes: '2027-01', proximo: '2027-02', total: 16, alvo: 10, sugerida: 10, noRanking: 2, semNome: [{ id: 'caio', nome: 'Caio Lima', motivo: 'menor' }],
+    });
+  });
+
+  it('recusa sem login, sem permissão, no Stronilead e pedido torto', async () => {
+    expect((await equipe('comunidade-resumo')).status).toBe(403); // o consultor não monta
+    expect((await equipe('comunidade-nome', { leadId: 'ana', fazer: 'apagar' })).status).toBe(400);
+    expect((await equipe('comunidade-nome', { leadId: 'ninguem', fazer: 'tirar' })).status).toBe(404);
+    ctx.banco.semear(`tenants/${ACAD}`, { status: 'active', modules: [] });
+    expect((await equipe('comunidade-nome', { leadId: 'ana', fazer: 'tirar' })).status).toBe(403);
+    ctx.auth = null;
+    expect((await equipe('comunidade-nome', { leadId: 'ana', fazer: 'tirar' })).status).toBe(401);
+  });
+});

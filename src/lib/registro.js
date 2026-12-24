@@ -60,6 +60,7 @@ export const TIPOS_REGISTRO = Object.freeze({
   nota_cancelada: { categoria: 'financeiro', titulo: 'Cancelamento da nota fiscal' },
   nota_dispensada: { categoria: 'financeiro', titulo: 'Nota fiscal que não vai sair' },
   catraca_liberada: { categoria: 'acesso', titulo: 'Catraca liberada à mão' },
+  comunidade_nome: { categoria: 'acesso', titulo: 'Nome na Comunidade do app' },
 });
 
 // O que é do trancamento. O Stronilead (sem o Stronix 2.0) não tranca

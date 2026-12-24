@@ -10,6 +10,7 @@ globalThis.ResizeObserver ||= class { observe() {} unobserve() {} disconnect() {
 
 const s = vi.hoisted(() => ({ nps: null, respostas: null, dados: null, pedido: null }));
 const ligarPesquisas = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../hooks/useComunidade.js', () => ({ useConfigDaComunidade: () => ({ ligada: false, metas: {}, pronta: false, erro: false }), useResumoDaComunidade: () => ({ dados: null, erro: false, reler: () => {} }) }));
 vi.mock('../firebase.js', () => ({ appId: 'acad', db: {}, auth: {} }));
 vi.mock('../pesquisasLojaWrites.js', () => ({ ligarPesquisas }));
 vi.mock('../npsWrites.js', () => ({ abrirPesquisa: vi.fn(), encerrarPesquisa: vi.fn(), excluirRascunho: vi.fn(), gerarLinksQueFaltam: vi.fn(), salvarRascunho: vi.fn() }));

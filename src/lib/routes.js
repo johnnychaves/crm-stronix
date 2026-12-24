@@ -203,12 +203,13 @@ export const CLUBE_SUBS = Object.freeze({
 
 // A Loja (src/lib/loja.js): a vitrine é o endereço curto /<academia>/loja (a
 // LojaView manda sub null para ela), e cada produto tem a página dele: o
-// Stronizap no Stronilead e a nota fiscal na STRONIX Gestão. O produto do outro
-// sistema mostra a vitrine (paginaDaLoja).
+// Stronizap no Stronilead, a nota fiscal e a Comunidade na STRONIX Gestão. O
+// produto do outro sistema mostra a vitrine (paginaDaLoja).
 export const LOJA_SUBS = Object.freeze({
   vitrine: 'vitrine',
   stronizap: 'stronizap',
   notaFiscal: 'nota-fiscal',
+  comunidade: 'comunidade',
 });
 
 // id da tela (os mesmos valores de activeTab de sempre) para os segmentos

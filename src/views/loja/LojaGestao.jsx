@@ -1,15 +1,18 @@
-import { ArrowRight, ClipboardList, Gift, ReceiptText } from 'lucide-react';
+import { ArrowRight, ClipboardList, Gift, ReceiptText, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
+import { useConfigDaComunidade } from '../../hooks/useComunidade.js';
 import { useEmissor } from '../../hooks/useEmissor.js';
 import { ACTIONS, can, isGestor } from '../../lib/acesso.js';
 import { configNotaFiscal } from '../../lib/notaFiscal/config.js';
 import { gravarConfigNota } from '../../lib/notaFiscalWrites.js';
 import { hrefFor } from '../../lib/routes.js';
+import { ChaveDaComunidade } from './ChaveDaComunidade.jsx';
 import { ChaveDasPesquisas } from './ChaveDasPesquisas.jsx';
 import { ChaveDoClube } from './ChaveDoClube.jsx';
+import { ComunidadePagina } from './ComunidadePagina.jsx';
 import { ChaveDaEmissao, SituacaoDaNota } from './EmissaoDaNota.jsx';
 import { BOTAO_DA_LOJA, LINK_DA_LOJA } from './lojaEstilos.js';
 import { CartaoDoProduto, HeroDaLoja } from './LojaPartes.jsx';
@@ -24,6 +27,7 @@ export function LojaGestao({ db, appUser, tenantId, pagina }) {
   const toast = useToast();
   const emissor = useEmissor();
   const { financeiro: lido, pesquisas, clube } = useGeneralConfig() ?? {};
+  const comunidade = useConfigDaComunidade(db);
   const cfg = lido?.notaFiscal ?? configNotaFiscal(null);
   const gestor = isGestor(appUser);
   const vitrineHref = hrefFor(tenantId, 'loja');
@@ -40,6 +44,9 @@ export function LojaGestao({ db, appUser, tenantId, pagina }) {
     : !lido || lido.pronta === false
       ? <p className="rounded-2xl border border-border bg-card px-5 py-4 text-[13.5px] text-muted-foreground">Carregando a nota fiscal…</p>
       : null;
+  if (pagina === 'comunidade') {
+    return <ComunidadePagina db={db} appUser={appUser} config={comunidade} gestor={gestor} vitrineHref={vitrineHref} />;
+  }
   if (pagina === 'notaFiscal') {
     return aviso
       ? <div className="mx-auto max-w-[1180px]">{aviso}</div>
@@ -55,6 +62,7 @@ export function LojaGestao({ db, appUser, tenantId, pagina }) {
       />
       <CartaoDasPesquisas db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} pesquisas={pesquisas} />
       <CartaoDoClube db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} clube={clube} />
+      <CartaoDaComunidade db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} comunidade={comunidade} />
       {aviso ?? <CartaoDoProduto
         icone={<ReceiptText size={26} aria-hidden="true" />}
         iconeClasse="bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
@@ -144,6 +152,36 @@ function CartaoDoClube({ db, appUser, tenantId, gestor, clube }) {
           <AppLink to={hrefFor(tenantId, 'clube', ligada ? undefined : { sub: 'premios' })} className={BOTAO_DA_LOJA}>{ligada ? 'Abrir o Clube' : 'Montar o Clube'} <ArrowRight className="size-4" aria-hidden="true" /></AppLink>
         </div>
       )}
+    </CartaoDoProduto>
+  );
+}
+
+// A Comunidade do app do aluno (Johnny, 24/12/2026). A página abre desligada,
+// para escrever a meta e o prêmio antes.
+function CartaoDaComunidade({ db, appUser, tenantId, gestor, comunidade }) {
+  const { ligada, erro } = comunidade;
+  const pronta = comunidade.pronta && !erro;
+  const situacao = erro
+    ? 'Não deu para ler se a Comunidade está ligada. Recarregue a página.'
+    : !pronta ? 'Lendo a situação…'
+      : ligada ? 'Ligada. Os alunos veem a Comunidade no app.'
+        : gestor ? 'Desligada. Escreva a meta e o prêmio antes de ligar.' : 'Desligada. Quem liga é o gestor.';
+  return (
+    <CartaoDoProduto
+      icone={<Users size={26} aria-hidden="true" />}
+      iconeClasse="bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+      nome="Comunidade"
+      tipo="Meta e ranking, pelo app"
+      canto={pronta && (gestor ? <ChaveDaComunidade db={db} appUser={appUser} ligada={ligada} /> : <Selo ligada={ligada} />)}
+      texto="A academia inteira soma treinos para a mesma meta do mês, e quem mais veio aparece no ranking."
+      itens={['Meta do mês com o prêmio que você escolher, para todos', 'Ranking de presença pela catraca, que zera todo dia 1º', 'Os colegas aplaudem as conquistas uns dos outros']}
+      imagem="/loja/comunidade/comunidade"
+      imagemClasse="from-emerald-50 to-brand-50 dark:from-emerald-500/10 dark:to-brand-600/15"
+    >
+      <p role={erro ? 'alert' : undefined} className={cn('m-0 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] font-medium', ligada && 'text-emerald-700 dark:text-emerald-300', erro && 'text-rose-700 dark:text-rose-300')}>{situacao}</p>
+      <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
+        <AppLink to={hrefFor(tenantId, 'loja', { sub: 'comunidade' })} className={BOTAO_DA_LOJA}>{ligada ? 'Ver a meta' : 'Montar a Comunidade'} <ArrowRight className="size-4" aria-hidden="true" /></AppLink>
+      </div>
     </CartaoDoProduto>
   );
 }

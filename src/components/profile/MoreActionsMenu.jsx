@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Ban, History, MoreHorizontal, Trash, UserX } from 'lucide-react';
+import { Ban, History, MoreHorizontal, Trash, Users, UserX } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../ui/dropdown-menu.jsx';
@@ -18,9 +18,9 @@ import {
 // O Registro geral (toda academia, quem tem "Ver o Registro geral") vem primeiro
 // e abre a gaveta do mesmo jeito, depois de o menu fechar. `triggerRef` deixa a
 // ficha devolver o foco ao botão quando a gaveta fecha.
-export function MoreActionsMenu({ isClient, canRegistro = false, onRegistro, canQuerCancelar = false, onQuerCancelar, canLoss, lossDisabled, onLoss, canDelete, onDelete, triggerRef }) {
+export function MoreActionsMenu({ isClient, canRegistro = false, onRegistro, canComunidade = false, onComunidade, canQuerCancelar = false, onQuerCancelar, canLoss, lossDisabled, onLoss, canDelete, onDelete, triggerRef }) {
   const afterClose = useRef(null);
-  if (!canRegistro && !canQuerCancelar && !canLoss && !canDelete) return null;
+  if (!canRegistro && !canComunidade && !canQuerCancelar && !canLoss && !canDelete) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -47,7 +47,12 @@ export function MoreActionsMenu({ isClient, canRegistro = false, onRegistro, can
             <History className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" /> Registro geral
           </DropdownMenuItem>
         )}
-        {canRegistro && (canQuerCancelar || canLoss || canDelete) && <DropdownMenuSeparator />}
+        {canComunidade && (
+          <DropdownMenuItem onSelect={() => { afterClose.current = onComunidade; }} className="cursor-pointer">
+            <Users className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" /> Nome na Comunidade
+          </DropdownMenuItem>
+        )}
+        {(canRegistro || canComunidade) && (canQuerCancelar || canLoss || canDelete) && <DropdownMenuSeparator />}
         {canQuerCancelar && (
           <DropdownMenuItem onSelect={() => { afterClose.current = onQuerCancelar; }} className="cursor-pointer">
             <UserX className="size-4 text-slate-500 dark:text-slate-400" aria-hidden="true" /> Quer cancelar
