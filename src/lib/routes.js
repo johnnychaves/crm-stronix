@@ -165,6 +165,7 @@ export const FINANCEIRO_SUBS = Object.freeze({
   caixa: 'caixa',
   vendas: 'vendas',
   links: 'links',
+  recorrentes: 'recorrentes',
   // Só desenhada com a nota fiscal ligada alguma vez; sem ela cai na Cobrar.
   notas: 'notas-fiscais',
 });

@@ -42,6 +42,7 @@ vi.mock('../../modals/ReceberTitulosModal.jsx', async () => ({ ReceberTitulosMod
 vi.mock('../../modals/CancelarTituloModal.jsx', async () => ({ CancelarTituloModal: await janela('cancelar')() }));
 vi.mock('../../modals/TrocarVencimentoModal.jsx', async () => ({ TrocarVencimentoModal: await janela('trocar')() }));
 vi.mock('../../modals/RenegociarModal.jsx', async () => ({ RenegociarModal: await janela('renegociar')() }));
+vi.mock('../../modals/CartaoDoAlunoModal.jsx', async () => ({ CartaoDoAlunoModal: await janela('cartao')() }));
 vi.mock('../../modals/NovaCobrancaModal.jsx', async () => ({ NovaCobrancaModal: await janela('nova')() }));
 
 const hooks = await import('../../hooks/useTitulosFinanceiro.js');
@@ -68,8 +69,8 @@ const pago = { id: 'p1', leadId: 'l1', contratoId: 'k1', rotulo: '2 de 10', stat
 
 let root = null;
 const onAba = vi.fn();
-const arvore = (url, props) => h(MemoryRouter, { initialEntries: [url] },
-  h(ToastContext.Provider, { value: toast }, h(LeadProfileContext.Provider, { value: PERFIL }, h(GeneralConfigContext.Provider, { value: { contratos: CONTRATOS } },
+const arvore = (url, { cfg = { contratos: CONTRATOS }, ...props }) => h(MemoryRouter, { initialEntries: [url] },
+  h(ToastContext.Provider, { value: toast }, h(LeadProfileContext.Provider, { value: PERFIL }, h(GeneralConfigContext.Provider, { value: cfg },
     h(FinanceiroView, { db: {}, appUser: GESTOR, usersList: USERS, listenersActive: true, aba: null, onAba, ...props })))));
 async function montar(url = '/acad/financeiro', props = {}) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -93,6 +94,23 @@ const aba = (nome) => [...document.body.querySelectorAll('[role="tab"]')].find((
 const mousedown = async (el) => { await act(async () => { el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); }); };
 
 describe('tela Financeiro', () => {
+  it('Recorrentes: só com o Pay, com o número de quem pede atenção, e o Mandar o link abre a janela do cartão', async () => {
+    const recorrente = { id: 'k9', leadId: 'l1', leadName: 'Carla Menezes', planName: 'Flow Recorrente', status: 'ativo', consultantId: 'u1', recorrenciaRegra: { renova: true } };
+    const cfg = { contratos: [...CONTRATOS, recorrente] };
+    const aba = () => [...document.querySelectorAll('[role="tab"]')].find((x) => x.textContent.startsWith('Recorrentes'));
+    await montar();
+    expect(aba()).toBeUndefined();
+    await act(async () => { root.unmount(); });
+    const comPay = { appUser: { ...GESTOR, tenantPay: { ligado: true } }, aba: 'recorrentes', cfg };
+    s.titulosDoLead = [];
+    await montar('/acad/financeiro/recorrentes', comPay);
+    expect(aba().textContent).toContain('1 aluno pede atenção');
+    expect(texto()).toContain('Falta o cartão');
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Mandar o link')).click(); });
+    expect(s.modal.nome).toBe('cartao');
+    expect(s.modal.props).toMatchObject({ contratoId: 'k9', plano: 'Flow Recorrente' });
+  });
+
   it('mostra o cabeçalho, a faixa da academia e a fila', async () => {
     await montar();
     expect(texto()).toContain('Quem deve, o que vence e o que entrou.');

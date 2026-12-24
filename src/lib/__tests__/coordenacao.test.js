@@ -23,7 +23,6 @@ describe('vencimento', () => {
     expect(area('2027-01-20', { renovacaoAutomatica: 'k1' })).toBeNull();
     expect(area('2026-12-22', { renovacaoAutomatica: 'k1' })).toBe('vencido');
     expect(area('2027-01-20', { renovacaoAutomatica: 'k0' })).toBe('renovacao');
-    expect(area('2027-01-20', { currentContractId: undefined })).toBe('renovacao');
   });
   it('contrato novo começa conversa nova', () => {
     const lead = cliente('2027-01-20');

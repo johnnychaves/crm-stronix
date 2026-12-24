@@ -26,6 +26,7 @@ import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
 import { LinkPagamentoModal } from '../../../modals/LinkPagamentoModal.jsx';
 import { cancelarLinksDasParcelas } from '../../../lib/pay/chamarPay.js';
 import { payLigado, seloDoLink } from '../../../lib/pay/link.js';
+import { CobrancaAutomatica, contratosNoCartao } from './CobrancaAutomatica.jsx';
 import { SeloDaNota } from '../../financeiro/SeloDaNota.jsx';
 import { AppLink } from '../../nav/AppLink.jsx';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
@@ -367,6 +368,10 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
         />
         <Total titulo="Pago" valor={brl(tot.pago.centavos)} linha={plural(tot.pago.qtd, 'parcela', 'parcelas')} tom="text-emerald-700 dark:text-emerald-300" />
       </div>
+
+      {contratosNoCartao(contratos, appUser).map((c) => (
+        <CobrancaAutomatica key={c.id} contrato={c} titulos={titulos} hoje={hoje} lead={lead} appUser={appUser} comAcoes={comAcoes} />
+      ))}
 
       {naoSairam.map(({ nome, nota }) => (
         <NotaQueNaoSaiu key={nota.id} nome={nome} nota={nota} ocupada={daNota.ocupadas.has(nota.id)} podeEmitir={pode.receber} onTentar={() => daNota.agir('tentar', nota)} />

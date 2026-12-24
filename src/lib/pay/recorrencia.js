@@ -320,12 +320,39 @@ export function situacaoDaRecorrencia({ contrato, titulos, hoje }) {
   if (!rec || rec.status === REC_STATUS.AGUARDANDO) return { tom: 'ambar', titulo: 'Falta o cartão', texto: 'O aluno ainda não cadastrou o cartão. Nada é cobrado sozinho até lá.' };
   if (rec.status === REC_STATUS.ENCERRADA || contrato.status === 'cancelado') return { tom: 'cinza', titulo: 'Encerrada', texto: 'O cartão não é mais cobrado.' };
   if (rec.status === REC_STATUS.BLOQUEADA) return { tom: 'vermelho', titulo: 'Cartão recusado', texto: `${rec.tentativa?.motivo || 'O banco não aprovou'}. As ${TENTATIVAS_MAX} tentativas acabaram, e o aluno está em Clientes bloqueados.` };
-  if (rec.status === REC_STATUS.RECUSADA) return { tom: 'vermelho', titulo: 'Cartão recusado', texto: `${rec.tentativa?.motivo || 'O banco não aprovou'}. Tenta de novo em ${ddmm(rec.tentativa.proximaEm)}.` };
+  if (rec.status === REC_STATUS.RECUSADA) return { tom: 'ambar', titulo: 'Cartão recusado', texto: `${rec.tentativa?.motivo || 'O banco não aprovou'}. Tenta de novo em ${ddmm(rec.tentativa.proximaEm)}.` };
   if (contrato.status === 'trancado') return { tom: 'cinza', titulo: 'Em pausa', texto: 'Contrato trancado: o cartão espera a volta.' };
   if (rec.saida?.ate) return { tom: 'ambar', titulo: 'De saída', texto: `Aviso prévio até ${data(rec.saida.ate)}. Depois disso, o contrato acaba e nada mais é cobrado.` };
   if (cartaoVencido(rec.cartao, hoje)) return { tom: 'vermelho', titulo: 'Cartão vencido', texto: 'Peça para o aluno trocar o cartão.' };
   const prox = proximaCobranca({ contrato, titulos, hoje });
   return { tom: 'verde', titulo: 'Em dia', texto: prox ? `Próxima cobrança em ${ddmm(prox.dia)}, ${reais(prox.valorCentavos)}.` : 'Todas as parcelas estão pagas.' };
+}
+
+// Quantas parcelas do contrato já foram pagas. O restante de um recebimento em
+// parte não é outra parcela.
+export function andamento(contratoId, titulos) {
+  const minhas = doContrato(contratoId, titulos).filter((t) => t.status !== 'cancelado' && !t.restanteDe);
+  return { pagas: minhas.filter((t) => t.status === 'pago').length, total: minhas.length };
+}
+
+// O que acontece no fim do plano, para a ficha.
+export function fimDoPlanoTexto(contrato, fimDia) {
+  const rec = contrato?.recorrencia;
+  if (rec?.saida?.ate) return `Sai em ${data(rec.saida.ate)}`;
+  const quando = fimDia ? ` em ${data(fimDia)}` : '';
+  if (renovaDoContrato(contrato) && !rec?.semRenovacao) return `Renova${quando}`;
+  return fimDia ? `Termina${quando}` : 'Não renova';
+}
+
+// O caminho da recusa, da última tentativa até Clientes bloqueados.
+export function passosDaRecusa(rec) {
+  const t = rec?.tentativa;
+  if (rec?.status !== REC_STATUS.RECUSADA || !t?.proximaEm) return [];
+  const passos = [{ dia: ddmm(t.em), texto: `Recusada (${t.n} de ${TENTATIVAS_MAX})`, estado: 'feito' }];
+  for (let n = t.n + 1, dia = t.proximaEm; n <= TENTATIVAS_MAX; n += 1, dia = somarDias(dia, DIAS_ENTRE_TENTATIVAS)) {
+    passos.push({ dia: ddmm(dia), texto: n === TENTATIVAS_MAX ? 'Última tentativa' : 'Tenta de novo', estado: n === t.n + 1 ? 'proximo' : '' });
+  }
+  return [...passos, { dia: 'Se não passar', texto: 'Entra em Clientes bloqueados', estado: '' }];
 }
 
 // A linha do tempo da ficha quando o banco recusa.
