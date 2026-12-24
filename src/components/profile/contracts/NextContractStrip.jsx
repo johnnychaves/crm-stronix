@@ -1,56 +1,56 @@
-// A faixa fina do próximo contrato: só quando existe um contrato que ainda não
+// A faixa do próximo contrato: só quando existe um contrato que ainda não
 // começou e outro em uso. O plano e, numa frase, quando começa, até quando,
-// valor e média (desenho A2, 16/10/2026), o
-// encaixe com o contrato em uso (joinTextOf) e os botões Ativar agora,
-// Corrigir e Cancelar renovação. O último vira "Cancelar" quando a renovação
-// não pode ser desfeita, porque o contrato renovado foi cancelado
-// (isRenewalNotStarted, decidido pela aba). Com contrato para assinar, o selo
-// e a ação Assinatura, como no card do contrato em uso.
-// Mockup: docs/superpowers/specs/mockups/2026-09-30-aba-contratos-em-uso.html
+// valor e média, o encaixe com o contrato em uso (joinTextOf), o Ativar agora e
+// os três pontinhos com Corrigir, Assinatura e Cancelar renovação. O último
+// vira "Cancelar contrato" quando a renovação não pode ser desfeita, porque o
+// contrato renovado foi cancelado (isRenewalNotStarted, decidido pela aba).
+// Quem só lê fica com o selo da assinatura, que também abre a janela.
 import { Play } from 'lucide-react';
 import { calendarDaysBetween, getSafeDateOrNull } from '../../../lib/dates.js';
 import { fmtBRL } from '../../../lib/format.js';
-import { Btn } from '../../ui/Btn.jsx';
-import { LINK_BTN, LINK_BTN_DANGER } from './tone.js';
+import { cn } from '../../../lib/utils.js';
+import { BOTAO_CONTORNO, BOTAO_GRANDE } from '../../../views/financeiro/estilos.js';
+import { CARTAO_CONTRATO } from './tone.js';
+import { ContratoMenu } from './ContratoMenu.jsx';
+import { StatusChip } from './shared.jsx';
 import { SeloAssinatura } from './SeloAssinatura.jsx';
+import { CONTRACT_STATUS } from '../../../lib/contracts.js';
 
 const fmtDia = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
-const STRONG = 'font-semibold text-slate-900 dark:text-white';
+const FORTE = 'font-semibold text-foreground';
 
 export function NextContractStrip({ next, facts, joinText, now, canUndo, isReadOnly, loading, onActivate, onEditContract, onContractAction, pode = {}, assinatura = null }) {
   const start = getSafeDateOrNull(next.startsAt);
   const end = getSafeDateOrNull(next.endsAt);
   const daysToStart = start ? Math.max(0, calendarDaysBetween(now, start) || 0) : 0;
-  // Quebra pela largura da faixa (@container), como o card: abaixo de 672 px
-  // a frase ficava espremida ao lado dos três botões, e as ações descem para
-  // uma linha embaixo dela.
+  const menu = [
+    pode.corrigir !== false && { id: 'corrigir', onSelect: () => onEditContract(next) },
+    assinatura && { id: 'assinatura', onSelect: assinatura.onAbrir },
+    pode.cancelar !== false && { id: 'cancelar', rotulo: canUndo ? 'Cancelar renovação' : null, onSelect: () => onContractAction('cancelar', next) },
+  ].filter(Boolean);
+  // Quebra pela largura da faixa (@container), como o card: abaixo de 672 px os
+  // botões descem para uma linha embaixo da frase.
   return (
-    <section className="@container rounded-2xl border border-border border-l-[3px] border-l-violet-500 bg-card px-[22px] py-3.5 shadow-card">
-      <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-4">
+    <section data-slot="proximo-contrato" className={cn(CARTAO_CONTRATO, '@container p-5 sm:px-7 sm:py-6')}>
+      <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-center @2xl:gap-6">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex h-6 items-center rounded-full bg-violet-500/10 px-2.5 text-[12px] font-semibold whitespace-nowrap text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">Próximo</span>
-            <span className="min-w-0 font-display text-[17px] font-bold tracking-tight [overflow-wrap:anywhere]">{facts.planName || '—'}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h3 className="min-w-0 font-display text-[20px] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">{facts.planName || 'Plano'}</h3>
+            <StatusChip status={CONTRACT_STATUS.AGENDADO} texto="Próximo" />
             <SeloAssinatura assinatura={assinatura} />
           </div>
-          <p className="num mt-1.5 text-pretty text-[13.5px] leading-[1.5] text-slate-600 dark:text-slate-300">
-            Começa em <b className={STRONG}>{fmtDia(start)}</b>{`, daqui a ${dias(daysToStart)}.`} {`Vai até ${fmtDia(end)}.`}{' '}
-            <b className={STRONG}>{facts.value != null ? fmtBRL(facts.value) : '—'}</b>
+          <p className="num mt-1.5 text-pretty text-[14.5px] leading-[1.5] text-muted-foreground">
+            Começa em <b className={FORTE}>{fmtDia(start)}</b>{`, daqui a ${dias(daysToStart)}.`} {`Vai até ${fmtDia(end)}.`}{' '}
+            <b className={FORTE}>{facts.value != null ? fmtBRL(facts.value) : '—'}</b>
             {facts.monthly != null ? `, ${fmtBRL(facts.monthly)} por mês.` : '.'}
           </p>
-          {joinText && <p className="mt-0.5 text-[13px] text-muted-foreground">{joinText}</p>}
+          {joinText && <p className="mt-0.5 text-[13.5px] text-muted-foreground">{joinText.replace(/^./, (c) => c.toLocaleUpperCase('pt-BR'))}</p>}
         </div>
-        {(!isReadOnly || assinatura) && (
-          <div className="flex flex-none flex-wrap items-center gap-1">
-            {!isReadOnly && pode.corrigir !== false && <Btn kind="brand" icon={<Play size={12} />} onClick={() => onActivate(next)} disabled={loading}>Ativar agora</Btn>}
-            {!isReadOnly && pode.corrigir !== false && <button type="button" onClick={() => onEditContract(next)} disabled={loading} className={LINK_BTN}>Corrigir</button>}
-            {!isReadOnly && pode.cancelar !== false && (
-              <button type="button" onClick={() => onContractAction('cancelar', next)} disabled={loading} className={LINK_BTN_DANGER}>
-                {canUndo ? 'Cancelar renovação' : 'Cancelar'}
-              </button>
-            )}
-            {assinatura && <button type="button" onClick={assinatura.onAbrir} className={LINK_BTN}>Assinatura</button>}
+        {!isReadOnly && (
+          <div className="flex flex-none items-center gap-2">
+            {pode.corrigir !== false && <button type="button" onClick={() => onActivate(next)} disabled={loading} className={cn(BOTAO_CONTORNO, BOTAO_GRANDE, 'flex-1 disabled:opacity-50 @2xl:flex-none')}><Play size={16} aria-hidden="true" />Ativar agora</button>}
+            <ContratoMenu itens={menu} rotulo="Mais ações do próximo contrato" disabled={loading} />
           </div>
         )}
       </div>

@@ -16,6 +16,18 @@ vi.mock('../firebase.js', () => ({
   db: {}, auth: {}, storage: {},
 }));
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
+// O renderToString não abre menu: aqui os três pontinhos saem abertos, para o
+// teste ver que ações existem em cada situação. O menu de verdade, com o clique
+// e o foco, está no contratosAba.behavior.test.js.
+vi.mock('../../components/ui/dropdown-menu.jsx', async () => {
+  const { createElement: h, Fragment } = await import('react');
+  const passa = ({ children }) => h(Fragment, null, children);
+  return {
+    DropdownMenu: passa, DropdownMenuContent: passa, DropdownMenuLabel: passa, DropdownMenuGroup: passa, DropdownMenuSeparator: () => null,
+    DropdownMenuTrigger: ({ children }) => h(Fragment, null, children),
+    DropdownMenuItem: ({ children }) => h('div', { role: 'menuitem' }, children),
+  };
+});
 vi.stubGlobal('window', { location: { origin: 'https://stronilead.com.br' } });
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
@@ -61,8 +73,8 @@ const startRenovado = { ...start, renewedFromId: 'k0' };
 const flowSemEmenda = { ...flow, seamless: false };
 
 // A ficha com o contrato `atual` no resumo do lead, aberta na aba Contratos.
-// Devolve o painel em três pedaços: a linha do tempo mais o card (`hero`), a
-// faixa do próximo (`strip`, vazia quando não há) e o Histórico.
+// Devolve o painel em três pedaços: o card (`hero`), a faixa do próximo
+// (`strip`, vazia quando não há) e os contratos anteriores.
 const aba = (atual, contratos, appUser = GESTAO) => {
   const lead = {
     id: 'l1', name: 'Ana Lima', whatsapp: '11999990000', status: 'Venda', lifecycleStage: 'cliente', isConverted: true,
@@ -80,11 +92,11 @@ const aba = (atual, contratos, appUser = GESTAO) => {
             statuses: [], tags: [], lossReasons: [], usersList: [], db: {}, funnels: [],
           })))));
   const inicio = html.indexOf('role="tabpanel"');
-  const historico = html.indexOf('>Histórico<');
+  const historico = html.indexOf('>Contratos anteriores<');
   expect(inicio).toBeGreaterThan(-1);
   expect(historico).toBeGreaterThan(inicio);
   const painel = html.slice(inicio, historico);
-  const faixa = painel.indexOf('border-l-violet-500');
+  const faixa = painel.indexOf('data-slot="proximo-contrato"');
   return {
     hero: faixa === -1 ? painel : painel.slice(0, faixa),
     strip: faixa === -1 ? '' : painel.slice(faixa),
@@ -99,11 +111,11 @@ describe('aba Contratos: os botões em cada situação', () => {
   it('contrato em uso, sem próximo: Renovar contrato, Corrigir, Trancar e Cancelar', () => {
     const { hero, strip, historico } = aba(start, [start]);
     expect(hero).toContain('>Renovar contrato<');
-    ['>Corrigir<', '>Trancar<', '>Cancelar<'].forEach((acao) => expect(hero).toContain(acao));
+    ['>Corrigir contrato<', '>Trancar<', '>Cancelar contrato<'].forEach((acao) => expect(hero).toContain(acao));
     expect(hero).not.toContain('Ativar agora');
-    expect(hero).toContain('>Restam<');
+    expect(hero).toContain('>Faltam 11 dias<');
     expect(hero).toContain('>A vencer<');
-    expect(hero).toContain('>Vigência<');
+    expect(hero).toContain('>11/10/2026<');
     expect(strip).toBe('');
     expect(historico).toContain('Este é o primeiro contrato de Ana.');
   });
@@ -111,8 +123,8 @@ describe('aba Contratos: os botões em cada situação', () => {
   it('contrato em uso trancado, sem próximo: Reativar contrato, Corrigir e Cancelar', () => {
     const { hero, strip } = aba(trancado, [trancado]);
     expect(hero).toContain('>Reativar contrato<');
-    expect(hero).toContain('>Corrigir<');
-    expect(hero).toContain('>Cancelar<');
+    expect(hero).toContain('>Corrigir contrato<');
+    expect(hero).toContain('>Cancelar contrato<');
     expect(hero).not.toContain('>Trancar<');
     expect(hero).not.toContain('Renovar contrato');
     expect(hero).toContain('Trancado há');
@@ -125,13 +137,13 @@ describe('aba Contratos: os botões em cada situação', () => {
     const emUso = aba(start, [start], ADMIN);
     expect(emUso.hero).toContain('>Renovar contrato<');
     expect(emUso.hero).not.toContain('>Trancar<');
-    expect(emUso.hero).toContain('>Corrigir<');
-    expect(emUso.historico).not.toContain('>Trancado<');
+    expect(emUso.hero).toContain('>Corrigir contrato<');
+    expect(emUso.hero).not.toContain('>Trancamento<');
     const regra = { ...trancado, trancamentoRegra: { permite: true, maxDias: 5, maxVezes: 2 } };
     const { hero } = aba(regra, [regra], ADMIN);
     expect(hero).toContain('>Reativar contrato<');
-    expect(hero).toContain('>Cancelar<');
-    expect(hero).not.toContain('>Corrigir<');
+    expect(hero).toContain('>Cancelar contrato<');
+    expect(hero).not.toContain('>Corrigir contrato<');
     expect(hero).not.toContain('Mudar a volta');
     expect(hero).not.toContain('limite de trancamento');
   });
@@ -141,48 +153,49 @@ describe('aba Contratos: os botões em cada situação', () => {
     const naoTranca = { ...start, trancamentoRegra: { permite: false, maxDias: null, maxVezes: null } };
     const { hero } = aba(naoTranca, [naoTranca]);
     expect(hero).not.toContain('>Trancar<');
-    expect(hero).toContain('>Cancelar<');
+    expect(hero).toContain('>Cancelar contrato<');
   });
 
   it('trancado com a regra: o card diz o que resta ou quanto passou do limite, em âmbar', () => {
     const dentro = { ...trancado, trancamentoRegra: { permite: true, maxDias: 90, maxVezes: 2 } };
-    expect(aba(dentro, [dentro]).hero).toContain('Restam 80 dias de trancamento');
+    expect(aba(dentro, [dentro]).hero).toContain('>Restam 80 dias e 1 vez<');
     const passou = { ...trancado, trancamentoRegra: { permite: true, maxDias: 5, maxVezes: 2 } };
     const { hero } = aba(passou, [passou]);
     expect(hero).toContain('Passou do limite de trancamento há 5 dias');
     expect(hero).toMatch(/text-amber-700[^"]*">Passou do limite/);
+    expect(hero).toContain('>Já usou tudo<');
   });
 
   it('contrato em uso com próximo marcado: o card só tranca e cancela; a faixa ativa, corrige e cancela a renovação', () => {
     const { hero, strip, historico } = aba(flow, [start, flow]);
     expect(hero).toContain('>Trancar<');
-    expect(hero).toContain('>Cancelar<');
-    expect(hero).not.toContain('>Corrigir<');
+    expect(hero).toContain('>Cancelar contrato<');
+    expect(hero).not.toContain('>Corrigir contrato<');
     expect(hero).not.toContain('Renovar contrato');
     expect(hero).not.toContain('Ativar agora');
     expect(hero).toContain('>Em uso<');
-    expect(hero).toContain('Em uso · restam');
+    expect(hero).toContain('>Faltam 11 dias<');
     expect(hero).toContain('>Start<');
     expect(strip).toContain('>Próximo<');
     expect(strip).toContain('>Flow<');
     expect(strip).toContain('Ativar agora');
-    expect(strip).toContain('>Corrigir<');
+    expect(strip).toContain('>Corrigir contrato<');
     expect(strip).toContain('>Cancelar renovação<');
     expect(strip).toContain('>12/10/2026<');
     expect(strip).toContain('daqui a 12 dias');
     expect(strip).toContain('até 12/10/2027');
     expect(strip).toContain('R$ 1.788,00');
     expect(strip).toContain('R$ 149,00 por mês');
-    expect(strip).toContain('sem intervalo');
-    // O contrato em uso não vai para o Histórico.
-    expect(historico).toContain('Nenhum contrato anterior');
+    expect(strip).toContain('Sem intervalo');
+    // O contrato em uso não vai para os anteriores.
+    expect(historico).toContain('Este é o primeiro contrato de Ana.');
   });
 
   it('com intervalo até o próximo, a faixa diz os dias sem contrato; trancado, o card reativa', () => {
     expect(aba(flowDepois, [start, flowDepois]).strip).toContain('8 dias sem contrato antes');
     const { hero } = aba(flow, [trancado, flow]);
     expect(hero).toContain('>Reativar<');
-    expect(hero).toContain('>Cancelar<');
+    expect(hero).toContain('>Cancelar contrato<');
     expect(hero).not.toContain('>Trancar<');
     expect(hero).toContain('Trancado há');
   });
@@ -190,14 +203,14 @@ describe('aba Contratos: os botões em cada situação', () => {
   it('contrato agendado sem nenhum em uso: Ativar agora, Corrigir e Cancelar, sem Trancar', () => {
     const { hero, strip, historico } = aba(flowSemEmenda, [cancelado, flowSemEmenda]);
     expect(hero).toContain('Ativar agora');
-    expect(hero).toContain('>Corrigir<');
-    expect(hero).toContain('>Cancelar<');
+    expect(hero).toContain('>Corrigir contrato<');
+    expect(hero).toContain('>Cancelar contrato<');
     expect(hero).not.toContain('>Trancar<');
     expect(hero).not.toContain('Renovar contrato');
     expect(hero).toContain('Começa em');
     expect(hero).toContain('>Agendado<');
     expect(strip).toBe('');
-    expect(historico).toContain('>Cancelado<');
+    expect(historico).toContain('Cancelado em 25/09/2026');
   });
 
   it('vencido ou cancelado, sem próximo: Nova matrícula', () => {
@@ -212,27 +225,21 @@ describe('aba Contratos: os botões em cada situação', () => {
   it('quem não pode editar não vê botão nenhum', () => {
     const { hero, strip } = aba(flow, [start, flow], SEM_VINCULO);
     expect(hero).not.toContain('>Trancar<');
-    expect(hero).not.toContain('>Cancelar<');
+    expect(hero).not.toContain('>Cancelar contrato<');
     expect(strip).not.toContain('Ativar agora');
-    expect(strip).not.toContain('>Corrigir<');
+    expect(strip).not.toContain('>Corrigir contrato<');
     expect(strip).toContain('>Próximo<');
   });
 
-  it('o Histórico é a tabela com os contratos que não são o destaque nem o próximo', () => {
+  it('os anteriores são os contratos que não são o destaque nem o próximo, só com o nome e o fim', () => {
     const { hero, historico } = aba(startRenovado, [anterior, startRenovado]);
-    expect(hero).toContain('>Renovado de<');
-    expect(hero).toContain('>Mensal<');
-    expect(historico).toContain('>1 anterior<');
-    expect(historico).toContain('>Fim previsto<');
+    expect(hero).toContain('>1ª renovação<');
+    expect(hero).toContain('veio de Mensal');
     expect(historico).toContain('>Mensal<');
-    expect(historico).toContain('primeira matrícula');
-    expect(historico).toContain('>20/09/2025<');
-    expect(historico).toContain('20 dias depois, pelo trancamento');
-    expect(historico).toContain('>Renovado<');
-    expect(historico).toContain('overflow-x-auto overscroll-x-contain');
-    // A linha aberta (desconto, quem fechou, código, trancamentos) é coberta
-    // pelo teste do componente, em contractsTabComponents.test.js, que abre
-    // por defaultOpenId: o renderToString não clica.
+    expect(historico).toContain('>Terminou em 10/10/2025<');
+    // Fechada, a linha não diz mais nada (Johnny, 24/12/2026).
+    expect(historico).not.toContain('R$');
+    expect(historico).not.toContain('Fim previsto');
   });
 
   // Revisão final (01/10/2026): no último dia do contrato em uso, com o fim
@@ -246,13 +253,11 @@ describe('aba Contratos: os botões em cada situação', () => {
       const { hero, strip } = aba(flow, [start, flow]);
       expect(hero).not.toContain('Nova matrícula');
       expect(hero).not.toContain('Venceu há');
-      expect(hero).toContain('Em uso · restam');
-      expect(hero).toContain('vence hoje');
+      expect(hero).toContain('>Vence hoje<');
       expect(hero).toContain('>Em uso<');
       expect(hero).toContain('>Trancar<');
-      expect(hero).toContain('>Cancelar<');
+      expect(hero).toContain('>Cancelar contrato<');
       expect(hero).not.toContain('Renovar contrato');
-      expect(hero).toContain('title="Start · em uso até 11/10/2026"');
       expect(strip).toContain('>Próximo<');
     } finally {
       vi.setSystemTime(new Date(2026, 8, 30, 10, 0));
@@ -268,16 +273,16 @@ describe('aba Contratos: os botões em cada situação', () => {
   // uso, o resumo do lead passa para o que continua (buildContractCancel com
   // replacement). A aba não precisa de regra nova: o contrato que continua é
   // o último, com todos os botões, e o cancelado vai para o Histórico.
-  it('com o resumo passado para o contrato que continua, ele é o destaque com todos os botões e o cancelado vai para o Histórico', () => {
+  it('com o resumo passado para o contrato que continua, ele é o destaque com todos os botões e o cancelado vai para os anteriores', () => {
     const flowCancelado = { ...flow, status: 'cancelado', cancelledAt: D(2026, 10, 20), cancelReason: 'Financeiro' };
     const { hero, strip, historico } = aba(start, [start, flowCancelado]);
     expect(hero).toContain('>Renovar contrato<');
-    ['>Corrigir<', '>Trancar<', '>Cancelar<'].forEach((acao) => expect(hero).toContain(acao));
+    ['>Corrigir contrato<', '>Trancar<', '>Cancelar contrato<'].forEach((acao) => expect(hero).toContain(acao));
     expect(hero).not.toContain('>Em uso<');
     expect(hero).toContain('>Start<');
     expect(strip).toBe('');
     expect(historico).toContain('>Flow<');
-    expect(historico).toContain('>Cancelado<');
+    expect(historico).toContain('Cancelado em 20/10/2026');
   });
 
   it('o em uso que não é o último contrato só tranca e cancela, mesmo sem próximo', () => {
@@ -285,12 +290,12 @@ describe('aba Contratos: os botões em cada situação', () => {
     const { hero, strip, historico } = aba(flowCancelado, [start, flowCancelado]);
     expect(hero).toContain('>Em uso<');
     expect(hero).toContain('>Trancar<');
-    expect(hero).toContain('>Cancelar<');
+    expect(hero).toContain('>Cancelar contrato<');
     expect(hero).not.toContain('Renovar contrato');
-    expect(hero).not.toContain('>Corrigir<');
+    expect(hero).not.toContain('>Corrigir contrato<');
     expect(hero).not.toContain('Nova matrícula');
     expect(strip).toBe('');
-    expect(historico).toContain('>Cancelado<');
+    expect(historico).toContain('Cancelado em 20/10/2026');
   });
 });
 
@@ -309,10 +314,10 @@ describe('aba Contratos: o adicional de modalidade', () => {
     const { hero } = aba(comAdicional, [comAdicional]);
     expect(hero).toContain('Adicional: Musculação, R$ 9,90 por mês');
     expect(hero).toContain('R$ 1.318,80');
-    expect(hero).toContain('R$ 109,90 por mês');
-    // O adicional vem depois do plano e antes dos três dados.
+    expect(hero).toContain('R$\u00a0109,90 por mês');
+    // O adicional vem depois do plano e antes dos dados.
     expect(hero.indexOf('>Start<')).toBeLessThan(hero.indexOf('Adicional: Musculação'));
-    expect(hero.indexOf('Adicional: Musculação')).toBeLessThan(hero.indexOf('>Valor<'));
+    expect(hero.indexOf('Adicional: Musculação')).toBeLessThan(hero.indexOf('>Valor do contrato<'));
   });
 
   it('com dois adicionais, uma linha por adicional', () => {
@@ -320,18 +325,10 @@ describe('aba Contratos: o adicional de modalidade', () => {
     const { hero } = aba(dois, [dois]);
     expect(hero).toContain('Adicional: Musculação, R$ 9,90 por mês');
     expect(hero).toContain('Adicional: Pilates, R$ 49,90 por mês');
-    expect(hero).toContain('R$ 159,80 por mês');
+    expect(hero).toContain('R$\u00a0159,80 por mês');
   });
 
-  it('a linha do Histórico mostra o adicional, e a média por mês sai do total', () => {
-    const antigo = { ...anterior, value: 1306.8, listValue: 1306.8, adicionais: [musc] };
-    const { historico } = aba(startRenovado, [antigo, startRenovado]);
-    expect(historico).toContain('Adicional: Musculação, R$ 9,90 por mês');
-    expect(historico).toContain('R$ 1.306,80');
-    expect(historico).toContain('R$ 108,90');
-  });
-
-  it('contrato sem adicional não mostra a linha, nem no card nem no Histórico', () => {
+  it('contrato sem adicional não mostra a linha, nem no card nem nos anteriores', () => {
     const { hero, historico } = aba(startRenovado, [anterior, startRenovado]);
     expect(hero).not.toContain('Adicional');
     expect(historico).not.toContain('Adicional');

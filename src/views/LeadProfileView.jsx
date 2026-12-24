@@ -2000,6 +2000,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
             onAgendarAula={agendarAula}
             db={db}
             appUser={appUser}
+            titulos={financeiroOn ? titulos : null}
           />
         </TabsContent>
 
