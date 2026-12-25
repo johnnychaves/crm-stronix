@@ -19,6 +19,7 @@ const PERMITIDOS = {
   'lib/notifications.js': 'o Gestor recebe as indicações da academia; os outros, as da carteira',
   'lib/inicio/avisosNovos.js': 'avisos da academia para o Gestor, da carteira para os outros',
   'hooks/useAvisosNovos.js': 'aviso da catraca e destino do aviso de meta',
+  'lib/financeiro/menuFinanceiro.js': 'só o Gestor vê a conta do STRONIX Pay: taxas, repasses e saldo (o servidor confere)',
   'lib/rotinas.js': 'o Gestor não segue modelo de rotina (é o tipo da pessoa)',
   'lib/carreiraConsultor.js': 'o Gestor não tem perfil de consultor (é o tipo da pessoa)',
   'views/settings/PaceSection.jsx': 'rótulo "(gestor)" ao lado do nome',

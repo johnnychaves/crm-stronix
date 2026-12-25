@@ -1,7 +1,7 @@
 // As contas da ficha e da aba Recorrentes (STRONIX Pay, plano com recorrência).
 import { describe, it, expect } from 'vitest';
 import { andamento, faixaDoEncerramento, fimDoPlanoTexto, passosDaRecusa, seloDoCartao, ultimasCobrancas } from '../pay/recorrencia.js';
-import { contratosDaAba, fimDoMesQueVem, painelDosRecorrentes, resumoDaAtencao } from '../pay/recorrentesTela.js';
+import { contratosDaAba, FILTROS_DOS_RECORRENTES, faltaCobrar, listaDosRecorrentes, mesesDoCartao, painelDosRecorrentes, resumoDaAtencao } from '../pay/recorrentesTela.js';
 
 const HOJE = '2027-03-24';
 const VISA = { bandeira: 'Visa', final: '4242', venceEm: '2029-08' };
@@ -56,11 +56,6 @@ describe('o cartão no Mais ações', () => {
 });
 
 describe('a aba Recorrentes', () => {
-  it('lê as parcelas até o fim do mês que vem', () => {
-    expect(fimDoMesQueVem('2027-01-31')).toBe('2027-02-28');
-    expect(fimDoMesQueVem('2026-12-24')).toBe('2027-01-31');
-  });
-
   it('só os contratos de recorrência que valem, no recorte de quem olha', () => {
     const lista = [contrato('a'), contrato('b', { consultantId: 'u2', consultantAuthUid: 'uid2' }), contrato('c', { status: 'cancelado' }), contrato('d', { recorrenciaRegra: null }), contrato('e', { teste: true }), contrato('f', { recorrencia: rec({ status: 'encerrada' }) })];
     const ids = (o) => contratosDaAba(lista, o).map((c) => c.id);
@@ -69,7 +64,7 @@ describe('a aba Recorrentes', () => {
     expect(ids({ dono: 'uid1' })).toEqual(['a']);
   });
 
-  it('soma o mês que vem, separa quem pede atenção e lista os próximos 7 dias', () => {
+  it('soma cada mês, separa quem pede atenção e lista todos', () => {
     const contratos = [
       contrato('emDia'),
       contrato('vencendo', { recorrencia: rec({ cartao: { ...VISA, venceEm: '2027-04' } }) }),
@@ -89,12 +84,32 @@ describe('a aba Recorrentes', () => {
     ];
     const p = painelDosRecorrentes({ contratos, titulos, hoje: HOJE });
     expect(p.ligados).toBe(4); // em dia, vencendo, recusado e de saída
-    expect(p.previsto).toEqual({ mes: 'abril', centavos: 35000, qtd: 3 });
+    const meses = mesesDoCartao({ contratos, titulos, hoje: HOJE });
+    expect(meses.map((m) => m.mes)).toEqual(['2027-03', '2027-04', '2027-05', '2027-06', '2027-07', '2027-08', '2027-09', '2027-10', '2027-11', '2027-12', '2028-01', '2028-02']);
+    // Sem cartão, bloqueado e trancado não são cobrados; quem sai só até o último dia.
+    expect(meses[1]).toMatchObject({ certoCentavos: 35000, renovaCentavos: 0 });
+    expect(meses[0].itens.map((x) => `${x.contrato.id} ${x.dia}`)).toEqual(['recusado 2027-03-27', 'emDia 2027-03-28']);
+    expect(faltaCobrar({ contratos, titulos })).toBe(55000);
+    const lista = listaDosRecorrentes({ contratos, titulos, hoje: HOJE });
+    expect(lista.map((r) => `${r.contrato.id}: ${r.selo.texto}`)).toEqual(['bloqueado: Bloqueado', 'emDia: Em dia', 'recusado: Recusado', 'saindo: De saída', 'semCartao: Falta o cartão', 'trancado: Em pausa', 'vencendo: Cartão vencendo']);
+    const conta = Object.fromEntries(FILTROS_DOS_RECORRENTES.map((f) => [f.id, lista.filter(f.cabe).length]));
+    expect(conta).toEqual({ todos: 7, atencao: 4, emdia: 3, termina: 1 });
+    expect(lista.find((r) => r.contrato.id === 'bloqueado').proximaEm).toBeNull();
     expect(p.atencao.map((a) => a.contrato.id)).toEqual(['bloqueado', 'recusado', 'semCartao', 'vencendo']);
     expect(p.atencao[1].texto).toBe('Sem limite no cartão. Tenta de novo em 27/03');
     expect(p.atencao[2].texto).toBe('O link venceu em 20/03');
-    expect(p.proximos.map((x) => `${x.contrato.id} ${x.dia}`)).toEqual(['recusado 2027-03-27', 'emDia 2027-03-28']);
     expect(resumoDaAtencao(p.atencao)).toBe('1 bloqueado, 1 recusado, 1 sem cartão, 1 cartão vencendo');
     expect(resumoDaAtencao([])).toBe('Tudo em ordem');
+  });
+
+  it('o que só existe se o plano renovar vai separado, a partir do fim do contrato', () => {
+    const fim = new Date('2027-06-10T12:00:00Z');
+    const titulos = (id) => [parcela(id, '2027-04-10'), parcela(id, '2027-05-10', { valorCentavos: 12000 })];
+    const com = (extra) => mesesDoCartao({ contratos: [contrato('a', { endsAt: fim, ...extra })], titulos: titulos('a'), hoje: HOJE }).map((m) => [m.certoCentavos, m.renovaCentavos]);
+    // Abril e maio contratados; de junho em diante, o valor da última parcela.
+    expect(com({}).slice(0, 5)).toEqual([[0, 0], [10000, 0], [12000, 0], [0, 12000], [0, 12000]]);
+    for (const naoRenova of [{ recorrencia: rec({ renova: false }) }, { recorrencia: rec({ semRenovacao: 'plano' }) }, { recorrencia: rec({ saida: { ate: '2027-05-20' } }) }]) {
+      expect(com(naoRenova).some(([, r]) => r > 0), JSON.stringify(naoRenova)).toBe(false);
+    }
   });
 });

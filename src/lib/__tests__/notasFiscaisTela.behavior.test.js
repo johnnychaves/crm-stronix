@@ -14,7 +14,7 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 const s = vi.hoisted(() => ({ doMes: [], pendentes: [], erro: false, pagos: [], responder: null }));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => {
   const vazio = () => ({ titulos: [], erro: false });
-  return { useTitulosVencidos: vazio, useTitulosAbertosEntre: vazio, useTitulosPagosNoDia: vazio, useTitulosCriadosEntre: vazio, useTitulosComLink: vazio, useTotaisAReceber: () => ({ centavos: 0, qtd: 0 }) };
+  return { useTitulosVencidos: vazio, useTitulosAbertosEntre: vazio, useTitulosPagosNoDia: vazio, useTitulosCriadosEntre: vazio, useTitulosComLink: vazio, useTitulosDosContratos: vazio, useTotaisAReceber: () => ({ centavos: 0, qtd: 0 }) };
 });
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: vi.fn(() => s.pagos) }));
 vi.mock('../../hooks/useNotas.js', () => ({

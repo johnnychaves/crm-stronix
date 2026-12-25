@@ -4,11 +4,17 @@
 // aqui só se diz a que submenu cada aba pertence. Puro, testado em node.
 
 import { chaveDoItem } from './cobranca.js';
+import { isGestor } from '../acesso.js';
+import { veQuemAssinaOFit } from './permissoes.js';
+import { temNotaFiscal } from '../notaFiscalMes.js';
+import { payLigado } from '../pay/link.js';
 
 const secao = (def) => Object.freeze({ ...def, abas: Object.freeze(def.abas) });
 
 // `sub` é a aba que o clique no menu abre (null é o endereço curto). `texto` é
-// a frase embaixo do título, e `textoMeu`, a de quem tem "Só os dele".
+// a frase embaixo do título, e `textoMeu`, a de quem tem "Só os dele". `daConta`
+// são as abas que mostram o dinheiro da conta da Stripe, só do gestor (Johnny,
+// 25/12/2026); para ele, o clique abre a `subDaConta`.
 export const SECOES_DO_FINANCEIRO = Object.freeze([
   secao({
     id: 'receber', label: 'Contas a receber', sub: null, abas: ['cobrar', 'a-receber'],
@@ -23,7 +29,8 @@ export const SECOES_DO_FINANCEIRO = Object.freeze([
     texto: 'Os contratos e as cobranças vendidos no período.', textoMeu: 'Os contratos e as cobranças vendidos no período, só dos seus clientes.',
   }),
   secao({
-    id: 'pay', label: 'STRONIX Pay', sub: 'links', abas: ['links', 'recorrentes'], quando: 'pay',
+    id: 'pay', label: 'STRONIX Pay', sub: 'links', abas: ['pay', 'pagamentos', 'links', 'recorrentes', 'repasses'], quando: 'pay',
+    daConta: ['pay', 'pagamentos', 'repasses'], subDaConta: 'pay', textoDaConta: 'O que os alunos pagaram pelo link e pelo cartão, e quando cai no banco.',
     texto: 'Os links de pagamento e quem paga no cartão todo mês.', textoMeu: 'Os links de pagamento e quem paga no cartão todo mês, só dos seus clientes.',
   }),
   secao({
@@ -36,12 +43,23 @@ export const SECOES_DO_FINANCEIRO = Object.freeze([
   }),
 ]);
 
-// `ligados`: { pay, fit, notas }. O submenu do que a academia não usa não existe.
+// O que esta sessão tem ligado: { pay, conta, fit, notas }.
+export const ligadosDoFinanceiro = (appUser, notaFiscal) => {
+  const pay = payLigado(appUser);
+  return { pay, conta: pay && isGestor(appUser), fit: veQuemAssinaOFit(appUser), notas: temNotaFiscal(notaFiscal) };
+};
+
+// O submenu do que a academia não usa não existe.
 export const secoesDoFinanceiro = (ligados = {}) => SECOES_DO_FINANCEIRO.filter((s) => !s.quando || ligados[s.quando] === true);
 
 // A aba que a tela desenha para o `sub` do endereço: a que não existe, ou a do
-// que está desligado, cai na Cobrar, sem trocar o endereço.
+// que está desligado, cai na Cobrar, sem trocar o endereço. A da conta, para
+// quem não é gestor, cai na primeira aba do mesmo submenu.
 export function abaDoFinanceiro(sub, ligados = {}) {
+  if (!ligados.conta) {
+    const s = secoesDoFinanceiro(ligados).find((x) => x.daConta?.includes(sub));
+    if (s) return s.sub;
+  }
   return secoesDoFinanceiro(ligados).some((s) => s.abas.includes(sub)) ? sub : 'cobrar';
 }
 export const secaoDaAba = (aba) => SECOES_DO_FINANCEIRO.find((s) => s.abas.includes(aba)) || SECOES_DO_FINANCEIRO[0];

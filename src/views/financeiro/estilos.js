@@ -24,3 +24,7 @@ export const COR_DA_FORMA = Object.freeze({
   Boleto: 'bg-amber-500',
   'Transferência': 'bg-slate-500',
 });
+
+// As partes de uma coluna do STRONIX Pay (Colunas, em payPartes.jsx), do chão
+// para cima: o certo e o que depende da renovação.
+export const COR_DA_PARTE = ['bg-brand-600 dark:bg-brand-500', 'bg-brand-300 dark:bg-brand-300/45'];

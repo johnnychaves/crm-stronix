@@ -26,20 +26,20 @@ import { ConsultoresControl } from '../relatorios/RelatoriosToolbar.jsx';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
-import { useTitulosAbertosEntre, useTitulosComLink, useTitulosCriadosEntre, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
+import { useTitulosAbertosEntre, useTitulosComLink, useTitulosCriadosEntre, useTitulosDosContratos, useTitulosPagosNoDia, useTitulosVencidos, useTotaisAReceber } from '../../hooks/useTitulosFinanceiro.js';
 import { useNotasDoMes, useNotasPendentes } from '../../hooks/useNotas.js';
 import { useAcoesDaNota } from '../../hooks/useAcoesDaNota.js';
 import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
-import { mesDoDia, notasDoRecorte, precisamDeVoce, recebidosSemNota, semNotaDoMes, temNotaFiscal } from '../../lib/notaFiscalMes.js';
+import { mesDoDia, notasDoRecorte, precisamDeVoce, recebidosSemNota, semNotaDoMes } from '../../lib/notaFiscalMes.js';
 import { useZipDoContador } from '../../hooks/useZipDoContador.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { leadsDeTeste } from '../../lib/clienteTeste.js';
 import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { donoFiltro, isSeller } from '../../lib/acesso.js';
-import { abaDoFinanceiro, secaoDaAba } from '../../lib/financeiro/menuFinanceiro.js';
-import { acoesDoFinanceiro, veQuemAssinaOFit } from '../../lib/financeiro/permissoes.js';
+import { abaDoFinanceiro, ligadosDoFinanceiro, secaoDaAba } from '../../lib/financeiro/menuFinanceiro.js';
+import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
 import { LIMITE_LISTA, PERIODO_PADRAO, assinaturaDasListas, cortarGrupos, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
@@ -50,16 +50,23 @@ import { CaixaAba } from './CaixaAba.jsx';
 import { VendasAba } from './VendasAba.jsx';
 import { LinksAba } from './LinksAba.jsx';
 import { RecorrentesAba } from './RecorrentesAba.jsx';
-import { contratosDaAba, fimDoMesQueVem, painelDosRecorrentes } from '../../lib/pay/recorrentesTela.js';
-import { desdeDaAbaLinks, payLigado } from '../../lib/pay/link.js';
+import { contratosDaAba, faltaCobrar, listaDosRecorrentes, mesesDoCartao, painelDosRecorrentes } from '../../lib/pay/recorrentesTela.js';
+import { desdeDaAbaLinks, linksDaTela } from '../../lib/pay/link.js';
+import { COLUNAS_DA_PLANILHA, leadsParaLer, linhasDoMes, mesDaConta, planilhaDoMes, quemPagou } from '../../lib/pay/conta.js';
+import { downloadCsv, toCsv } from '../../lib/csvExport.js';
+import { useContaDoPay, useDentroDoRepasse } from '../../hooks/useContaDoPay.js';
+import { PayResumoAba } from './PayResumoAba.jsx';
+import { PayPagamentosAba } from './PayPagamentosAba.jsx';
+import { PayRepassesAba } from './PayRepassesAba.jsx';
 import { FitAba } from './FitAba.jsx';
+import { ControlesDaConta } from './ControlesDaConta.jsx';
 import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { CancelarNotaModal } from '../../modals/CancelarNotaModal.jsx';
 import { BOTAO_CHEIO } from './estilos.js';
 
 const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
-const TAB_LIST = 'w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10';
+const TAB_LIST = 'w-full justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10';
 const PAINEL = 'outline-none';
 // A seção de uma aba só não desenha a lista de abas: o painel deixa de ser
 // tabpanel, porque não há aba que dê o nome dele.
@@ -74,11 +81,12 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // A aba Notas fiscais (spec 2026-12-16-nota-fiscal-design) só existe com a
   // emissão ligada alguma vez; sem ela, o endereço cai na Cobrar e nada é lido.
   const cfgNota = financeiro?.notaFiscal ?? null;
-  const comNotas = temNotaFiscal(cfgNota);
-  const pay = payLigado(appUser);
-  const comFit = veQuemAssinaOFit(appUser);
-  const abaAtual = abaDoFinanceiro(aba, { pay, fit: comFit, notas: comNotas });
+  const ligados = ligadosDoFinanceiro(appUser, cfgNota);
+  const { conta: veConta, fit: comFit, notas: comNotas } = ligados;
+  const abaAtual = abaDoFinanceiro(aba, ligados);
   const secao = secaoDaAba(abaAtual);
+  // As abas da conta do STRONIX Pay (Resumo, Pagamentos e Repasses), do gestor.
+  const naConta = Boolean(secao.daConta?.includes(abaAtual));
   const noReceber = secao.id === 'receber';
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
   const users = useMemo(() => (usersList || []).filter((u) => u?.id && isSeller(u)), [usersList]);
@@ -95,10 +103,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // esta semana" da fila vazia e o A receber com Consultor escolhido.
   const janela = janelaAReceber(abaAtual === 'a-receber' ? { periodo: periodoAReceber, de, ate } : {}, hoje);
   const outroDia = abaAtual === 'caixa' && diaCaixa !== hoje;
-  // A aba Recorrentes: os contratos no cartão todo mês, com as parcelas em
-  // aberto até o fim do mês que vem, lidas só com a aba aberta.
-  const nosRecorrentes = abaAtual === 'recorrentes';
-  const vencidasQ = useTitulosVencidos({ db, hoje, dono, active: listenersActive && (noReceber || nosRecorrentes) });
+  const vencidasQ = useTitulosVencidos({ db, hoje, dono, active: listenersActive && noReceber });
   const periodoQ = useTitulosAbertosEntre({ db, de: janela.de, ate: janela.ate, dono, active: listenersActive && noReceber });
   const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, dono, active: listenersActive && (noReceber || abaAtual === 'caixa') });
   const diaQ = useTitulosPagosNoDia({ db, dia: diaCaixa, dono, active: listenersActive && outroDia });
@@ -122,9 +127,18 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   );
   // A aba Links (STRONIX Pay): as parcelas com link dos últimos 30 dias, lidas
   // só com a aba aberta e o Pay ligado.
-  const naLinks = abaAtual === 'links';
+  // O Resumo conta os que ninguém conferiu, que saem da mesma lista.
+  const naLinks = abaAtual === 'links' || abaAtual === 'pay';
   const linksQ = useTitulosComLink({ db, desde: naLinks ? desdeDaAbaLinks(hoje) : null, dono, active: listenersActive && naLinks });
-  const recorrentesQ = useTitulosAbertosEntre({ db, de: nosRecorrentes ? hoje : null, ate: nosRecorrentes ? fimDoMesQueVem(hoje) : null, dono, active: listenersActive && nosRecorrentes });
+  // A aba Recorrentes: as parcelas dos contratos no cartão todo mês, pagas e em
+  // aberto, lidas só com a aba aberta e só desses contratos.
+  const nosRecorrentes = abaAtual === 'recorrentes';
+  const doCartao = secao.id === 'pay' && contratosProntos ? contratosDaAba(contratos, { resp: naConta ? [] : resp, dono }) : null;
+  const recorrentesQ = useTitulosDosContratos({ db, ids: nosRecorrentes && doCartao ? doCartao.map((c) => c.id) : null, dono, active: listenersActive && nosRecorrentes });
+  // A conta da Stripe não passa pelo filtro de consultor: o dinheiro é da academia.
+  const mesConta = mesDaConta(mesNotas, hoje);
+  const contaQ = useContaDoPay({ mes: mesConta, ativo: listenersActive && naConta });
+  const dentroQ = useDentroDoRepasse();
   // As notas do mês (só com a aba aberta) e as que precisam de alguém em
   // qualquer mês, que também dão o número da aba. O recebido sem nota sai das
   // parcelas pagas do mês; mês que ainda não chegou não tem recebido.
@@ -145,13 +159,18 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const totais = useTotaisAReceber({ db, dono, active: listenersActive && noReceber && !filtrado && assinatura !== null && contratosProntos, versao, assinatura: assinatura || '', leadsDeTeste: idsDeTeste });
 
   // Sem memo: a lista é curta e só existe com a aba Links aberta.
-  const comLink = naLinks && pronto && linksQ.titulos ? doRecorte(linksQ.titulos, resp, contratosById) : null;
+  const comLink = naLinks && linksQ.titulos && (naConta || pronto) ? doRecorte(linksQ.titulos, naConta ? [] : resp, contratosById) : null;
   // Os que pedem atenção dão o número da aba, com ela aberta ou não: saem do
   // contrato, que o App já assina.
-  const doCartao = secao.id === 'pay' && contratosProntos ? contratosDaAba(contratos, { resp, dono }) : [];
-  const recorrentes = secao.id === 'pay' && contratosProntos && (!nosRecorrentes || (vencidasQ.titulos && recorrentesQ.titulos))
-    ? painelDosRecorrentes({ contratos: doCartao, titulos: [...(vencidasQ.titulos || []), ...(recorrentesQ.titulos || [])], hoje })
-    : null;
+  const titulosDoCartao = recorrentesQ.titulos;
+  const recorrentes = doCartao && (!nosRecorrentes || titulosDoCartao) ? painelDosRecorrentes({ contratos: doCartao, titulos: titulosDoCartao || [], hoje }) : null;
+  const painelRecorrentes = nosRecorrentes && recorrentes ? {
+    ...recorrentes,
+    meses: mesesDoCartao({ contratos: doCartao, titulos: titulosDoCartao, hoje }),
+    lista: listaDosRecorrentes({ contratos: doCartao, titulos: titulosDoCartao, hoje }),
+    faltaCentavos: faltaCobrar({ contratos: doCartao, titulos: titulosDoCartao }),
+  } : null;
+  const conferir = comLink ? linksDaTela(comLink, hoje).conferir.length : 0;
   const vencidas = useMemo(() => (pronto ? doRecorte(vencidasQ.titulos, resp, contratosById) : null), [pronto, vencidasQ.titulos, resp, contratosById]);
   const doPeriodo = useMemo(() => (pronto ? doRecorte(periodoQ.titulos, resp, contratosById) : null), [pronto, periodoQ.titulos, resp, contratosById]);
   const pagosHoje = useMemo(() => (pronto ? doRecorte(hojeQ.titulos, resp, contratosById) : null), [pronto, hojeQ.titulos, resp, contratosById]);
@@ -191,8 +210,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
       ...(aReceber ? aReceber.grupos.flatMap((g) => g.titulos) : []),
       ...(abaAtual === 'caixa' ? pagosDia || [] : []),
       ...(vendas ? vendas.dias.flatMap((d) => d.vendas) : []),
-      ...(comLink || []),
-      ...(nosRecorrentes && recorrentes ? [...recorrentes.atencao, ...recorrentes.proximos].map((r) => r.contrato) : []),
+      ...(abaAtual === 'links' ? comLink || [] : []),
+      ...(naConta && contaQ.conta ? leadsParaLer([...contaQ.conta.pagamentos, ...contaQ.conta.movimentos, ...contaQ.conta.aCaminho, ...Object.values(dentroQ.repasses).flatMap((r) => r.itens || [])], contratosById) : []),
       ...(nasNotas ? [...(notas || []), ...pendentes] : []),
     ].map((t) => t.leadId),
   });
@@ -258,13 +277,30 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     raizRef.current?.scrollIntoView?.({ block: 'start' });
   }, [secao.id]);
 
+  // O nome do aluno na conta da Stripe sai do contrato que o App já tem e, na
+  // cobrança avulsa, do cadastro.
+  const mapas = { leadsById, contratosById };
+  const exportarConta = () => downloadCsv(`stronix-pay-${mesConta}.csv`, toCsv(planilhaDoMes(linhasDoMes(contaQ.conta), (l) => quemPagou(l, mapas)), COLUNAS_DA_PLANILHA));
+  const nomeDoContrato = (c) => c.leadName || 'Cliente';
+
   const trocarAba = (id) => onAba?.(id === 'cobrar' ? null : id, screenParamsQuery('financeiro', params, ctx));
   const filaQtd = fila?.length || 0;
 
   return (
     <div ref={raizRef} className="-m-4 font-sans md:-m-8">
-      <FilterBar title={secao.label} subline={dono ? secao.textoMeu : secao.texto}>
-        {!dono && secao.id !== 'fit' && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+      <FilterBar title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || secao.texto}>
+        {!dono && !naConta && secao.id !== 'fit' && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+        {naConta && (
+          <ControlesDaConta
+            mes={mesConta}
+            hoje={hoje}
+            onMes={(m) => setParams({ mesNotas: m })}
+            conta={contaQ.conta}
+            carregando={contaQ.carregando}
+            onAtualizar={contaQ.atualizar}
+            onExportar={exportarConta}
+          />
+        )}
         {noReceber && acoesDoFinanceiro(appUser).cobranca && (
           <button type="button" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })} className={BOTAO_CHEIO}>
             <Plus size={15} aria-hidden="true" /> Nova cobrança
@@ -278,6 +314,12 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
             Não deu para ler as parcelas. Recarregue a página.
           </p>
+        )}
+        {naConta && contaQ.erro && (
+          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">{contaQ.erro}</p>
+        )}
+        {naConta && contaQ.conta?.cortado && (
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Este mês tem pagamentos demais para uma leitura só. Os mais antigos não entraram nas contas desta tela.</p>
         )}
         <Tabs value={abaAtual} onValueChange={trocarAba} className="gap-5">
           {noReceber && (
@@ -295,6 +337,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           )}
           {secao.id === 'pay' && (
             <TabsList variant="line" className={TAB_LIST}>
+              {veConta && <TabsTrigger value="pay" className={TAB_TRIGGER}>Resumo</TabsTrigger>}
+              {veConta && <TabsTrigger value="pagamentos" className={TAB_TRIGGER}>Pagamentos</TabsTrigger>}
               <TabsTrigger value="links" className={TAB_TRIGGER}>Links</TabsTrigger>
               <TabsTrigger value="recorrentes" className={TAB_TRIGGER}>
                 Recorrentes
@@ -304,6 +348,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                   </span>
                 )}
               </TabsTrigger>
+              {veConta && <TabsTrigger value="repasses" className={TAB_TRIGGER}>Repasses</TabsTrigger>}
             </TabsList>
           )}
           {/* O painel leva tabIndex -1 (o Radix o põe no Tab) e recebe o foco
@@ -343,14 +388,31 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
               leadsById={leadsById}
             />
           </TabsContent>
-          {pay && (
+          {veConta && (
+            <TabsContent value="pay" ref={abaAtual === 'pay' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              {(contaQ.conta || !contaQ.erro) && (
+                <PayResumoAba conta={contaQ.conta} hoje={hoje} mapas={mapas} atencao={recorrentes?.atencao ?? null} conferir={conferir} podeLink={acoesDoFinanceiro(appUser).receber} nomeDoContrato={nomeDoContrato} onAcao={abrirAcao} onAba={trocarAba} />
+              )}
+            </TabsContent>
+          )}
+          {veConta && (
+            <TabsContent value="pagamentos" ref={abaAtual === 'pagamentos' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              {(contaQ.conta || !contaQ.erro) && <PayPagamentosAba conta={contaQ.conta} mapas={mapas} />}
+            </TabsContent>
+          )}
+          {veConta && (
+            <TabsContent value="repasses" ref={abaAtual === 'repasses' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              {(contaQ.conta || !contaQ.erro) && <PayRepassesAba conta={contaQ.conta} hoje={hoje} mapas={mapas} repasses={dentroQ.repasses} onAbrirRepasse={dentroQ.abrir} />}
+            </TabsContent>
+          )}
+          {ligados.pay && (
             <TabsContent value="links" ref={abaAtual === 'links' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
               <LinksAba titulos={comLink} erro={linksQ.erro} hoje={hoje} leadsById={leadsById} contratosById={contratosById} podeLink={acoesDoFinanceiro(appUser).receber} onAcao={abrirAcao} />
             </TabsContent>
           )}
-          {pay && (
+          {ligados.pay && (
             <TabsContent value="recorrentes" ref={nosRecorrentes ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
-              <RecorrentesAba painel={recorrentes} erro={recorrentesQ.erro || vencidasQ.erro} leadsById={leadsById} podeLink={acoesDoFinanceiro(appUser).receber} onAcao={abrirAcao} />
+              <RecorrentesAba painel={painelRecorrentes} erro={recorrentesQ.erro} leadsById={leadsById} podeLink={acoesDoFinanceiro(appUser).receber} onAcao={abrirAcao} />
             </TabsContent>
           )}
           {comFit && (

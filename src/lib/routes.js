@@ -165,6 +165,10 @@ export const FINANCEIRO_SUBS = Object.freeze({
   'a-receber': 'a-receber',
   caixa: 'caixa',
   vendas: 'vendas',
+  // A conta do STRONIX Pay (25/12/2026), só do gestor.
+  pay: 'stronix-pay',
+  pagamentos: 'pagamentos',
+  repasses: 'repasses',
   links: 'links',
   recorrentes: 'recorrentes',
   // Só do gestor, com o STRONIX Coach ligado; sem isso cai na Cobrar.
