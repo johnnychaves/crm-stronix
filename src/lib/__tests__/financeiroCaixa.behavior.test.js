@@ -89,7 +89,7 @@ describe('Caixa do dia', () => {
     ];
     await montar({ caixa: caixaDoDia(comTaxa) });
     const t = document.body.textContent;
-    expect(t).toContain('Taxa da maquininha');
+    expect(t).toContain('Taxas do cartão');
     expect(t).toContain('R$ 4,66');
     expect(t).toContain('Líquido');
     expect(t).toContain('R$ 329,24');

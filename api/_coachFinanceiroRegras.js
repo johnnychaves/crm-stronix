@@ -13,6 +13,7 @@ import { trancamentoDisponivel } from '../src/lib/contratosRegras.js';
 import {
   STATUS_TITULO, diasDeAtraso, hojeEmBrasilia, situacaoDoTitulo, somarMeses, tituloLegivel, totalRecebidoCentavos,
 } from '../src/lib/financeiro/titulos.js';
+import { ehFit } from '../src/lib/financeiro/fit.js';
 import { acrescimoDe } from '../src/lib/financeiro/acrescimo.js';
 import { configFinanceiro } from '../src/lib/financeiro/config.js';
 import { STATUS_COMPROVANTE, linkDoComprovante } from '../src/lib/financeiro/comprovante.js';
@@ -112,7 +113,9 @@ export function financeiroDoAluno({ lead, contratos, planos, modalidades, titulo
     : null;
 
   const cfg = configFinanceiro(config);
-  const doAluno = (titulos || []).filter((t) => t?.id && t.leadId === lead.id);
+  // A mensalidade do STRONIX Fit fica de fora: o app já mostra essa assinatura no
+  // próprio Financeiro.
+  const doAluno = (titulos || []).filter((t) => t?.id && t.leadId === lead.id && !ehFit(t));
   // A cobrança automática no cartão (STRONIX Pay, plano com recorrência).
   const { noCartao = [], ...cobranca } = (atual && cobrancaParaOApp({ contrato: atual, titulos: doAluno, hoje, fimDia: diaIso(atual.endsAt) })) || {};
   const sozinhas = new Set(noCartao);

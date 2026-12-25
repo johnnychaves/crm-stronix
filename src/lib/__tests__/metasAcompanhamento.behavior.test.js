@@ -21,6 +21,7 @@ vi.mock('../../hooks/useMetasDoMes.js', () => ({
   useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.porMes[mes] ?? []) : null, erro: false }),
 }));
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => m.comissoes || { config: null, regras: [], erro: false } }));
+vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: ({ active }) => (active ? m.titulos : null) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 const { MetasSection } = await import('../../views/settings/metas/MetasSection.jsx');

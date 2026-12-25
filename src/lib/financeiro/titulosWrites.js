@@ -15,6 +15,7 @@ import { JUROS_TETO_VEZES, LIMITES } from './config.js';
 import { BANDEIRAS, codigoCartao, ehCartao, PASSA_DO_TOTAL } from './recebimento.js';
 import { taxaDaLinha, taxaDoRecebimento } from './taxa.js';
 import { acrescimosDosTitulos, distribuirComAcrescimo, FALTA_MOTIVO, MOTIVO_DISPENSA_MAX } from './acrescimo.js';
+import { ehFit, FIT_NAO_MEXE } from './fit.js';
 import { atualizacoesDeDono } from './donoDasParcelas.js';
 import { hojeEmBrasilia, STATUS_TITULO, textoDoEstorno, textoDoRecebimento, totalRecebidoCentavos } from './titulos.js';
 import {
@@ -278,6 +279,7 @@ export async function desfazerRecebimento({ db, lead, appUser, titulo, motivo })
     const snap = await tx.get(ref);
     const atual = snap.exists() ? snap.data() : null;
     if (!atual || atual.status !== STATUS_TITULO.PAGO) throw recusa('nao-pago', 'Essa parcela não está mais paga.');
+    if (ehFit(atual)) throw recusa('fit', FIT_NAO_MEXE);
     const restanteId = atual.recebimento?.restanteId || null;
     const restanteRef = restanteId ? tituloRef(db, restanteId) : null;
     const restanteSnap = restanteRef ? await tx.get(restanteRef) : null;
@@ -387,6 +389,7 @@ export async function completarCartao({ db, lead, appUser, titulo, tituloIds = n
     const base = lidos[0].atual;
     if (!base || base.status !== STATUS_TITULO.PAGO || !base.recebimento) throw recusa('nao-pago', 'Essa parcela não está mais paga.');
     if (lead?.id && base.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
+    if (ehFit(base)) throw recusa('fit', FIT_NAO_MEXE);
     if (!ehCartao(base.recebimento.forma)) throw recusa('invalido', 'Esse recebimento não foi no cartão.');
     const antes = { aut: base.recebimento.autorizacao ?? null, nsu: base.recebimento.nsu ?? null };
     if (!corrige && ((antes.aut && antes.aut !== aut) || (antes.nsu && antes.nsu !== n))) throw recusa('so-gestor', CARTAO_SO_GESTOR);

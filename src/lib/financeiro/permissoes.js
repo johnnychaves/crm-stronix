@@ -1,7 +1,7 @@
 // O que a pessoa pode fazer nas parcelas, pelo perfil de acesso (spec
 // 2026-12-01). A ficha e a tela Financeiro perguntam aqui, para os botões das
 // duas nunca discordarem.
-import { ACTIONS, can, isSeller } from '../acesso.js';
+import { ACTIONS, can, isGestor, isSeller } from '../acesso.js';
 
 export function acoesDoFinanceiro(user) {
   return {
@@ -19,3 +19,7 @@ export function acoesDoFinanceiro(user) {
 // consulta seria recusada, então a tela nem pergunta.
 export const leParcelas = (user) => isSeller(user) || can(user, ACTIONS.TELA_FINANCEIRO)
   || Object.values(acoesDoFinanceiro(user)).some(Boolean);
+
+// Quem vê a lista de quem assina o STRONIX Fit: só o gestor (Johnny,
+// 25/12/2026), e com o STRONIX Coach ligado, que é quem sabe das assinaturas.
+export const veQuemAssinaOFit = (user) => isGestor(user) && user?.tenantCoach === true;

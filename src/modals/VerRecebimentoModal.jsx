@@ -22,6 +22,7 @@ import { ACTIONS, can, donoFiltro } from '../lib/acesso.js';
 import { fmtBRL } from '../lib/format.js';
 import { CODIGO_CARTAO_MAX, codigoCartao, cpfFinal, ehCartao, limparCodigoCartao } from '../lib/financeiro/recebimento.js';
 import { hojeEmBrasilia, restanteDe, tituloLegivel, totalRecebidoCentavos } from '../lib/financeiro/titulos.js';
+import { ehFit, FIT_NAO_MEXE } from '../lib/financeiro/fit.js';
 import { completarCartao, desfazerRecebimento } from '../lib/financeiro/titulosWrites.js';
 import { buscarComprovanteDoTitulo, gerarComprovante } from '../lib/financeiro/comprovantesWrites.js';
 import { ComprovanteAcoes } from '../components/financeiro/ComprovanteAcoes.jsx';
@@ -53,11 +54,13 @@ function Linha({ rotulo, children, ...props }) {
 
 export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contrato, onClose, onDone }) {
   const toast = useToast();
-  const gestor = can(appUser, ACTIONS.FIN_DESFAZER); // quem desfaz o recebimento
+  // A mensalidade do STRONIX Fit é cobrada pelo aplicativo: aqui só se vê.
+  const doFit = ehFit(titulo);
+  const gestor = !doFit && can(appUser, ACTIONS.FIN_DESFAZER); // quem desfaz o recebimento
   const r = titulo?.recebimento || {};
   // Autorização e NSU do cartão: quem recebe completa o que falta; o gestor
   // também corrige o que já tem (completarCartao).
-  const noCartao = ehCartao(r.forma);
+  const noCartao = !doFit && ehCartao(r.forma);
   const faltaCodigo = !r.autorizacao || !r.nsu;
   const mexeNoCartao = noCartao && (gestor || (faltaCodigo && can(appUser, ACTIONS.FIN_RECEBER)));
   const [completando, setCompletando] = useState(false);
@@ -332,7 +335,9 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     </div>
   );
 
-  const acoesDoRecibo = (
+  const acoesDoRecibo = doFit ? (
+    <p className="text-[13px] leading-snug text-muted-foreground">{FIT_NAO_MEXE}</p>
+  ) : (
     <>
       {comp.doc ? (
         <ComprovanteAcoes grande lead={lead} appUser={appUser} comprovante={comp.doc} />

@@ -25,6 +25,7 @@ const leitura = vi.hoisted(() => ({ config: null, regras: null, metas: [], nivei
 vi.mock('../comissoes/comissoesWrites.js', () => grava);
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: leitura.config, regras: leitura.regras, erro: false }) }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: leitura.metas, erro: false }) }));
+vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({
   useNiveisDaAcademia: () => ({ niveis: leitura.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }),

@@ -148,6 +148,13 @@ describe('quem recebe', () => {
     expect(quemRecebe(auto, pago, hoje, agora).linhas).toEqual([]);
   });
 
+  it('parcela recebida: a mensalidade do STRONIX Fit não manda recibo da academia', () => {
+    const recebida = { id: 'a2', gatilho: 'parcela_recebida', quando: { referencia: 'fato' }, publico: {} };
+    const pago = { status: 'pago', recebimento: { valorCentavos: 3990, data: hoje } };
+    const r = quemRecebe(recebida, { ...dados, titulos: [titulo('t1', 'ana', hoje, pago), titulo('fit-ch_1', 'bia', hoje, { ...pago, contratoId: null, origem: 'fit' })] }, hoje, agora);
+    expect(r.linhas.map((l) => l.leadId)).toEqual(['ana']);
+  });
+
   it('aniversário de hoje com contrato valendo', () => {
     const r = quemRecebe({ gatilho: 'aniversario', quando: { referencia: 'no_dia', dias: [0], hora: '08:30' } }, dados, hoje, agora);
     expect(r.linhas.map((l) => l.leadId)).toEqual(['ana']);

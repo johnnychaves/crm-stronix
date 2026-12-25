@@ -39,7 +39,7 @@ import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { donoFiltro, isSeller } from '../../lib/acesso.js';
 import { abaDoFinanceiro, secaoDaAba } from '../../lib/financeiro/menuFinanceiro.js';
-import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
+import { acoesDoFinanceiro, veQuemAssinaOFit } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
 import { LIMITE_LISTA, PERIODO_PADRAO, assinaturaDasListas, cortarGrupos, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
@@ -52,6 +52,7 @@ import { LinksAba } from './LinksAba.jsx';
 import { RecorrentesAba } from './RecorrentesAba.jsx';
 import { contratosDaAba, fimDoMesQueVem, painelDosRecorrentes } from '../../lib/pay/recorrentesTela.js';
 import { desdeDaAbaLinks, payLigado } from '../../lib/pay/link.js';
+import { FitAba } from './FitAba.jsx';
 import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { CancelarNotaModal } from '../../modals/CancelarNotaModal.jsx';
@@ -75,7 +76,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const cfgNota = financeiro?.notaFiscal ?? null;
   const comNotas = temNotaFiscal(cfgNota);
   const pay = payLigado(appUser);
-  const abaAtual = abaDoFinanceiro(aba, { pay, notas: comNotas });
+  const comFit = veQuemAssinaOFit(appUser);
+  const abaAtual = abaDoFinanceiro(aba, { pay, fit: comFit, notas: comNotas });
   const secao = secaoDaAba(abaAtual);
   const noReceber = secao.id === 'receber';
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
@@ -83,7 +85,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const people = useMemo(() => users.map((u) => ({ id: u.id, name: u.name || 'Sem nome' })), [users]);
   const ctx = useMemo(() => ({ users, podeResp: true, respPadrao: [], hoje }), [users, hoje]);
   const [params, setParams] = useScreenParams('financeiro', ctx);
-  const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas } = params;
+  const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas, filtroFit } = params;
   const filtrado = resp.length > 0;
   // O recorte por consultor lê o dono no contrato: sem os contratos, a lista
   // fica em carregando (null) em vez de perder os títulos.
@@ -262,7 +264,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   return (
     <div ref={raizRef} className="-m-4 font-sans md:-m-8">
       <FilterBar title={secao.label} subline={dono ? secao.textoMeu : secao.texto}>
-        {!dono && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+        {!dono && secao.id !== 'fit' && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
         {noReceber && acoesDoFinanceiro(appUser).cobranca && (
           <button type="button" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })} className={BOTAO_CHEIO}>
             <Plus size={15} aria-hidden="true" /> Nova cobrança
@@ -349,6 +351,21 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           {pay && (
             <TabsContent value="recorrentes" ref={nosRecorrentes ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
               <RecorrentesAba painel={recorrentes} erro={recorrentesQ.erro || vencidasQ.erro} leadsById={leadsById} podeLink={acoesDoFinanceiro(appUser).receber} onAcao={abrirAcao} />
+            </TabsContent>
+          )}
+          {comFit && (
+            <TabsContent value="fit" {...SEM_ABAS} ref={abaAtual === 'fit' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              <FitAba
+                db={db}
+                appUser={appUser}
+                active={listenersActive}
+                hoje={hoje}
+                mes={mesNotas}
+                onMes={(m) => setParams({ mesNotas: m })}
+                filtro={filtroFit}
+                onFiltro={(f) => setParams({ filtroFit: f })}
+                contratos={contratosProntos ? contratosNorm : null}
+              />
             </TabsContent>
           )}
           {comNotas && (

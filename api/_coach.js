@@ -4,7 +4,8 @@
 // coach-feed*, do Feed da academia no app do aluno, no _coachFeed.js, e as
 // coach-financeiro*, do financeiro do aluno pelo app, no _coachFinanceiro.js (o
 // pagamento da parcela, coach-financeiro-pagar, no _coachPagar.js), e a
-// coach-mensagens-app, das mensagens automáticas pelo app, no _coachMensagens.js, e as
+// coach-mensagens-app, das mensagens automáticas pelo app, no _coachMensagens.js, a
+// coach-fit-pagamentos, dos pagamentos do STRONIX Fit, no _coachFit.js, e as
 // coach-meta*, da Meta diária do professor no Coach, no _coachMeta.js):
 // - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
 //   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
@@ -43,6 +44,7 @@ import { handlePagarPeloApp } from './_coachPagar.js';
 import { handleMeta } from './_coachMeta.js';
 import { handleCoordenacao } from './_coordenacao.js';
 import { handleMensagensApp } from './_coachMensagens.js';
+import { handleFitPagamentos } from './_coachFit.js';
 import { handleNpsDoApp } from './_coachNps.js';
 import { handleClubeDoApp } from './_coachClube.js';
 import { handleComunidadeDoApp } from './_coachComunidade.js';
@@ -89,6 +91,7 @@ export async function handleCoach(req, res) {
   if (typeof acao === 'string' && acao.startsWith('coach-clube')) return handleClubeDoApp(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-comunidade')) return handleComunidadeDoApp(req, res, abrirPeloCoach);
   if (acao === 'coach-mensagens-app') return handleMensagensApp(req, res, abrirPeloCoach);
+  if (acao === 'coach-fit-pagamentos') return handleFitPagamentos(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-meta')) return handleMeta(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-coordenacao')) return handleCoordenacao(req, res, abrirPeloCoach);
   return res.status(400).json({ error: 'Ação inválida' });

@@ -76,6 +76,7 @@ import { IDLE_RUN, runStatusFor, settleRun, EMPTY_SETUP_FLAGS, setupFlagsFromCon
 import { normalizeModules, hasModule, MODULES } from './lib/modules.js';
 import { zapIntegrationState, ZAP_STATE } from './lib/zapIntegration.js';
 import { payDaAcademia } from './lib/pay/link.js';
+import { ESTADO_COACH, coachEstado } from './lib/coachIntegration.js';
 import { CONFIG_FALTOSOS_PADRAO, normalizarConfigFaltosos } from './lib/faltosos/configFaltosos.js';
 import { configFinanceiro } from './lib/financeiro/config.js';
 import { configNotaFiscal } from './lib/notaFiscal/config.js';
@@ -640,6 +641,9 @@ function AppInner() {
       // STRONIX Pay (link de pagamento pela Stripe): ligado só pelo servidor,
       // em integrations.pay. Mesma regra da falha: sem leitura, desligado.
       let tenantPay = null;
+      // STRONIX Coach ligado: a aba STRONIX Fit do Financeiro pergunta a ele quem
+      // assina. Mesma regra da falha: sem leitura, não.
+      let tenantCoach = false;
       if (tenantId) {
         try {
           const tenantSnap = await getDoc(doc(db, 'tenants', tenantId));
@@ -647,6 +651,7 @@ function AppInner() {
           tenantModules = normalizeModules(tData?.modules);
           tenantZap = zapIntegrationState(tData?.integrations?.zap) === ZAP_STATE.CONECTADO;
           tenantPay = payDaAcademia(tData?.integrations?.pay, tenantModules);
+          tenantCoach = coachEstado(tData?.integrations?.coach) === ESTADO_COACH.LIGADO;
           let block = null;
           let trialMs = null;
           let billingWarn = null;
@@ -733,7 +738,7 @@ function AppInner() {
 
       if (!byUidSnap.empty) {
         const userDoc = byUidSnap.docs[0];
-        setAppUser({ id: userDoc.id, ...userDoc.data(), tenantId: appId, superAdmin, impersonating: !!impersonatedBy, impersonatedTenant, tenantModules, tenantZap, tenantPay });
+        setAppUser({ id: userDoc.id, ...userDoc.data(), tenantId: appId, superAdmin, impersonating: !!impersonatedBy, impersonatedTenant, tenantModules, tenantZap, tenantPay, tenantCoach });
         setAuthSetupError('');
         setIsAuthChecking(false);
         return;
@@ -767,7 +772,8 @@ function AppInner() {
             impersonatedTenant,
             tenantModules,
             tenantZap,
-            tenantPay
+            tenantPay,
+            tenantCoach
           });
 
           setAuthSetupError('');

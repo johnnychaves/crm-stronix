@@ -187,6 +187,14 @@ describe('coach-financeiro', () => {
   });
 });
 
+describe('a mensalidade do STRONIX Fit', () => {
+  it('não volta para o app pela ponte: ele já mostra a assinatura', async () => {
+    const antes = (await chamar()).corpo;
+    ctx.banco.semear(A('stronix_titulos', 'fit-ch_1'), titulo('fit-ch_1', { contratoId: null, origem: 'fit', rotulo: 'STRONIX Fit', status: 'pago', valorCentavos: 3990, vencimento: '2026-12-10', recebimento: recebimento('2026-12-10', { valorCentavos: 3990 }) }));
+    expect((await chamar()).corpo).toEqual(antes);
+  });
+});
+
 describe('montagem do financeiro', () => {
   const base = () => ({
     lead: { id: 'ana', currentContractId: 'c2', currentContractStartsAt: br('2027-03-01'), inUseContractId: 'c1', inUseContractEndsAt: br('2027-02-28', '23:59') },

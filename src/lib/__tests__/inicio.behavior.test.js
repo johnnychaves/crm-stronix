@@ -11,6 +11,7 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 const m = vi.hoisted(() => ({ metas: [], faltosos: [], aulas: [], turma: null, niveis: null, erroMetas: false }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.erroMetas ? [] : m.metas) : null, erro: Boolean(active && m.erroMetas) }) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis || [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
+vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useTitulosEstornadosDoMes.js', () => ({ useTitulosEstornadosDoMes: () => [] }));
 // A prévia da comissão tem teste próprio (inicioComissao.behavior.test.js).

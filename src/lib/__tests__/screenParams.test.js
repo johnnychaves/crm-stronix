@@ -33,7 +33,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
     expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
-    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia', 'mes', 'notas']);
+    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia', 'mes', 'notas', 'fit']);
     const proibidos = ['invite', 't', 'ref'];
     for (const nomes of Object.values(SCREEN_PARAM_NAMES)) {
       for (const n of nomes) expect(proibidos, n).not.toContain(n);
@@ -862,7 +862,7 @@ describe('Financeiro', () => {
   const ler = (q) => readScreenParams('financeiro', q, ctx);
 
   it('sem nada no endereço: equipe toda, esta semana e o caixa de hoje', () => {
-    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', mesNotas: '2026-12', filtroNotas: 'todas' });
+    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', mesNotas: '2026-12', filtroNotas: 'todas', filtroFit: 'todos' });
   });
 
   it('a aba Notas fiscais: o mês e o filtro no endereço, e o que não vale cai no padrão', () => {
@@ -873,6 +873,14 @@ describe('Financeiro', () => {
     const q = (v) => screenParamsQuery('financeiro', { ...ler(''), ...v }, ctx);
     expect(q({})).toBe('');
     expect(q({ mesNotas: '2026-11', filtroNotas: 'canceladas' })).toBe('?mes=2026-11&notas=canceladas');
+  });
+
+  it('a aba STRONIX Fit: o filtro no endereço, e o que não vale mostra todos', () => {
+    expect(ler('?fit=recusado').filtroFit).toBe('recusado');
+    expect(ler('?fit=qualquer').filtroFit).toBe('todos');
+    const q = (v) => screenParamsQuery('financeiro', { ...ler(''), ...v }, ctx);
+    expect(q({ filtroFit: 'teste' })).toBe('?fit=teste');
+    expect(q({ filtroFit: 'todos' })).toBe('');
   });
 
   it('lê consultor, atalho e dia passado; ignora dia futuro e atalho desconhecido', () => {

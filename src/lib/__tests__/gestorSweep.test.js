@@ -24,6 +24,7 @@ const PERMITIDOS = {
   'views/settings/PaceSection.jsx': 'rótulo "(gestor)" ao lado do nome',
   'views/settings/TeamAccessSection.jsx': 'o Gestor não é excluído por aqui',
   'views/loja/LojaGestao.jsx': 'só o Gestor liga e desliga a emissão de notas fiscais (o servidor confere)',
+  'lib/financeiro/permissoes.js': 'só o Gestor vê quem assina o STRONIX Fit (Johnny, 25/12/2026; o servidor confere)',
   'views/clube/ClubeView.jsx': 'só o Gestor liga e desliga o Clube de recompensas, como na Loja (as regras conferem)',
   'views/settings/equipe/CadastrarPessoa.jsx': 'quem não é gestor cadastra só no perfil Consultor (PR 4c)',
   'views/settings/equipe/DarAcessoDialog.jsx': 'quem não é gestor dá acesso só no perfil Consultor (PR 4c)',
