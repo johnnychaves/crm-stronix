@@ -316,7 +316,9 @@ export async function criarLinkDaParcela({ tenantId, tenant, tituloId, formas = 
   const hoje = hojeEmBrasilia(agora);
   const valor = valorDoLink({ titulo, hoje, config });
   const anterior = titulo.pagamentoLink || null;
-  if (reaproveitavel(anterior, { valorCentavos: valor.valorCentavos, formas: lista, hoje })) return { link: anterior, reaproveitado: true };
+  // O link do modo de teste não serve depois que a chave de verdade entrou.
+  const mesmoAmbiente = !anterior?.ambiente || anterior.ambiente === cfg.ambiente;
+  if (mesmoAmbiente && reaproveitavel(anterior, { valorCentavos: valor.valorCentavos, formas: lista, hoje })) return { link: anterior, reaproveitado: true };
   const recusaDaStripe = (r, onde) => {
     // Só o status e a frase da Stripe, sem a chave nem dado do aluno.
     console.warn(`pay ${onde} recusado`, r.status, r.erro, motivoDaStripe(r.dados));
@@ -343,7 +345,11 @@ export async function criarLinkDaParcela({ tenantId, tenant, tituloId, formas = 
   const gravou = await adminDb.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const atual = snap.exists ? snap.data() : null;
-    if (!atual || atual.status !== STATUS_TITULO.ABERTO || (atual.pagamentoLink?.id || null) !== (anterior?.id || null)) return false;
+    if (!atual || atual.status !== STATUS_TITULO.ABERTO) return false;
+    // Dois pedidos juntos (toque repetido no app) recebem o mesmo link da
+    // Stripe: o segundo não pode desligar o que o primeiro acabou de gravar.
+    if (atual.pagamentoLink?.id === link.id) return atual.pagamentoLink.status === LINK_STATUS.ATIVO;
+    if ((atual.pagamentoLink?.id || null) !== (anterior?.id || null)) return false;
     tx.update(ref, { pagamentoLink: link });
     return true;
   });

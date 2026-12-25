@@ -294,6 +294,33 @@ describe('a cobrança no cartão (plano recorrente)', () => {
   });
 });
 
+describe('o que o aluno paga pelo app', () => {
+  const REC = { status: 'ativa', renova: true, cartaoId: 'x', cartao: { bandeira: 'Visa', final: '4242', venceEm: '2030-12' } };
+  const montar = ({ ligado = true, rec = REC, outro = {} } = {}) => financeiroDoAluno({
+    lead: { id: 'ana', currentContractId: 'k2', currentContractStartsAt: br('2026-11-10'), currentContractEndsAt: br('2027-11-09', '23:59') },
+    planos: new Map(), modalidades: new Map(), comprovantes: [], config: null, agora: AGORA, tenantId: ACAD,
+    tenant: { integrations: { pay: { ligado } } },
+    contratos: [
+      { id: 'k1', leadId: 'ana', planName: 'Recorrente', status: 'ativo', startsAt: br('2026-11-10'), endsAt: br('2027-11-09', '23:59'), recorrenciaRegra: { renova: true }, recorrencia: rec, ...outro },
+      { id: 'k2', leadId: 'ana', planName: 'Funcional', status: 'ativo', startsAt: br('2026-11-10'), endsAt: br('2027-11-09', '23:59') },
+    ],
+    titulos: [
+      { id: 'r1', ...titulo('r1', { contratoId: 'k1', vencimento: '2027-01-10' }) },
+      { id: 'n1', ...titulo('n1', { contratoId: 'k2', vencimento: '2026-12-08' }) },
+      { id: 'av', ...titulo('av', { contratoId: null, rotulo: 'Avulsa', descricao: 'Camiseta', vencimento: '2027-01-20' }) },
+    ],
+  }).abertas.map((p) => [p.id, p.podePagar]);
+
+  it('com o Pay ligado, toda parcela em aberto, menos a que vai no cartão cadastrado', () => {
+    expect(montar()).toEqual([['n1', true], ['r1', false], ['av', true]]);
+    expect(montar({ rec: { status: 'aguardando', renova: true } })).toEqual([['n1', true], ['r1', true], ['av', true]]);
+    expect(montar({ outro: { recorrencia: { ...REC, saida: { ate: '2027-01-05' } } } })[1]).toEqual(['r1', true]);
+  });
+  it('com o Pay desligado, nenhuma', () => {
+    expect(montar({ ligado: false }).map(([, pode]) => pode)).toEqual([false, false, false]);
+  });
+});
+
 describe('coach-financeiro-contrato', () => {
   const ver = (corpo) => chamar({ action: 'coach-financeiro-contrato', contratoId: 'c1', ...corpo });
 

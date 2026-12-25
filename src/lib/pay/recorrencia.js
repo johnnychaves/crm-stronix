@@ -397,6 +397,16 @@ export function fimDoPlanoTexto(contrato, fimDia) {
   return fimDia ? `Termina${quando}` : 'Não renova';
 }
 
+// O cartão cadastrado vai pagar esta parcela em aberto sozinho: o plano é cobrado
+// no cartão, tem cartão e a parcela vence até a saída marcada. A que não vai no
+// cartão o aluno paga pelo app.
+export function vaiNoCartao(titulo, contrato) {
+  const rec = contrato?.recorrencia;
+  if (!titulo?.contratoId || titulo.contratoId !== contrato?.id || !rec?.cartaoId) return false;
+  if (!ehContratoRecorrente(contrato) || contrato.status === 'cancelado' || rec.status === REC_STATUS.ENCERRADA) return false;
+  return !rec.saida?.ate || titulo.vencimento <= rec.saida.ate;
+}
+
 // O que o app do aluno mostra da cobrança no cartão (ação coach-financeiro).
 // Lista fechada: sem o motivo da recusa, quem pediu a saída nem código da
 // Stripe. null quando o contrato não é cobrado no cartão ou já acabou.
@@ -421,7 +431,7 @@ export function cobrancaParaOApp({ contrato, titulos, hoje, fimDia }) {
     fim: rec?.saida?.ate ? { tipo: 'sai', dia: rec.saida.ate } : { tipo: renova ? 'renova' : 'termina', dia: fimDia || null },
     avisoDias: renova ? avisoDoContrato(contrato) : null,
     // As parcelas que o cartão ainda vai pagar sozinho.
-    noCartao: temCartao ? abertas.filter((t) => !rec.saida?.ate || t.vencimento <= rec.saida.ate).map((t) => t.id) : [],
+    noCartao: abertas.filter((t) => vaiNoCartao(t, contrato)).map((t) => t.id),
   };
 }
 
