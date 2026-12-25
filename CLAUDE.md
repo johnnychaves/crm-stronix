@@ -900,15 +900,20 @@ NFS-e automática pela Focus NFe, só com o Stronix 2.0. Spec `docs/superpowers/
 
 Menu Financeiro (`/<academia>/financeiro`), só com o Stronix 2.0, para gestor e consultor. O professor não abre. Spec em `docs/superpowers/specs/2026-12-01-financeiro-contas-a-receber-design.md`.
 
-- **Endereço:** abas `cobrar` (o curto), `a-receber`, `caixa`, `vendas` e, com a nota fiscal já ligada alguma vez, `notas-fiscais` (`FINANCEIRO_SUBS`; ver Nota fiscal de serviço). Filtros na tabela `financeiro` do `screenParams.js`: `resp`, `periodo` (`hoje`, `semana` padrão, `mes`, e `mes-passado` só em Vendas), `de`/`ate` (até 92 dias), `dia` (Caixa, nunca depois de hoje), `mes` e `notas` (Notas fiscais).
+- **O menu é um grupo que desliza** (Johnny, 25/12/2026; protótipo aprovado: https://claude.ai/artifact/KU2ivdctT7UK5v8XNAXLzu), com um submenu por assunto: Contas a receber (abas Cobrar e A vencer), Caixa do dia, Vendas, STRONIX Pay (Links e Recorrentes, só com o Pay ligado), STRONIX Fit (só o gestor, com o Coach ligado; ver STRONIX Fit no Financeiro) e Notas fiscais (só com a emissão já ligada alguma vez). Contas a pagar entra quando existir.
+  - Que submenu cada aba tem mora em `src/lib/financeiro/menuFinanceiro.js` (`SECOES_DO_FINANCEIRO`), puro. Aba nova entra ali e no `FINANCEIRO_SUBS`; o `menuFinanceiro.behavior.test.js` cobra que as duas listas batam. Os endereços são os de antes, e a aba do que está desligado abre a Cobrar.
+  - A `FinanceiroView` é uma casca só para todas as seções, com o título e as abas da aberta. **Cada leitura é só da seção que a mostra** (a fila, a semana e a soma da academia não são lidas em Vendas, por exemplo). A Cobrar fica montada escondida em todas, para o Pular sobreviver.
+  - Os submenus e os números saem do `useMenuFinanceiro`, montado no App: os clientes em atraso (das vencidas que o sino já lê; só para quem vê a mesma conta na tela, `parcelasSemRecorte`), quem pede atenção no recorrente (dos contratos) e as notas para resolver.
+
+- **Endereço:** abas `cobrar` (o curto), `a-receber`, `caixa`, `vendas`, `links` e `recorrentes` (com o Pay), `stronix-fit` (id `fit`) e, com a nota fiscal já ligada alguma vez, `notas-fiscais` (`FINANCEIRO_SUBS`; ver Nota fiscal de serviço). Filtros na tabela `financeiro` do `screenParams.js`: `resp`, `periodo` (`hoje`, `semana` padrão, `mes`, e `mes-passado` só em Vendas), `de`/`ate` (até 92 dias), `dia` (Caixa, nunca depois de hoje), `mes` e `notas` (Notas fiscais).
 - A casca (`FinanceiroView`) é montada com `key` pela academia da sessão, numa linha própria no `App.jsx`. As contas da tela moram em `src/lib/financeiro/telaFinanceiro.js`. Com Consultor escolhido, o recorte (o `consultantId` do contrato; na avulsa, o `criadoPorId`) espera os contratos (`contratosProntos`).
 - **Leitura** (`useTitulosFinanceiro.js`, presa ao `listenersActive`): vencidas, abertos da janela, pagos de hoje (e do dia do Caixa), ao vivo; a soma do aberto pelo `getAggregateFromServer` só sem Consultor, relida a cada gravação. Leads por id em lotes de 30 (`useLeadsPorId`). Sem índice novo.
-- **Faixa:** A receber, Vencido e Entrou hoje; a soma que falha mostra "—".
+- **Faixa** (só em Contas a receber): A receber, Vencido e Entrou hoje; a soma que falha mostra "—".
 - **Cobrar:** a fila (um item por cliente e contrato, do atraso mais antigo), com o Agora parado como na Meta (só a linha, o Pular ou o item sumir trocam; `meta-entra`; foco só quando se perdeu). Pular vale só na aba e só hoje. A aba fica montada escondida (`forceMount` com `hidden`). Ações: Conversar com a mensagem pronta, Receber (vencidas do item marcadas pela prop `marcados`), Trocar vencimento e Renegociar; as parcelas são lidas na hora (`AcoesFinanceiro`), e a parcela que mudou fecha com aviso.
-- **A receber:** títulos da janela por dia, com Receber e o menu ⋯ (`MenuDaParcela`).
+- **A vencer** (id `a-receber`): títulos da janela por dia, com Receber e o menu ⋯ (`MenuDaParcela`).
 - **Caixa do dia:** setas (a próxima trava em hoje com `aria-disabled`), por forma, total, taxa, líquido, por pessoa e a lista. Só relatório.
 - **Vendas** (`src/lib/financeiro/vendas.js`): contratos do `soldContracts` do Gerencial (a cancelada depois fica, riscada) e avulsas `origem: 'cobranca'` pelo `criadoEm`, com o pagamento tirado das parcelas (`useTitulosCriadosEntre`). Limites: com "Só os dele", a venda num lead de outra pessoa mostra o pagamento em traço.
-- **Testes:** `telaFinanceiro`, `useTitulosFinanceiro`, `useLeadsPorId` e, em jsdom, `financeiroCaixa`, `financeiroCobrar`, `financeiroAReceber`, `financeiroTela`.
+- **Testes:** `menuFinanceiro`, `telaFinanceiro`, `useTitulosFinanceiro`, `useLeadsPorId` e, em jsdom, `financeiroCaixa`, `financeiroCobrar`, `financeiroAReceber`, `financeiroTela`.
 
 ## STRONIX Pay (link de pagamento da parcela)
 
@@ -940,6 +945,20 @@ Johnny, 24/12/2026. Telas: https://claude.ai/artifact/FZTSPNcSM5u1dQBZ9KvCFr. A 
 - **A versão da API da Stripe é fixa** (`VERSAO`, no `_stripePay.js`). Na sessão e no pagamento a lista de formas é `allowed_payment_method_types`; no Payment Link continua `payment_method_types`. Recusa do nosso pedido (`pedidoErrado`) fica `esperando` e vai ao log, nunca conta como cartão recusado.
 - **Limites:** cobrança sem o aluno presente não tem 3DS, então a contestação do cartão é risco da academia; a renovação manda o preço do dia, sem desconto da venda anterior; o cartão cadastrado no modo de teste não vale no de verdade (`outroAmbiente`).
 - Testes: `api/__tests__/payRecorrencia.test.js`, `cartaoRoute`, `cartaoScreen.behavior` e o bloco `cobranca` do `coachFinanceiro.test.js`.
+
+## STRONIX Fit no Financeiro
+
+O aluno assina o STRONIX Fit pelo app e paga na Stripe do STRONIX Coach. Só na STRONIX Gestão. Telas aprovadas pelo Johnny em 25/12/2026: https://claude.ai/artifact/5k9HJq9V42cU5H1Z5LkuAy; a decisão é a 152 do coach-app. Contas puras em `src/lib/financeiro/fit.js`, que a `api/` também lê.
+
+- **O dinheiro só soma na STRONIX Academia** (a casa, `fit_venda.casa` no Coach): entra no faturamento, na meta e no Caixa da academia pelo valor cheio, com a taxa à parte, e em nenhum consultor (nem meta, nem comissão). **Nas outras academias** nada soma: elas só veem quais alunos assinam.
+- **Cada mensalidade é um título já pago**, `stronix_titulos/fit-<id do pagamento>`, com `origem: 'fit'`, `contratoId: null` e `fitData` (o dia, por onde o `useTitulosDoFit` lê sem trazer as outras parcelas). Quem grava é só a ação `coach-fit-pagamentos` (`api/_coachFit.js`, banco em `_coachFitDados.js`), pela chave `sck_`: até 50 por pedido, 120 pedidos por hora por academia. O id fixo faz a repetição regravar o mesmo título. A resposta `recebidos` diz ao Coach o que não precisa voltar.
+- **Nunca vira dívida:** cartão recusado não gera título, cobrança nem bloqueio. O devolvido inteiro sai das contas (cancelado, em `estornos`), e o devolvido em parte fica com o que restou.
+- **Ninguém mexe pela Gestão:** o título já nasce pago, e desfazer, corrigir o cartão e gerar comprovante recusam com `FIT_NAO_MEXE`; quem cobra e devolve é a Stripe. A mensalidade não gera nota fiscal nem comissão por recebimento, e não vai ao financeiro do app do aluno.
+- **Onde entra na conta:** faturamento e receita (`medir.js`), com as linhas em Vendas ("Mensalidade de janeiro", vendida pela "Academia") e no Caixa do dia. O painel Gerencial continua só de contratos.
+- **O submenu STRONIX Fit** (`/financeiro/stronix-fit`, `FitAba.jsx`) é de quem passa no `veQuemAssinaOFit` (`permissoes.js`): o gestor, com o Coach ligado. Quem assina vem do Coach na hora (`fit-situacao` do `api/zap.js`, guardado 5 minutos no `useFitDaAcademia`), sem gravar. Fora da casa, o cartão recusado chega como quem paga. Na ficha, o pagamento aparece para quem já vê aquele Financeiro.
+- **Nunca chega aqui:** peso, refeições e metas do aluno.
+- **Limites:** com "Só os dele" as mensalidades não são lidas; o cliente de teste aparece na lista e fica fora do dinheiro; o total da academia conta o Fit para bater a meta, então ele pode ajudar no prêmio da equipe; as regras do Firestore deixam o gestor desfazer o título pelo SDK (a tela não); a nota fiscal do Fit espera o contador.
+- Testes: `fit.test.js`, `fitFinanceiro.behavior.test.js`, `menuFinanceiro.behavior.test.js` e `api/__tests__/coachFit.test.js`.
 
 ## Lançar contrato (Stronix 2.0)
 

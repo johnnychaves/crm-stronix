@@ -12,7 +12,7 @@ import { Fragment, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, Link2, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
-import { acoesDoFinanceiro } from '../../../lib/financeiro/permissoes.js';
+import { acoesDoFinanceiro, veQuemAssinaOFit } from '../../../lib/financeiro/permissoes.js';
 import { getSafeDateOrNull, fromDateInputValue } from '../../../lib/dates.js';
 import { comNomeNaTela } from '../../../lib/financeiro/cobranca.js';
 import { diasDeAtraso, hojeEmBrasilia, situacaoDoTitulo, totaisDoCliente } from '../../../lib/financeiro/titulos.js';
@@ -30,7 +30,7 @@ import { SeloDaNota } from '../../financeiro/SeloDaNota.jsx';
 import { AppLink } from '../../nav/AppLink.jsx';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useLeadProfile } from '../../../contexts/LeadProfileContext.jsx';
-import { donoFiltro, isGestor } from '../../../lib/acesso.js';
+import { donoFiltro } from '../../../lib/acesso.js';
 import { FitDoAluno } from './FitDoAluno.jsx';
 import { assinaturaDoAluno, ehFit, mesDaMensalidade } from '../../../lib/financeiro/fit.js';
 import { useFitDaAcademia } from '../../../hooks/useFitDaAcademia.js';
@@ -279,7 +279,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const daNota = useAcoesDaNota();
   // Quem assina o STRONIX Fit, só para o gestor. A falha não aparece aqui: as
   // mensalidades já pagas vêm das parcelas e continuam na tela.
-  const { fit: fitDaAcademia } = useFitDaAcademia({ active: ativo && isGestor(appUser) && appUser?.tenantCoach === true });
+  const { fit: fitDaAcademia } = useFitDaAcademia({ active: ativo && veQuemAssinaOFit(appUser) });
   const assinaturaFit = assinaturaDoAluno(fitDaAcademia?.assinantes, lead?.id);
 
   if (erro) return <p role="alert" className="px-1 py-6 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler as parcelas. Recarregue a página.</p>;
