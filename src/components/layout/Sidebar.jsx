@@ -128,8 +128,9 @@ function SidebarGroup({ icon, label, active, open, onToggle, children }) {
 }
 
 // Sub-item de um grupo do menu. Mesma regra do SidebarItem: com `href` é
-// link, sem `href` é botão, e os dois têm a mesma aparência.
-function SidebarSubItem({ label, active, href, onNavigate, onClick }) {
+// link, sem `href` é botão, e os dois têm a mesma aparência. `badge` é o número
+// do que pede alguém, e `badgeTexto`, o que ele quer dizer para o leitor de tela.
+function SidebarSubItem({ label, active, badge, badgeTexto, href, onNavigate, onClick }) {
   const className = cn(
     'group w-full flex items-center gap-2.5 pl-3 pr-2.5 h-9 rounded-lg text-[13px] font-medium transition-all',
     active
@@ -140,6 +141,14 @@ function SidebarSubItem({ label, active, href, onNavigate, onClick }) {
     <>
       <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', active ? 'bg-white' : 'bg-gray-300 group-hover:bg-brand-500 dark:bg-neutral-600')} />
       <span className="tracking-tight truncate">{label}</span>
+      {badge > 0 && (
+        <span className={cn(
+          'ml-auto text-[10.5px] font-bold px-1.5 h-[18px] rounded-md min-w-[18px] grid place-items-center tabular-nums shrink-0',
+          active ? 'bg-white/20 text-white' : 'bg-accent-500/12 text-accent-600 dark:bg-accent-500/15 dark:text-accent-400'
+        )}>
+          <span>{badge}{badgeTexto && <span className="sr-only"> {badgeTexto}</span>}</span>
+        </span>
+      )}
     </>
   );
   if (href) {

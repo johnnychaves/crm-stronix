@@ -102,7 +102,7 @@ export function PaySection() {
         <div className="px-5 pb-4">
           <Linha rotulo="Aviso na Stripe">{sit.aviso ? 'Cadastrado' : 'Ainda não'}</Linha>
         </div>
-        <PanelNote>Antes de dar baixa, a Gestão confere o pagamento na própria Stripe. Se o aluno pagar duas vezes, a parcela vai para "A conferir" na aba Links.</PanelNote>
+        <PanelNote>Antes de dar baixa, a Gestão confere o pagamento na própria Stripe. Se o aluno pagar duas vezes, a parcela vai para "A conferir" em Financeiro, STRONIX Pay.</PanelNote>
       </SettingsPanel>
     </div>
   );

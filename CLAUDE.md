@@ -900,15 +900,20 @@ NFS-e automática pela Focus NFe, só com o Stronix 2.0. Spec `docs/superpowers/
 
 Menu Financeiro (`/<academia>/financeiro`), só com o Stronix 2.0, para gestor e consultor. O professor não abre. Spec em `docs/superpowers/specs/2026-12-01-financeiro-contas-a-receber-design.md`.
 
-- **Endereço:** abas `cobrar` (o curto), `a-receber`, `caixa`, `vendas` e, com a nota fiscal já ligada alguma vez, `notas-fiscais` (`FINANCEIRO_SUBS`; ver Nota fiscal de serviço). Filtros na tabela `financeiro` do `screenParams.js`: `resp`, `periodo` (`hoje`, `semana` padrão, `mes`, e `mes-passado` só em Vendas), `de`/`ate` (até 92 dias), `dia` (Caixa, nunca depois de hoje), `mes` e `notas` (Notas fiscais).
+- **O menu é um grupo que desliza** (Johnny, 25/12/2026; protótipo aprovado: https://claude.ai/artifact/KU2ivdctT7UK5v8XNAXLzu), com um submenu por assunto: Contas a receber (abas Cobrar e A vencer), Caixa do dia, Vendas, STRONIX Pay (Links e Recorrentes, só com o Pay ligado) e Notas fiscais (só com a emissão já ligada alguma vez). Contas a pagar entra quando existir.
+  - Que submenu cada aba tem mora em `src/lib/financeiro/menuFinanceiro.js` (`SECOES_DO_FINANCEIRO`), puro. Aba nova entra ali e no `FINANCEIRO_SUBS`; o `menuFinanceiro.behavior.test.js` cobra que as duas listas batam. Os endereços são os de antes, e a aba do que está desligado abre a Cobrar.
+  - A `FinanceiroView` é uma casca só para todas as seções, com o título e as abas da aberta. **Cada leitura é só da seção que a mostra** (a fila, a semana e a soma da academia não são lidas em Vendas, por exemplo). A Cobrar fica montada escondida em todas, para o Pular sobreviver.
+  - Os submenus e os números saem do `useMenuFinanceiro`, montado no App: os clientes em atraso (das vencidas que o sino já lê; só para quem vê a mesma conta na tela, `parcelasSemRecorte`), quem pede atenção no recorrente (dos contratos) e as notas para resolver.
+
+- **Endereço:** abas `cobrar` (o curto), `a-receber`, `caixa`, `vendas`, `links` e `recorrentes` (com o Pay) e, com a nota fiscal já ligada alguma vez, `notas-fiscais` (`FINANCEIRO_SUBS`; ver Nota fiscal de serviço). Filtros na tabela `financeiro` do `screenParams.js`: `resp`, `periodo` (`hoje`, `semana` padrão, `mes`, e `mes-passado` só em Vendas), `de`/`ate` (até 92 dias), `dia` (Caixa, nunca depois de hoje), `mes` e `notas` (Notas fiscais).
 - A casca (`FinanceiroView`) é montada com `key` pela academia da sessão, numa linha própria no `App.jsx`. As contas da tela moram em `src/lib/financeiro/telaFinanceiro.js`. Com Consultor escolhido, o recorte (o `consultantId` do contrato; na avulsa, o `criadoPorId`) espera os contratos (`contratosProntos`).
 - **Leitura** (`useTitulosFinanceiro.js`, presa ao `listenersActive`): vencidas, abertos da janela, pagos de hoje (e do dia do Caixa), ao vivo; a soma do aberto pelo `getAggregateFromServer` só sem Consultor, relida a cada gravação. Leads por id em lotes de 30 (`useLeadsPorId`). Sem índice novo.
-- **Faixa:** A receber, Vencido e Entrou hoje; a soma que falha mostra "—".
+- **Faixa** (só em Contas a receber): A receber, Vencido e Entrou hoje; a soma que falha mostra "—".
 - **Cobrar:** a fila (um item por cliente e contrato, do atraso mais antigo), com o Agora parado como na Meta (só a linha, o Pular ou o item sumir trocam; `meta-entra`; foco só quando se perdeu). Pular vale só na aba e só hoje. A aba fica montada escondida (`forceMount` com `hidden`). Ações: Conversar com a mensagem pronta, Receber (vencidas do item marcadas pela prop `marcados`), Trocar vencimento e Renegociar; as parcelas são lidas na hora (`AcoesFinanceiro`), e a parcela que mudou fecha com aviso.
-- **A receber:** títulos da janela por dia, com Receber e o menu ⋯ (`MenuDaParcela`).
+- **A vencer** (id `a-receber`): títulos da janela por dia, com Receber e o menu ⋯ (`MenuDaParcela`).
 - **Caixa do dia:** setas (a próxima trava em hoje com `aria-disabled`), por forma, total, taxa, líquido, por pessoa e a lista. Só relatório.
 - **Vendas** (`src/lib/financeiro/vendas.js`): contratos do `soldContracts` do Gerencial (a cancelada depois fica, riscada) e avulsas `origem: 'cobranca'` pelo `criadoEm`, com o pagamento tirado das parcelas (`useTitulosCriadosEntre`). Limites: com "Só os dele", a venda num lead de outra pessoa mostra o pagamento em traço.
-- **Testes:** `telaFinanceiro`, `useTitulosFinanceiro`, `useLeadsPorId` e, em jsdom, `financeiroCaixa`, `financeiroCobrar`, `financeiroAReceber`, `financeiroTela`.
+- **Testes:** `menuFinanceiro`, `telaFinanceiro`, `useTitulosFinanceiro`, `useLeadsPorId` e, em jsdom, `financeiroCaixa`, `financeiroCobrar`, `financeiroAReceber`, `financeiroTela`.
 
 ## STRONIX Pay (link de pagamento da parcela)
 

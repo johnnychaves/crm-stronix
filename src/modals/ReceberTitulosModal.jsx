@@ -274,7 +274,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
     try {
       const r = await chamarPay('pay-rec-cobrar', { contratoId: contrato.id, tituloId: t.id });
       if (r.resultado === 'recusado') setErro(`Cartão recusado. ${r.motivo || 'O banco não aprovou'}. Nada foi cobrado. Escolha outra forma ou troque o cartão em Mais ações.`);
-      else if (r.resultado === 'conferir') setErro('O cartão foi cobrado, mas a parcela mudou no meio. Veja em Financeiro, aba Links.');
+      else if (r.resultado === 'conferir') setErro('O cartão foi cobrado, mas a parcela mudou no meio. Veja em Financeiro, STRONIX Pay, aba Links.');
       else if (r.resultado !== 'pago') setErro('A Stripe ainda não respondeu. Tente de novo em instantes: a parcela não é cobrada duas vezes.');
       else {
         acertarNotasDoRecebimento(financeiro?.notaFiscal, [t.id]);

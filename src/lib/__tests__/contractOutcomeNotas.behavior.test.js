@@ -108,7 +108,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     await responder('Sim, vou devolver');
     await clicar('Confirmar cancelamento');
     expect(toast.success).toHaveBeenCalledWith('Contrato cancelado.');
-    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Pare cada uma em Financeiro, na aba Notas fiscais.'));
+    expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Pare cada uma em Financeiro, Notas fiscais.'));
     expect(toast.error).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalledTimes(1);
     erro.mockRestore();

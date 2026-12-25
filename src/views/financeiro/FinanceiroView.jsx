@@ -1,15 +1,18 @@
 // A tela Financeiro (spec 2026-12-01-financeiro-contas-a-receber; mockup opção
-// C): o cabeçalho dos painéis com a pílula Consultor e o Nova cobrança, a
-// faixa de três números e as abas Cobrar, A receber, Caixa do dia e Vendas, no
-// endereço (sub). Os filtros moram no endereço (useScreenParams, tabela
+// C). Desde o menu em grupo (Johnny, 25/12/2026), cada submenu da lateral é uma
+// seção desta casca (menuFinanceiro.js), com o próprio título: Contas a receber
+// (abas Cobrar e A vencer, com a faixa de três números e o Nova cobrança),
+// Caixa do dia, Vendas, STRONIX Pay (Links e Recorrentes) e Notas fiscais. A
+// aba e a seção saem do endereço (sub). Os filtros moram no endereço (useScreenParams, tabela
 // financeiro). Esta casca lê e repassa; as contas são as de
 // telaFinanceiro.js e de cobranca.js.
 //
-// Leitura, toda presa ao portão de ociosidade (listenersActive): as vencidas
-// (a fila), os abertos da janela da aba A receber (fora dela, a desta semana),
-// os pagos de hoje (Entrou hoje e o cartão ao lado da fila), os pagos do dia
-// escolhido no Caixa (só quando ele não é hoje), a soma do que está em aberto
-// (só sem Consultor escolhido), as parcelas criadas no período (só na aba
+// Leitura, toda presa ao portão de ociosidade (listenersActive) e só do que a
+// seção aberta mostra: as vencidas (a fila e os Recorrentes), os abertos da
+// janela da aba A vencer (na Cobrar, a desta semana), os pagos de hoje (Entrou
+// hoje, o cartão ao lado da fila e o Caixa), os pagos do dia escolhido no Caixa
+// (só quando ele não é hoje), a soma do que está em aberto (só em Contas a
+// receber e sem Consultor escolhido), as parcelas criadas no período (só na aba
 // Vendas) e os leads dos títulos. Os contratos vêm do
 // useGeneralConfig, que o App já assina; com o Consultor escolhido, as listas
 // esperam por eles (contratosProntos), senão um título some por falta do
@@ -35,6 +38,7 @@ import { leadsDeTeste } from '../../lib/clienteTeste.js';
 import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { donoFiltro, isSeller } from '../../lib/acesso.js';
+import { abaDoFinanceiro, secaoDaAba } from '../../lib/financeiro/menuFinanceiro.js';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
@@ -53,9 +57,12 @@ import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { CancelarNotaModal } from '../../modals/CancelarNotaModal.jsx';
 import { BOTAO_CHEIO } from './estilos.js';
 
-const ABAS = ['cobrar', 'a-receber', 'caixa', 'vendas', 'links', 'recorrentes'];
 const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
+const TAB_LIST = 'w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10';
 const PAINEL = 'outline-none';
+// A seção de uma aba só não desenha a lista de abas: o painel deixa de ser
+// tabpanel, porque não há aba que dê o nome dele.
+const SEM_ABAS = { role: undefined, 'aria-labelledby': undefined };
 
 export function FinanceiroView({ db, appUser, usersList, listenersActive = true, contratosProntos = true, aba = null, onAba }) {
   const relogio = useMinuteClock();
@@ -67,7 +74,10 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // emissão ligada alguma vez; sem ela, o endereço cai na Cobrar e nada é lido.
   const cfgNota = financeiro?.notaFiscal ?? null;
   const comNotas = temNotaFiscal(cfgNota);
-  const abaAtual = ABAS.includes(aba) || (aba === 'notas' && comNotas) ? aba : 'cobrar';
+  const pay = payLigado(appUser);
+  const abaAtual = abaDoFinanceiro(aba, { pay, notas: comNotas });
+  const secao = secaoDaAba(abaAtual);
+  const noReceber = secao.id === 'receber';
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
   const users = useMemo(() => (usersList || []).filter((u) => u?.id && isSeller(u)), [usersList]);
   const people = useMemo(() => users.map((u) => ({ id: u.id, name: u.name || 'Sem nome' })), [users]);
@@ -79,13 +89,16 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // fica em carregando (null) em vez de perder os títulos.
   const pronto = !filtrado || contratosProntos;
 
-  // Fora da aba A receber, a janela é a desta semana: é ela que dá o "vence
+  // Fora da aba A vencer, a janela é a desta semana: é ela que dá o "vence
   // esta semana" da fila vazia e o A receber com Consultor escolhido.
   const janela = janelaAReceber(abaAtual === 'a-receber' ? { periodo: periodoAReceber, de, ate } : {}, hoje);
   const outroDia = abaAtual === 'caixa' && diaCaixa !== hoje;
-  const vencidasQ = useTitulosVencidos({ db, hoje, dono, active: listenersActive });
-  const periodoQ = useTitulosAbertosEntre({ db, de: janela.de, ate: janela.ate, dono, active: listenersActive });
-  const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, dono, active: listenersActive });
+  // A aba Recorrentes: os contratos no cartão todo mês, com as parcelas em
+  // aberto até o fim do mês que vem, lidas só com a aba aberta.
+  const nosRecorrentes = abaAtual === 'recorrentes';
+  const vencidasQ = useTitulosVencidos({ db, hoje, dono, active: listenersActive && (noReceber || nosRecorrentes) });
+  const periodoQ = useTitulosAbertosEntre({ db, de: janela.de, ate: janela.ate, dono, active: listenersActive && noReceber });
+  const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, dono, active: listenersActive && (noReceber || abaAtual === 'caixa') });
   const diaQ = useTitulosPagosNoDia({ db, dia: diaCaixa, dono, active: listenersActive && outroDia });
   // A aba Vendas (spec 2026-12-02-financeiro-vendas): as parcelas criadas no
   // período, lidas só com a aba aberta, e os contratos que o App já assina,
@@ -107,38 +120,34 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   );
   // A aba Links (STRONIX Pay): as parcelas com link dos últimos 30 dias, lidas
   // só com a aba aberta e o Pay ligado.
-  const pay = payLigado(appUser);
-  const naLinks = pay && abaAtual === 'links';
+  const naLinks = abaAtual === 'links';
   const linksQ = useTitulosComLink({ db, desde: naLinks ? desdeDaAbaLinks(hoje) : null, dono, active: listenersActive && naLinks });
-  // A aba Recorrentes: os contratos no cartão todo mês, com as parcelas em
-  // aberto até o fim do mês que vem, lidas só com a aba aberta.
-  const nosRecorrentes = pay && abaAtual === 'recorrentes';
   const recorrentesQ = useTitulosAbertosEntre({ db, de: nosRecorrentes ? hoje : null, ate: nosRecorrentes ? fimDoMesQueVem(hoje) : null, dono, active: listenersActive && nosRecorrentes });
   // As notas do mês (só com a aba aberta) e as que precisam de alguém em
   // qualquer mês, que também dão o número da aba. O recebido sem nota sai das
   // parcelas pagas do mês; mês que ainda não chegou não tem recebido.
   const nasNotas = abaAtual === 'notas';
   const notasQ = useNotasDoMes({ db, mes: mesNotas, dono, active: listenersActive && nasNotas });
-  const pendentesQ = useNotasPendentes({ db, dono, active: listenersActive && comNotas });
+  const pendentesQ = useNotasPendentes({ db, dono, active: listenersActive && nasNotas });
   const pagosNoMes = useTitulosPagosDoMes({ db, mes: mesNotas, dono, active: listenersActive && nasNotas && mesNotas <= mesDoDia(hoje) });
   const acoesDaNota = useAcoesDaNota();
   const zipDoContador = useZipDoContador();
   const [versao, setVersao] = useState(0);
-  const erroLeitura = vencidasQ.erro || periodoQ.erro || hojeQ.erro || diaQ.erro;
+  const erroLeitura = noReceber && (vencidasQ.erro || periodoQ.erro || hojeQ.erro);
   // A soma do servidor é relida também quando as listas ao vivo mudam (o que
   // outra aba ou pessoa grava), e não só quando esta aba grava. Espera as
   // listas chegarem, para a abertura não ler duas vezes.
   const assinatura = erroLeitura ? 'erro' : assinaturaDasListas(vencidasQ.titulos, periodoQ.titulos, hojeQ.titulos);
   // Os clientes de teste saem da soma (clienteTeste.js); por isso ela espera os contratos.
   const idsDeTeste = useMemo(() => [...leadsDeTeste(contratos)].sort().join(','), [contratos]);
-  const totais = useTotaisAReceber({ db, dono, active: listenersActive && !filtrado && assinatura !== null && contratosProntos, versao, assinatura: assinatura || '', leadsDeTeste: idsDeTeste });
+  const totais = useTotaisAReceber({ db, dono, active: listenersActive && noReceber && !filtrado && assinatura !== null && contratosProntos, versao, assinatura: assinatura || '', leadsDeTeste: idsDeTeste });
 
   // Sem memo: a lista é curta e só existe com a aba Links aberta.
   const comLink = naLinks && pronto && linksQ.titulos ? doRecorte(linksQ.titulos, resp, contratosById) : null;
   // Os que pedem atenção dão o número da aba, com ela aberta ou não: saem do
   // contrato, que o App já assina.
-  const doCartao = pay && contratosProntos ? contratosDaAba(contratos, { resp, dono }) : [];
-  const recorrentes = pay && contratosProntos && (!nosRecorrentes || (vencidasQ.titulos && recorrentesQ.titulos))
+  const doCartao = secao.id === 'pay' && contratosProntos ? contratosDaAba(contratos, { resp, dono }) : [];
+  const recorrentes = secao.id === 'pay' && contratosProntos && (!nosRecorrentes || (vencidasQ.titulos && recorrentesQ.titulos))
     ? painelDosRecorrentes({ contratos: doCartao, titulos: [...(vencidasQ.titulos || []), ...(recorrentesQ.titulos || [])], hoje })
     : null;
   const vencidas = useMemo(() => (pronto ? doRecorte(vencidasQ.titulos, resp, contratosById) : null), [pronto, vencidasQ.titulos, resp, contratosById]);
@@ -176,7 +185,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     db,
     enabled: listenersActive,
     ids: [
-      ...(vencidas || []),
+      ...((noReceber && vencidas) || []),
       ...(aReceber ? aReceber.grupos.flatMap((g) => g.titulos) : []),
       ...(abaAtual === 'caixa' ? pagosDia || [] : []),
       ...(vendas ? vendas.dias.flatMap((d) => d.vendas) : []),
@@ -237,14 +246,24 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // Fecha a janela do cancelamento e devolve o foco, como nas outras ações.
   const fecharCancelar = () => { acoesDaNota.fecharCancelar(); fecharAcao(false); };
 
+  // Ir de um submenu para outro é a mesma tela para a rolagem do App
+  // (screenKey), então quem volta ao topo é a casca.
+  const raizRef = useRef(null);
+  const secaoAnterior = useRef(secao.id);
+  useEffect(() => {
+    if (secaoAnterior.current === secao.id) return;
+    secaoAnterior.current = secao.id;
+    raizRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [secao.id]);
+
   const trocarAba = (id) => onAba?.(id === 'cobrar' ? null : id, screenParamsQuery('financeiro', params, ctx));
   const filaQtd = fila?.length || 0;
 
   return (
-    <div className="-m-4 font-sans md:-m-8">
-      <FilterBar title="Financeiro" subline={dono ? 'Suas parcelas: quem deve, o que vence e o que entrou.' : 'Quem deve, o que vence e o que entrou.'}>
+    <div ref={raizRef} className="-m-4 font-sans md:-m-8">
+      <FilterBar title={secao.label} subline={dono ? secao.textoMeu : secao.texto}>
         {!dono && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
-        {acoesDoFinanceiro(appUser).cobranca && (
+        {noReceber && acoesDoFinanceiro(appUser).cobranca && (
           <button type="button" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })} className={BOTAO_CHEIO}>
             <Plus size={15} aria-hidden="true" /> Nova cobrança
           </button>
@@ -252,27 +271,29 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
       </FilterBar>
 
       <div className="flex flex-col gap-5 px-4 pb-10 md:px-8">
-        <FaixaFinanceiro numeros={numeros} />
+        {noReceber && <FaixaFinanceiro numeros={numeros} />}
         {erroLeitura && (
           <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
             Não deu para ler as parcelas. Recarregue a página.
           </p>
         )}
         <Tabs value={abaAtual} onValueChange={trocarAba} className="gap-5">
-          <TabsList variant="line" className="w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
-            <TabsTrigger value="cobrar" className={TAB_TRIGGER}>
-              Cobrar
-              {filaQtd > 0 && (
-                <span className="ml-1.5 rounded-full bg-rose-500/12 px-1.5 text-[11.5px] font-bold text-rose-700 dark:text-rose-300">
-                  {filaQtd}<span className="sr-only"> {filaQtd === 1 ? 'cliente em atraso' : 'clientes em atraso'}</span>
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="a-receber" className={TAB_TRIGGER}>A receber</TabsTrigger>
-            <TabsTrigger value="caixa" className={TAB_TRIGGER}>Caixa do dia</TabsTrigger>
-            <TabsTrigger value="vendas" className={TAB_TRIGGER}>Vendas</TabsTrigger>
-            {pay && <TabsTrigger value="links" className={TAB_TRIGGER}>Links</TabsTrigger>}
-            {pay && (
+          {noReceber && (
+            <TabsList variant="line" className={TAB_LIST}>
+              <TabsTrigger value="cobrar" className={TAB_TRIGGER}>
+                Cobrar
+                {filaQtd > 0 && (
+                  <span className="ml-1.5 rounded-full bg-rose-500/12 px-1.5 text-[11.5px] font-bold text-rose-700 dark:text-rose-300">
+                    {filaQtd}<span className="sr-only"> {filaQtd === 1 ? 'cliente em atraso' : 'clientes em atraso'}</span>
+                  </span>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="a-receber" className={TAB_TRIGGER}>A vencer</TabsTrigger>
+            </TabsList>
+          )}
+          {secao.id === 'pay' && (
+            <TabsList variant="line" className={TAB_LIST}>
+              <TabsTrigger value="links" className={TAB_TRIGGER}>Links</TabsTrigger>
               <TabsTrigger value="recorrentes" className={TAB_TRIGGER}>
                 Recorrentes
                 {recorrentes?.atencao.length > 0 && (
@@ -281,18 +302,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                   </span>
                 )}
               </TabsTrigger>
-            )}
-            {comNotas && (
-              <TabsTrigger value="notas" className={TAB_TRIGGER}>
-                Notas fiscais
-                {pendentes.length > 0 && (
-                  <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 text-[11.5px] font-bold text-amber-800 dark:text-amber-300">
-                    {pendentes.length}<span className="sr-only"> {pendentes.length === 1 ? 'nota precisa de você' : 'notas precisam de você'}</span>
-                  </span>
-                )}
-              </TabsTrigger>
-            )}
-          </TabsList>
+            </TabsList>
+          )}
           {/* O painel leva tabIndex -1 (o Radix o põe no Tab) e recebe o foco
               quando o botão que abriu a janela sumiu (o item saiu da fila).
               A Cobrar fica montada quando escondida (forceMount com hidden),
@@ -317,10 +328,10 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
               onAcao={abrirAcao}
             />
           </TabsContent>
-          <TabsContent value="caixa" ref={abaAtual === 'caixa' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+          <TabsContent value="caixa" {...SEM_ABAS} ref={abaAtual === 'caixa' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
             <CaixaAba caixa={caixaDia} erro={outroDia ? diaQ.erro : hojeQ.erro} dia={diaCaixa} hoje={hoje} onDia={(d) => setParams({ diaCaixa: d })} leadsById={leadsById} contratosById={contratosById} />
           </TabsContent>
-          <TabsContent value="vendas" ref={abaAtual === 'vendas' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+          <TabsContent value="vendas" {...SEM_ABAS} ref={abaAtual === 'vendas' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
             <VendasAba
               vendas={vendas}
               erro={criadosQ.erro}
@@ -341,7 +352,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             </TabsContent>
           )}
           {comNotas && (
-            <TabsContent value="notas" ref={nasNotas ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+            <TabsContent value="notas" {...SEM_ABAS} ref={nasNotas ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
               <NotasAba
                 notas={notas}
                 pendentes={pendentes}
