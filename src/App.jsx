@@ -162,7 +162,6 @@ import { useNotificationsSeen } from './hooks/useNotificationsSeen.js';
 import { useHandoffs } from './hooks/useHandoffs.js';
 import { useAvisosNovos } from './hooks/useAvisosNovos.js';
 import { useMenuFinanceiro } from './hooks/useMenuFinanceiro.js';
-import { abaDoFinanceiro, secaoDaAba } from './lib/financeiro/menuFinanceiro.js';
 import { useQuerCancelar } from './hooks/useQuerCancelar.js';
 import { GymProfileTab } from './views/settings/GymProfileTab.jsx';
 import { PlanInvoicesTab } from './views/settings/PlanInvoicesTab.jsx';
@@ -1598,7 +1597,7 @@ useEffect(() => {
   // Clientes. O menu do computador e o do celular são o mesmo <aside>.
   const nav = sidebarNav(appUser);
   // Os submenus do Financeiro, com o número do que pede alguém em cada um.
-  const itensDoFinanceiro = useMenuFinanceiro({ db, appUser, abre: nav.financeiro, contratos, parcelas: avisosNovos.parcelas, notaFiscal: financeiro.notaFiscal, hoje: avisosNovos.hoje, listenersActive });
+  const itensDoFinanceiro = useMenuFinanceiro({ db, appUser, abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub, contratos, parcelas: avisosNovos.parcelas, notaFiscal: financeiro.notaFiscal, hoje: avisosNovos.hoje, listenersActive });
   // As Pesquisas só entram no menu depois de ligadas na Loja.
   const pesquisasNoMenu = nav.pesquisas && pesquisas.ligada;
   // O Clube também: desligado, só se chega nele pela Loja.
@@ -1792,8 +1791,6 @@ useEffect(() => {
   if (agendaMenu.tela !== isAgendaTab) setAgendaMenu({ open: agendaMenu.open || isAgendaTab, tela: isAgendaTab });
   const isFinanceiroTab = activeTab === 'financeiro';
   if (financeiroMenu.tela !== isFinanceiroTab) setFinanceiroMenu({ open: financeiroMenu.open || isFinanceiroTab, tela: isFinanceiroTab });
-  // O submenu aceso é o da aba desenhada: a que está desligada cai na Cobrar.
-  const secaoFinanceiro = isFinanceiroTab ? secaoDaAba(abaDoFinanceiro(sub, { pay: itensDoFinanceiro.some((i) => i.id === 'pay'), notas: itensDoFinanceiro.some((i) => i.id === 'notas') })).id : null;
 
   // Mantém o grupo "Leads" aberto quando uma de suas sub-abas está ativa.
   const isLeadsTab = activeTab === 'leads' || activeTab === 'aulas' || activeTab === 'visitas';
@@ -1929,7 +1926,7 @@ useEffect(() => {
                         badgeTexto={i.badgeTexto}
                         href={menuHref('financeiro', { sub: i.sub })}
                         onNavigate={closeDrawer}
-                        active={secaoFinanceiro === i.id}
+                        active={i.ativo}
                       />
                     ))}
                   </SidebarGroup>

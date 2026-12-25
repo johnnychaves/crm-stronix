@@ -81,8 +81,8 @@ describe('casca do App para o professor', () => {
     expect(grupo).toContain('active={isFinanceiroTab}');
     expect(grupo).toMatch(/itensDoFinanceiro\.map\(i => \(\s*<SidebarSubItem\s/);
     expect(grupo).toContain("href={menuHref('financeiro', { sub: i.sub })}");
-    expect(grupo).toContain('active={secaoFinanceiro === i.id}');
-    expect(app).toContain('abre: nav.financeiro');
+    expect(grupo).toContain('active={i.ativo}');
+    expect(app).toContain("abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub");
     expect(app).toContain("import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';");
     expect(app).toContain("{activeTab === 'financeiro' && 'Financeiro'}");
     expect(app).toMatch(/\{activeTab === 'financeiro' && <FinanceiroView [^>]*aba=\{sub\}[^>]*onAba=\{\(id, query\) => goToSub\('financeiro', id, undefined, query\)\}[^>]*\/>\}/);

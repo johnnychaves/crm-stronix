@@ -88,6 +88,18 @@ describe('useMenuFinanceiro', () => {
     expect(numeros().receber).toBe(0);
   });
 
+  it('acende só o submenu da aba aberta, e nenhum fora do Financeiro', async () => {
+    const acesos = () => itens.filter((i) => i.ativo).map((i) => i.id);
+    for (const [props, esperado] of [
+      [{ naTela: true, aba: null }, ['receber']], [{ naTela: true, aba: 'a-receber' }, ['receber']],
+      [{ naTela: true, aba: 'recorrentes' }, ['pay']], [{ naTela: true, aba: 'notas' }, ['receber']], [{ naTela: false, aba: 'vendas' }, []],
+    ]) {
+      await montar(props);
+      expect(acesos(), JSON.stringify(props)).toEqual(esperado);
+      await act(async () => { root.unmount(); });
+    }
+  });
+
   it('sem a tela Financeiro, nada aparece e nada é lido', async () => {
     await montar({ abre: false, notaFiscal: { desde: '2026-12-01' } });
     expect(itens).toEqual([]);
