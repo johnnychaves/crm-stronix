@@ -1,4 +1,5 @@
-/* O passo a passo do link universal de indicação, no padrão Apple (Johnny, 23/12/2026),
+/* As páginas públicas de indicação, no padrão Apple (Johnny, 23/12/2026): o passo a passo
+   do link universal e o convite que o amigo abre (ConviteDoAmigo.jsx, 25/12/2026). É a
    opção A do mockup de 23/12/2026: duas peças que se encaixam, desenhadas num canvas
    atrás da página (PecasDaIndicacao.jsx), uma pergunta por tela e botão fixo embaixo.
    Tudo sob .ur-root, com o prefixo ur-, para não vazar para o resto do app. Tema
@@ -94,6 +95,14 @@
 .ur-enviado .ur-acao { background: none; }
 .ur-root .ur-enviado .ur-btn.texto { color: var(--cena-texto); }
 
+/* A tela sem botão no rodapé: o texto não encosta no fim do celular. */
+.ur-ultimo { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+
+/* antes de o servidor responder */
+.ur-carregando { display: grid; place-items: center; }
+.ur-roda { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--fio); border-top-color: var(--papel); animation: ur-gira .9s linear infinite; }
+@keyframes ur-gira { to { transform: rotate(360deg); } }
+
 .ur-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .ur-hp { position: absolute; left: -9999px; top: 0; width: 0; height: 0; opacity: 0; }
 
@@ -108,4 +117,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ur-root *, .ur-root *::before, .ur-root *::after { animation: none !important; transition: none !important; }
+  /* O aviso de carregamento continua, como no resto do app. */
+  .ur-root .ur-roda { animation: ur-gira .9s linear infinite !important; }
 }

@@ -293,6 +293,33 @@ describe('referral-info', () => {
     expect(sem.body).toMatchObject({ logoDarkUrl: 'https://x/geral.png', accentColor: null });
   });
 
+  it('com o ref de um cliente, traz só o primeiro nome dele', async () => {
+    const res = await chamar({ action: 'referral-info', slug: ACADEMIA, ref: 'aluna-1' });
+    expect(res.body).toMatchObject({ referrerFirstName: 'Maria', refInvalido: false });
+  });
+
+  it('o ref que não existe, ou de quem não é cliente, vai marcado como inválido', async () => {
+    semear(`${LEADS}/lead-solto`, { name: 'Ana Souza', lifecycleBucket: 'lead' });
+    for (const ref of ['nao-existe', 'lead-solto', 'x'.repeat(65)]) {
+      const res = await chamar({ action: 'referral-info', slug: ACADEMIA, ref });
+      expect(res.body, ref).toMatchObject({ referrerFirstName: null, refInvalido: true });
+    }
+  });
+
+  it('a falha na leitura do indicador não acusa o convite, e a página abre', async () => {
+    banco.falhaLeitura = `${LEADS}/aluna-1`;
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await chamar({ action: 'referral-info', slug: ACADEMIA, ref: 'aluna-1' });
+    erro.mockRestore();
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ referrerFirstName: null, refInvalido: false });
+  });
+
+  it('sem ref não há convite inválido', async () => {
+    const res = await chamar({ action: 'referral-info', slug: ACADEMIA });
+    expect(res.body.refInvalido).toBe(false);
+  });
+
   it('uma cor inválida gravada não chega à página', async () => {
     semear(`tenants/${ACADEMIA}`, { displayName: 'Academia Teste', modules: ['indicacao_universal'], settings: { accentColor: 'vermelho' } });
     const res = await chamar({ action: 'referral-info', slug: ACADEMIA });

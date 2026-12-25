@@ -4,6 +4,8 @@ import { formatCPF, formatPhone, phoneDigits } from '../../lib/masks.js';
 import { isValidCpf } from '../../lib/brazilLookups.js';
 import { accentVars, coresDaCena } from '../../lib/accentColor.js';
 import { formaDaAcademia } from '../../lib/indicacaoPecas.js';
+import { useFontesDaIndicacao } from '../../hooks/useFontesDaIndicacao.js';
+import { Alert, Marca } from './IndicacaoPartes.jsx';
 import { PecasDaIndicacao } from './PecasDaIndicacao.jsx';
 import {
   NOT_FOUND_MESSAGE, TOO_MANY_MESSAGE, PASS_EXPIRED_MESSAGE, NETWORK_MESSAGE, FAILED_MESSAGE, UNAVAILABLE_MESSAGE,
@@ -16,7 +18,6 @@ import {
 // dela assim que o servidor reconhece a pessoa, e nada vai para a URL, o título ou o
 // armazenamento do navegador.
 
-const FONTES = 'https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap';
 const STEPS = ['cpf', 'birth', 'hello', 'friend'];
 const TOTAL = STEPS.length;
 const EMPTY_FRIEND = { name: '', phone: '', modality: '' };
@@ -42,17 +43,6 @@ const IconBack = () => (
   </svg>
 );
 
-function Alert({ children }) {
-  return (
-    <div className="ur-alert" role="alert">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5h.01" />
-      </svg>
-      <span>{children}</span>
-    </div>
-  );
-}
-
 // O topo de todas as telas: voltar, o logo da academia e o passo. Na de enviado fica
 // vazio, porque a cor da academia toma a tela e pode ser a mesma do logo.
 function Topo({ n, onBack, logo, gymName }) {
@@ -61,7 +51,7 @@ function Topo({ n, onBack, logo, gymName }) {
       {onBack
         ? <button type="button" className="ur-volta" aria-label="Voltar" onClick={onBack}><IconBack /></button>
         : <span aria-hidden="true" />}
-      {n > 0 && (logo ? <img src={logo} alt={gymName} /> : <b className="ur-gname">{gymName}</b>)}
+      {n > 0 && <Marca logo={logo} gymName={gymName} />}
       {n > 0 && <span className="ur-conta" role="img" aria-label={`Passo ${n} de ${TOTAL}`}>{n} de {TOTAL}</span>}
     </div>
   );
@@ -86,15 +76,7 @@ export function UniversalReferralFlow({ slug, info }) {
   // Voltar para o CPF) sobe a época, e a resposta que chega depois é ignorada por inteiro.
   const epoch = useRef(0);
 
-  // As fontes do mockup, só nesta página.
-  useEffect(() => {
-    if (document.querySelector('link[data-ur-fontes]')) return;
-    const l = document.createElement('link');
-    l.rel = 'stylesheet';
-    l.href = FONTES;
-    l.dataset.urFontes = '';
-    document.head.appendChild(l);
-  }, []);
+  useFontesDaIndicacao();
 
   // Quando a tela muda, o campo da tela que abriu ganha o foco. Na abertura da página
   // não: o teclado do celular não deve subir sozinho. Comparar com a tela anterior (e

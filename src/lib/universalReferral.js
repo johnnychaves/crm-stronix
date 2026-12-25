@@ -86,9 +86,10 @@ export async function identifyStudent({ slug, cpf, birthIso, website = '' }) {
 
 // { kind: 'ok', firstName } | 'expirou' | 'limite' | 'rede' | 'falha', os dois
 // últimos com `message` quando o servidor mandou uma.
-export async function sendReferral({ slug, token, name, whatsapp, modalidade, website = '' }) {
+// O link universal manda o passe (`token`), e o convite do amigo manda o `ref` do link.
+export async function sendReferral({ slug, token, ref, name, whatsapp, modalidade, website = '' }) {
   const { status, data } = await post({
-    action: 'referral-signup', slug, token, name, whatsapp, modalidade, website,
+    action: 'referral-signup', slug, token, ref, name, whatsapp, modalidade, website,
   });
   if (status === 200 && data.ok) return { kind: 'ok', firstName: data.firstName || '' };
   if (status === 0) return { kind: 'rede' };
