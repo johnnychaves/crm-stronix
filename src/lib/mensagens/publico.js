@@ -13,6 +13,7 @@ import { contactOf, firstName, hasPhone } from '../guardian.js';
 import { ehTeste } from '../clienteTeste.js';
 import { ddmm, diaEmBrasilia, diasEntre, somarDias } from '../faltosos/dias.js';
 import { totalRecebidoCentavos } from '../financeiro/titulos.js';
+import { ehFit } from '../financeiro/fit.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VALENDO = new Set([CONTRACT_STATUS.ATIVO, CONTRACT_STATUS.A_VENCER, CONTRACT_STATUS.TRANCADO]);
@@ -122,7 +123,8 @@ export function quemRecebe(automacao, dados, hoje, agora = new Date()) {
     }
     case 'parcela_recebida': {
       for (const t of dados.titulos || []) {
-        if (t?.status !== 'pago' || t.recebimento?.data !== hoje) continue;
+        // O recibo da mensalidade do Fit é do aplicativo.
+        if (t?.status !== 'pago' || t.recebimento?.data !== hoje || ehFit(t)) continue;
         const lead = porId.get(t.leadId);
         if (!lead) continue;
         juntar(lead, `${t.id}:pago:${hoje}`, {

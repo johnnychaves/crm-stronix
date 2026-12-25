@@ -32,6 +32,7 @@ import { useToast } from '../../../contexts/ToastContext.jsx';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
+import { useTitulosDoFit } from '../../../hooks/useTitulosDoFit.js';
 import { useTitulosEstornadosDoMes } from '../../../hooks/useTitulosEstornadosDoMes.js';
 import { useFechamentoDoMes } from '../../../hooks/useFechamentoDoMes.js';
 import { usePessoasFechadas } from '../../../hooks/usePessoasFechadas.js';
@@ -76,6 +77,9 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: aoVivo });
   const precisaTitulos = config?.quando === QUANDO.RECEBIMENTO || (metas || []).some((m) => m.tipo === 'receita');
   const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && precisaTitulos });
+  // O prêmio da equipe olha o total da academia, que soma o STRONIX Fit.
+  const precisaFit = !donoFiltro(appUser, 'financeiro') && (metas || []).some((m) => m.tipo === 'faturamento');
+  const fit = useTitulosDoFit({ db, desde: `${mes}-01`, ate: `${mes}-31`, active: aoVivo && precisaFit });
   // No recebimento, as parcelas desfeitas no mês: as de um mês fechado viram desconto.
   const noRecebimento = config?.quando === QUANDO.RECEBIMENTO;
   const estornados = useTitulosEstornadosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && noRecebimento });
@@ -87,11 +91,11 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
 
   const resultado = useMemo(() => {
-    if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || (noRecebimento && estornados == null) || anteriores == null) return null;
-    const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [], niveis });
+    if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || (precisaFit && fit == null) || (noRecebimento && estornados == null) || anteriores == null) return null;
+    const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [], fit, niveis });
     const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
     return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], estornados: estornados || [], medidas, anteriores, mes, agora, planos, nomes });
-  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, noRecebimento, estornados, anteriores, mes, agora, normalizados, planos, usersList]);
+  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, precisaFit, fit, noRecebimento, estornados, anteriores, mes, agora, normalizados, planos, usersList]);
 
   // As linhas da tabela: no mês fechado, o que foi gravado; no aberto, a conta
   // de hoje, com quem vende e está ativo mesmo sem comissão.

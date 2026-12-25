@@ -177,7 +177,7 @@ export async function painelDaAcademia({ tenantId, tenant, pedido, ler, lerDoc, 
     if (userId) porPessoa[email] = { agendou: agendou.get(userId) ?? 0, vendeu: vendeu.get(userId) ?? 0 };
   }
   // shortcut: medirMetas usa o fuso do servidor (UTC na Vercel), como no resumo diário.
-  const medidas = medirMetas({ metas: metasDoc?.metas ?? [], mes, agora: fim, contratos, titulos, niveis: niveisDaAcademia(configMetas) });
+  const medidas = medirMetas({ metas: metasDoc?.metas ?? [], mes, agora: fim, contratos, titulos, fit: titulos, niveis: niveisDaAcademia(configMetas) });
   const metas = metasDoResumo(medidas, (m) => nomeDaMeta(m, planos));
 
   return {

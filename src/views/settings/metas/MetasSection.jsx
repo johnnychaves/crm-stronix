@@ -27,6 +27,7 @@ import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
+import { useTitulosDoFit } from '../../../hooks/useTitulosDoFit.js';
 import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { useComissoes } from '../../../hooks/useComissoes.js';
 import { premiosDaMeta } from '../../../lib/comissoes/calcular.js';
@@ -67,13 +68,17 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
   const { contratos } = useGeneralConfig();
   const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
   const precisaTitulos = (metas || []).some((m) => m.tipo === 'receita');
-  const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && precisaTitulos });
+  const dono = donoFiltro(appUser, 'financeiro');
+  const titulos = useTitulosPagosDoMes({ db, mes, dono, active: listenersActive && precisaTitulos });
+  // Quem só vê os dele não lê todas as mensalidades do Fit.
+  const precisaFit = !dono && (metas || []).some((m) => m.tipo === 'faturamento');
+  const fit = useTitulosDoFit({ db, desde: `${mes}-01`, ate: `${mes}-31`, active: listenersActive && precisaFit });
   const janela = useMemo(() => janelaDoMes(mes, instante), [mes, instante]);
   const medidas = useMemo(
-    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis }) : null),
-    [metas, mes, instante, normalizados, titulos, niveis]
+    () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], fit, niveis }) : null),
+    [metas, mes, instante, normalizados, titulos, fit, niveis]
   );
-  const carregando = medidas == null || (precisaTitulos && titulos == null);
+  const carregando = medidas == null || (precisaTitulos && titulos == null) || (precisaFit && fit == null);
   const escolhida = medidas?.find((m) => m.id === filtros.metaEscolhida) || medidas?.[0] || null;
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive });
   const premios = useMemo(() => {

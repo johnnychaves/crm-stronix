@@ -6,6 +6,7 @@
 // é feita em UTC sobre o texto, para o horário de verão não mexer nela.
 import { fmtBRL } from '../format.js';
 import { totalRecebidoCentavos } from './titulos.js';
+import { ehFit } from './fit.js';
 
 const DIA_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DIA_MS = 86400000;
@@ -76,6 +77,7 @@ export function doRecorte(titulos, resp, contratosById) {
 }
 
 export function descricaoDoTitulo(t, contratosById) {
+  if (ehFit(t)) return 'STRONIX Fit · mensalidade';
   if (!t?.contratoId) return `${t?.descricao || 'Cobrança'} (avulsa)`;
   return `${contratosById?.get(t.contratoId)?.planName || 'Contrato'} · ${t.rotulo}`;
 }

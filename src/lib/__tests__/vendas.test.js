@@ -94,7 +94,7 @@ describe('vendasDoPeriodo', () => {
     expect(v.porTipo.map((t) => [t.tipo, t.qtd, t.centavos])).toEqual([
       ['nova', 2, 261596], ['renovacao', 1, 298800], ['avulsa', 2, 14800],
     ]);
-    expect(TIPOS_VENDA.map((t) => t.rotulo)).toEqual(['Matrícula nova', 'Renovação', 'Upgrade', 'Retorno', 'Avulsa']);
+    expect(TIPOS_VENDA.map((t) => t.rotulo)).toEqual(['Matrícula nova', 'Renovação', 'Upgrade', 'Retorno', 'Avulsa', 'STRONIX Fit']);
   });
 
   it('agrupa pelo dia de Brasília, do mais novo para o mais antigo', () => {

@@ -21,6 +21,7 @@ import { refusal, invalidData, scrubbedError } from './_zapLead.js';
 import { CATRACA_MENSAGENS as MSG, MAXIMOS } from './_catracaMensagens.js';
 import { generateAparelhoKey } from './_catracaAparelhoKey.js';
 import { PATHS, LIMITES, MODOS_DO_APARELHO, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, dataIso, responder } from './_catracaBase.js';
+import { coachDaAcademia, pedirAoCoach } from './_pedirAoCoach.js';
 import { gravarPassagensDoAluno } from './_catracaPassagens.js';
 import {
   FOLGA_DAS_CHEGADAS_MS, FOLGA_DOS_ALUNOS_MS, MUDANCAS_MAX, emLotes, lerDesde, lerRever, mudaHojeEm, versaoDaLista,
@@ -327,33 +328,7 @@ async function handleLiberacoes(req, res) {
 
 // ---- Ficha de treino -------------------------------------------------------
 
-const COACH_TEMPO_MS = 15_000;
 const LEAD_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-
-// O Coach responde servidor a servidor, pela mesma ponte do "aluno-mudou"
-// (segredo COACH_PONTE_SEGREDO). Sem o Coach ligado, 409; fora do ar, null.
-function coachDaAcademia(tenant) {
-  const coach = tenant?.integrations?.coach;
-  const url = process.env.COACH_PONTE_URL;
-  const segredo = process.env.COACH_PONTE_SEGREDO;
-  if (!url || !segredo || !coach?.keyHash || coach.revokedAt || coach.estado !== 'ligado') return null;
-  return { url, segredo };
-}
-
-async function pedirAoCoach({ url, segredo }, pedido) {
-  try {
-    const r = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-ponte-segredo': segredo },
-      body: JSON.stringify(pedido),
-      signal: AbortSignal.timeout(COACH_TEMPO_MS),
-    });
-    const corpo = r.ok ? await r.json().catch(() => null) : null;
-    return corpo?.ok === true ? corpo : null;
-  } catch {
-    return null;
-  }
-}
 
 // O treino do aluno vem do STRONIX Coach. Só passa o id do aluno.
 async function handleFicha(req, res) {

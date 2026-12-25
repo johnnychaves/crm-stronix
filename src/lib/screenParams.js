@@ -27,6 +27,7 @@ import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
 import { periodoDe, periodoValido } from './carreira/periodo.js';
 import { PERIODO_PADRAO, diaValido, recusaDoIntervalo } from './financeiro/telaFinanceiro.js';
+import { SITUACOES_FIT } from './financeiro/fit.js';
 import { PERIODOS_VENDAS } from './financeiro/vendas.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
@@ -534,6 +535,12 @@ const filtroDasNotas = param(
   (raw) => (FILTROS_NA_URL.includes(raw) ? raw : 'todas'),
   (v) => (FILTROS_NA_URL.includes(v) ? v : null),
 );
+const FILTROS_FIT_NA_URL = Object.keys(SITUACOES_FIT);
+const filtroDoFit = param(
+  'filtroFit',
+  (raw) => (FILTROS_FIT_NA_URL.includes(raw) ? raw : 'todos'),
+  (v) => (FILTROS_FIT_NA_URL.includes(v) ? v : null),
+);
 function ajustaFinanceiro(valores) {
   return intervaloFinanceiro(valores) ? valores : { ...valores, de: null, ate: null };
 }
@@ -655,6 +662,7 @@ const TABELA = {
     dia: diaDoCaixa,
     mes: mesDasNotas,
     notas: filtroDasNotas,
+    fit: filtroDoFit,
   },
 };
 // O endereço curto /<academia> é a mesma tela do Operacional.

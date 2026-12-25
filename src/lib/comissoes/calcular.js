@@ -41,6 +41,7 @@ import { saleMoment, saleTypeOf } from '../gerencial/scope.js';
 import { janelaDoMes } from '../metas/medir.js';
 import { monthKeyOf } from '../operacional/month.js';
 import { hojeEmBrasilia } from '../financeiro/titulos.js';
+import { ehFit } from '../financeiro/fit.js';
 import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
 import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
 import { CANCELADA, NIVEIS_META, PERCENTUAL_BASE, QUANDO, RATEIO, TIPOS_REGRA } from './regras.js';
@@ -90,9 +91,10 @@ function linhasPorVenda({ regras, config, contratos, titulos, j }) {
   if (config?.quando === QUANDO.RECEBIMENTO) {
     const porId = new Map((contratos || []).map((c) => [c.id, c]));
     // Importado da Next Fit (Financeiro B, vendido e comissionado lá) e cobrança
-    // lançada à mão (uma reavaliação no contrato): não são parcela da venda.
+    // lançada à mão (uma reavaliação no contrato): não são parcela da venda. A
+    // mensalidade do STRONIX Fit não é venda de ninguém.
     const pagas = (titulos || [])
-      .filter((t) => t.status === 'pago' && t.recebimento?.data && t.origem !== 'nextfit' && t.origem !== 'cobranca')
+      .filter((t) => t.status === 'pago' && t.recebimento?.data && t.origem !== 'nextfit' && t.origem !== 'cobranca' && !ehFit(t))
       .sort((a, b) => a.recebimento.data.localeCompare(b.recebimento.data) || String(a.id).localeCompare(String(b.id)));
     // O recebido acumulado do contrato até cada parcela, na ordem acima.
     // shortcut: só soma as parcelas que vêm em `titulos`; com só as do mês, a

@@ -17,7 +17,7 @@ import { addMonthsToKey, monthKeyOf, monthLabel } from '../../lib/operacional/mo
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { nomeDaMeta } from '../../lib/metas/metas.js';
 import { faltaTexto, medirMetas, metasDaPessoa, nivelTexto } from '../../lib/metas/medir.js';
-import { alunosAtivos, faturamento, novosClientes, turmaDoProfessor } from '../../lib/inicio/numeros.js';
+import { alunosAtivos, faturamento, MESES_DA_SERIE, novosClientes, turmaDoProfessor } from '../../lib/inicio/numeros.js';
 import { planosDoProfessor } from '../../lib/professor/carteira.js';
 import { ehPendente, ehPendenteDeRisco } from '../../lib/faltosos/metaProfessor.js';
 import { buildNotificationFeed } from '../../lib/notifications.js';
@@ -26,6 +26,7 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useFrozenWhileIdle, useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useMetasDoMes } from '../../hooks/useMetasDoMes.js';
 import { useTitulosPagosDoMes } from '../../hooks/useTitulosPagosDoMes.js';
+import { useTitulosDoFit } from '../../hooks/useTitulosDoFit.js';
 import { useTitulosEstornadosDoMes } from '../../hooks/useTitulosEstornadosDoMes.js';
 import { useComissoes } from '../../hooks/useComissoes.js';
 import { calcularComissoes, comissaoDaPessoa, mesesDosDescontos } from '../../lib/comissoes/calcular.js';
@@ -98,13 +99,18 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   // A comissão no recebimento é das parcelas da própria pessoa; a meta de
   // receita só é medida sem o filtro (quem tem "Só os dele" não a vê).
   const titulos = useTitulosPagosDoMes({ db, mes, dono: metaDeReceita ? null : donoFiltro(appUser, 'financeiro'), active: listenersActive && precisaTitulos });
+  // As mensalidades do STRONIX Fit entram no faturamento da academia, que só o
+  // gestor vê aqui. A leitura vai do primeiro mês da série até hoje.
+  const comFit = papel === 'gestor' && !soDele;
+  const fit = useTitulosDoFit({ db, desde: `${addMonthsToKey(mes, 1 - MESES_DA_SERIE)}-01`, active: listenersActive && comFit });
+  const esperaFit = comFit && fit == null;
   // null enquanto as metas, os contratos ou (com meta de receita) os títulos
   // não chegaram: a Receita em 0% e "Nenhuma meta" seriam lidos como verdade.
   const medidas = useMemo(
-    () => (metas && contratosEstado === 'pronto' && !(metaDeReceita && titulos == null)
-      ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], niveis })
+    () => (metas && contratosEstado === 'pronto' && !(metaDeReceita && titulos == null) && !esperaFit
+      ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], fit, niveis })
       : null),
-    [metas, contratosEstado, metaDeReceita, mes, instante, normalizados, titulos, niveis]
+    [metas, contratosEstado, metaDeReceita, mes, instante, normalizados, titulos, fit, esperaFit, niveis]
   );
 
   // O professor: a turma (leitura nova), os faltosos e as aulas de hoje.
@@ -162,7 +168,8 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
     const primeiro = { titulo: userId ? 'Seus clientes ativos' : 'Alunos ativos', valor: ativos.valor, fmt: contagem, variacao: noMes(ativos.variacao), serie: ativos.serie };
     const segundo = { titulo: userId ? 'Seus novos clientes' : `Novos clientes em ${mesDe(mes)}`, valor: novos.valor, fmt: contagem, variacao: queOMes(novos.variacao, mesAnterior), lado: retornos(novos.retornos), serie: novos.serie };
     if (userId) return [primeiro, segundo, tarefasCard(tarefas)];
-    const fat = faturamento(normalizados, instante);
+    if (esperaFit) return [primeiro, segundo, semNumero('Faturamento do mês', 'lendo')];
+    const fat = faturamento(normalizados, instante, fit);
     // Enquanto as metas não chegaram, não há variação: a contra o mês anterior
     // trocaria pela da meta um instante depois.
     const metaFat = (medidas || []).find((m) => m.tipo === 'faturamento');
@@ -170,7 +177,7 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
       : metaFat ? { tom: metaFat.batida ? 'up' : 'flat', texto: textoDaMetaDeFaturamento(metaFat, fat.valor) }
         : queOMes(fat.variacao, mesAnterior, fmtMoney);
     return [primeiro, segundo, { titulo: 'Faturamento do mês', valor: fat.valor, fmt: fmtMoney, variacao, serie: fat.serie }];
-  }, [papel, mes, turmaLeads, erroTurma, professor, professores, professorId, normalizados, planosProf, instante, estados, lendoFaltosos, erroFaltosos, aulasHoje, lendoAulas, erroAulas, appUser?.id, tarefas, medidas, metas, contratosEstado]);
+  }, [papel, mes, turmaLeads, erroTurma, professor, professores, professorId, normalizados, planosProf, instante, estados, lendoFaltosos, erroFaltosos, aulasHoje, lendoAulas, erroAulas, appUser?.id, tarefas, medidas, metas, contratosEstado, fit, esperaFit]);
 
   const nomeMes = mesDe(mes);
   const dataTexto = instante.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });

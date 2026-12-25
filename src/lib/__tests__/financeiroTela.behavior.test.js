@@ -22,6 +22,7 @@ vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
 }));
 // Só o getDoc do lead que a tela ainda não leu (AcoesFinanceiro) é dublê.
 vi.mock('firebase/firestore', async (orig) => ({ ...(await orig()), doc: vi.fn(() => ({})), getDoc: vi.fn(() => s.getDoc()) }));
+vi.mock('../../hooks/useFitDaAcademia.js', () => ({ useFitDaAcademia: ({ active }) => ({ fit: active ? { ligada: true, casa: false, assinantes: [] } : null, erro: '', tentar: () => {} }) }));
 vi.mock('../../hooks/useLeadsPorId.js', () => ({ useLeadsPorId: () => s.leads }));
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: s.titulosDoLead, erro: s.erroTitulos }) }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date(Date.UTC(2026, 11, 1, 15, 0)), useFrozenWhileIdle: (n) => n }));
@@ -109,6 +110,21 @@ describe('tela Financeiro', () => {
     await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Mandar o link')).click(); });
     expect(s.modal.nome).toBe('cartao');
     expect(s.modal.props).toMatchObject({ contratoId: 'k9', plano: 'Flow Recorrente' });
+  });
+
+  it('STRONIX Fit: só o gestor, e só com o Coach ligado; para os outros o endereço abre o Cobrar', async () => {
+    const abrir = async (appUser) => {
+      await montar('/acad/financeiro/stronix-fit', { aba: 'fit', appUser });
+      const tem = !!aba('STRONIX Fit');
+      const cobrar = aba('Cobrar').getAttribute('aria-selected') === 'true';
+      const t = texto();
+      await act(async () => { root.unmount(); });
+      return { tem, cobrar, vazia: t.includes('Ninguém assina ainda') };
+    };
+    expect(await abrir({ ...GESTOR, tenantCoach: true })).toEqual({ tem: true, cobrar: false, vazia: true });
+    expect(await abrir(GESTOR)).toEqual({ tem: false, cobrar: true, vazia: false });
+    const consultor = { ...GESTOR, id: 'u1', role: 'consultant', tenantCoach: true };
+    expect(await abrir(consultor)).toEqual({ tem: false, cobrar: true, vazia: false });
   });
 
   it('mostra o cabeçalho, a faixa da academia e a fila', async () => {

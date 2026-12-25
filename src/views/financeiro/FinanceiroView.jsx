@@ -34,7 +34,7 @@ import { normalizeContracts } from '../../lib/operacional/base.js';
 import { leadsDeTeste } from '../../lib/clienteTeste.js';
 import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
-import { donoFiltro, isSeller } from '../../lib/acesso.js';
+import { donoFiltro, isGestor, isSeller } from '../../lib/acesso.js';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
@@ -48,6 +48,7 @@ import { LinksAba } from './LinksAba.jsx';
 import { RecorrentesAba } from './RecorrentesAba.jsx';
 import { contratosDaAba, fimDoMesQueVem, painelDosRecorrentes } from '../../lib/pay/recorrentesTela.js';
 import { desdeDaAbaLinks, payLigado } from '../../lib/pay/link.js';
+import { FitAba } from './FitAba.jsx';
 import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { CancelarNotaModal } from '../../modals/CancelarNotaModal.jsx';
@@ -67,13 +68,16 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // emissão ligada alguma vez; sem ela, o endereço cai na Cobrar e nada é lido.
   const cfgNota = financeiro?.notaFiscal ?? null;
   const comNotas = temNotaFiscal(cfgNota);
-  const abaAtual = ABAS.includes(aba) || (aba === 'notas' && comNotas) ? aba : 'cobrar';
+  // A aba STRONIX Fit é só do gestor, com o STRONIX Coach ligado (é ele que diz
+  // quem assina).
+  const comFit = isGestor(appUser) && appUser?.tenantCoach === true;
+  const abaAtual = ABAS.includes(aba) || (aba === 'notas' && comNotas) || (aba === 'fit' && comFit) ? aba : 'cobrar';
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
   const users = useMemo(() => (usersList || []).filter((u) => u?.id && isSeller(u)), [usersList]);
   const people = useMemo(() => users.map((u) => ({ id: u.id, name: u.name || 'Sem nome' })), [users]);
   const ctx = useMemo(() => ({ users, podeResp: true, respPadrao: [], hoje }), [users, hoje]);
   const [params, setParams] = useScreenParams('financeiro', ctx);
-  const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas } = params;
+  const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas, filtroFit } = params;
   const filtrado = resp.length > 0;
   // O recorte por consultor lê o dono no contrato: sem os contratos, a lista
   // fica em carregando (null) em vez de perder os títulos.
@@ -282,6 +286,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                 )}
               </TabsTrigger>
             )}
+            {comFit && <TabsTrigger value="fit" className={TAB_TRIGGER}>STRONIX Fit</TabsTrigger>}
             {comNotas && (
               <TabsTrigger value="notas" className={TAB_TRIGGER}>
                 Notas fiscais
@@ -338,6 +343,21 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           {pay && (
             <TabsContent value="recorrentes" ref={nosRecorrentes ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
               <RecorrentesAba painel={recorrentes} erro={recorrentesQ.erro || vencidasQ.erro} leadsById={leadsById} podeLink={acoesDoFinanceiro(appUser).receber} onAcao={abrirAcao} />
+            </TabsContent>
+          )}
+          {comFit && (
+            <TabsContent value="fit" ref={abaAtual === 'fit' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              <FitAba
+                db={db}
+                appUser={appUser}
+                active={listenersActive}
+                hoje={hoje}
+                mes={mesNotas}
+                onMes={(m) => setParams({ mesNotas: m })}
+                filtro={filtroFit}
+                onFiltro={(f) => setParams({ filtroFit: f })}
+                contratos={contratosProntos ? contratosNorm : null}
+              />
             </TabsContent>
           )}
           {comNotas && (
