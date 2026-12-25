@@ -5,10 +5,9 @@
 // aceso (`ativo`) é o da aba desenhada: a que está desligada cai na Cobrar.
 import { useMemo } from 'react';
 import { ACTIONS, can, donoFiltro } from '../lib/acesso.js';
-import { abaDoFinanceiro, itensEmAtraso, secaoDaAba, secoesDoFinanceiro } from '../lib/financeiro/menuFinanceiro.js';
+import { abaDoFinanceiro, itensEmAtraso, ligadosDoFinanceiro, secaoDaAba, secoesDoFinanceiro } from '../lib/financeiro/menuFinanceiro.js';
 import { parcelasSemRecorte } from '../lib/inicio/avisosNovos.js';
-import { precisamDeVoce, temNotaFiscal } from '../lib/notaFiscalMes.js';
-import { payLigado } from '../lib/pay/link.js';
+import { precisamDeVoce } from '../lib/notaFiscalMes.js';
 import { contratosDaAba, painelDosRecorrentes } from '../lib/pay/recorrentesTela.js';
 import { useNotasPendentes } from './useNotas.js';
 
@@ -17,10 +16,9 @@ const SEM_ITENS = Object.freeze([]);
 export function useMenuFinanceiro({ db, appUser, abre, naTela = false, aba = null, contratos, parcelas, notaFiscal, hoje, listenersActive = true }) {
   const liberado = Boolean(abre) && can(appUser, ACTIONS.TELA_FINANCEIRO);
   const dono = donoFiltro(appUser, 'financeiro');
-  const pay = payLigado(appUser);
-  const notas = temNotaFiscal(notaFiscal);
+  const { pay, conta, notas } = ligadosDoFinanceiro(appUser, notaFiscal);
   const { notas: pendentes } = useNotasPendentes({ db, dono, active: liberado && notas && listenersActive });
-  const acesa = naTela ? secaoDaAba(abaDoFinanceiro(aba, { pay, notas })).id : null;
+  const acesa = naTela ? secaoDaAba(abaDoFinanceiro(aba, { pay, conta, notas })).id : null;
   return useMemo(() => {
     if (!liberado) return SEM_ITENS;
     // O sino do consultor conta só as parcelas dele, e a tela abre com a
@@ -32,6 +30,6 @@ export function useMenuFinanceiro({ db, appUser, abre, naTela = false, aba = nul
       pay: [atencao, atencao === 1 ? 'pede atenção' : 'pedem atenção'],
       notas: [precisamDeVoce(pendentes, hoje).length, 'para resolver'],
     };
-    return secoesDoFinanceiro({ pay, notas }).map((s) => ({ id: s.id, label: s.label, sub: s.sub, ativo: s.id === acesa, badge: numero[s.id]?.[0] || 0, badgeTexto: numero[s.id]?.[1] }));
-  }, [liberado, appUser, parcelas, pay, notas, contratos, dono, pendentes, hoje, acesa]);
+    return secoesDoFinanceiro({ pay, notas }).map((s) => ({ id: s.id, label: s.label, sub: (conta && s.subDaConta) || s.sub, ativo: s.id === acesa, badge: numero[s.id]?.[0] || 0, badgeTexto: numero[s.id]?.[1] }));
+  }, [liberado, appUser, parcelas, pay, conta, notas, contratos, dono, pendentes, hoje, acesa]);
 }

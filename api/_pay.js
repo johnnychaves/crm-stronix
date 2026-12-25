@@ -7,6 +7,7 @@
 //   Pay (gestor ou cfg.conexoes). Ligar confere a chave na Stripe e cria lá o
 //   webhook do aviso, com um segredo no endereço que só o hash fica na academia.
 // - pay-link-criar e pay-link-cancelar: quem recebe parcela (fin.receber).
+// - pay-conta e pay-conta-repasse: a tela do STRONIX Pay, só o gestor (api/_payConta.js).
 // - O aviso da Stripe (POST /api/zap?acao=pay-aviso&academia=<id>&s=<segredo>),
 //   sem login: confere o segredo do endereço, e a sessão é lida na Stripe com
 //   a chave da Vercel antes de qualquer gravação. A assinatura Stripe-Signature
@@ -41,6 +42,7 @@ import {
   nomeNoLink, problemaDoLink, recebimentoDoPedido, ultimoDiaDoLink, valorDoLink,
 } from '../src/lib/pay/link.js';
 import { depoisDeResolver } from '../src/lib/pay/recorrencia.js';
+import { ACOES_DA_CONTA, handleConta } from './_payConta.js';
 import { ACOES_DA_RECORRENCIA, handleRecorrencia, processarSessaoDoCartao, soltarParcelasResolvidas } from './_payRecorrencia.js';
 
 const HORA = 60 * 60 * 1000;
@@ -493,6 +495,7 @@ export async function handlePayAviso(req, res, { agora = new Date(), opts } = {}
 export async function handlePay(req, res, { opts, agora } = {}) {
   const action = req.body?.action;
   if (ACOES_DA_RECORRENCIA.includes(action)) return handleRecorrencia(req, res, { opts, agora });
+  if (ACOES_DA_CONTA.includes(action)) return handleConta(req, res, { opts, agora });
   const deConexao = ['pay-situacao', 'pay-ligar', 'pay-desligar'].includes(action);
   if (!deConexao && !['pay-link-criar', 'pay-link-cancelar'].includes(action)) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
   const aberto = await abrirPelaEquipe(req, deConexao ? ACTIONS.CFG_CONEXOES : ACTIONS.FIN_RECEBER);

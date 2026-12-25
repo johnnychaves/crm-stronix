@@ -20,7 +20,7 @@ vi.mock('firebase/firestore', () => ({
   getDocs: (...args) => docsQ.fn(...args),
 }));
 
-const { useTitulosVencidos, useTitulosAbertosEntre, useTitulosPagosNoDia, useTotaisAReceber, useTitulosCriadosEntre } = await import('../../hooks/useTitulosFinanceiro.js');
+const { useTitulosVencidos, useTitulosAbertosEntre, useTitulosPagosNoDia, useTotaisAReceber, useTitulosCriadosEntre, useTitulosDosContratos } = await import('../../hooks/useTitulosFinanceiro.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const db = {};
@@ -183,5 +183,32 @@ describe('parcelas criadas no período (aba Vendas)', () => {
     await renderizar(useTitulosCriadosEntre, { db, de: '2026-12-01', ate: '2026-12-01', active: true });
     await act(async () => { listeners[0].err(new Error('x')); });
     expect(result).toEqual({ titulos: null, erro: true });
+  });
+});
+
+describe('as parcelas dos contratos no cartão todo mês', () => {
+  const ids = Array.from({ length: 31 }, (_, i) => `k${String(i).padStart(2, '0')}`);
+  it('lê em grupos de 30, só mostra com todos chegados e não refaz com a mesma lista', async () => {
+    await montar(useTitulosDosContratos, { db, ids, active: true });
+    expect(listeners.map((l) => l.q.wheres)).toEqual([[{ field: 'contratoId', op: 'in', value: ids.slice(0, 30) }], [{ field: 'contratoId', op: 'in', value: ['k30'] }]]);
+    await act(async () => { listeners[0].next(snap([{ id: 't1' }])); });
+    expect(result).toEqual({ titulos: null, erro: false });
+    await act(async () => { listeners[1].next(snap([{ id: 't2' }])); });
+    expect(result.titulos.map((t) => t.id)).toEqual(['t1', 't2']);
+    await renderizar(useTitulosDosContratos, { db, ids: [...ids].reverse(), active: true });
+    expect(listeners).toHaveLength(2);
+  });
+  it('com "Só os dele" pede o dono, a falha é dita, e sem contrato não assina', async () => {
+    await montar(useTitulosDosContratos, { db, ids: ['k1'], dono: 'uid1', active: true });
+    expect(listeners[0].q.wheres[0]).toEqual({ field: 'donoAuthUid', op: '==', value: 'uid1' });
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => { listeners[0].err(new Error('fora')); });
+    expect(result).toEqual({ titulos: null, erro: true });
+    erro.mockRestore();
+    await renderizar(useTitulosDosContratos, { db, ids: [], active: true });
+    expect(result).toEqual({ titulos: [], erro: false });
+    await renderizar(useTitulosDosContratos, { db, ids: ['k1'], active: false });
+    expect(result).toEqual({ titulos: null, erro: false });
+    expect(listeners).toHaveLength(1);
   });
 });

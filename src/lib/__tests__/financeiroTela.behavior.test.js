@@ -11,7 +11,7 @@ import { MemoryRouter } from 'react-router';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
-const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null, criados: [] }));
+const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null, criados: [], doCartao: [] }));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
   useTitulosVencidos: vi.fn(() => ({ titulos: s.vencidas, erro: s.erro })),
   useTitulosAbertosEntre: vi.fn(() => ({ titulos: s.periodo, erro: false })),
@@ -19,6 +19,7 @@ vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
   useTotaisAReceber: vi.fn(() => s.totais),
   useTitulosCriadosEntre: vi.fn(() => ({ titulos: s.criados, erro: false })),
   useTitulosComLink: vi.fn(() => ({ titulos: null, erro: false })),
+  useTitulosDosContratos: vi.fn(() => ({ titulos: s.doCartao, erro: false })),
 }));
 // Só o getDoc do lead que a tela ainda não leu (AcoesFinanceiro) é dublê.
 vi.mock('firebase/firestore', async (orig) => ({ ...(await orig()), doc: vi.fn(() => ({})), getDoc: vi.fn(() => s.getDoc()) }));
@@ -327,10 +328,11 @@ describe('tela Financeiro', () => {
     const abas = () => [...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent.replace(/\d.*/, ''));
     const titulo = () => document.body.querySelector('h2').textContent;
     const comPay = { ...GESTOR, tenantPay: { ligado: true } };
+    const DO_PAY = ['Resumo', 'Pagamentos', 'Links', 'Recorrentes', 'Repasses'];
     const rerender = await montar('/acad/financeiro', { appUser: comPay });
     expect([titulo(), abas()]).toEqual(['Contas a receber', ['Cobrar', 'A vencer']]);
     expect(botao('Nova cobrança')).not.toBeNull();
-    for (const [sub, nome, lista] of [['caixa', 'Caixa do dia', []], ['vendas', 'Vendas', []], ['links', 'STRONIX Pay', ['Links', 'Recorrentes']], ['recorrentes', 'STRONIX Pay', ['Links', 'Recorrentes']]]) {
+    for (const [sub, nome, lista] of [['caixa', 'Caixa do dia', []], ['vendas', 'Vendas', []], ['links', 'STRONIX Pay', DO_PAY], ['recorrentes', 'STRONIX Pay', DO_PAY]]) {
       await rerender({ aba: sub });
       expect([titulo(), abas()], sub).toEqual([nome, lista]);
       expect(botao('Nova cobrança'), sub).toBeNull();

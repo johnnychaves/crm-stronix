@@ -117,3 +117,33 @@ export function useTitulosCriadosEntre({ db, de, ate, dono = null, active = true
   const titulos = useSemTitulosDeTeste(estado.chave === chave ? estado.titulos : null);
   return estado.chave === chave ? { titulos, erro: estado.erro } : { titulos: null, erro: false };
 }
+
+// As parcelas de uma lista de contratos (a aba Recorrentes), em grupos de 30,
+// que é o que o `in` aceita. Só igualdades: sem índice composto, também com
+// "Só os dele". `ids` é a lista de contratos; a mudança dela refaz a leitura.
+const POR_GRUPO = 30;
+export function useTitulosDosContratos({ db, ids, dono = null, active = true }) {
+  const chave = active && ids ? JSON.stringify([dono, [...new Set(ids)].sort()]) : null;
+  const [estado, setEstado] = useState({ chave: null, grupos: {}, erro: false });
+  useEffect(() => {
+    if (!db || !chave) return undefined;
+    const [donoDaVez, lista] = JSON.parse(chave);
+    const saidas = [];
+    for (let i = 0; i < lista.length; i += POR_GRUPO) {
+      const q = query(col(db), ...(donoDaVez ? [where('donoAuthUid', '==', donoDaVez)] : []), where('contratoId', 'in', lista.slice(i, i + POR_GRUPO)));
+      saidas.push(onSnapshot(
+        q,
+        (snap) => setEstado((e) => ({
+          chave, erro: e.chave === chave && e.erro,
+          grupos: { ...(e.chave === chave ? e.grupos : {}), [i]: snap.docs.map((d) => ({ ...d.data(), id: d.id })) },
+        })),
+        (e) => { console.error('financeiro: parcelas dos contratos', e); setEstado({ chave, grupos: {}, erro: true }); },
+      ));
+    }
+    return () => saidas.forEach((sair) => sair());
+  }, [db, chave]);
+  const total = chave ? Math.ceil(JSON.parse(chave)[1].length / POR_GRUPO) : 0;
+  const certa = estado.chave === chave;
+  const pronto = chave && (total === 0 || (certa && !estado.erro && Object.keys(estado.grupos).length === total));
+  return { titulos: pronto ? (total ? Object.values(estado.grupos).flat() : []) : null, erro: Boolean(chave) && certa && estado.erro };
+}

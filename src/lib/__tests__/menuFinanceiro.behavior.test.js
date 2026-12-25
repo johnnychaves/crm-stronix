@@ -12,19 +12,23 @@ vi.mock('../../hooks/useNotas.js', () => ({ useNotasPendentes: vi.fn(() => ({ no
 
 const { useNotasPendentes } = await import('../../hooks/useNotas.js');
 const { useMenuFinanceiro } = await import('../../hooks/useMenuFinanceiro.js');
-const { SECOES_DO_FINANCEIRO, abaDoFinanceiro, itensEmAtraso, secaoDaAba, secoesDoFinanceiro } = await import('../financeiro/menuFinanceiro.js');
+const { SECOES_DO_FINANCEIRO, abaDoFinanceiro, itensEmAtraso, ligadosDoFinanceiro, secaoDaAba, secoesDoFinanceiro } = await import('../financeiro/menuFinanceiro.js');
 const { itensDaFila } = await import('../financeiro/cobranca.js');
 const { parcelasVencidas } = await import('../inicio/avisosNovos.js');
 const { FINANCEIRO_SUBS, SCREENS, hrefFor, parseAppPath } = await import('../routes.js');
 
-const TUDO = { pay: true, notas: true };
+const TUDO = { pay: true, conta: true, notas: true };
 
 describe('as seções do Financeiro', () => {
   it('toda aba do endereço tem um submenu só, e o clique no submenu abre uma aba dele', () => {
     const abas = SECOES_DO_FINANCEIRO.flatMap((x) => x.abas);
     expect([...abas].sort()).toEqual(Object.keys(FINANCEIRO_SUBS).sort());
     expect(new Set(abas).size).toBe(abas.length);
-    for (const x of SECOES_DO_FINANCEIRO) expect(x.abas, x.id).toContain(x.sub ?? SCREENS.financeiro.subPadrao);
+    for (const x of SECOES_DO_FINANCEIRO) {
+      expect(x.abas, x.id).toContain(x.sub ?? SCREENS.financeiro.subPadrao);
+      if (x.daConta) expect(x.daConta, x.id).toContain(x.subDaConta);
+      for (const a of x.daConta || []) expect(x.abas, x.id).toContain(a);
+    }
   });
 
   it('os endereços de antes abrem no submenu certo', () => {
@@ -42,6 +46,17 @@ describe('as seções do Financeiro', () => {
     expect(secoesDoFinanceiro().map((x) => x.id)).toEqual(['receber', 'caixa', 'vendas']);
     for (const aba of ['links', 'recorrentes', 'notas', 'xyz', null]) expect(abaDoFinanceiro(aba), String(aba)).toBe('cobrar');
     expect(abaDoFinanceiro('links', TUDO)).toBe('links');
+    for (const aba of ['pay', 'pagamentos', 'repasses']) expect(abaDoFinanceiro(aba), aba).toBe('cobrar');
+  });
+
+  it('a conta do STRONIX Pay é só do gestor: para os outros, o endereço dela abre os Links', () => {
+    expect(ligadosDoFinanceiro(GESTOR, null)).toEqual({ pay: true, conta: true, notas: false });
+    expect(ligadosDoFinanceiro(CONSULTOR, null)).toMatchObject({ pay: true, conta: false });
+    expect(ligadosDoFinanceiro({ ...GESTOR, tenantPay: null }, null)).toMatchObject({ pay: false, conta: false });
+    for (const aba of ['pay', 'pagamentos', 'repasses']) {
+      expect(abaDoFinanceiro(aba, { pay: true, conta: false }), aba).toBe('links');
+      expect(abaDoFinanceiro(aba, TUDO), aba).toBe(aba);
+    }
   });
 });
 
@@ -74,7 +89,7 @@ describe('useMenuFinanceiro', () => {
     const fila = itensDaFila(TITULOS, { hoje: HOJE, contratosById: new Map(CONTRATOS.map((c) => [c.id, c])) });
     expect(numeros().receber).toBe(fila.length);
     expect(itensEmAtraso(vencidas(GESTOR))).toBe(3);
-    expect(itens.map((i) => hrefFor('acad', 'financeiro', { sub: i.sub }))).toEqual(['/acad/financeiro', '/acad/financeiro/caixa', '/acad/financeiro/vendas', '/acad/financeiro/links']);
+    expect(itens.map((i) => hrefFor('acad', 'financeiro', { sub: i.sub }))).toEqual(['/acad/financeiro', '/acad/financeiro/caixa', '/acad/financeiro/vendas', '/acad/financeiro/stronix-pay']);
   });
 
   it('o STRONIX Pay conta quem pede atenção no recorrente', async () => {
@@ -86,6 +101,7 @@ describe('useMenuFinanceiro', () => {
     await montar({ appUser: CONSULTOR });
     expect(vencidas(CONSULTOR).length).toBeGreaterThan(0);
     expect(numeros().receber).toBe(0);
+    expect(itens.find((i) => i.id === 'pay').sub).toBe('links');
   });
 
   it('acende só o submenu da aba aberta, e nenhum fora do Financeiro', async () => {
