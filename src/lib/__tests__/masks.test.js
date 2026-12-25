@@ -171,7 +171,7 @@ describe('fixo com a máscara antiga e com a nova tem os mesmos dígitos', () =>
 // varredura impede que a cópia volte.
 describe('a máscara de telefone é uma só', () => {
   const fonte = (caminho) => readFileSync(fileURLToPath(new URL(caminho, import.meta.url)), 'utf8');
-  const TELAS = ['../../modals/AddLeadModal.jsx', '../../views/public/ReferralLandingScreen.jsx'];
+  const TELAS = ['../../modals/AddLeadModal.jsx', '../../views/public/ConviteDoAmigo.jsx'];
   const IMPORTA_FORMATPHONE = /import \{[^}]*\bformatPhone\b[^}]*\} from '(?:\.\.\/)+lib\/masks\.js'/;
   // O "(DD" montado na mão com os dois primeiros dígitos.
   const MASCARA_LOCAL = /\(\$\{\w+\.slice\(0,\s*2\)\}/;
@@ -189,6 +189,6 @@ describe('a máscara de telefone é uma só', () => {
   it('a página de indicação guarda o número já mascarado', () => {
     // Ela guardava o texto cru do campo e mandava esse texto para a api. Com o
     // desenho do fixo até o 10º dígito, o 11º chegaria como "(51) 9812-44710".
-    expect(fonte('../../views/public/ReferralLandingScreen.jsx')).toMatch(/set\(\{\s*whatsapp:\s*formatPhone\(e\.target\.value\)\s*\}\)/);
+    expect(fonte('../../views/public/ConviteDoAmigo.jsx')).toMatch(/set\(\{\s*phone:\s*formatPhone\(e\.target\.value\)\s*\}\)/);
   });
 });

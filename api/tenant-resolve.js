@@ -214,7 +214,16 @@ async function referralInfo(req, res) {
     if (loaded.error) return res.status(loaded.error[0]).json({ error: loaded.error[1] });
     const { slug, tenant } = loaded;
 
-    const referrer = await loadReferrer(slug, req.body?.ref);
+    // refInvalido só quando a leitura disse que o indicador não existe mais ou não é
+    // cliente. A falha de leitura não acusa o convite: a página abre sem o nome.
+    let referrer = null;
+    let refInvalido = false;
+    try {
+      referrer = await loadReferrer(slug, req.body?.ref, { strict: true });
+      refInvalido = Boolean(req.body?.ref) && !referrer;
+    } catch (err) {
+      console.error('referral-info: indicador', err?.code || 'erro');
+    }
 
     let modalities = [];
     try {
@@ -238,6 +247,7 @@ async function referralInfo(req, res) {
       logoDarkUrl: tenant.settings?.logoFundoEscuroUrl || tenant.settings?.logoUrl || null,
       accentColor: normalizeAccent(tenant.settings?.accentColor),
       referrerFirstName: referrer ? firstNameOf(referrer.name) : null,
+      refInvalido,
       // Ligado, a página sem ref abre o passo a passo do link universal.
       universal: hasModule(tenant, MODULES.INDICACAO_UNIVERSAL),
       modalities

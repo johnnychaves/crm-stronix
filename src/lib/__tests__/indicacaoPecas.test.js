@@ -2,10 +2,10 @@
 // coisa chega em cada passo e a mola que leva até lá.
 import { describe, it, expect } from 'vitest';
 import {
-  FORMAS, QUADRO, RECUO_ATE, MARE_DESDE, alvosDaCena, alvosDoEnvio, avancar, estadoInicial, formaDaAcademia,
+  ABERTURA_ATE, FORMAS, QUADRO, RECUO_ATE, MARE_DESDE, alvosDaCena, alvosDoEnvio, avancar, estadoInicial, formaDaAcademia,
 } from '../indicacaoPecas.js';
 
-const PASSOS = ['cpf', 'birth', 'hello', 'friend', 'sent'];
+const PASSOS = ['cpf', 'birth', 'hello', 'friend', 'convite', 'vencido', 'sent'];
 
 describe('a forma de cada academia', () => {
   it('a Stronix usa o próprio símbolo, pelo id, pelo apelido e em maiúsculas', () => {
@@ -37,9 +37,15 @@ describe('os alvos de cada passo', () => {
     expect(alvosDaCena('friend', { pronto: 1 }).cheio).toBeLessThan(1);
   });
 
+  it('o convite abre no nome de quem chamou e depois mostra o lugar do amigo', () => {
+    expect(alvosDaCena('convite', { segundos: 0 })).toEqual(alvosDaCena('hello'));
+    expect(alvosDaCena('convite', { segundos: ABERTURA_ATE, pronto: 0.5 })).toEqual(alvosDaCena('friend', { pronto: 0.5 }));
+    expect(alvosDaCena('convite', { pronto: 1 })).toEqual(alvosDaCena('friend', { pronto: 1 }));
+  });
+
   it('no fim as peças se encostam, cheias, e a cor toma a tela', () => {
     expect(alvosDaCena('sent')).toMatchObject({ ax: 0, ay: 0, cheio: 1, mare: 1 });
-    for (const p of PASSOS.slice(0, 4)) expect(alvosDaCena(p).mare, p).toBe(0);
+    for (const p of PASSOS.slice(0, -1)) expect(alvosDaCena(p).mare, p).toBe(0);
   });
 });
 

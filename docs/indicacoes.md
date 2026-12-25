@@ -70,8 +70,12 @@ menu "Indicar" do cabeçalho da ficha (copiar, ou mandar direto
 no WhatsApp do cliente com mensagem pronta). A página pública
 (`src/views/public/ReferralLandingScreen.jsx`, gate de rota por pathname no
 `App()` — o segmento `/i/` é reservado) mostra a marca da academia e o 1º nome
-de quem indicou, e cadastra em dois toques: nome + WhatsApp, com CPF e
-modalidade opcionais.
+de quem indicou, e cadastra com nome e WhatsApp, com a modalidade opcional.
+
+**Desenho novo (Johnny, 25/12/2026):** o convite é o `ConviteDoAmigo.jsx`, com as
+duas peças do link universal. O link não mudou, e os já enviados abrem a página
+nova. O CPF opcional saiu do formulário (a api ainda o aceita). O link de quem
+não é mais cliente avisa na abertura, pelo `refInvalido` do `referral-info`.
 
 1. **API consolidada em `api/tenant-resolve.js`** (único endpoint 100% público;
    Vercel segue 12/12): actions POST `referral-info` e `referral-signup` via
@@ -131,8 +135,8 @@ desenho em `docs/superpowers/specs/mockups/2026-11-11-link-indicacao-f-passo-a-p
 
 - **Liga por academia**, pelo módulo `indicacao_universal` (cartão Módulos do
   console, "Link universal de indicação"). Nasce desligado. Desligado,
-  `/i/<academia>` sem `ref` abre o formulário de antes. O link pessoal (`?ref=`)
-  nunca muda.
+  `/i/<academia>` sem `ref` avisa que o convite não vale (o servidor recusa esse
+  envio). O link pessoal (`?ref=`) nunca muda.
 - **Quem entra:** cliente com `cpfDigits` igual ao digitado, `birthDate` no mesmo
   dia (lido em UTC), `lifecycleBucket` igual a `cliente` e contrato ativo ou a
   vencer. Trancado fica de fora (`LINK_ELIGIBLE_STATUSES`, `api/_referralIdentify.js`).

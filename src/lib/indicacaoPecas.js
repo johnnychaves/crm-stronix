@@ -1,5 +1,5 @@
-// As duas peças que se encaixam no link universal de indicação: uma é o aluno, a outra
-// é o amigo. Puro, sem DOM: o desenho está em src/views/public/PecasDaIndicacao.jsx.
+// As duas peças que se encaixam nas páginas de indicação (o link universal e o convite
+// que o amigo abre): uma é o aluno, a outra é o amigo. Puro, sem DOM: o desenho está em src/views/public/PecasDaIndicacao.jsx.
 import { idDaAcademia } from './tenantSlug.js';
 
 // Medidas do quadro em que as peças foram desenhadas. A segunda peça é a primeira
@@ -33,12 +33,18 @@ export function formaDaAcademia(slug) {
 // afastam a segunda peça da primeira; contorno e cheio vão de 0 a 1; mare é a cor
 // tomando a tela. cabe é o maior tamanho do conjunto em relação à altura do espaço dele:
 // é o que não deixa o desenho entrar no título num celular pequeno.
-export function alvosDaCena(step, { nascimento = 0, pronto = 0 } = {}) {
+//
+// O convite do amigo abre na peça do aluno, com o nome dele, e depois de ABERTURA_ATE
+// segundos recua para mostrar o lugar do amigo. `segundos` é o tempo no passo.
+export const ABERTURA_ATE = 1.5;
+export function alvosDaCena(step, { nascimento = 0, pronto = 0, segundos = Infinity } = {}) {
   const base = { z: 1, gx: 0, gy: 0, giro: 0, ax: 0, ay: 0, contorno: 1, cheio: 0, nome: 0, inicial: 0, mare: 0, cabe: 1.05 };
   switch (step) {
     case 'birth': return { ...base, z: 1.18, gx: -0.03, gy: -0.06, giro: -0.16, ax: 0.07, ay: 0.05, contorno: nascimento, cabe: 0.86 };
     case 'hello': return { ...base, z: 1.95, gx: 0.2, gy: 0.32, ax: 1.2, ay: 0.5, contorno: 0, nome: 1, cabe: 0.8 };
     case 'friend': return { ...base, z: 0.9, gy: -0.03, ax: 0.07, ay: 0.05, cheio: pronto * 0.86, inicial: 1, cabe: 1.2 };
+    case 'convite': return alvosDaCena(segundos < ABERTURA_ATE ? 'hello' : 'friend', { pronto });
+    case 'vencido': return { ...base, z: 0.82, gx: -0.08, gy: -0.06, giro: -0.1, ax: 0.17, ay: 0.13, cabe: 1.2 };
     case 'sent': return { ...base, z: 0.82, cheio: 1, mare: 1 };
     default: return { ...base, z: 1.05, ax: 0.05, ay: 0.05 };
   }

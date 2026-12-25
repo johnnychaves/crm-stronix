@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// A página pública de indicação escolhe o fluxo: com o módulo ligado e sem ref,
-// o passo a passo do link universal; nos outros casos, o formulário de sempre.
+// A página pública de indicação escolhe o fluxo: com ref, o convite do amigo; sem ref,
+// o passo a passo do link universal, ou o aviso quando a academia não tem o módulo.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -39,15 +39,15 @@ describe('ReferralLandingScreen e o link universal', () => {
     expect(document.querySelector('input[aria-label="Seu CPF"]')).toBeTruthy();
   });
 
-  it('módulo desligado e sem ref: o formulário de antes', async () => {
+  it('módulo desligado e sem ref: avisa, porque o servidor recusaria o envio', async () => {
     await abrir({ universal: false });
-    expect(document.body.textContent).toContain('Seu nome');
-    expect(document.querySelector('input[aria-label="Seu CPF"]')).toBeNull();
+    expect(document.querySelector('h1').textContent).toBe('Este convite não vale mais.');
+    expect(document.querySelector('input')).toBeNull();
   });
 
-  it('com ref, mesmo com o módulo ligado: o link pessoal de antes', async () => {
+  it('com ref, mesmo com o módulo ligado: o convite do amigo', async () => {
     await abrir({ universal: true, refId: 'aluna-1', referrerFirstName: 'Maria' });
-    expect(document.body.textContent).toContain('Maria treina aqui');
+    expect(document.querySelector('h1').textContent).toBe('Maria chamou você.');
     expect(document.querySelector('input[aria-label="Seu CPF"]')).toBeNull();
   });
 });

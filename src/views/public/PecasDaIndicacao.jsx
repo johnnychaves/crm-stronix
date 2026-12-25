@@ -3,7 +3,7 @@ import {
   FORMAS, QUADRO, alvosDaCena, alvosDoEnvio, avancar, estadoInicial,
 } from '../../lib/indicacaoPecas.js';
 
-// O desenho das duas peças do link universal de indicação, num canvas atrás da página.
+// O desenho das duas peças das páginas de indicação, num canvas atrás da página.
 // É enfeite: some para o leitor de tela, e tudo o que ele mostra também está em texto.
 // As peças ficam no centro do `palcoRef`, o espaço vazio que a página reserva.
 
@@ -22,8 +22,9 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
 
   useEffect(() => {
     const antes = props.current;
-    const enviadoEm = step === 'sent' && antes?.step === 'sent' ? antes.enviadoEm : performance.now();
-    props.current = { step, forma, aluno, amigo, nascimento, pronto, cor, corSobre, enviadoEm };
+    // Quando o passo de agora começou: conta a abertura do convite e o envio.
+    const desde = antes?.step === step ? antes.desde : performance.now();
+    props.current = { step, forma, aluno, amigo, nascimento, pronto, cor, corSobre, desde };
     pedirQuadro.current?.();
   });
 
@@ -38,7 +39,7 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
 
     const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)');
     const contornos = new Map();
-    const estado = estadoInicial(alvosDaCena(props.current.step));
+    const estado = estadoInicial(alvosDaCena(props.current.step, { segundos: 0 }));
     const comeco = performance.now();
     let anterior = comeco;
     let quadro = 0;
@@ -130,8 +131,9 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
       quadro = 0;
       if (!medida) medir();
       const p = props.current;
-      const alvos = alvosDaCena(p.step, p);
-      const segundos = (agora - p.enviadoEm) / 1000;
+      // Com movimento reduzido não há abertura nem envio: vale o fim de cada passo.
+      const segundos = reduzido.matches ? Infinity : (agora - p.desde) / 1000;
+      const alvos = alvosDaCena(p.step, { nascimento: p.nascimento, pronto: p.pronto, segundos });
       if (reduzido.matches) {
         // Movimento reduzido: vai direto ao fim e só redesenha quando algo muda.
         Object.assign(estado, estadoInicial(alvos));
