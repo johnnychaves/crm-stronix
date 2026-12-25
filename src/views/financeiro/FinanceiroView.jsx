@@ -59,6 +59,7 @@ import { PayResumoAba } from './PayResumoAba.jsx';
 import { PayPagamentosAba } from './PayPagamentosAba.jsx';
 import { PayRepassesAba } from './PayRepassesAba.jsx';
 import { FitAba } from './FitAba.jsx';
+import { MarcaDoFit } from '../../components/financeiro/MarcaDoFit.jsx';
 import { ControlesDaConta, MesDoPay } from './ControlesDaConta.jsx';
 import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
@@ -351,7 +352,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                   </span>
                 )}
               </TabsTrigger>
-              {comFit && <TabsTrigger value="fit" className={TAB_TRIGGER}>STRONIX Fit</TabsTrigger>}
+              {comFit && <TabsTrigger value="fit" className={TAB_TRIGGER}><MarcaDoFit className="mr-0.5" />STRONIX Fit</TabsTrigger>}
               {veConta && <TabsTrigger value="repasses" className={TAB_TRIGGER}>Repasses</TabsTrigger>}
             </TabsList>
           )}

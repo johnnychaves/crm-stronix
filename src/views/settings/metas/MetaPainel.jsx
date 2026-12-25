@@ -11,6 +11,7 @@
 // a curva ganha uma linha por nível e o ranking mostra a barra com os níveis da
 // parte de cada um e a etiqueta do nível que ele bateu.
 import { Gift, Pencil } from 'lucide-react';
+import { MarcaDoFit } from '../../../components/financeiro/MarcaDoFit.jsx';
 import { cn } from '@/lib/utils';
 import { getKanbanInitials } from '../../../lib/kanban.js';
 import { fmtBRL, fmtMoney } from '../../../lib/format.js';
@@ -219,7 +220,7 @@ export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premi
           </ol>
           {m.fit > 0 && (
             <div className="mt-4 grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-white/[0.08] px-3.5 py-3 text-[13px]">
-              <span aria-hidden="true" className="size-7 rounded-full border-[5px] border-teal-300" />
+              <MarcaDoFit className="h-6" />
               <span className="min-w-0">
                 <b className="block text-[13.5px] font-semibold">STRONIX Fit</b>
                 <span className="text-white/70">Conta só para a academia, em nenhum consultor</span>

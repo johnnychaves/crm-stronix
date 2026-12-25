@@ -8,6 +8,7 @@ import { cn } from '../../lib/utils.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { ConversarMenu } from '../../components/profile/ConversarMenu.jsx';
 import { SeloDoFit } from '../../components/financeiro/SeloDoFit.jsx';
+import { MarcaDoFit } from '../../components/financeiro/MarcaDoFit.jsx';
 import { useFitDaAcademia } from '../../hooks/useFitDaAcademia.js';
 import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
 import { useTitulosDoFit } from '../../hooks/useTitulosDoFit.js';
@@ -112,6 +113,7 @@ export function FitAba({ db, appUser, active, hoje, mes, filtro, onFiltro, contr
       )}
       {assinantes.length === 0 ? (
         <div className={cn(CARTAO, 'px-6 py-10 text-center')}>
+          <MarcaDoFit className="mb-3 h-9" />
           <p className="font-display text-[16px] font-bold">Ninguém assina ainda</p>
           <p className="mt-1 text-[13.5px] text-muted-foreground">
             {fit.ligada ? 'Quando um aluno assinar o STRONIX Fit pelo aplicativo, ele aparece aqui.' : 'A venda do STRONIX Fit ainda não abriu no aplicativo.'}

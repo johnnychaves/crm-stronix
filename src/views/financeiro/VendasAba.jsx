@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { brl, plural } from '../../lib/financeiro/telaFinanceiro.js';
 import { PERIODOS_VENDAS, PERIODO_DAS_VENDAS, TIPOS_VENDA } from '../../lib/financeiro/vendas.js';
+import { MarcaDoFit } from '../../components/financeiro/MarcaDoFit.jsx';
 import { PeriodoAReceber } from './PeriodoAReceber.jsx';
 import { CARTAO } from './estilos.js';
 
@@ -58,7 +59,7 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
             <Numero titulo="Contratos" valor={brl(vendas.contratos.centavos)} linha={plural(vendas.contratos.qtd, 'venda de plano', 'vendas de plano')} />
             <Numero titulo="Avulsas" valor={brl(vendas.avulsas.centavos)} linha={plural(vendas.avulsas.qtd, 'cobrança lançada', 'cobranças lançadas')} />
             {vendas.fit.qtd > 0 && (
-              <Numero titulo="STRONIX Fit" valor={brl(vendas.fit.centavos)} linha={plural(vendas.fit.qtd, 'mensalidade paga', 'mensalidades pagas')} />
+              <Numero titulo={<><MarcaDoFit className="mr-1.5 h-3 align-[-1px]" />STRONIX Fit</>} valor={brl(vendas.fit.centavos)} linha={plural(vendas.fit.qtd, 'mensalidade paga', 'mensalidades pagas')} />
             )}
           </section>
 
@@ -121,7 +122,7 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
                                   </div>
                                 </td>
                                 <td className="px-3 py-2.5">
-                                  <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', PILULA[v.tipo])}>{ROTULO_TIPO[v.tipo]}</span>
+                                  <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', PILULA[v.tipo])}>{v.tipo === 'fit' && <MarcaDoFit className="mr-1.5 h-3" />}{ROTULO_TIPO[v.tipo]}</span>
                                 </td>
                                 <td className="truncate px-3 py-2.5" title={v.vendeu || undefined}>{v.vendeu || '—'}</td>
                                 <td className="truncate px-3 py-2.5 text-muted-foreground">{v.cancelada ? 'Cancelada depois' : v.pagamento}</td>
