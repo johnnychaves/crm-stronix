@@ -158,7 +158,8 @@ export const RELATORIOS_SUBS = Object.freeze({
 // Abas da tela Financeiro (spec 2026-12-01-financeiro-contas-a-receber): a
 // fila de cobrança, o que vence no período e o caixa de um dia. A aba Cobrar é
 // o endereço curto /<academia>/financeiro: a FinanceiroView manda sub null
-// para ela, como as Rotinas.
+// para ela, como as Rotinas. Que submenu da lateral cada aba tem é do
+// src/lib/financeiro/menuFinanceiro.js: aba nova entra nos dois.
 export const FINANCEIRO_SUBS = Object.freeze({
   cobrar: 'cobrar',
   'a-receber': 'a-receber',

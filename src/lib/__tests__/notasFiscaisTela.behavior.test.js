@@ -87,13 +87,13 @@ describe('aba Notas fiscais', () => {
 
   it('desligada depois de usada, a aba continua com o que saiu', async () => {
     await montar({ nf: { ...LIGADA, ligada: false } });
-    expect(aba('Notas fiscais')).not.toBe(null);
+    expect(document.body.querySelector('h2').textContent).toBe('Notas fiscais');
     expect(texto()).toContain('Nº 482');
   });
 
-  it('mostra o mês, o número na aba e as que precisam de alguém, também de outro mês', async () => {
+  it('mostra o mês e as que precisam de alguém, também de outro mês', async () => {
     await montar();
-    expect(aba('Notas fiscais').textContent).toContain('3 notas precisam de você');
+    expect(precisam().querySelectorAll('li').length).toBe(3);
     expect(texto()).toContain('Dezembro de 2026');
     expect(linha('Carla').textContent).toContain('Falta o CPF do aluno.');
     expect(botao('Completar cadastro', linha('Carla')).getAttribute('href')).toBe('/acad/ficha/l1/cadastro');
@@ -175,9 +175,9 @@ describe('aba Notas fiscais', () => {
     expect(document.querySelector('[role="dialog"]').textContent).toContain('O prazo para cancelar acabou.');
   });
 
-  it('com Consultor escolhido, a aba e o bloco mostram só as dele', async () => {
+  it('com Consultor escolhido, o bloco mostra só as dele', async () => {
     await montar({ url: '/acad/financeiro/notas-fiscais?resp=u1' });
-    expect(aba('Notas fiscais').textContent).toContain('1 nota precisa de você');
+    expect(precisam().querySelectorAll('li').length).toBe(1);
     expect(precisam().textContent).not.toContain('Diego');
   });
 

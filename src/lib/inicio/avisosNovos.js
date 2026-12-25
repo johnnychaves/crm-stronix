@@ -89,6 +89,7 @@ function parcelasDe({ titulos, contratos, appUser, nomesDosLeads = {} }, cabe, i
         id: idDe(t.id),
         tituloId: t.id,
         leadId: t.leadId,
+        contratoId: t.contratoId || null,
         nome: (t.contratoId ? c?.leadName : nomesDosLeads[t.leadId]) || 'Cliente',
         rotulo: t.contratoId ? t.rotulo : t.descricao || t.rotulo,
         valorCentavos: t.valorCentavos,

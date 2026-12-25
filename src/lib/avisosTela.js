@@ -74,7 +74,7 @@ function pilhasDasParcelas({ aVencer, parcelas }, { appUser, tenantId, hoje }) {
       titulo: plural(aVencer.length, 'parcela a vencer', 'parcelas a vencer'),
       texto: `${quando} · ${reais(aVencer)}`.replace(/^./, (c) => c.toUpperCase()),
       href: financeiro({ sub: 'a-receber' }, `de=${hoje}&ate=${ate}`),
-      acao: 'Ver em A receber',
+      acao: 'Ver em Contas a receber',
     }));
   }
   if (parcelas.length) {

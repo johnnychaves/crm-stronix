@@ -113,7 +113,8 @@ describe('tela Financeiro', () => {
 
   it('mostra o cabeçalho, a faixa da academia e a fila', async () => {
     await montar();
-    expect(texto()).toContain('Quem deve, o que vence e o que entrou.');
+    expect(document.body.querySelector('h2').textContent).toBe('Contas a receber');
+    expect(texto()).toContain('Quem está devendo e o que ainda vai vencer.');
     expect(texto()).toContain('R$ 4.892,05');
     expect(texto()).toContain('412 parcelas');
     expect(texto()).toContain('R$ 463,78');
@@ -127,7 +128,7 @@ describe('tela Financeiro', () => {
     const meu = { id: 'c', name: 'Bia', role: 'consultant', authUid: 'u-bia', tenantId: 'acad', tenantModules: ['faltosos'],
       acesso: { perfilId: 'x', permissoes: ['tela.financeiro', 'fin.receber'], alcance: { financeiro: 'meu' }, versao: 1 } };
     await montar('/acad/financeiro', { appUser: meu });
-    expect(texto()).toContain('Suas parcelas: quem deve, o que vence e o que entrou.');
+    expect(texto()).toContain('Suas parcelas: quem está devendo e o que ainda vai vencer.');
     expect(hooks.useTitulosVencidos.mock.lastCall[0]).toMatchObject({ dono: 'u-bia' });
     expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ dono: 'u-bia' });
     expect([...document.querySelectorAll('button')].some((b) => b.textContent.includes('Consultor'))).toBe(false);
@@ -171,10 +172,10 @@ describe('tela Financeiro', () => {
 
   it('trocar de aba leva a query, e a Cobrar é o endereço curto', async () => {
     await montar('/acad/financeiro?resp=u2');
-    await mousedown(aba('A receber'));
+    await mousedown(aba('A vencer'));
     expect(onAba).toHaveBeenLastCalledWith('a-receber', '?resp=u2');
     await act(async () => { root.unmount(); });
-    await montar('/acad/financeiro/caixa', { aba: 'caixa' });
+    await montar('/acad/financeiro/a-receber', { aba: 'a-receber' });
     await mousedown(aba('Cobrar'));
     expect(onAba).toHaveBeenLastCalledWith(null, '');
   });
@@ -318,6 +319,53 @@ describe('tela Financeiro', () => {
     expect(hooks.useTitulosCriadosEntre).toHaveBeenLastCalledWith(expect.objectContaining({ de: '2026-11-30', ate: '2026-12-01', active: true }));
     expect(document.body.textContent).toContain('Reavaliação física');
     expect(document.body.textContent).toContain('Vendido no período');
+  });
+
+  // O menu em grupo (Johnny, 25/12/2026): cada submenu é uma seção, com o
+  // próprio título, só as abas dela e só as leituras do que mostra.
+  it('cada submenu tem o título e as abas dele, e a faixa e o Nova cobrança são de Contas a receber', async () => {
+    const abas = () => [...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent.replace(/\d.*/, ''));
+    const titulo = () => document.body.querySelector('h2').textContent;
+    const comPay = { ...GESTOR, tenantPay: { ligado: true } };
+    const rerender = await montar('/acad/financeiro', { appUser: comPay });
+    expect([titulo(), abas()]).toEqual(['Contas a receber', ['Cobrar', 'A vencer']]);
+    expect(botao('Nova cobrança')).not.toBeNull();
+    for (const [sub, nome, lista] of [['caixa', 'Caixa do dia', []], ['vendas', 'Vendas', []], ['links', 'STRONIX Pay', ['Links', 'Recorrentes']], ['recorrentes', 'STRONIX Pay', ['Links', 'Recorrentes']]]) {
+      await rerender({ aba: sub });
+      expect([titulo(), abas()], sub).toEqual([nome, lista]);
+      expect(botao('Nova cobrança'), sub).toBeNull();
+      expect(texto(), sub).not.toContain('Entrou hoje');
+      // Sem lista de abas, o painel não se diz painel de uma aba que não existe.
+      const visiveis = [...document.body.querySelectorAll('[role="tabpanel"]:not([hidden])')];
+      expect(visiveis.length, sub).toBe(lista.length ? 1 : 0);
+      for (const p of visiveis) expect(document.getElementById(p.getAttribute('aria-labelledby')), sub).not.toBeNull();
+    }
+  });
+
+  it('fora de Contas a receber, a fila, a semana e a soma da academia não são lidas', async () => {
+    await montar('/acad/financeiro/vendas', { aba: 'vendas' });
+    for (const nome of ['useTitulosVencidos', 'useTitulosAbertosEntre', 'useTitulosPagosNoDia', 'useTotaisAReceber']) {
+      expect(hooks[nome].mock.calls.some(([p]) => p.active), nome).toBe(false);
+    }
+    await act(async () => { root.unmount(); });
+    vi.clearAllMocks();
+    await montar('/acad/financeiro/caixa', { aba: 'caixa' });
+    expect(hooks.useTitulosPagosNoDia.mock.calls.some(([p]) => p.dia === HOJE && p.active)).toBe(true);
+    expect(hooks.useTitulosVencidos.mock.lastCall[0].active).toBe(false);
+  });
+
+  it('o Agora escolhido pelo Pular também volta depois de ir a outro submenu', async () => {
+    const rerender = await montar();
+    await clicar(botao('Pular', agora()));
+    await rerender({ aba: 'vendas' });
+    await rerender({ aba: null });
+    expect(agora().textContent).toContain('Diego Ramos');
+  });
+
+  it('o endereço do STRONIX Pay desligado abre Contas a receber, e não uma tela vazia', async () => {
+    await montar('/acad/financeiro/links', { aba: 'links' });
+    expect(document.body.querySelector('h2').textContent).toBe('Contas a receber');
+    expect(agora().textContent).toContain('Carla Menezes');
   });
 
   it('fora da aba Vendas, a leitura das parcelas criadas fica parada', async () => {

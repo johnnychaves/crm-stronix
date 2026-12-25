@@ -161,6 +161,7 @@ import { NotificationBell } from './components/layout/NotificationBell.jsx';
 import { useNotificationsSeen } from './hooks/useNotificationsSeen.js';
 import { useHandoffs } from './hooks/useHandoffs.js';
 import { useAvisosNovos } from './hooks/useAvisosNovos.js';
+import { useMenuFinanceiro } from './hooks/useMenuFinanceiro.js';
 import { useQuerCancelar } from './hooks/useQuerCancelar.js';
 import { GymProfileTab } from './views/settings/GymProfileTab.jsx';
 import { PlanInvoicesTab } from './views/settings/PlanInvoicesTab.jsx';
@@ -355,6 +356,8 @@ function AppInner() {
   // a pessoa ainda pode recolher. `tela` guarda se a última leitura estava numa
   // delas.
   const [agendaMenu, setAgendaMenu] = useState({ open: false, tela: false });
+  // O grupo Financeiro (Johnny, 25/12/2026) abre do mesmo jeito.
+  const [financeiroMenu, setFinanceiroMenu] = useState({ open: false, tela: false });
   
   const [isDarkMode, setIsDarkMode] = useState(() => {
     return localStorage.getItem('theme') === 'dark';
@@ -1593,6 +1596,8 @@ useEffect(() => {
   // de rota (src/lib/sidebarNav.js). O professor fica com Meta diária e
   // Clientes. O menu do computador e o do celular são o mesmo <aside>.
   const nav = sidebarNav(appUser);
+  // Os submenus do Financeiro, com o número do que pede alguém em cada um.
+  const itensDoFinanceiro = useMenuFinanceiro({ db, appUser, abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub, contratos, parcelas: avisosNovos.parcelas, notaFiscal: financeiro.notaFiscal, hoje: avisosNovos.hoje, listenersActive });
   // As Pesquisas só entram no menu depois de ligadas na Loja.
   const pesquisasNoMenu = nav.pesquisas && pesquisas.ligada;
   // O Clube também: desligado, só se chega nele pela Loja.
@@ -1784,6 +1789,8 @@ useEffect(() => {
 
   const isAgendaTab = activeTab === 'agenda' || activeTab === 'gradeHorarios' || activeTab === 'ocupacao';
   if (agendaMenu.tela !== isAgendaTab) setAgendaMenu({ open: agendaMenu.open || isAgendaTab, tela: isAgendaTab });
+  const isFinanceiroTab = activeTab === 'financeiro';
+  if (financeiroMenu.tela !== isFinanceiroTab) setFinanceiroMenu({ open: financeiroMenu.open || isFinanceiroTab, tela: isFinanceiroTab });
 
   // Mantém o grupo "Leads" aberto quando uma de suas sub-abas está ativa.
   const isLeadsTab = activeTab === 'leads' || activeTab === 'aulas' || activeTab === 'visitas';
@@ -1878,7 +1885,7 @@ useEffect(() => {
         {/* Navegação. Cada tela é um link de verdade: Ctrl+clique, botão do
             meio e "Abrir em nova aba" funcionam. onNavigate fecha o menu do
             celular quando o clique troca de tela nesta aba. Os acordeões
-            (Visão geral, Agenda, Leads, Organizações) e o Suporte continuam botão. */}
+            (Visão geral, Financeiro, Agenda, Leads, Organizações) e o Suporte continuam botão. */}
         <nav className="flex-1 px-3 pt-5 pb-4 overflow-y-auto overflow-x-hidden custom-scrollbar">
           {!appUser.superAdminOnly && (
             <>
@@ -1901,7 +1908,29 @@ useEffect(() => {
                 {nav.kanban && <SidebarItem icon={<Kanban className="w-[18px] h-[18px]" />} label="Pipeline" href={menuHref('kanban')} onNavigate={closeDrawer} active={activeTab === 'kanban'} />}
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
                 {nav.clientesBloqueados && <SidebarItem icon={<Lock className="w-[18px] h-[18px]" />} label="Clientes bloqueados" href={menuHref('clientesBloqueados')} onNavigate={closeDrawer} active={activeTab === 'clientesBloqueados'} />}
-                {nav.financeiro && <SidebarItem icon={<Wallet className="w-[18px] h-[18px]" />} label="Financeiro" href={menuHref('financeiro')} onNavigate={closeDrawer} active={activeTab === 'financeiro'} />}
+                {/* O Financeiro é um grupo com um submenu por assunto (Johnny,
+                    25/12/2026). A lista e os números são do useMenuFinanceiro. */}
+                {nav.financeiro && (
+                  <SidebarGroup
+                    icon={<Wallet className="w-[18px] h-[18px]" />}
+                    label="Financeiro"
+                    active={isFinanceiroTab}
+                    open={financeiroMenu.open}
+                    onToggle={() => setFinanceiroMenu(m => ({ ...m, open: !m.open }))}
+                  >
+                    {itensDoFinanceiro.map(i => (
+                      <SidebarSubItem
+                        key={i.id}
+                        label={i.label}
+                        badge={i.badge}
+                        badgeTexto={i.badgeTexto}
+                        href={menuHref('financeiro', { sub: i.sub })}
+                        onNavigate={closeDrawer}
+                        active={i.ativo}
+                      />
+                    ))}
+                  </SidebarGroup>
+                )}
                 {nav.dailyGoal && <SidebarItem icon={<Target className="w-[18px] h-[18px]" />} label="Meta diária" badge={dailyGoalPending > 0 ? dailyGoalPending : null} href={menuHref('dailyGoal')} onNavigate={closeDrawer} active={activeTab === 'dailyGoal'} />}
                 {/* A Agenda é um grupo com as três telas da agenda, nesta
                     ordem (Johnny, 04/12/2026). Cada sub-item segue a trava da

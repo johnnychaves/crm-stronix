@@ -321,7 +321,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           if (paradas) toast.success(paradas === 1 ? '1 nota fiscal futura não vai mais sair.' : `${paradas} notas fiscais futuras não vão mais sair.`);
         } catch (e) {
           console.error('Notas depois do cancelamento do contrato:', e?.codigo || 'erro');
-          toast.warning('O contrato foi cancelado, mas as notas fiscais futuras continuam marcadas. Pare cada uma em Financeiro, na aba Notas fiscais.');
+          toast.warning('O contrato foi cancelado, mas as notas fiscais futuras continuam marcadas. Pare cada uma em Financeiro, Notas fiscais.');
         }
       }
       // A cascata da Agenda (PR 3 das Agendas, decisão 24): as aulas marcadas
@@ -469,7 +469,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           {lendoNotas && <p role="status" className="text-[12.5px] text-muted-foreground">Conferindo as notas fiscais deste contrato…</p>}
           {comNotas && notasErro && (
             <p role="status" className="rounded-[10px] bg-amber-50 px-3 py-2.5 text-[12.5px] leading-[1.5] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-              Não deu para ler as notas fiscais. Se você devolver dinheiro no cartão, pare as notas futuras em Financeiro, na aba Notas fiscais.
+              Não deu para ler as notas fiscais. Se você devolver dinheiro no cartão, pare as notas futuras em Financeiro, Notas fiscais.
             </p>
           )}
           {notasFuturas.length > 0 && (
