@@ -314,6 +314,9 @@ export function VerRecebimentoModal({ db, lead, appUser, titulo, titulos, contra
     <div className="mt-6 grid gap-4">
       <p className="num text-[15px] leading-snug">{brl(total)}, {tituloLegivel(titulo?.rotulo)}. A parcela volta a ficar em aberto.</p>
       {!restantePago && avisoDasNotas && <PopupNote>{avisoDasNotas}</PopupNote>}
+      {titulo?.recebimento?.porId === 'stripe' && (
+        <PopupNote>Desfazer aqui não devolve o dinheiro ao aluno. Para devolver, use o Devolver em Financeiro, STRONIX Pay, Pagamentos.</PopupNote>
+      )}
       {restante?.status === 'aberto' && (
         <PopupNote>O restante de {brl(restante.valorCentavos)}, ainda em aberto, é cancelado junto.</PopupNote>
       )}

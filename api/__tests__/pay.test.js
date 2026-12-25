@@ -350,6 +350,18 @@ describe('o aviso de sessão paga', () => {
   const EVENTO = { id: 'evt_1', type: 'checkout.session.completed', data: { object: { id: 'cs_test_Sessao123456' } } };
   const LER = 'GET /checkout/sessions/cs_test_Sessao123456';
 
+  // O aviso atrasado (a Stripe repete por 3 dias) não pode dar como paga a
+  // parcela cujo dinheiro já voltou para o aluno.
+  it('o pagamento já devolvido inteiro não dá baixa', async () => {
+    semear({ titulo: { pagamentoLink: LINK } });
+    const s = SESSAO();
+    Object.assign(s.payment_intent.latest_charge, { amount_captured: 27993, amount_refunded: 27993 });
+    const r = await aviso(EVENTO, stripeFalsa({ [LER]: [200, s] }).opts);
+    expect(r.status).toBe(200);
+    expect(ctx.banco.ler(A(COLECOES.titulos, 't1')).status).toBe('aberto');
+    expect(lista(COLECOES.comprovantes)).toHaveLength(0);
+  });
+
   it('dá baixa no nome "Stripe": recebimento com a taxa da Stripe, linha do tempo, comprovante e Registro geral', async () => {
     semear({ titulo: { pagamentoLink: LINK } });
     const p = stripeFalsa({ [LER]: [200, SESSAO()] });

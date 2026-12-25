@@ -2,6 +2,7 @@
 // vira linha da Gestão, e os números da tela saem dessas linhas.
 import { describe, it, expect } from 'vitest';
 import {
+  avisosDaDevolucao, devolucaoDaLinha,
   diaDaData, diaDoInstante, dinheiro, filtrosDoMes, janelaDaConta, leadsParaLer, linhasDoMes, mesDaConta, movimentoDoSaldo, numerosDaConta, oQuePagou,
   origensDoMes, pagamentoDaCobranca, planilhaDoMes, previsaoPorDia, quemPagou, repasseDaStripe, saldoDaStripe, situacaoDaLinha, situacaoDoRepasse, somarMes, totaisDasLinhas,
 } from '../pay/conta.js';
@@ -119,5 +120,27 @@ describe('os números da tela', () => {
     expect(leadsParaLer([a, b, fit], mapas.contratosById)).toEqual([b]);
     expect(planilhaDoMes([a], (l) => quemPagou(l, mapas))[0]).toMatchObject({ dia: '24/12/2026', aluno: 'Carla Menezes', via: 'Recorrente', pago: '149,00', taxa: '6,34', liquido: '142,66', situacao: 'Cai em 31/12' });
     expect(dinheiro(-8000)).toBe('− R$ 80,00');
+  });
+});
+
+describe('devolver ao aluno', () => {
+  const l = (extra) => ({ tipo: 'pagamento', via: 'link', forma: 'Pix', tituloId: 't1', leadId: 'l1', valorCentavos: 10000, taxaCentavos: 119, devolvidoCentavos: 0, deixouPaga: true, ...extra });
+  it('só o pagamento de uma parcela daqui, inteiro e sem contestação', () => {
+    expect(devolucaoDaLinha(l())).toBe('devolver');
+    expect(devolucaoDaLinha(l({ deixouPaga: false }))).toBe('devolver');
+    for (const extra of [{ tipo: 'devolucao' }, { recusado: true }, { contestado: true }, { leadId: null }, { via: 'fit' }, { via: 'coach' }, { devolvidoCentavos: 3000 }]) expect(devolucaoDaLinha(l(extra)), JSON.stringify(extra)).toBeNull();
+  });
+  it('a devolvida pelo painel da Stripe só pede para acertar a parcela que ficou paga', () => {
+    expect(devolucaoDaLinha(l({ devolvidoCentavos: 10000 }))).toBe('terminar');
+    expect(devolucaoDaLinha(l({ devolvidoCentavos: 10000, deixouPaga: false }))).toBeNull();
+  });
+  it('avisa da parcela, da taxa e do saldo que não cobre', () => {
+    const t = (...a) => avisosDaDevolucao(...a).join(' ').replace(/\u00a0/g, ' ');
+    expect(t(l(), { livreCentavos: 50000 })).toMatch(/volta a ficar em aberto.*sai do seu saldo livre.*taxa de R\$ 1,19 não volta/);
+    expect(t(l(), { livreCentavos: 500 })).toMatch(/Você tem R\$ 5,00 livres.*Pix pode ser recusada/);
+    expect(t(l({ forma: 'Cartão' }), { livreCentavos: 500 })).toMatch(/pode ficar esperando.*fatura do cartão/);
+    // Sem o saldo lido, nada é afirmado sobre ele.
+    expect(t(l())).not.toContain('Você tem');
+    expect(t(l({ devolvidoCentavos: 10000 }))).not.toContain('saldo');
   });
 });

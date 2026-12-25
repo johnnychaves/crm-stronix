@@ -87,6 +87,9 @@ export const pedidoErrado = (r) => r?.status === 400
 // Confere a chave sem criar nada.
 export const testarChaveNaStripe = (opts) => chamarStripe('GET', '/payment_links?limit=1', null, opts);
 
+// Devolve a cobrança inteira ao aluno (api/_payDevolver.js).
+export const devolverNaStripe = (corpo, opts) => chamarStripe('POST', '/refunds', corpo, opts);
+
 export const criarLinkNaStripe = (corpo, opts) => chamarStripe('POST', '/payment_links', corpo, opts);
 // Desativa o link que ainda não foi pago (ele deixa de abrir).
 export const desativarLinkNaStripe = (id, opts) => (ID_LINK_RE.test(id || '')

@@ -51,7 +51,9 @@ const doContrato = (contratoId, titulos) => (titulos || [])
 
 // Parcela que o Pay já recebeu uma vez e a equipe desfez (devolução) não volta
 // sozinha para o cartão: cobrar de novo é decisão de gente.
-const cobravel = (t) => t.status === 'aberto' && t.valorCentavos > 0 && !t.pagamentoLink?.pedido;
+// O link novo apaga o pedido do antigo, e por isso o estorno também conta.
+const jaPassouPeloPay = (t) => Boolean(t.pagamentoLink?.pedido) || (t.estornos || []).some((e) => e?.recebimento?.porId === 'stripe');
+const cobravel = (t) => t.status === 'aberto' && t.valorCentavos > 0 && !jaPassouPeloPay(t);
 export const abertasDoContrato = (contratoId, titulos) => doContrato(contratoId, titulos).filter(cobravel);
 
 // A parcela que vai para o cartão hoje: a vencida mais antiga, uma por dia.
@@ -403,6 +405,8 @@ export function fimDoPlanoTexto(contrato, fimDia) {
 export function vaiNoCartao(titulo, contrato) {
   const rec = contrato?.recorrencia;
   if (!titulo?.contratoId || titulo.contratoId !== contrato?.id || !rec?.cartaoId) return false;
+  // A devolvida não volta para o cartão: o aluno pode pagar pelo app.
+  if (jaPassouPeloPay(titulo)) return false;
   if (!ehContratoRecorrente(contrato) || contrato.status === 'cancelado' || rec.status === REC_STATUS.ENCERRADA) return false;
   return !rec.saida?.ate || titulo.vencimento <= rec.saida.ate;
 }

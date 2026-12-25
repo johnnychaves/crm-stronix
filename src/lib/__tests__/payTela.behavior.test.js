@@ -156,6 +156,47 @@ describe('STRONIX Pay do gestor', () => {
   });
 });
 
+describe('Devolver ao aluno', () => {
+  const janela = () => document.querySelector('[role="dialog"]');
+  const contaCom = (extra) => ({ ...CONTA, pagamentos: [pag({ tituloId: 't1', deixouPaga: true, ...extra }), { ...pix, tituloId: null }, recusa] });
+
+  it('pede o motivo, avisa o que acontece, devolve e relê a conta', async () => {
+    s.responder = async (acao) => (acao === 'pay-devolver' ? { reabriu: true, tituloId: 't1', valorCentavos: 14900 } : contaCom());
+    await montar({ aba: 'pagamentos' });
+    // A recusa e o pagamento sem parcela daqui não têm o botão.
+    expect([...document.querySelectorAll('tbody button')].filter((b) => b.textContent.trim() === 'Devolver')).toHaveLength(1);
+    await clicar(botao('Devolver', document.querySelector('tbody')));
+    expect(janela().textContent).toContain('Carla Menezes');
+    expect(janela().textContent.replace(/\u00a0/g, ' ')).toMatch(/volta a ficar em aberto.*R\$ 0,00 livres.*taxa de R\$ 6,34 não volta/);
+    expect(botao('Devolver R$', janela()).disabled || botao('Devolver R$', janela()).getAttribute('aria-disabled') === 'true').toBe(true);
+    await clicar([...janela().querySelectorAll('button,[role="radio"]')].find((b) => b.textContent.trim() === 'Cobrança errada'));
+    const antes = chamarPay.mock.calls.filter(([a]) => a === 'pay-conta').length;
+    await clicar(botao('Devolver R$', janela()));
+    expect(chamarPay).toHaveBeenCalledWith('pay-devolver', { cobrancaId: 'ch_1', motivo: 'Cobrança errada' });
+    expect(janela()).toBeNull();
+    expect(toast.success.mock.lastCall[0].replace(/\u00a0/g, ' ')).toBe('R$ 149,00 devolvidos ao aluno. A parcela voltou para em aberto.');
+    expect(chamarPay.mock.calls.filter(([a]) => a === 'pay-conta').length).toBe(antes + 1);
+  });
+
+  it('a recusa fica escrita na janela, que continua aberta', async () => {
+    s.responder = async (acao) => { if (acao === 'pay-devolver') throw new Error('Sem saldo livre na Stripe.'); return contaCom(); };
+    await montar({ aba: 'pagamentos' });
+    await clicar(botao('Devolver', document.querySelector('tbody')));
+    await clicar([...janela().querySelectorAll('button,[role="radio"]')].find((b) => b.textContent.trim() === 'Aluno desistiu'));
+    await clicar(botao('Devolver R$', janela()));
+    expect(janela().textContent).toContain('Sem saldo livre na Stripe.');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('devolvido pelo painel da Stripe: só acerta a parcela', async () => {
+    s.responder = async () => contaCom({ devolvidoCentavos: 14900 });
+    await montar({ aba: 'pagamentos' });
+    await clicar(botao('Acertar parcela'));
+    expect(janela().textContent).toContain('já voltou para o aluno');
+    expect(botao('Acertar a parcela', janela())).not.toBeNull();
+  });
+});
+
 describe('STRONIX Pay do consultor', () => {
   it('só Links e Recorrentes: o endereço da conta abre os Links, e nada é pedido à Stripe', async () => {
     for (const aba of ['pay', 'pagamentos', 'repasses']) {

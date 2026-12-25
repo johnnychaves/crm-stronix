@@ -64,7 +64,11 @@ async function comAParcela(tenantId, linhas) {
   }
   return linhas.map((l) => {
     const t = titulos.get(l.tituloId);
-    return { ...l, leadId: t?.leadId ?? null, contratoId: t?.contratoId ?? null, rotulo: t ? (t.contratoId ? t.rotulo : t.descricao || t.rotulo) ?? null : null };
+    // Devolver este pagamento reabre a parcela? A que o Pay já devolveu e foi
+    // paga de novo não deixa dizer pela linha, e o servidor confere na hora.
+    const deixouPaga = l.tipo === 'pagamento' && t?.status === 'pago' && t.recebimento?.porId === 'stripe' && t.pagamentoLink?.status === 'pago'
+      && !(l.devolvidoCentavos > 0 && (t.estornos || []).some((e) => e.recebimento?.porId === 'stripe'));
+    return { ...l, deixouPaga, leadId: t?.leadId ?? null, contratoId: t?.contratoId ?? null, rotulo: t ? (t.contratoId ? t.rotulo : t.descricao || t.rotulo) ?? null : null };
   });
 }
 

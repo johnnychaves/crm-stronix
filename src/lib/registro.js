@@ -52,6 +52,7 @@ export const TIPOS_REGISTRO = Object.freeze({
   dias_dados: { categoria: 'contrato', titulo: 'Dias de bônus' },
   parcela_recebida: { categoria: 'financeiro', titulo: 'Parcela recebida' },
   recebimento_desfeito: { categoria: 'financeiro', titulo: 'Recebimento desfeito' },
+  pagamento_devolvido: { categoria: 'financeiro', titulo: 'Pagamento devolvido ao aluno' },
   parcela_cancelada: { categoria: 'financeiro', titulo: 'Parcela cancelada' },
   vencimento_trocado: { categoria: 'financeiro', titulo: 'Vencimento da parcela trocado' },
   parcelas_renegociadas: { categoria: 'financeiro', titulo: 'Parcelas renegociadas' },

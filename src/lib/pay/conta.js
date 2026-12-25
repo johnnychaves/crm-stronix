@@ -231,6 +231,38 @@ export function situacaoDaLinha(l) {
   if (!l.libera) return { tom: 'azul', texto: 'A caminho' };
   return l.aCaminho ? { tom: 'azul', texto: `Cai em ${ddmm(l.libera)}` } : { tom: 'verde', texto: `Liberado em ${ddmm(l.libera)}` };
 }
+// A linha que o gestor pode devolver daqui (api/_payDevolver.js): 'devolver',
+// 'terminar' (devolvida pelo painel da Stripe, com a parcela ainda paga) ou
+// null. O Fit, o Coach e a cobrança sem parcela são do painel da Stripe.
+export function devolucaoDaLinha(l) {
+  if (l.tipo !== 'pagamento' || l.recusado || l.contestado || !l.tituloId || !l.leadId) return null;
+  if (l.via === 'fit' || l.via === 'coach') return null;
+  if (!(l.devolvidoCentavos > 0)) return 'devolver';
+  return l.devolvidoCentavos >= l.valorCentavos && l.deixouPaga ? 'terminar' : null;
+}
+export const MOTIVOS_DA_DEVOLUCAO = Object.freeze([
+  { id: 'errada', label: 'Cobrança errada' },
+  { id: 'duplicada', label: 'Pagou duas vezes' },
+  { id: 'desistencia', label: 'Aluno desistiu' },
+  { id: 'outro', label: 'Outro' },
+]);
+// O que quem devolve precisa saber antes, na ordem da janela.
+export function avisosDaDevolucao(l, { livreCentavos = null } = {}) {
+  const parcela = l.deixouPaga
+    ? 'A parcela volta a ficar em aberto. Se ela não for mais cobrada, cancele depois na ficha.'
+    : 'A situação da parcela não muda.';
+  if (l.devolvidoCentavos > 0) return ['O dinheiro já voltou para o aluno, pelo painel da Stripe. Falta só acertar a parcela.', parcela];
+  const pix = l.forma === 'Pix';
+  const falta = Number.isFinite(livreCentavos) && livreCentavos < l.valorCentavos;
+  const saldo = !falta ? 'O dinheiro sai do seu saldo livre na Stripe.'
+    : pix ? `Você tem ${dinheiro(livreCentavos)} livres na Stripe, menos que o valor. A devolução do Pix pode ser recusada até o próximo valor ser liberado.`
+      : `Você tem ${dinheiro(livreCentavos)} livres na Stripe, menos que o valor. A devolução pode ficar esperando o próximo valor ser liberado.`;
+  return [
+    parcela,
+    `${saldo}${l.taxaCentavos > 0 ? ` A taxa de ${dinheiro(l.taxaCentavos)} não volta para você.` : ''}`,
+    pix ? 'O aluno recebe na conta de onde pagou.' : 'O aluno vê o valor na fatura do cartão em alguns dias.',
+  ];
+}
 export function situacaoDoRepasse(r) {
   if (chegou(r)) return { tom: 'verde', texto: 'No banco' };
   if (vaiChegar(r)) return { tom: 'azul', texto: 'Saiu da Stripe' };
