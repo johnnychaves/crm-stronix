@@ -16,9 +16,9 @@ const SEM_ITENS = Object.freeze([]);
 export function useMenuFinanceiro({ db, appUser, abre, naTela = false, aba = null, contratos, parcelas, notaFiscal, hoje, listenersActive = true }) {
   const liberado = Boolean(abre) && can(appUser, ACTIONS.TELA_FINANCEIRO);
   const dono = donoFiltro(appUser, 'financeiro');
-  const { pay, conta, notas } = ligadosDoFinanceiro(appUser, notaFiscal);
+  const { pay, conta, fit, notas } = ligadosDoFinanceiro(appUser, notaFiscal);
   const { notas: pendentes } = useNotasPendentes({ db, dono, active: liberado && notas && listenersActive });
-  const acesa = naTela ? secaoDaAba(abaDoFinanceiro(aba, { pay, conta, notas })).id : null;
+  const acesa = naTela ? secaoDaAba(abaDoFinanceiro(aba, { pay, conta, fit, notas })).id : null;
   return useMemo(() => {
     if (!liberado) return SEM_ITENS;
     // O sino do consultor conta só as parcelas dele, e a tela abre com a
@@ -30,6 +30,6 @@ export function useMenuFinanceiro({ db, appUser, abre, naTela = false, aba = nul
       pay: [atencao, atencao === 1 ? 'pede atenção' : 'pedem atenção'],
       notas: [precisamDeVoce(pendentes, hoje).length, 'para resolver'],
     };
-    return secoesDoFinanceiro({ pay, notas }).map((s) => ({ id: s.id, label: s.label, sub: (conta && s.subDaConta) || s.sub, ativo: s.id === acesa, badge: numero[s.id]?.[0] || 0, badgeTexto: numero[s.id]?.[1] }));
-  }, [liberado, appUser, parcelas, pay, conta, notas, contratos, dono, pendentes, hoje, acesa]);
+    return secoesDoFinanceiro({ pay, fit, notas }).map((s) => ({ id: s.id, label: s.label, sub: (conta && s.subDaConta) || s.sub, ativo: s.id === acesa, badge: numero[s.id]?.[0] || 0, badgeTexto: numero[s.id]?.[1] }));
+  }, [liberado, appUser, parcelas, pay, conta, fit, notas, contratos, dono, pendentes, hoje, acesa]);
 }

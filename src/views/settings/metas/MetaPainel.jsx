@@ -217,6 +217,16 @@ export function MetaPainel({ medida: m, janela: j, planos, nomeDe, niveis, premi
               );
             })}
           </ol>
+          {m.fit > 0 && (
+            <div className="mt-4 grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-white/[0.08] px-3.5 py-3 text-[13px]">
+              <span aria-hidden="true" className="size-7 rounded-full border-[5px] border-teal-300" />
+              <span className="min-w-0">
+                <b className="block text-[13.5px] font-semibold">STRONIX Fit</b>
+                <span className="text-white/70">Conta só para a academia, em nenhum consultor</span>
+              </span>
+              <b className="num whitespace-nowrap font-display text-[16px] font-bold">{fmt(m.fit)}</b>
+            </div>
+          )}
         </Secao>
       )}
 

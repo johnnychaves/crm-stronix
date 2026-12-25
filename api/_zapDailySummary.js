@@ -64,7 +64,7 @@ export async function resumoDaAcademia({ tenantId, tenant, pedido, ler, lerDoc }
   const leadPorId = new Map(leads.map((l) => [l.id, l]));
 
   // shortcut: medirMetas e janelaDoMes usam o fuso do servidor (UTC na Vercel); a meta pode diferir da tela nas 3 últimas horas do mês.
-  const medidas = medirMetas({ metas: metasDoc?.metas ?? [], mes, agora: fim, contratos, titulos, niveis: niveisDaAcademia(configMetas) });
+  const medidas = medirMetas({ metas: metasDoc?.metas ?? [], mes, agora: fim, contratos, titulos, fit: titulos, niveis: niveisDaAcademia(configMetas) });
 
   return montarResumo({
     dia: pedido.dia,

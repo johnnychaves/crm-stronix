@@ -9,6 +9,7 @@ import { collection, doc, getDocs, query, runTransaction, serverTimestamp, where
 import { appId, COMPROVANTES_PATH, TITULOS_PATH } from '../firebase.js';
 import { comprovanteDoRecebimento, idDoComprovanteGerado, STATUS_COMPROVANTE } from './comprovante.js';
 import { STATUS_TITULO } from './titulos.js';
+import { ehFit, FIT_NAO_MEXE } from './fit.js';
 
 const colecao = (db) => collection(db, 'artifacts', appId, 'public', 'data', COMPROVANTES_PATH);
 const recusa = (code, message) => Object.assign(new Error(message), { code });
@@ -42,6 +43,7 @@ export async function gerarComprovante({ db, lead, titulo, plano = null }) {
     const atual = snap.exists() ? snap.data() : null;
     if (!atual || atual.status !== STATUS_TITULO.PAGO || !atual.recebimento) throw recusa('nao-pago', 'Essa parcela não está mais paga.');
     if (lead?.id && atual.leadId !== lead.id) throw recusa('outro-lead', 'Essa parcela é de outro cliente.');
+    if (ehFit(atual)) throw recusa('fit', FIT_NAO_MEXE);
     if (!atual.recebimento.forma || !ISO_RE.test(atual.recebimento.data || '')) throw recusa('invalido', 'Esse recebimento não tem os dados do comprovante.');
     if (existente.exists() && existente.data().status === STATUS_COMPROVANTE.VALIDO) {
       comprovante = { id: fixo.id, ...existente.data() };

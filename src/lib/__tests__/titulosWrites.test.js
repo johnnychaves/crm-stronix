@@ -778,6 +778,18 @@ describe('receberTitulos: as datas e o teto de multa e juros', () => {
   });
 });
 
+// Quem cobra e devolve a mensalidade do Fit é o aplicativo, pela Stripe. Mexer
+// aqui faria a Gestão dizer uma coisa e o banco do aluno outra.
+describe('a mensalidade do STRONIX Fit', () => {
+  it('não se desfaz nem se completa por aqui, e nada é gravado', async () => {
+    m.store.set(T('t1'), { ...entrada, contratoId: null, origem: 'fit', status: 'pago', recebimento: { valorCentavos: 3990, forma: 'Cartão de crédito', vezesCartao: 1, data: '2026-12-10', porId: 'stronix-fit', porNome: 'STRONIX Fit' } });
+    m.writes.length = 0;
+    await expect(desfazerRecebimento({ db: {}, lead, appUser, titulo: { id: 't1' }, motivo: 'engano' })).rejects.toMatchObject({ code: 'fit' });
+    await expect(completarCartao({ db: {}, lead, appUser, titulo: { id: 't1' }, autorizacao: 'a1', nsu: '1' })).rejects.toMatchObject({ code: 'fit' });
+    expect(m.writes).toHaveLength(0);
+  });
+});
+
 describe('completarCartao (autorização e NSU depois do Receber)', () => {
   const appUser = { id: 'c1', name: 'Bia', authUid: 'u1', tenantModules: ['faltosos'] };
   const gestor = { id: 'g1', name: 'Gestor', authUid: 'ug', role: 'admin', tenantModules: ['faltosos'] };

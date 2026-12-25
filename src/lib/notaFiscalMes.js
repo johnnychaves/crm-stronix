@@ -6,6 +6,7 @@ import { STATUS_NOTA as S, ehServico, veioDaNextFit } from './notaFiscal/notas.j
 import { modoDaForma } from './notaFiscal/config.js';
 import { ddmm, ddmmaaaa, doRecorte } from './financeiro/telaFinanceiro.js';
 import { totalRecebidoCentavos } from './financeiro/titulos.js';
+import { ehFit } from './financeiro/fit.js';
 
 // A aba, a coluna da ficha e as leituras só existem na academia que já ligou a
 // emissão alguma vez: quem desligou continua vendo o que saiu.
@@ -58,10 +59,10 @@ export function resumoDoMes(notas, hoje) {
   return { ...r, totalCentavos: r.emitidas.centavos + r.saindo.centavos + r.voce.centavos + r.agendadas.centavos };
 }
 
-const ROTULO_SEM_NOTA = { produto: 'Produtos', avulsa: 'Avulsas', nextfit: 'Parcelas da Next Fit' };
+const ROTULO_SEM_NOTA = { produto: 'Produtos', avulsa: 'Avulsas', nextfit: 'Parcelas da Next Fit', fit: 'STRONIX Fit' };
 
 // O recebido no mês que não leva nota pelo sistema, por motivo, do maior para
-// o menor. `recebidos` é [{ motivo: 'forma' | 'produto' | 'avulsa' | 'nextfit', forma, valorCentavos }].
+// o menor. `recebidos` é [{ motivo: 'forma' | 'produto' | 'avulsa' | 'nextfit' | 'fit', forma, valorCentavos }].
 export function semNotaDoMes(recebidos) {
   const mapa = new Map();
   for (const r of recebidos || []) {
@@ -82,7 +83,8 @@ export function recebidosSemNota(titulos, { config, notas }) {
   for (const t of titulos || []) {
     const r = t?.recebimento;
     if (!r || !(String(r.data) >= config.desde) || comNota.has(t.id)) continue;
-    const motivo = modoDaForma(config, r.forma) === 'nao' ? 'forma'
+    // A mensalidade do Fit não gera comprovante aqui, então nunca tem nota.
+    const motivo = ehFit(t) ? 'fit' : modoDaForma(config, r.forma) === 'nao' ? 'forma'
       : !ehServico(t) ? 'produto'
         : !t.contratoId && !config.avulsas ? 'avulsa'
           : veioDaNextFit(t) ? 'nextfit' : null;

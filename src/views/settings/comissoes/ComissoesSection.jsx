@@ -213,15 +213,16 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
   const { contratos } = useGeneralConfig();
   const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
   const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && gaveta != null });
+  // Aqui a lista é a de todas as pagas do mês, que já traz as do STRONIX Fit.
   const simular = useCallback(
-    (tipo, planoId) => medirMetas({ metas: [{ id: 'simulacao', tipo, planoId, alvo: 1, divisao: [] }], mes, agora, contratos: normalizados, titulos: titulos || [] })[0],
+    (tipo, planoId) => medirMetas({ metas: [{ id: 'simulacao', tipo, planoId, alvo: 1, divisao: [] }], mes, agora, contratos: normalizados, titulos: titulos || [], fit: titulos })[0],
     [mes, agora, normalizados, titulos]
   );
   const nomes = useMemo(() => Object.fromEntries((usersList || []).map((u) => [u.id, u.name])), [usersList]);
   // O "Como fica" da gaveta: as metas do mês medidas e a conta da regra sozinha
   // no mês aberto (null enquanto as leituras chegam).
   const medidas = useMemo(
-    () => (gaveta && metas != null && titulos != null ? medirMetas({ metas, mes, agora, contratos: normalizados, titulos, niveis }) : null),
+    () => (gaveta && metas != null && titulos != null ? medirMetas({ metas, mes, agora, contratos: normalizados, titulos, fit: titulos, niveis }) : null),
     [gaveta, metas, titulos, mes, agora, normalizados, niveis]
   );
   const noMes = useCallback(

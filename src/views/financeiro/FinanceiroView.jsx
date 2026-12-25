@@ -58,6 +58,7 @@ import { useContaDoPay, useDentroDoRepasse } from '../../hooks/useContaDoPay.js'
 import { PayResumoAba } from './PayResumoAba.jsx';
 import { PayPagamentosAba } from './PayPagamentosAba.jsx';
 import { PayRepassesAba } from './PayRepassesAba.jsx';
+import { FitAba } from './FitAba.jsx';
 import { ControlesDaConta } from './ControlesDaConta.jsx';
 import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
@@ -81,7 +82,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // emissão ligada alguma vez; sem ela, o endereço cai na Cobrar e nada é lido.
   const cfgNota = financeiro?.notaFiscal ?? null;
   const ligados = ligadosDoFinanceiro(appUser, cfgNota);
-  const { conta: veConta, notas: comNotas } = ligados;
+  const { conta: veConta, fit: comFit, notas: comNotas } = ligados;
   const abaAtual = abaDoFinanceiro(aba, ligados);
   const secao = secaoDaAba(abaAtual);
   // As abas da conta do STRONIX Pay (Resumo, Pagamentos e Repasses), do gestor.
@@ -92,7 +93,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const people = useMemo(() => users.map((u) => ({ id: u.id, name: u.name || 'Sem nome' })), [users]);
   const ctx = useMemo(() => ({ users, podeResp: true, respPadrao: [], hoje }), [users, hoje]);
   const [params, setParams] = useScreenParams('financeiro', ctx);
-  const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas } = params;
+  const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas, filtroFit } = params;
   const filtrado = resp.length > 0;
   // O recorte por consultor lê o dono no contrato: sem os contratos, a lista
   // fica em carregando (null) em vez de perder os títulos.
@@ -288,7 +289,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   return (
     <div ref={raizRef} className="-m-4 font-sans md:-m-8">
       <FilterBar title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || secao.texto}>
-        {!dono && !naConta && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+        {!dono && !naConta && secao.id !== 'fit' && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
         {naConta && (
           <ControlesDaConta
             mes={mesConta}
@@ -412,6 +413,21 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           {ligados.pay && (
             <TabsContent value="recorrentes" ref={nosRecorrentes ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
               <RecorrentesAba painel={painelRecorrentes} erro={recorrentesQ.erro} leadsById={leadsById} podeLink={acoesDoFinanceiro(appUser).receber} onAcao={abrirAcao} />
+            </TabsContent>
+          )}
+          {comFit && (
+            <TabsContent value="fit" {...SEM_ABAS} ref={abaAtual === 'fit' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              <FitAba
+                db={db}
+                appUser={appUser}
+                active={listenersActive}
+                hoje={hoje}
+                mes={mesNotas}
+                onMes={(m) => setParams({ mesNotas: m })}
+                filtro={filtroFit}
+                onFiltro={(f) => setParams({ filtroFit: f })}
+                contratos={contratosProntos ? contratosNorm : null}
+              />
             </TabsContent>
           )}
           {comNotas && (

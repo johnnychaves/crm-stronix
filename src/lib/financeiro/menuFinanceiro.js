@@ -5,6 +5,7 @@
 
 import { chaveDoItem } from './cobranca.js';
 import { isGestor } from '../acesso.js';
+import { veQuemAssinaOFit } from './permissoes.js';
 import { temNotaFiscal } from '../notaFiscalMes.js';
 import { payLigado } from '../pay/link.js';
 
@@ -33,15 +34,19 @@ export const SECOES_DO_FINANCEIRO = Object.freeze([
     texto: 'Os links de pagamento e quem paga no cartão todo mês.', textoMeu: 'Os links de pagamento e quem paga no cartão todo mês, só dos seus clientes.',
   }),
   secao({
+    id: 'fit', label: 'STRONIX Fit', sub: 'fit', abas: ['fit'], quando: 'fit',
+    texto: 'Os alunos que assinam o STRONIX Fit pelo aplicativo.', textoMeu: 'Os alunos que assinam o STRONIX Fit pelo aplicativo.',
+  }),
+  secao({
     id: 'notas', label: 'Notas fiscais', sub: 'notas', abas: ['notas'], quando: 'notas',
     texto: 'As notas do mês e as que precisam de você.', textoMeu: 'As notas do mês, só dos seus clientes.',
   }),
 ]);
 
-// O que esta sessão tem ligado: { pay, conta, notas }.
+// O que esta sessão tem ligado: { pay, conta, fit, notas }.
 export const ligadosDoFinanceiro = (appUser, notaFiscal) => {
   const pay = payLigado(appUser);
-  return { pay, conta: pay && isGestor(appUser), notas: temNotaFiscal(notaFiscal) };
+  return { pay, conta: pay && isGestor(appUser), fit: veQuemAssinaOFit(appUser), notas: temNotaFiscal(notaFiscal) };
 };
 
 // O submenu do que a academia não usa não existe.

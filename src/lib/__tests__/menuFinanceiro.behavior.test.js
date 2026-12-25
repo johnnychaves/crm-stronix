@@ -17,7 +17,7 @@ const { itensDaFila } = await import('../financeiro/cobranca.js');
 const { parcelasVencidas } = await import('../inicio/avisosNovos.js');
 const { FINANCEIRO_SUBS, SCREENS, hrefFor, parseAppPath } = await import('../routes.js');
 
-const TUDO = { pay: true, conta: true, notas: true };
+const TUDO = { pay: true, conta: true, fit: true, notas: true };
 
 describe('as seções do Financeiro', () => {
   it('toda aba do endereço tem um submenu só, e o clique no submenu abre uma aba dele', () => {
@@ -39,18 +39,19 @@ describe('as seções do Financeiro', () => {
     expect(abre('/acad/financeiro/vendas')).toBe('Vendas');
     expect(abre('/acad/financeiro/links')).toBe('STRONIX Pay');
     expect(abre('/acad/financeiro/recorrentes')).toBe('STRONIX Pay');
+    expect(abre('/acad/financeiro/stronix-fit')).toBe('STRONIX Fit');
     expect(abre('/acad/financeiro/notas-fiscais')).toBe('Notas fiscais');
   });
 
-  it('sem o Pay e sem a nota fiscal, os submenus somem e o endereço deles cai na Cobrar', () => {
+  it('sem o Pay, o Fit e a nota fiscal, os submenus somem e o endereço deles cai na Cobrar', () => {
     expect(secoesDoFinanceiro().map((x) => x.id)).toEqual(['receber', 'caixa', 'vendas']);
-    for (const aba of ['links', 'recorrentes', 'notas', 'xyz', null]) expect(abaDoFinanceiro(aba), String(aba)).toBe('cobrar');
+    for (const aba of ['links', 'recorrentes', 'fit', 'notas', 'xyz', null]) expect(abaDoFinanceiro(aba), String(aba)).toBe('cobrar');
     expect(abaDoFinanceiro('links', TUDO)).toBe('links');
     for (const aba of ['pay', 'pagamentos', 'repasses']) expect(abaDoFinanceiro(aba), aba).toBe('cobrar');
   });
 
   it('a conta do STRONIX Pay é só do gestor: para os outros, o endereço dela abre os Links', () => {
-    expect(ligadosDoFinanceiro(GESTOR, null)).toEqual({ pay: true, conta: true, notas: false });
+    expect(ligadosDoFinanceiro(GESTOR, null)).toEqual({ pay: true, conta: true, fit: false, notas: false });
     expect(ligadosDoFinanceiro(CONSULTOR, null)).toMatchObject({ pay: true, conta: false });
     expect(ligadosDoFinanceiro({ ...GESTOR, tenantPay: null }, null)).toMatchObject({ pay: false, conta: false });
     for (const aba of ['pay', 'pagamentos', 'repasses']) {
@@ -102,6 +103,15 @@ describe('useMenuFinanceiro', () => {
     expect(vencidas(CONSULTOR).length).toBeGreaterThan(0);
     expect(numeros().receber).toBe(0);
     expect(itens.find((i) => i.id === 'pay').sub).toBe('links');
+  });
+
+  it('o STRONIX Fit é só do gestor, e só com o Coach ligado', async () => {
+    for (const [appUser, tem] of [[{ ...GESTOR, tenantCoach: true }, true], [GESTOR, false], [{ ...CONSULTOR, tenantCoach: true }, false]]) {
+      await montar({ appUser, naTela: true, aba: 'fit' });
+      expect(itens.some((i) => i.id === 'fit'), appUser.role).toBe(tem);
+      expect(itens.find((i) => i.ativo).id).toBe(tem ? 'fit' : 'receber');
+      await act(async () => { root.unmount(); });
+    }
   });
 
   it('acende só o submenu da aba aberta, e nenhum fora do Financeiro', async () => {

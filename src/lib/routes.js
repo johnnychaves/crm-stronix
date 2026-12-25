@@ -171,6 +171,8 @@ export const FINANCEIRO_SUBS = Object.freeze({
   repasses: 'repasses',
   links: 'links',
   recorrentes: 'recorrentes',
+  // Só do gestor, com o STRONIX Coach ligado; sem isso cai na Cobrar.
+  fit: 'stronix-fit',
   // Só desenhada com a nota fiscal ligada alguma vez; sem ela cai na Cobrar.
   notas: 'notas-fiscais',
 });

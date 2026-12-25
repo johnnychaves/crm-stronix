@@ -9,6 +9,7 @@ import { getSafeDateOrNull } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { brl, ddmmaaaa, descricaoDoTitulo, plural, somarDias } from '../../lib/financeiro/telaFinanceiro.js';
 import { totalRecebidoCentavos } from '../../lib/financeiro/titulos.js';
+import { ehFit } from '../../lib/financeiro/fit.js';
 import { taxaRegistrada } from '../../lib/financeiro/taxa.js';
 import { ehCartao } from '../../lib/financeiro/recebimento.js';
 import { CARTAO, COR_DA_FORMA, SETA } from './estilos.js';
@@ -50,7 +51,7 @@ export function CaixaResumo({ caixa, erro = false, titulo = 'Caixa do dia', comp
             {caixa.taxaCentavos > 0 && (
               <>
                 <li className="flex justify-between pt-1 text-[13px] text-muted-foreground">
-                  <span>Taxa da maquininha</span><span className="num">{brl(caixa.taxaCentavos)}</span>
+                  <span>Taxas do cartão</span><span className="num">{brl(caixa.taxaCentavos)}</span>
                 </li>
                 {/* Com recebimento sem taxa registrada no dia, o líquido não desconta a taxa dele. */}
                 <li data-slot="liquido" className="flex flex-col pt-1">
@@ -134,7 +135,7 @@ export function CaixaAba({ caixa, erro = false, dia, hoje, onDia, leadsById, con
                     <td className="px-2.5 py-2.5 text-muted-foreground">{descricaoDoTitulo(t, contratosById)}</td>
                     <td className="px-2.5 py-2.5">
                       {t.recebimento?.forma}
-                      <CodigosDoCartao r={t.recebimento} />
+                      {!ehFit(t) && <CodigosDoCartao r={t.recebimento} />}
                     </td>
                     <td className="num px-2.5 py-2.5 text-right font-semibold">{brl(totalRecebidoCentavos(t.recebimento))}</td>
                     <td className="num px-2.5 py-2.5 text-right text-muted-foreground">

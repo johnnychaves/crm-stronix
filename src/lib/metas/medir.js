@@ -7,7 +7,8 @@
 //   - Faturamento: o valor de cada venda do mês vezes o percentualMeta da
 //     comissaoRegra (100% sem ela), pela data da venda, como no Gerencial, sem
 //     a importada e sem a que nunca valeu. Por pessoa, quem vendeu
-//     (consultantId do contrato).
+//     (consultantId do contrato). As mensalidades do STRONIX Fit pagas no mês
+//     (`fit`) somam na academia e em nenhuma pessoa (Johnny, 25/12/2026).
 //   - Receita: o total recebido (com multa e juros) dos títulos pagos no mês, pelo vendedor do
 //     contrato do título. O título sem contrato (a cobrança avulsa) entra no
 //     total da academia e em nenhuma pessoa.
@@ -27,6 +28,7 @@ import { neverTookEffect } from '../contracts.js';
 import { saleMoment } from '../gerencial/scope.js';
 import { comissaoDoContrato } from '../contratosRegras.js';
 import { hojeEmBrasilia, totalRecebidoCentavos } from '../financeiro/titulos.js';
+import { ehFit, entradasDoFit } from '../financeiro/fit.js';
 import { valorTexto } from './metas.js';
 import { niveisDaMeta, niveisDaPessoa, pessoasDosNiveis, situacaoDosNiveis } from './niveis.js';
 
@@ -81,13 +83,17 @@ const vendasDoMes = (contratos, j) => (contratos || []).filter((c) => {
 const centavosDe = (c) => Math.round((Number(c.value) || 0) * 100);
 
 // Os pedaços de cada tipo: { dia, valor, userId }.
-function itensDaMeta(meta, j, { contratos, titulos }) {
+const noMesAteHoje = (data, j) => String(data || '').startsWith(`${j.mes}-`) && (!j.hojeIso || data <= j.hojeIso);
+
+function itensDaMeta(meta, j, { contratos, titulos, fit }) {
   if (meta.tipo === 'faturamento') {
+    const doFit = entradasDoFit(fit).filter((e) => noMesAteHoje(e.data, j))
+      .map((e) => ({ dia: Number(e.data.slice(8, 10)), valor: e.centavos, userId: null, fit: true }));
     return vendasDoMes(contratos, j).map((c) => ({
       dia: saleMoment(c).getDate(),
       valor: Math.round((centavosDe(c) * comissaoDoContrato(c).percentualMeta) / 100),
       userId: c.consultantId,
-    }));
+    })).concat(doFit);
   }
   if (meta.tipo === 'vendas_contrato') {
     return vendasDoMes(contratos, j).filter((c) => c.planId === meta.planoId)
@@ -96,9 +102,8 @@ function itensDaMeta(meta, j, { contratos, titulos }) {
   if (meta.tipo === 'receita') {
     const porId = new Map((contratos || []).map((c) => [c.id, c]));
     return (titulos || [])
-      .filter((t) => t.status === 'pago' && String(t.recebimento?.data || '').startsWith(`${j.mes}-`)
-        && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
-      .map((t) => ({ dia: Number(t.recebimento.data.slice(8, 10)), valor: totalRecebidoCentavos(t.recebimento), userId: porId.get(t.contratoId)?.consultantId }));
+      .filter((t) => t.status === 'pago' && noMesAteHoje(t.recebimento?.data, j))
+      .map((t) => ({ dia: Number(t.recebimento.data.slice(8, 10)), valor: totalRecebidoCentavos(t.recebimento), userId: porId.get(t.contratoId)?.consultantId, fit: ehFit(t) }));
   }
   if (meta.tipo === 'alunos') {
     if (!j.instante) return [];
@@ -138,6 +143,8 @@ function medirMeta(meta, j, dados, niveisAcademia) {
     ...situacaoDosNiveis(niveis, feito),
     feito,
     feitoPorPessoa: Object.fromEntries(porPessoa),
+    // Quanto do feito é do STRONIX Fit: o painel mostra à parte, fora dos consultores.
+    fit: itens.reduce((s, i) => s + (i.fit ? i.valor : 0), 0),
     pct: pctDe(feito, meta.alvo),
     batida: meta.alvo > 0 && feito >= meta.alvo,
     ritmo: projecao == null ? null : { projecao, chega: projecao >= meta.alvo },
@@ -147,9 +154,11 @@ function medirMeta(meta, j, dados, niveisAcademia) {
 }
 
 // `niveis` é a lista da academia (niveisDaAcademia); sem ela, só a Meta.
-export function medirMetas({ metas, mes, agora = new Date(), contratos, titulos, niveis }) {
+// `fit` são as mensalidades do STRONIX Fit do mês (useTitulosDoFit), que só o
+// Faturamento usa; a Receita já as recebe em `titulos`.
+export function medirMetas({ metas, mes, agora = new Date(), contratos, titulos, fit, niveis }) {
   const j = janelaDoMes(mes, agora);
-  return (metas || []).map((m) => medirMeta(m, j, { contratos, titulos }, niveis));
+  return (metas || []).map((m) => medirMeta(m, j, { contratos, titulos, fit }, niveis));
 }
 
 // As metas em que a pessoa está na divisão, com a parte dela (o cartão "Suas

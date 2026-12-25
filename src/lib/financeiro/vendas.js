@@ -7,7 +7,8 @@ import { getSafeDateOrNull } from '../dates.js';
 import { soldContracts } from '../gerencial/sales.js';
 import { SALE_TYPES, saleMoment, saleTypeOf } from '../gerencial/scope.js';
 import { indexContracts } from '../operacional/base.js';
-import { hojeEmBrasilia } from './titulos.js';
+import { hojeEmBrasilia, totalRecebidoCentavos } from './titulos.js';
+import { ehFit, FIT_NOME, mesDaMensalidade, ORIGEM_FIT } from './fit.js';
 import { ddmm, recusaDoIntervalo, somarDias } from './telaFinanceiro.js';
 
 export const PERIODOS_VENDAS = Object.freeze(['hoje', 'semana', 'mes', 'mes-passado']);
@@ -40,6 +41,7 @@ export const TIPOS_VENDA = Object.freeze([
   { tipo: SALE_TYPES.UPGRADE, rotulo: 'Upgrade' },
   { tipo: SALE_TYPES.RETORNO, rotulo: 'Retorno' },
   { tipo: 'avulsa', rotulo: 'Avulsa' },
+  { tipo: ORIGEM_FIT, rotulo: FIT_NOME },
 ]);
 const SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -112,7 +114,24 @@ export function vendasDoPeriodo({ contratos, titulos, janela, resp = [], dono = 
       };
     })
     .filter((v) => v.dia && v.dia >= janela.de && v.dia <= janela.ate);
-  const todas = [...doContrato, ...avulsas];
+  // A mensalidade do STRONIX Fit é venda da academia e de ninguém da equipe: sai
+  // com um consultor escolhido e para quem só vê os dele.
+  const doFit = (resp?.length || dono ? [] : titulos || [])
+    .filter((t) => ehFit(t) && t.status === 'pago' && t.recebimento.data >= janela.de && t.recebimento.data <= janela.ate)
+    .map((t) => ({
+      id: t.id,
+      tipo: ORIGEM_FIT,
+      leadId: t.leadId || null,
+      nome: null,
+      detalhe: `Mensalidade de ${mesDaMensalidade(t)}`,
+      vendeu: 'Academia',
+      pagamento: 'Paga',
+      centavos: totalRecebidoCentavos(t.recebimento),
+      cancelada: false,
+      momento: getSafeDateOrNull(t.criadoEm),
+      dia: t.recebimento.data,
+    }));
+  const todas = [...doContrato, ...avulsas, ...doFit];
   const soma = (l) => l.reduce((s, v) => s + v.centavos, 0);
   const porDia = new Map();
   todas.forEach((v) => { if (!porDia.has(v.dia)) porDia.set(v.dia, []); porDia.get(v.dia).push(v); });
@@ -128,6 +147,7 @@ export function vendasDoPeriodo({ contratos, titulos, janela, resp = [], dono = 
     total: { centavos: soma(todas), qtd: todas.length },
     contratos: { centavos: soma(doContrato), qtd: doContrato.length },
     avulsas: { centavos: soma(avulsas), qtd: avulsas.length },
+    fit: { centavos: soma(doFit), qtd: doFit.length },
     canceladosCentavos: soma(doContrato.filter((v) => v.cancelada)),
     porTipo: TIPOS_VENDA
       .map(({ tipo, rotulo }) => { const l = todas.filter((v) => v.tipo === tipo); return { tipo, rotulo, qtd: l.length, centavos: soma(l) }; })

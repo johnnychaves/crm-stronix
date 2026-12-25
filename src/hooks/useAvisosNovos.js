@@ -28,6 +28,7 @@ import { aniversarios, catracaSemSinal, limiteAVencer, metasBatidas, parcelasAVe
 import { planosDoProfessor } from '../lib/professor/carteira.js';
 import { useMetasDoMes } from './useMetasDoMes.js';
 import { useTitulosPagosDoMes } from './useTitulosPagosDoMes.js';
+import { useTitulosDoFit } from './useTitulosDoFit.js';
 import { leadsDeTeste, semTitulosDeTeste } from '../lib/clienteTeste.js';
 import { useNiveisDaAcademia } from './useNiveisDaAcademia.js';
 import { useNomesDosLeads } from './useNomesDosLeads.js';
@@ -136,6 +137,11 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   const precisaPagos = (metas || []).some((m) => m.tipo === 'receita');
   const pagosLidos = useTitulosPagosDoMes({ db, mes, active: ativo && precisaPagos });
   const pagos = useMemo(() => semTitulosDeTeste(pagosLidos, testes), [pagosLidos, testes]);
+  // As mensalidades do STRONIX Fit somam na meta de Faturamento da academia. Com
+  // "Só os dele" a leitura não existe, e o aviso pode chegar um pouco depois.
+  const precisaFit = !donoFin && (metas || []).some((m) => m.tipo === 'faturamento');
+  const fitLido = useTitulosDoFit({ db, desde: `${mes}-01`, active: ativo && precisaFit });
+  const fit = useMemo(() => semTitulosDeTeste(fitLido, testes), [fitLido, testes]);
   const normalizados = useMemo(() => (modulo ? normalizeContracts(contratos) : NADA), [modulo, contratos]);
   const doDia = useAniversariantesDoDia({ db, hoje, active: modulo && listenersActive });
   const ehGestor = isGestor(appUser);
@@ -164,13 +170,13 @@ export function useAvisosNovos({ db, appUser, contratos, planos, professores, mo
   }, [ligado, titulos, contratos, appUser, hoje, tenantId, nomesDosLeads]);
 
   const metasOk = useMemo(() => {
-    if (!ligado || !metas?.length || (precisaPagos && pagos == null)) return NADA;
-    const medidas = medirMetas({ metas, mes, agora: diaDe(hoje), contratos: normalizados, titulos: pagos || [], niveis });
+    if (!ligado || !metas?.length || (precisaPagos && pagos == null) || (precisaFit && fit == null)) return NADA;
+    const medidas = medirMetas({ metas, mes, agora: diaDe(hoje), contratos: normalizados, titulos: pagos || [], fit, niveis });
     const gestor = isGestor(appUser);
     const destino = gestor ? hrefFor(tenantId, 'settings', { sub: 'metas' }) : hrefFor(tenantId, 'dailyGoal');
     return metasBatidas({ medidas, mes, appUser, planos })
       .map((m) => ({ ...m, href: gestor && destino ? `${destino}?meta=${encodeURIComponent(m.metaId)}` : destino }));
-  }, [ligado, metas, precisaPagos, pagos, mes, hoje, normalizados, niveis, appUser, tenantId, planos]);
+  }, [ligado, metas, precisaPagos, pagos, precisaFit, fit, mes, hoje, normalizados, niveis, appUser, tenantId, planos]);
 
   const professor = useMemo(
     () => (soDaAula(appUser) ? (professores || []).find((p) => p.id === appUser?.professorId) || null : null),

@@ -9,13 +9,14 @@ import { PERIODOS_VENDAS, TIPOS_VENDA } from '../../lib/financeiro/vendas.js';
 import { PeriodoAReceber } from './PeriodoAReceber.jsx';
 import { CARTAO } from './estilos.js';
 
-const COR = Object.freeze({ nova: 'bg-brand-600', renovacao: 'bg-emerald-600', upgrade: 'bg-violet-500', retorno: 'bg-amber-500', avulsa: 'bg-slate-500' });
+const COR = Object.freeze({ nova: 'bg-brand-600', renovacao: 'bg-emerald-600', upgrade: 'bg-violet-500', retorno: 'bg-amber-500', avulsa: 'bg-slate-500', fit: 'bg-teal-500' });
 const PILULA = Object.freeze({
   nova: 'bg-brand-600/10 text-brand-700 dark:text-brand-300',
   renovacao: 'bg-emerald-600/10 text-emerald-800 dark:text-emerald-300',
   upgrade: 'bg-violet-500/12 text-violet-800 dark:text-violet-300',
   retorno: 'bg-amber-500/15 text-amber-900 dark:text-amber-200',
   avulsa: 'bg-slate-500/12 text-slate-700 dark:text-slate-300',
+  fit: 'bg-teal-500/12 text-teal-800 dark:text-teal-300',
 });
 const ROTULO_ATALHO = Object.freeze({ hoje: 'Hoje', semana: 'Esta semana', mes: 'Este mês', 'mes-passado': 'Mês passado' });
 const ATALHOS = PERIODOS_VENDAS.map((key) => ({ key, label: ROTULO_ATALHO[key] }));
@@ -46,7 +47,7 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
       {vendas == null && <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as vendas…</p>}
       {vendas && (
         <>
-          <section aria-label="Números do período" className={cn(CARTAO, 'grid grid-cols-1 gap-4 p-5 sm:grid-cols-3')}>
+          <section aria-label="Números do período" className={cn(CARTAO, 'grid grid-cols-1 gap-4 p-5', vendas.fit.qtd > 0 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
             <Numero
               titulo="Vendido no período"
               valor={brl(vendas.total.centavos)}
@@ -56,6 +57,9 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
             />
             <Numero titulo="Contratos" valor={brl(vendas.contratos.centavos)} linha={plural(vendas.contratos.qtd, 'venda de plano', 'vendas de plano')} />
             <Numero titulo="Avulsas" valor={brl(vendas.avulsas.centavos)} linha={plural(vendas.avulsas.qtd, 'cobrança lançada', 'cobranças lançadas')} />
+            {vendas.fit.qtd > 0 && (
+              <Numero titulo="STRONIX Fit" valor={brl(vendas.fit.centavos)} linha={plural(vendas.fit.qtd, 'mensalidade paga', 'mensalidades pagas')} />
+            )}
           </section>
 
           {vendas.dias.length === 0 && (

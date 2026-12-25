@@ -12,7 +12,7 @@ import { Fragment, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, Link2, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
-import { acoesDoFinanceiro } from '../../../lib/financeiro/permissoes.js';
+import { acoesDoFinanceiro, veQuemAssinaOFit } from '../../../lib/financeiro/permissoes.js';
 import { getSafeDateOrNull, fromDateInputValue } from '../../../lib/dates.js';
 import { comNomeNaTela } from '../../../lib/financeiro/cobranca.js';
 import { diasDeAtraso, hojeEmBrasilia, situacaoDoTitulo, totaisDoCliente } from '../../../lib/financeiro/titulos.js';
@@ -31,6 +31,9 @@ import { AppLink } from '../../nav/AppLink.jsx';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useLeadProfile } from '../../../contexts/LeadProfileContext.jsx';
 import { donoFiltro } from '../../../lib/acesso.js';
+import { FitDoAluno } from './FitDoAluno.jsx';
+import { assinaturaDoAluno, ehFit, mesDaMensalidade } from '../../../lib/financeiro/fit.js';
+import { useFitDaAcademia } from '../../../hooks/useFitDaAcademia.js';
 import { useNotasDoLead } from '../../../hooks/useNotas.js';
 import { useAcoesDaNota } from '../../../hooks/useAcoesDaNota.js';
 import { notasDoTitulo, pedeCadastro, temNotaFiscal } from '../../../lib/notaFiscalMes.js';
@@ -41,7 +44,10 @@ const ddmm = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR', { day
 const ddmmaaaa = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR') || '';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 // A avulsa aparece pela descrição.
-const nomeDaLinha = (t) => (t.contratoId ? t.rotulo : t.descricao || t.rotulo);
+const nomeDaLinha = (t) => {
+  if (ehFit(t)) return mesDaMensalidade(t).replace(/^./, (c) => c.toUpperCase());
+  return t.contratoId ? t.rotulo : t.descricao || t.rotulo;
+};
 
 const SITUACAO = {
   aberto: { texto: 'Em aberto', classe: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' },
@@ -271,6 +277,10 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const comNotas = temNotaFiscal(configFinanceiro?.notaFiscal);
   const { notas: notasLidas } = useNotasDoLead({ db, leadId: lead?.id ?? null, dono: donoFiltro(appUser, 'financeiro'), active: ativo && comNotas });
   const daNota = useAcoesDaNota();
+  // Quem assina o STRONIX Fit, só para o gestor. A falha não aparece aqui: as
+  // mensalidades já pagas vêm das parcelas e continuam na tela.
+  const { fit: fitDaAcademia } = useFitDaAcademia({ active: ativo && veQuemAssinaOFit(appUser) });
+  const assinaturaFit = assinaturaDoAluno(fitDaAcademia?.assinantes, lead?.id);
 
   if (erro) return <p role="alert" className="px-1 py-6 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler as parcelas. Recarregue a página.</p>;
   if (titulos == null) return <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as parcelas…</p>;
@@ -326,6 +336,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
     return (
       <div className="flex flex-col gap-3.5">
         {botaoNova}
+        <FitDoAluno assinatura={assinaturaFit} casa={fitDaAcademia?.casa} hoje={hoje} />
         <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center text-[13.5px] text-muted-foreground">
           Nenhuma parcela lançada. As vendas feitas antes do Financeiro não aparecem aqui.
         </div>
@@ -337,7 +348,9 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const tot = totaisDoCliente(titulos, hoje);
   const porContrato = new Map();
   const avulsas = [];
+  const doFit = [];
   for (const t of titulos) {
+    if (ehFit(t)) { doFit.push(t); continue; }
     if (!t.contratoId) { avulsas.push(t); continue; }
     if (!porContrato.has(t.contratoId)) porContrato.set(t.contratoId, []);
     porContrato.get(t.contratoId).push(t);
@@ -389,6 +402,10 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
           </section>
         );
       })}
+
+      <FitDoAluno assinatura={assinaturaFit} casa={fitDaAcademia?.casa} hoje={hoje} temPagamento={doFit.length > 0}>
+        {doFit.length > 0 && <TabelaDeTitulos lista={doFit.slice().sort((a, b) => b.vencimento.localeCompare(a.vencimento))} primeiraColuna="Mensalidade" {...tabela} />}
+      </FitDoAluno>
 
       {avulsas.length > 0 && (
         <section className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-card">
