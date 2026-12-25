@@ -67,6 +67,21 @@ const clicar = async (el) => { await act(async () => { el.click(); }); };
 const linhas = () => [...document.querySelectorAll('tbody tr')].map((r) => r.textContent.replace(/\u00a0/g, ' '));
 
 describe('STRONIX Pay do gestor', () => {
+  it('com o Coach ligado, o STRONIX Fit é uma aba, com o mês no cabeçalho e sem o filtro de consultor', async () => {
+    const abas = () => [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.replace(/\d.*/, ''));
+    const rerender = await montar({ aba: 'fit', appUser: { ...GESTOR, tenantCoach: true } });
+    expect(document.querySelector('h2').textContent).toBe('STRONIX Pay');
+    expect(abas()).toEqual(['Resumo', 'Pagamentos', 'Links', 'Recorrentes', 'STRONIX Fit', 'Repasses']);
+    expect(texto()).toContain('Janeiro de 2027');
+    expect(botao('Consultor')).toBeNull();
+    expect(chamarPay).not.toHaveBeenCalled();
+    const painel = [...document.querySelectorAll('[role="tabpanel"]:not([hidden])')];
+    expect(document.getElementById(painel[0].getAttribute('aria-labelledby')).textContent).toBe('STRONIX Fit');
+    // Sem o Coach, o endereço do Fit cai na Cobrar e a aba não existe.
+    await rerender({ aba: 'pay', appUser: GESTOR });
+    expect(abas()).not.toContain('STRONIX Fit');
+  });
+
   it('o Resumo lê a conta uma vez e mostra os números, o que vai cair e quem pede atenção', async () => {
     s.links = [{ id: 't9', leadId: 'l1', status: 'pago', pagamentoLink: { id: 'plink_1', status: 'conferir', criadoEm: '2027-01-19T10:00:00Z' } }];
     await montar({ aba: 'pay' });

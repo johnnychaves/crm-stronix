@@ -30,8 +30,6 @@ export function sidebarNav(appUser) {
     overview: tela('dashOperacional') && tela('dashCrm') && tela('dashGerencial'),
     kanban: tela('kanban'),
     clientes: tela('clientes'),
-    // Clientes bloqueados (contrato não assinado), só com o Stronix 2.0.
-    clientesBloqueados: tela('clientesBloqueados'),
     // O Financeiro só existe com o Stronix 2.0 (trava modulo), para quem vende.
     financeiro: tela('financeiro'),
     dailyGoal: tela('dailyGoal'),

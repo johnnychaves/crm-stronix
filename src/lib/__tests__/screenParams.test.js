@@ -865,6 +865,14 @@ describe('Financeiro', () => {
     expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', mesNotas: '2026-12', filtroNotas: 'todas', filtroFit: 'todos' });
   });
 
+  it('a aba Vendas abre no dia de hoje, e a semana passa a ser escrita', () => {
+    const vendas = { ...ctx, periodoPadrao: 'hoje' };
+    expect(readScreenParams('financeiro', '', vendas).periodoAReceber).toBe('hoje');
+    expect(readScreenParams('financeiro', '?periodo=semana', vendas).periodoAReceber).toBe('semana');
+    const q = (periodoAReceber) => screenParamsQuery('financeiro', { ...readScreenParams('financeiro', '', vendas), periodoAReceber }, vendas);
+    expect([q('hoje'), q('semana'), q('mes')]).toEqual(['', '?periodo=semana', '?periodo=mes']);
+  });
+
   it('a aba Notas fiscais: o mês e o filtro no endereço, e o que não vale cai no padrão', () => {
     expect(ler('?mes=2027-03&notas=agendadas')).toMatchObject({ mesNotas: '2027-03', filtroNotas: 'agendadas' });
     expect(ler('?mes=2024-12').mesNotas).toBe('2024-12');

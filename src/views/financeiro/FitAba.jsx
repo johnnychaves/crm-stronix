@@ -2,8 +2,8 @@
 // https://claude.ai/artifact/5k9HJq9V42cU5H1Z5LkuAy). Na STRONIX Academia, o que
 // entrou no mês e quem assina; nas outras academias, só quem assina, porque o
 // aluno paga direto ao STRONIX Fit. Quem assina vem do STRONIX Coach na hora; o
-// dinheiro sai das mensalidades gravadas aqui. O mês e o filtro moram no endereço.
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+// dinheiro sai das mensalidades gravadas aqui. O mês (escolhido no
+// cabeçalho) e o filtro moram no endereço.
 import { cn } from '../../lib/utils.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { ConversarMenu } from '../../components/profile/ConversarMenu.jsx';
@@ -15,12 +15,11 @@ import { contactOf, firstName, stronizapHref, whatsappHref } from '../../lib/gua
 import { brl, ddmm, plural } from '../../lib/financeiro/telaFinanceiro.js';
 import { SITUACOES_FIT, cancelaramNoMes, cobrancaDoFit, contarSituacoes, fitDoMes, mensagemDoFit, naOrdemDoFit, pagoPorAluno } from '../../lib/financeiro/fit.js';
 import { vigentesMaisRecentesAt } from '../../lib/metas/medir.js';
-import { mesDoDia, mesTexto, nomeDoMes, somarMeses } from '../../lib/notaFiscalMes.js';
+import { nomeDoMes } from '../../lib/notaFiscalMes.js';
+import { PRIMEIRO_MES } from '../../lib/pay/conta.js';
 import { FaixaFinanceiro } from './FaixaFinanceiro.jsx';
-import { BOTAO_CONTORNO, BOTAO_CONVERSAR, CARTAO, SETA } from './estilos.js';
+import { BOTAO_CONTORNO, BOTAO_CONVERSAR, CARTAO } from './estilos.js';
 
-// O primeiro mês do STRONIX Fit: antes dele não há o que mostrar.
-const PRIMEIRO_MES = '2026-12';
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 const abrir = (href) => window.open(href, '_blank', 'noopener,noreferrer');
 
@@ -37,12 +36,9 @@ function subDoMes(entrou) {
   return `${quantas} · líquido${entrou.semTaxa ? ' (parcial)' : ''} ${brl(entrou.liquidoCentavos)}`;
 }
 
-export function FitAba({ db, appUser, active, hoje, mes: mesDoEndereco, onMes, filtro, onFiltro, contratos }) {
+export function FitAba({ db, appUser, active, hoje, mes, filtro, onFiltro, contratos }) {
   const { fit, erro, tentar } = useFitDaAcademia({ active });
   const casa = fit?.casa === true;
-  const mesAtual = mesDoDia(hoje);
-  // O `mes` do endereço é o mesmo das Notas, que vai além de hoje e bem antes.
-  const mes = mesDoEndereco > mesAtual ? mesAtual : mesDoEndereco < PRIMEIRO_MES ? PRIMEIRO_MES : mesDoEndereco;
   const titulos = useTitulosDoFit({ db, desde: `${PRIMEIRO_MES}-01`, active: active && casa });
   const assinantes = naOrdemDoFit(fit?.assinantes);
   const recusados = casa ? assinantes.filter((a) => a.situacao === 'recusado').map((a) => a.leadId) : [];
@@ -89,8 +85,6 @@ export function FitAba({ db, appUser, active, hoje, mes: mesDoEndereco, onMes, f
   ];
   const escolhido = filtros.some((f) => f.id === filtro) ? filtro : 'todos';
   const lista = escolhido === 'todos' ? assinantes : assinantes.filter((a) => a.situacao === escolhido);
-  const noFim = mes >= mesAtual;
-  const noComeco = mes <= PRIMEIRO_MES;
   const colunas = casa ? ['Aluno', 'Situação', 'Assina desde', 'Próxima cobrança', 'Já pagou'] : ['Aluno', 'Situação', 'Começou em'];
 
   const conversar = (a) => {
@@ -110,11 +104,6 @@ export function FitAba({ db, appUser, active, hoje, mes: mesDoEndereco, onMes, f
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex h-[38px] items-center gap-0.5 self-start rounded-xl border border-border bg-card p-[3px]">
-        <button type="button" aria-label="Mês anterior" aria-disabled={noComeco || undefined} onClick={() => { if (!noComeco) onMes(somarMeses(mes, -1)); }} className={SETA}><ChevronLeft size={15} aria-hidden="true" /></button>
-        <span aria-live="polite" className="min-w-[132px] px-2 text-center text-[13px] font-semibold">{mesTexto(mes)}</span>
-        <button type="button" aria-label="Próximo mês" aria-disabled={noFim || undefined} onClick={() => { if (!noFim) onMes(somarMeses(mes, 1)); }} className={SETA}><ChevronRight size={15} aria-hidden="true" /></button>
-      </div>
       <FaixaFinanceiro numeros={numeros} />
       {!casa && (
         <p className="rounded-xl bg-muted px-4 py-3 text-[13.5px]">

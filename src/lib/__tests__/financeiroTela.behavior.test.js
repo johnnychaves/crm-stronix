@@ -330,12 +330,14 @@ describe('tela Financeiro', () => {
     erro.mockRestore();
   });
 
-  it('a aba Vendas lê as parcelas criadas na semana e mostra a lista', async () => {
+  it('a aba Vendas abre no dia: lê as parcelas criadas hoje e mostra a lista', async () => {
     s.criados = [{ id: 'av1', leadId: 'l3', contratoId: null, origem: 'cobranca', descricao: 'Reavaliação física', status: 'pago', valorCentavos: 6900, criadoEm: new Date(Date.UTC(2026, 11, 1, 13, 0)), criadoPorId: 'u1', criadoPorNome: 'Ana Souza' }];
     await montar('/acad/financeiro/vendas', { aba: 'vendas' });
-    expect(hooks.useTitulosCriadosEntre).toHaveBeenLastCalledWith(expect.objectContaining({ de: '2026-11-30', ate: '2026-12-01', active: true }));
+    expect(hooks.useTitulosCriadosEntre).toHaveBeenLastCalledWith(expect.objectContaining({ de: '2026-12-01', ate: '2026-12-01', active: true }));
     expect(document.body.textContent).toContain('Reavaliação física');
     expect(document.body.textContent).toContain('Vendido no período');
+    expect(document.body.textContent).toContain('Hoje, 01/12');
+    expect(document.body.textContent).not.toContain('01/12 a');
   });
 
   // O menu em grupo (Johnny, 25/12/2026): cada submenu é uma seção, com o

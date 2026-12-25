@@ -12,7 +12,9 @@ import { ehFit, FIT_NOME, mesDaMensalidade, ORIGEM_FIT } from './fit.js';
 import { ddmm, recusaDoIntervalo, somarDias } from './telaFinanceiro.js';
 
 export const PERIODOS_VENDAS = Object.freeze(['hoje', 'semana', 'mes', 'mes-passado']);
-const PADRAO = 'semana';
+// A aba abre sempre no dia (Johnny, 25/12/2026: "As vendas, sempre aparecer do
+// dia como padrão"); a A vencer segue na semana.
+export const PERIODO_DAS_VENDAS = 'hoje';
 const ROTULO = Object.freeze({ hoje: 'Hoje', semana: 'Esta semana', mes: 'Este mês', 'mes-passado': 'Mês passado' });
 // 0 é domingo, como o getUTCDay.
 const diaDaSemana = (dia) => new Date(Date.UTC(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)) - 1, Number(dia.slice(8, 10)))).getUTCDay();
@@ -25,7 +27,7 @@ export function janelaVendas({ periodo = null, de = null, ate = null } = {}, hoj
     const fim = ate > hoje ? hoje : ate;
     return { tipo: 'intervalo', de, ate: fim, rotulo: `${ddmm(de)} a ${ddmm(fim)}` };
   }
-  const p = PERIODOS_VENDAS.includes(periodo) ? periodo : PADRAO;
+  const p = PERIODOS_VENDAS.includes(periodo) ? periodo : PERIODO_DAS_VENDAS;
   if (p === 'hoje') return { tipo: p, de: hoje, ate: hoje, rotulo: ROTULO[p] };
   if (p === 'semana') return { tipo: p, de: somarDias(hoje, -((diaDaSemana(hoje) + 6) % 7)), ate: hoje, rotulo: ROTULO[p] };
   if (p === 'mes') return { tipo: p, de: `${hoje.slice(0, 8)}01`, ate: hoje, rotulo: ROTULO[p] };

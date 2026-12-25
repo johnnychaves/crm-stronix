@@ -98,7 +98,7 @@ export function BloqueioPanel({ db, bloqueio, dono = null, bloqueadosHref = null
         {LUGARES.map((l) => <Chave key={l.id} titulo={l.titulo} texto={l.texto} ligado={bloqueio[l.id]} onTrocar={trocar(`bloqueio.${l.id}`)} />)}
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2.5">
-        <p className="min-w-0 flex-1 basis-[260px] text-[13px] text-foreground">Dá para liberar um cliente por alguns dias, com o motivo, na ficha dele ou em Clientes bloqueados.</p>
+        <p className="min-w-0 flex-1 basis-[260px] text-[13px] text-foreground">Dá para liberar um cliente por alguns dias, com o motivo, na ficha dele ou em Relatórios, Clientes bloqueados.</p>
         {bloqueadosHref && <AppLink to={bloqueadosHref} className={BOTAO_PEQUENO}>Ver bloqueados</AppLink>}
       </div>
       <Dialog open={Boolean(pedindo)} onOpenChange={(v) => { if (!v && !gravando) setPedindo(null); }}>

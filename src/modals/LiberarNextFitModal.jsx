@@ -1,4 +1,4 @@
-// O Liberar da tela Clientes bloqueados: tira a marca do bloqueio que veio da
+// O Liberar do relatório Clientes bloqueados: tira a marca do bloqueio que veio da
 // Next Fit. A catraca ainda obedece à Next Fit, então a janela lembra de
 // desbloquear lá também.
 import { useRef, useState } from 'react';

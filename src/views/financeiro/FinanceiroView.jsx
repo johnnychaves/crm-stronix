@@ -35,7 +35,7 @@ import { mesDoDia, notasDoRecorte, precisamDeVoce, recebidosSemNota, semNotaDoMe
 import { useZipDoContador } from '../../hooks/useZipDoContador.js';
 import { normalizeContracts } from '../../lib/operacional/base.js';
 import { leadsDeTeste } from '../../lib/clienteTeste.js';
-import { janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
+import { PERIODO_DAS_VENDAS, janelaVendas, vendasDoPeriodo } from '../../lib/financeiro/vendas.js';
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { donoFiltro, isSeller } from '../../lib/acesso.js';
 import { abaDoFinanceiro, ligadosDoFinanceiro, secaoDaAba } from '../../lib/financeiro/menuFinanceiro.js';
@@ -59,7 +59,7 @@ import { PayResumoAba } from './PayResumoAba.jsx';
 import { PayPagamentosAba } from './PayPagamentosAba.jsx';
 import { PayRepassesAba } from './PayRepassesAba.jsx';
 import { FitAba } from './FitAba.jsx';
-import { ControlesDaConta } from './ControlesDaConta.jsx';
+import { ControlesDaConta, MesDoPay } from './ControlesDaConta.jsx';
 import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { CancelarNotaModal } from '../../modals/CancelarNotaModal.jsx';
@@ -84,14 +84,16 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const ligados = ligadosDoFinanceiro(appUser, cfgNota);
   const { conta: veConta, fit: comFit, notas: comNotas } = ligados;
   const abaAtual = abaDoFinanceiro(aba, ligados);
-  const secao = secaoDaAba(abaAtual);
+  const secao = secaoDaAba(abaAtual, ligados);
   // As abas da conta do STRONIX Pay (Resumo, Pagamentos e Repasses), do gestor.
   const naConta = Boolean(secao.daConta?.includes(abaAtual));
+  const noFit = abaAtual === 'fit';
   const noReceber = secao.id === 'receber';
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
   const users = useMemo(() => (usersList || []).filter((u) => u?.id && isSeller(u)), [usersList]);
   const people = useMemo(() => users.map((u) => ({ id: u.id, name: u.name || 'Sem nome' })), [users]);
-  const ctx = useMemo(() => ({ users, podeResp: true, respPadrao: [], hoje }), [users, hoje]);
+  const periodoPadrao = abaAtual === 'vendas' ? PERIODO_DAS_VENDAS : PERIODO_PADRAO;
+  const ctx = useMemo(() => ({ users, podeResp: true, respPadrao: [], hoje, periodoPadrao }), [users, hoje, periodoPadrao]);
   const [params, setParams] = useScreenParams('financeiro', ctx);
   const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas, filtroFit } = params;
   const filtrado = resp.length > 0;
@@ -133,7 +135,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // A aba Recorrentes: as parcelas dos contratos no cartão todo mês, pagas e em
   // aberto, lidas só com a aba aberta e só desses contratos.
   const nosRecorrentes = abaAtual === 'recorrentes';
-  const doCartao = secao.id === 'pay' && contratosProntos ? contratosDaAba(contratos, { resp: naConta ? [] : resp, dono }) : null;
+  const doCartao = secao.id === 'pay' && contratosProntos ? contratosDaAba(contratos, { resp: naConta || noFit ? [] : resp, dono }) : null;
   const recorrentesQ = useTitulosDosContratos({ db, ids: nosRecorrentes && doCartao ? doCartao.map((c) => c.id) : null, dono, active: listenersActive && nosRecorrentes });
   // A conta da Stripe não passa pelo filtro de consultor: o dinheiro é da academia.
   const mesConta = mesDaConta(mesNotas, hoje);
@@ -289,7 +291,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   return (
     <div ref={raizRef} className="-m-4 font-sans md:-m-8">
       <FilterBar title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || secao.texto}>
-        {!dono && !naConta && secao.id !== 'fit' && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+        {!dono && !naConta && !noFit && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+        {noFit && <MesDoPay mes={mesConta} hoje={hoje} onMes={(m) => setParams({ mesNotas: m })} />}
         {naConta && (
           <ControlesDaConta
             mes={mesConta}
@@ -348,6 +351,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                   </span>
                 )}
               </TabsTrigger>
+              {comFit && <TabsTrigger value="fit" className={TAB_TRIGGER}>STRONIX Fit</TabsTrigger>}
               {veConta && <TabsTrigger value="repasses" className={TAB_TRIGGER}>Repasses</TabsTrigger>}
             </TabsList>
           )}
@@ -368,7 +372,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
               erro={periodoQ.erro}
               janela={janela}
               onPeriodo={(p) => setParams({ periodoAReceber: p, de: null, ate: null })}
-              onIntervalo={(d, a) => setParams({ de: d, ate: a, periodoAReceber: PERIODO_PADRAO })}
+              onIntervalo={(d, a) => setParams({ de: d, ate: a, periodoAReceber: periodoPadrao })}
               leadsById={leadsById}
               contratosById={contratosById}
               appUser={appUser}
@@ -384,7 +388,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
               erro={criadosQ.erro}
               janela={janelaV}
               onPeriodo={(p) => setParams({ periodoAReceber: p, de: null, ate: null })}
-              onIntervalo={(d, a) => setParams({ de: d, ate: a, periodoAReceber: PERIODO_PADRAO })}
+              onIntervalo={(d, a) => setParams({ de: d, ate: a, periodoAReceber: periodoPadrao })}
               leadsById={leadsById}
             />
           </TabsContent>
@@ -416,14 +420,13 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             </TabsContent>
           )}
           {comFit && (
-            <TabsContent value="fit" {...SEM_ABAS} ref={abaAtual === 'fit' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+            <TabsContent value="fit" {...(secao.id === 'fit' ? SEM_ABAS : {})} ref={noFit ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
               <FitAba
                 db={db}
                 appUser={appUser}
                 active={listenersActive}
                 hoje={hoje}
-                mes={mesNotas}
-                onMes={(m) => setParams({ mesNotas: m })}
+                mes={mesConta}
                 filtro={filtroFit}
                 onFiltro={(f) => setParams({ filtroFit: f })}
                 contratos={contratosProntos ? contratosNorm : null}

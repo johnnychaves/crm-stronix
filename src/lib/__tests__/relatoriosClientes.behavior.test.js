@@ -47,6 +47,11 @@ vi.mock('../../hooks/monthSources.js', async (original) => ({
 vi.mock('../operacional/queries.js', async (original) => ({ ...(await original()), retryWithBackoff: (fn) => fn() }));
 vi.mock('../csvExport.js', async (original) => ({ ...(await original()), downloadCsv: m.download }));
 
+const grava = vi.hoisted(() => ({ liberarBloqueio: vi.fn(async () => {}), bloquearDeNovo: vi.fn(async () => {}), liberarBloqueioNextFit: vi.fn(async () => {}) }));
+vi.mock('../bloqueioInadimplenciaWrites.js', () => ({ liberarBloqueio: grava.liberarBloqueio, bloquearDeNovo: grava.bloquearDeNovo }));
+vi.mock('../bloqueioNextFitWrites.js', () => ({ liberarBloqueioNextFit: grava.liberarBloqueioNextFit }));
+
+const { ToastProvider } = await import('../../contexts/ToastContext.jsx');
 const { leadsPorIdDaSessao } = await import('../../hooks/monthSources.js');
 const { RelatoriosView } = await import('../../views/relatorios/RelatoriosView.jsx');
 
@@ -85,10 +90,10 @@ async function montar(section, query = '', props = {}, config = {}) {
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [`/acad/relatorios/${section}${query}`] },
       h(GeneralConfigContext.Provider, { value: { ...CONFIG, ...config } },
-        h(LeadProfileContext.Provider, { value: profile }, h(RelatoriosView, {
+        h(LeadProfileContext.Provider, { value: profile }, h(ToastProvider, null, h(RelatoriosView, {
           db: {}, appUser: GESTORA, usersList: EQUIPE, funnels: [], sources: [], liveLeads: [], interactions: [],
           contratosEstado: 'pronto', section, onSection: () => {}, ...props,
-        }))),
+        })))),
       h(Sonda)));
   });
   await act(async () => {});
@@ -251,6 +256,61 @@ describe('Sem vir e Clientes bloqueados, só na Gestão', () => {
     expect(fichas()).toEqual(['nova']);
     expect(texto()).toContain('A Gestão bloqueia quem tem parcela vencida há mais de 5 dias.');
     expect(texto()).toContain('R$ 50,00');
+  });
+
+  // As ações da tela que saiu do menu (Johnny, 25/12/2026).
+  const janela = () => document.querySelector('[role="dialog"]');
+  const nome = (t) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === t);
+  const LIGADO = { financeiro: { ...configFinanceiro({ bloqueio: { ligado: true, dias: 5 } }), pronta: true, erro: false } };
+  const esperar = () => act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+
+  it('Bloqueados: libera por alguns dias com motivo, tira o da Next Fit e bloqueia de novo', async () => {
+    m.docs = {
+      leads: [LEADS[1], { ...LEADS[4], bloqueioLiberado: { ate: '2026-12-24', motivo: 'Paga na sexta' } }, { ...LEADS[0], ...MARCA }],
+      titulos: ['nova', 'vence'].map((leadId) => ({ id: `t-${leadId}`, leadId, vencimento: '2026-12-10', valorCentavos: 5000, status: 'aberto' })),
+    };
+    await montar('bloqueados', '', NA_GESTAO, LIGADO);
+    expect([...fichas()].sort()).toEqual(['ativa', 'nova']);
+    expect(container.querySelector('a[href="/acad/configuracoes/financeiro"]').textContent).toBe('Configurar o bloqueio');
+
+    await clicar(nome('Liberar por alguns dias Pessoa nova'));
+    const confirmar = (t) => [...janela().querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t));
+    await clicar(confirmar('Liberar até'));
+    expect(grava.liberarBloqueio).not.toHaveBeenCalled();
+    const area = janela().querySelector('textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(area, 'Paga na sexta');
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await clicar(confirmar('Liberar até'));
+    expect(grava.liberarBloqueio).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'Paga na sexta', lead: expect.objectContaining({ id: 'nova' }) }));
+    await esperar();
+    expect(janela()).toBeNull();
+    expect(document.activeElement.getAttribute('aria-label')).toBe('Lista de clientes');
+
+    await clicar(nome('Liberar da Next Fit Pessoa ativa'));
+    expect(janela().textContent).toContain('desbloqueie lá também');
+    await clicar(confirmar('Liberar'));
+    expect(grava.liberarBloqueioNextFit).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ id: 'ativa' }) }));
+    await esperar();
+
+    await clicar(botao('Liberados'));
+    expect(fichas()).toEqual(['vence']);
+    expect(texto()).toContain('Liberado: Paga na sexta');
+    await clicar(nome('Bloquear de novo Pessoa vence'));
+    expect(grava.bloquearDeNovo).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ id: 'vence' }) }));
+  });
+
+  it('Bloqueados: sem o Receber, ou para quem não atende, a lista não tem o Liberar', async () => {
+    for (const acesso of [{ atende: true, permissoes: ['tela.relatorios'] }, { atende: false, permissoes: ['tela.relatorios', 'fin.receber'] }]) {
+      m.docs = { leads: [{ ...LEADS[0], ...MARCA }] };
+      await montar('bloqueados', '', { appUser: { ...EQUIPE[1], tenantModules: ['faltosos'], acesso } });
+      expect(fichas()).toEqual(['ativa']);
+      expect(botao('Liberar')).toBeUndefined();
+      expect(texto()).not.toContain('Configurar o bloqueio');
+      await act(async () => { root.unmount(); });
+      document.body.innerHTML = '';
+    }
   });
 
   it('quem não abre o Financeiro vê quem está bloqueado sem o valor, e a tela diz isso', async () => {

@@ -5,7 +5,7 @@
 import { cn } from '../../lib/utils.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { brl, plural } from '../../lib/financeiro/telaFinanceiro.js';
-import { PERIODOS_VENDAS, TIPOS_VENDA } from '../../lib/financeiro/vendas.js';
+import { PERIODOS_VENDAS, PERIODO_DAS_VENDAS, TIPOS_VENDA } from '../../lib/financeiro/vendas.js';
 import { PeriodoAReceber } from './PeriodoAReceber.jsx';
 import { CARTAO } from './estilos.js';
 
@@ -37,7 +37,7 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center gap-2">
-        <PeriodoAReceber janela={janela} onPeriodo={onPeriodo} onIntervalo={onIntervalo} atalhos={ATALHOS} rotulo="Vendido" />
+        <PeriodoAReceber janela={janela} onPeriodo={onPeriodo} onIntervalo={onIntervalo} atalhos={ATALHOS} rotulo="Vendido" padrao={PERIODO_DAS_VENDAS} />
       </div>
       {erro && (
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
@@ -63,7 +63,7 @@ export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo
           </section>
 
           {vendas.dias.length === 0 && (
-            <p className={cn(CARTAO, 'px-6 py-10 text-center text-[13.5px] text-muted-foreground')}>Nada vendido neste período.</p>
+            <p className={cn(CARTAO, 'px-6 py-10 text-center text-[13.5px] text-muted-foreground')}>{janela.tipo === 'hoje' ? 'Nada vendido hoje ainda.' : 'Nada vendido neste período.'}</p>
           )}
 
           {vendas.dias.length > 0 && (
