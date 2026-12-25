@@ -98,6 +98,12 @@ describe('pay-conta', () => {
     expect(s.pedidos.find((p) => p.caminho === '/charges').q.getAll('expand[]')).toEqual(['data.balance_transaction', 'data.customer']);
   });
 
+  it('a mensalidade do Fit acha o aluno da casa pela parcela fit-<cobrança>', async () => {
+    ctx.banco.semear(A(COLECOES.titulos, 'fit-ch_Fit33333'), { leadId: 'l7', contratoId: null, rotulo: 'STRONIX Fit', origem: 'fit', fitPagamento: 'ch_Fit33333', valorCentavos: 3990, status: 'pago' });
+    const s = stripeFalsa({ 'GET /charges': lista([cobranca('ch_Fit33333', '2027-01-08', { metadata: {}, customer: { id: 'cus_9', metadata: { produto: 'fit' } } })]) });
+    expect((await chamar('pay-conta', {}, s.opts)).corpo.pagamentos.map((p) => [p.via, p.leadId, p.rotulo])).toEqual([['fit', 'l7', 'STRONIX Fit']]);
+  });
+
   it('o mês passado não pede o saldo de agora, e o mês sem sentido vira o corrente', async () => {
     const s = stripeFalsa({});
     const r = await chamar('pay-conta', { mes: '2026-12' }, s.opts);

@@ -91,12 +91,13 @@ export function pagamentoDaCobranca(ch, { produto = produtoDoCliente(ch?.custome
   const recusado = ch?.status === 'failed';
   if (!ch?.id || (!recusado && ch.status !== 'succeeded') || (recusado && tipo !== 'card')) return null;
   const valor = inteiro(ch.amount_captured) || inteiro(ch.amount);
+  const via = viaDaCobranca(ch, produto);
   return {
     id: ch.id,
     tipo: 'pagamento',
     dia: diaDoInstante(ch.created),
     hora: horaDoInstante(ch.created),
-    via: viaDaCobranca(ch, produto),
+    via,
     forma: FORMA[tipo] || 'Outra',
     descricao: String(ch.description || '').slice(0, 160),
     valorCentavos: valor,
@@ -108,7 +109,9 @@ export function pagamentoDaCobranca(ch, { produto = produtoDoCliente(ch?.custome
     motivo: recusado ? String(ch.failure_code || '').slice(0, 60) || null : null,
     devolvidoCentavos: inteiro(ch.amount_refunded),
     contestado: ch.disputed === true,
-    tituloId: ch.metadata?.tituloId || null,
+    // A mensalidade do Fit de um aluno da casa vira a parcela fit-<cobrança>. A
+    // de quem não é aluno não tem parcela, e a linha fica sem dono.
+    tituloId: ch.metadata?.tituloId || (via === 'fit' ? `fit-${ch.id}` : null),
   };
 }
 
