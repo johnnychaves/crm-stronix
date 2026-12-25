@@ -117,10 +117,13 @@ export function situacaoDoLink(link, hoje) {
 // reaproveita e o que as Mensagens leem.
 export const linkAtivo = (link, hoje) => situacaoDoLink(link, hoje) === LINK_STATUS.ATIVO;
 
+// O link que o próprio aluno abriu pelo app (api/_coachPagar.js).
+export const QUEM_E_O_APP = Object.freeze({ id: null, name: 'App do aluno' });
+
 // O selo da linha da parcela.
 export function seloDoLink(link, hoje) {
   const s = situacaoDoLink(link, hoje);
-  if (s === LINK_STATUS.ATIVO) return { tom: 'azul', texto: `Link enviado · vale até ${ddmm(diaDoExpiraEm(link.expiraEm))}` };
+  if (s === LINK_STATUS.ATIVO) return { tom: 'azul', texto: `${link.porNome === QUEM_E_O_APP.name ? 'Link aberto no app' : 'Link enviado'} · vale até ${ddmm(diaDoExpiraEm(link.expiraEm))}` };
   if (s === 'vencido') return { tom: 'cinza', texto: `Link venceu em ${ddmm(diaDoExpiraEm(link.expiraEm))}` };
   if (s === LINK_STATUS.CONFERIR) return { tom: 'vermelho', texto: 'Pago pelo link, conferir' };
   return null;

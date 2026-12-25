@@ -76,6 +76,17 @@ describe('imports das mensagens do app', () => {
   });
 });
 
+// O pagamento da parcela pelo app (api/_coachPagar.js) usa o link do STRONIX Pay
+// (api/_pay.js, com os módulos do servidor).
+describe('imports do pagamento pelo app', () => {
+  it('api/_coachPagar.js não chega a pacote de tela nem ao SDK do navegador', () => {
+    const { arquivos, pacotes } = grafoDe('api/_coachPagar.js');
+    expect(pacotes.filter((p) => !/^(node:|@sentry\/node |@vercel\/functions |firebase-admin)/.test(p))).toEqual([]);
+    expect(arquivos.filter((a) => PROIBIDOS.includes(a))).toEqual([]);
+    expect(arquivos).toContain('src/lib/pay/recorrencia.js');
+  });
+});
+
 // A pesquisa de NPS no app (api/_coachNps.js) usa as contas de src/lib/professor/
 // e o banco do _npsDados.js, dividido com a página pública.
 describe('imports da pesquisa de NPS do app', () => {

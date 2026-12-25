@@ -19,7 +19,7 @@ import { STATUS_COMPROVANTE, linkDoComprovante } from '../src/lib/financeiro/com
 import { STATUS as STATUS_ASSINATURA, termosMudaram } from '../src/lib/contratoModelos/assinatura.js';
 import { normalizarBlocos } from '../src/lib/contratoModelos/documento.js';
 import { linkDaParcela } from '../src/lib/mensagens/publico.js';
-import { cobrancaParaOApp } from '../src/lib/pay/recorrencia.js';
+import { cobrancaParaOApp, vaiNoCartao } from '../src/lib/pay/recorrencia.js';
 import { enderecoDaAcademia } from '../src/lib/tenantSlug.js';
 import { enderecoDoProdutoDe } from '../src/lib/produto.js';
 import { contratoEmUsoDe } from './_coachAlunos.js';
@@ -116,6 +116,8 @@ export function financeiroDoAluno({ lead, contratos, planos, modalidades, titulo
   // A cobrança automática no cartão (STRONIX Pay, plano com recorrência).
   const { noCartao = [], ...cobranca } = (atual && cobrancaParaOApp({ contrato: atual, titulos: doAluno, hoje, fimDia: diaIso(atual.endsAt) })) || {};
   const sozinhas = new Set(noCartao);
+  // Com o STRONIX Pay ligado, o app paga a parcela na hora (coach-financeiro-pagar).
+  const payLigado = tenant?.integrations?.pay?.ligado === true;
 
   const abertas = doAluno
     .filter((t) => t.status === STATUS_TITULO.ABERTO)
@@ -134,6 +136,7 @@ export function financeiroDoAluno({ lead, contratos, planos, modalidades, titulo
         vencida,
         diasDeAtraso: diasDeAtraso(t, hoje),
         pagar: linkDaParcela(t.pagamentoLink, hoje),
+        podePagar: payLigado && !vaiNoCartao(t, porId.get(t.contratoId)),
         noCartao: sozinhas.has(t.id),
       };
     });
