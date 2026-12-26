@@ -12,13 +12,18 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 Element.prototype.scrollIntoView ??= () => {};
 
-const s = vi.hoisted(() => ({ contas: [], erro: false }));
-vi.mock('../../hooks/useContasPagar.js', () => {
+const s = vi.hoisted(() => ({ contas: [], modelos: [], fornecedores: [], erro: false }));
+vi.mock('../../hooks/useContasPagar.js', async () => {
+  const { categoriasDe } = await import('../contasPagar/contas.js');
+  const categorias = { categorias: categoriasDe(null), pronta: true, erro: false };
   const ler = (serve) => (s.erro ? { contas: null, erro: true } : { contas: s.contas.filter(serve), erro: false });
   return {
     useContasDoMes: vi.fn(({ mes }) => ler((c) => c.vencimento.startsWith(mes))),
     useContasAbertas: vi.fn(() => ler((c) => c.status === 'aberto')),
     useContasPagasNoMes: vi.fn(({ mes }) => ler((c) => c.pagamento?.data.startsWith(mes))),
+    useCategoriasDoPagar: () => categorias,
+    useFornecedores: () => ({ fornecedores: s.fornecedores, erro: false }),
+    useRecorrentes: () => ({ modelos: s.modelos, erro: false }),
   };
 });
 vi.mock('../contasPagar/contasWrites.js', () => ({

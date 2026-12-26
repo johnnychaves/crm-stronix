@@ -62,6 +62,7 @@ export function categoriasParaGravar(categorias) {
   const padrao = new Map(CATEGORIAS.map((c) => [c.id, c.nome]));
   return categorias.filter((c) => padrao.get(c.id) !== c.nome || !c.ativa).map(({ id, nome, ativa }) => ({ id, nome, ativa }));
 }
+export const novaCategoria = (nome) => ({ id: `cat-${Math.random().toString(36).slice(2, 10)}`, nome: nome.trim(), ativa: true });
 export function problemaDaCategoria(nome, categorias, id = null) {
   const n = String(nome || '').trim().toLowerCase();
   if (!n) return 'Diga o nome.';

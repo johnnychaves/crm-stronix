@@ -44,15 +44,15 @@ export function useRecorrentes({ db, active = true }) {
 // As categorias da academia. Até chegar, e na falha, valem as padrão; `pronta`
 // diz se dá para mudar a lista sem apagar o que está gravado.
 export function useCategoriasDoPagar({ db, active = true }) {
-  const [estado, setEstado] = useState({ gravadas: null, pronta: false });
+  const [estado, setEstado] = useState({ gravadas: null, pronta: false, erro: false });
   useEffect(() => {
     if (!db || !active) return undefined;
     return onSnapshot(
       doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_CONTAS_PAGAR_ID),
-      (snap) => setEstado({ gravadas: snap.data()?.categorias ?? null, pronta: true }),
-      (e) => { console.error('categorias do contas a pagar: leitura', e?.code); setEstado({ gravadas: null, pronta: false }); },
+      (snap) => setEstado({ gravadas: snap.data()?.categorias ?? null, pronta: true, erro: false }),
+      (e) => { console.error('categorias do contas a pagar: leitura', e?.code); setEstado({ gravadas: null, pronta: false, erro: true }); },
     );
   }, [db, active]);
   const categorias = useMemo(() => categoriasDe(estado.gravadas), [estado.gravadas]);
-  return { categorias, pronta: estado.pronta };
+  return { categorias, pronta: estado.pronta, erro: estado.erro };
 }

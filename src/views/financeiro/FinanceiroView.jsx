@@ -60,6 +60,7 @@ import { PayResumoAba } from './PayResumoAba.jsx';
 import { PayPagamentosAba } from './PayPagamentosAba.jsx';
 import { PayRepassesAba } from './PayRepassesAba.jsx';
 import { FitAba } from './FitAba.jsx';
+import { useCategoriasDoPagar } from '../../hooks/useContasPagar.js';
 import { PagarAba } from './pagar/PagarAba.jsx';
 import { BarraDoPagar } from './pagar/BarraDoPagar.jsx';
 import { MarcaDoFit } from '../../components/financeiro/MarcaDoFit.jsx';
@@ -102,6 +103,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const [params, setParams] = useScreenParams('financeiro', ctx);
   const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas, filtroFit } = params;
   const podePagar = acoesDoPagar(appUser);
+  const categoriasDoPagar = useCategoriasDoPagar({ db, active: listenersActive && noPagar });
   const filtrado = resp.length > 0;
   // O recorte por consultor lê o dono no contrato: sem os contratos, a lista
   // fica em carregando (null) em vez de perder os títulos.
@@ -316,6 +318,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             params={params}
             hoje={hoje}
             onParams={setParams}
+            categorias={categoriasDoPagar.categorias}
+            onCadastros={podePagar.lancar || podePagar.categorias ? () => abrirConta({ tipo: 'cadastros' }) : null}
             onNova={podePagar.lancar ? () => abrirConta({ tipo: 'nova', vencimento: params.diaPagar || '' }) : null}
           />
         )}
@@ -470,6 +474,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                 params={params}
                 onParams={setParams}
                 pode={podePagar}
+                categorias={categoriasDoPagar}
                 janela={janelaPagar}
                 onJanela={abrirConta}
                 onFechar={fecharConta}

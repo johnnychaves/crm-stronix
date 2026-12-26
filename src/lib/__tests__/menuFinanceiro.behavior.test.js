@@ -9,7 +9,10 @@ import { createRoot } from 'react-dom/client';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const s = vi.hoisted(() => ({ notas: null, contas: null }));
 vi.mock('../../hooks/useNotas.js', () => ({ useNotasPendentes: vi.fn(() => ({ notas: s.notas, erro: false })) }));
-vi.mock('../../hooks/useContasPagar.js', () => ({ useContasAbertas: vi.fn(() => ({ contas: s.contas, erro: false })) }));
+vi.mock('../../hooks/useContasPagar.js', () => ({
+  useContasAbertas: vi.fn(() => ({ contas: s.contas, erro: false })),
+  useCategoriasDoPagar: () => ({ categorias: [], pronta: true, erro: false }),
+}));
 
 const { useContasAbertas } = await import('../../hooks/useContasPagar.js');
 const { useNotasPendentes } = await import('../../hooks/useNotas.js');

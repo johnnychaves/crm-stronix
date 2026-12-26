@@ -1,10 +1,10 @@
-// Contas a pagar (spec 2026-12-03, parte 1): os três números, o calendário do
+// Contas a pagar (spec 2026-12-03): os três números, o calendário do
 // mês e a lista ao lado. Sem dia escolhido, a lista é o que pede atenção agora,
 // de qualquer mês. O filtro de categoria vale para o calendário e para a lista;
 // os números do alto são sempre da academia inteira.
 import { useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useContasAbertas, useContasDoMes, useContasPagasNoMes } from '../../../hooks/useContasPagar.js';
+import { useContasAbertas, useContasDoMes, useContasPagasNoMes, useFornecedores, useRecorrentes } from '../../../hooks/useContasPagar.js';
 import { cn } from '../../../lib/utils.js';
 import { brl, plural } from '../../../lib/financeiro/telaFinanceiro.js';
 import {
@@ -17,7 +17,8 @@ import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_FANTASMA, CARTAO } from '../estilos.
 import { CalendarioDasContas } from './CalendarioDasContas.jsx';
 import { LinhaDaConta } from './LinhaDaConta.jsx';
 import { ContaGaveta } from './ContaGaveta.jsx';
-import { CancelarContaModal, DesfazerPagamentoModal, PagarContaModal } from './JanelasDaConta.jsx';
+import { CadastrosGaveta } from './CadastrosGaveta.jsx';
+import { CancelarContaModal, ConfirmarValorModal, DesfazerPagamentoModal, PagarContaModal } from './JanelasDaConta.jsx';
 
 const contas = (n) => plural(n, 'conta', 'contas');
 // A linha de baixo de cada número: vazia enquanto a leitura não chega.
@@ -37,22 +38,46 @@ function Grupo({ titulo, nota, tom, children }) {
 }
 
 // Uma janela por vez. A chave da montagem é o número da abertura.
-function Janela({ janela, abertas, hoje, db, appUser, pode, onJanela, onPagas, onFechar }) {
+function Janela({ janela, abertas, fornecedores, recorrentes, categorias, hoje, db, appUser, pode, onJanela, onPagas, onFechar }) {
   const comum = { db, appUser, onClose: onFechar };
+  const daGaveta = { hoje, fornecedores: fornecedores.fornecedores, categorias: categorias.categorias };
   if (janela.tipo === 'nova' || janela.tipo === 'editar') {
-    return <ContaGaveta {...comum} conta={janela.conta || null} vencimento={janela.vencimento} podePagar={pode.pagar} onPagar={(lancadas) => onJanela({ tipo: 'pagar', contas: lancadas })} />;
+    return <ContaGaveta {...comum} {...daGaveta} conta={janela.conta || null} vencimento={janela.vencimento} repete={janela.repete} podePagar={pode.pagar} onPagar={(lancadas) => onJanela({ tipo: 'pagar', contas: lancadas })} />;
   }
+  if (janela.tipo === 'modelo') {
+    return <ContaGaveta {...comum} {...daGaveta} modelo={janela.modelo} onClose={() => onJanela({ tipo: 'cadastros', aba: 'mensal' })} />;
+  }
+  if (janela.tipo === 'cadastros') {
+    return (
+      <CadastrosGaveta
+        {...comum}
+        hoje={hoje}
+        pode={pode}
+        aba={janela.aba}
+        recorrentes={recorrentes}
+        fornecedores={fornecedores}
+        categorias={categorias}
+        onEditarModelo={(modelo) => onJanela({ tipo: 'modelo', modelo })}
+        onNovaMensal={() => onJanela({ tipo: 'nova', repete: 'mensal' })}
+      />
+    );
+  }
+  if (janela.tipo === 'confirmar') return <ConfirmarValorModal {...comum} conta={janela.conta} />;
   if (janela.tipo === 'pagar') return <PagarContaModal {...comum} contas={janela.contas} hoje={hoje} onPagas={onPagas} />;
   if (janela.tipo === 'cancelar') return <CancelarContaModal {...comum} conta={janela.conta} proximas={proximasDoGrupo(abertas || [], janela.conta)} />;
   if (janela.tipo === 'desfazer') return <DesfazerPagamentoModal {...comum} conta={janela.conta} />;
   return null;
 }
 
-export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, janela, onJanela, onFechar }) {
+export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, categorias, janela, onJanela, onFechar }) {
   const { mesNotas: mes, diaPagar: dia, catPagar: cat, sitPagar: sit } = params;
   const mesQ = useContasDoMes({ db, mes, active });
   const abertasQ = useContasAbertas({ db, active });
   const pagasQ = useContasPagasNoMes({ db, mes, active });
+  // Os cadastros só são lidos com a gaveta que usa eles aberta.
+  const cadastros = active && ['nova', 'editar', 'modelo', 'cadastros'].includes(janela?.tipo);
+  const fornecedores = useFornecedores({ db, active: cadastros });
+  const recorrentes = useRecorrentes({ db, active: cadastros });
   const erro = mesQ.erro || abertasQ.erro || pagasQ.erro;
 
   const doMes = useMemo(() => (mesQ.contas ? ordenarContas(filtrarContas(mesQ.contas, { cat, sit, hoje })) : null), [mesQ.contas, cat, sit, hoje]);
@@ -86,7 +111,7 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ja
 
   const lista = (itens, comData) => (
     <ul className="mt-2">
-      {itens.map((c) => <LinhaDaConta key={c.id} conta={c} hoje={hoje} comData={comData} pode={pode} marcada={ids.has(c.id)} onMarcar={marcar} onAcao={onJanela} />)}
+      {itens.map((c) => <LinhaDaConta key={c.id} conta={c} hoje={hoje} categorias={categorias.categorias} comData={comData} pode={pode} marcada={ids.has(c.id)} onMarcar={marcar} onAcao={onJanela} />)}
     </ul>
   );
   const vazio = (texto) => <p className="px-5 pb-5 pt-2 text-[13px] text-muted-foreground">{texto}</p>;
@@ -169,7 +194,7 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ja
         </div>
       </div>
       {janela && (
-        <Janela key={janela.n} janela={janela} abertas={abertasQ.contas} hoje={hoje} db={db} appUser={appUser} pode={pode} onJanela={onJanela} onPagas={desmarcar} onFechar={onFechar} />
+        <Janela key={janela.n} janela={janela} abertas={abertasQ.contas} fornecedores={fornecedores} recorrentes={recorrentes} categorias={categorias} hoje={hoje} db={db} appUser={appUser} pode={pode} onJanela={onJanela} onPagas={desmarcar} onFechar={onFechar} />
       )}
     </div>
   );
