@@ -1203,8 +1203,12 @@ service cloud.firestore {
         && origemOk(request.resource.data)
         && request.resource.data.anexos is list && request.resource.data.anexos.size() == 0
         && request.resource.data.criadoEm == request.time;
+      // A situação diz qual caminho conferir: conferir os quatro passaria do
+      // limite de contas que o Firestore aceita numa regra.
       allow update: if daAcademia()
-        && (contaEditada() || contaPaga() || pagamentoDesfeito() || contaCancelada());
+        && (request.resource.data.status == resource.data.status
+          ? contaEditada()
+          : (contaPaga() || pagamentoDesfeito() || contaCancelada()));
       allow delete: if false;
     }
 
