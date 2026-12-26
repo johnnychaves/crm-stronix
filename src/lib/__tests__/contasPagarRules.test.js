@@ -8,14 +8,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const m = vi.hoisted(() => ({ store: new Map(), n: 0, gravou: [] }));
+const m = vi.hoisted(() => ({ store: new Map(), n: 0, gravou: [], arquivos: [] }));
 vi.mock('../firebase.js', () => ({
   appId: 'acad',
+  storage: {},
   CONTAS_PAGAR_PATH: 'stronix_contas_pagar',
   PAGAR_RECORRENTES_PATH: 'stronix_pagar_recorrentes',
   FORNECEDORES_PATH: 'stronix_fornecedores',
   CONFIG_PATH: 'stronix_config',
   CONFIG_CONTAS_PAGAR_ID: 'contasPagar',
+}));
+vi.mock('firebase/storage', () => ({
+  ref: (_s, path) => path,
+  uploadBytes: async (path) => { m.arquivos.push(path); },
+  deleteObject: async (path) => { m.arquivos = m.arquivos.filter((p) => p !== path); },
+  getDownloadURL: async (path) => `https://storage/${path}`,
 }));
 vi.mock('firebase/firestore', () => {
   const aplicar = (ref, dados) => {
@@ -49,6 +56,8 @@ vi.mock('firebase/firestore', () => {
 });
 
 const w = await import('../contasPagar/contasWrites.js');
+const anexos = await import('../contasPagar/anexosWrites.js');
+const { ANEXOS_MAX, caminhoServe, EXTENSOES, NOME_DO_ARQUIVO_MAX, TAMANHO_MAX, TIPOS_DE_ANEXO } = await import('../contasPagar/anexos.js');
 const cad = await import('../contasPagar/cadastrosWrites.js');
 const { contaVazia, FORMAS_DE_PAGAR, LIMITES_DA_CONTA, VEZES_MIN } = await import('../contasPagar/contas.js');
 
@@ -174,6 +183,70 @@ describe('o que muda depois', () => {
     await expect(w.cancelarContas({ db, appUser, conta: agora(c), motivo: 'x' })).rejects.toMatchObject({ code: 'mudou' });
     await expect(w.desfazerPagamento({ db, appUser, conta: agora(c), motivo: '  ' })).rejects.toMatchObject({ code: 'invalido' });
     expect(m.gravou).toEqual([]);
+  });
+});
+
+describe('os arquivos da conta', () => {
+  const pdf = { name: 'boleto dezembro.pdf', type: 'application/pdf', size: 2048 };
+  const anexar = (conta, arquivo = pdf, tipo = 'boleto') => anexos.anexarNaConta({ db, appUser, conta, arquivo, tipo, agora: 0 });
+  beforeEach(() => { m.arquivos = []; });
+
+  it('sobe para a pasta da conta e só mexe nos anexos, com as chaves da regra', async () => {
+    const [conta] = await lancar();
+    m.gravou = [];
+    const item = await anexar(conta);
+    expect(m.arquivos).toEqual([item.path]);
+    expect(caminhoServe({ tenantId: 'acad', contaId: conta.id, path: item.path })).toBe(true);
+    expect(m.gravou.map((g) => chaves(g.dados))).toEqual([['anexos']]);
+    expect(chaves(item)).toEqual(lista(funcao('anexoOk'), 'hasOnly'));
+    expect(chaves(item)).toEqual(lista(funcao('anexoOk'), 'hasAll'));
+    await anexar(conta, { ...pdf, name: 'pago.png', type: 'image/png' }, 'comprovante');
+    expect(m.store.get(conta.id).anexos.map((a) => a.tipo)).toEqual(['boleto', 'comprovante']);
+    await anexos.tirarAnexo({ db, conta, anexo: item });
+    expect(m.store.get(conta.id).anexos.map((a) => a.tipo)).toEqual(['comprovante']);
+    expect(m.arquivos).toHaveLength(1);
+  });
+
+  it('a conta que foi cancelada ou que encheu no meio não deixa arquivo solto', async () => {
+    const [conta] = await lancar();
+    m.store.set(conta.id, { ...m.store.get(conta.id), status: 'cancelado' });
+    await expect(anexar(conta)).rejects.toMatchObject({ code: 'invalido' });
+    m.store.set(conta.id, { ...m.store.get(conta.id), status: 'aberto', anexos: Array.from({ length: ANEXOS_MAX }, (_, i) => ({ id: String(i) })) });
+    await expect(anexar(conta)).rejects.toMatchObject({ code: 'invalido' });
+    expect(m.arquivos).toEqual([]);
+  });
+
+  it('arquivo de outro tipo, vazio ou grande demais nem sobe', async () => {
+    const [conta] = await lancar();
+    for (const ruim of [null, { ...pdf, type: 'text/html' }, { ...pdf, type: '' }, { ...pdf, size: 0 }, { ...pdf, size: TAMANHO_MAX + 1 }]) {
+      await expect(anexar(conta, ruim)).rejects.toMatchObject({ code: 'invalido' });
+    }
+    expect(m.arquivos).toEqual([]);
+  });
+
+  it('caminho de fora da pasta da conta não se abre nem se apaga', async () => {
+    const [conta] = await lancar();
+    const path = 'tenants/acad/pagar/outra/11111111-1111-1111-1111-111111111111.pdf';
+    m.arquivos = [path];
+    m.store.set(conta.id, { ...m.store.get(conta.id), anexos: [{ id: 'x', path }] });
+    await expect(anexos.abrirAnexo({ conta, anexo: { id: 'x', path } })).rejects.toMatchObject({ code: 'invalido' });
+    await anexos.tirarAnexo({ db, conta, anexo: { id: 'x', path } });
+    expect(m.arquivos).toEqual([path]);
+    expect(m.store.get(conta.id).anexos).toEqual([]);
+  });
+
+  it('os limites são os mesmos na tela, no Firestore e no Storage', () => {
+    const regraStorage = readFileSync(fileURLToPath(new URL('../../../docs/superpowers/specs/2026-12-26-contas-a-pagar-storage.rules', import.meta.url)), 'utf8');
+    const ok = funcao('anexoOk');
+    expect(ok).toContain(`a.tamanho <= ${TAMANHO_MAX}`);
+    expect(ok).toContain(`texto(a.nome, ${NOME_DO_ARQUIVO_MAX})`);
+    expect(ok).toContain(`a.tipo in [${TIPOS_DE_ANEXO.map((t) => `'${t.id}'`).join(', ')}]`);
+    expect(funcao('anexosOk')).toContain(`agora.size() <= ${ANEXOS_MAX}`);
+    const tipos = `in [${Object.keys(EXTENSOES).map((t) => `'${t}'`).join(', ')}]`;
+    expect(ok).toContain(`a.contentType ${tipos}`);
+    expect(regraStorage).toContain(`request.resource.contentType ${tipos}`);
+    expect(regraStorage).toContain(`request.resource.size <= ${TAMANHO_MAX / 1024 / 1024} * 1024 * 1024`);
+    expect(regraStorage).not.toMatch(/allow (read|list|write|update)/);
   });
 });
 

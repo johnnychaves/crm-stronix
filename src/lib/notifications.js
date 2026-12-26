@@ -1,8 +1,8 @@
 // Regra pura do SINO do header: monta o feed de avisos e diz quantos estão por
 // ler. Em 24/12/2026 as novidades do sistema saíram de vez (pedido do Johnny),
 // e o sino ficou só com avisos da academia. Duas semânticas de leitura:
-//   • por id, no localStorage: parcelas a vencer e vencidas, metas,
-//     aniversários, vendas trocadas e catraca.
+//   • por id, no localStorage: parcelas a vencer e vencidas, contas a
+//     pagar, metas, aniversários, vendas trocadas e catraca.
 //   • por carimbo de tempo (lastSeenReferralsAt): indicações pelo LINK público
 //     (campo referralVia), transferências de carteira (consultantChangedAt) e
 //     quem quer cancelar. O "marcar como lidas" é um clique só, então um
@@ -24,7 +24,7 @@ import { hasModule, MODULES } from './modules.js';
 const REFERRAL_WINDOW_DAYS = 30;
 
 const FEED_VAZIO = Object.freeze({
-  aVencer: [], parcelas: [], referrals: [], handoffs: [], cancelamentos: [], metas: [],
+  aVencer: [], parcelas: [], contasAtrasadas: [], contasDeHoje: [], referrals: [], handoffs: [], cancelamentos: [], metas: [],
   aniversarios: [], vendasTrocadas: [], catraca: [], idsNovos: [], unreadCount: 0,
 });
 
@@ -38,6 +38,8 @@ export function buildNotificationFeed({
   // por quem recebe. O "já li" deles é pelo id.
   aVencer: aVencerIn = [],
   parcelas: parcelasIn = [],
+  contasAtrasadas: contasAtrasadasIn = [],
+  contasDeHoje: contasDeHojeIn = [],
   metasBatidas: metasIn = [],
   aniversarios: aniversariosIn = [],
   vendasTrocadas: vendasTrocadasIn = [],
@@ -128,22 +130,25 @@ export function buildNotificationFeed({
   const lidos = (lista) => (lista || []).map((x) => ({ ...x, unread: !seen.has(x.id) }));
   const aVencer = lidos(aVencerIn);
   const parcelas = lidos(parcelasIn);
+  const contasAtrasadas = lidos(contasAtrasadasIn);
+  const contasDeHoje = lidos(contasDeHojeIn);
   const metas = lidos(metasIn);
   const aniversarios = lidos(aniversariosIn);
   const vendasTrocadas = lidos(vendasTrocadasIn);
   const catraca = lidos(catracaIn);
   const avulsos = [...metas, ...aniversarios, ...vendasTrocadas, ...catraca];
   // Os ids que o "Marcar como lidas" guarda.
-  const idsNovos = [...aVencer, ...parcelas, ...avulsos].map((x) => x.id);
+  const pilhas = [aVencer, parcelas, contasAtrasadas, contasDeHoje];
+  const idsNovos = [...pilhas.flat(), ...avulsos].map((x) => x.id);
 
-  // Cada pilha de parcelas conta uma vez: com 40 vencidas, o número do sino
+  // Cada pilha (de parcelas ou de contas a pagar) conta uma vez: com 40 vencidas, o número do sino
   // seria sempre "9+" e esconderia a indicação que acabou de chegar.
   const porLer = (lista) => lista.filter((x) => x.unread).length;
   const unreadCount =
-    [aVencer, parcelas].filter((pilha) => porLer(pilha) > 0).length
+    pilhas.filter((pilha) => porLer(pilha) > 0).length
     + porLer(referrals) + porLer(handoffs) + porLer(cancelamentos) + porLer(avulsos);
 
-  return { aVencer, parcelas, referrals, handoffs, cancelamentos, metas, aniversarios, vendasTrocadas, catraca, idsNovos, unreadCount };
+  return { aVencer, parcelas, contasAtrasadas, contasDeHoje, referrals, handoffs, cancelamentos, metas, aniversarios, vendasTrocadas, catraca, idsNovos, unreadCount };
 }
 
 // Texto do sino sem nenhum aviso. Diz só o que a pessoa pode receber.

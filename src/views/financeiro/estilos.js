@@ -23,6 +23,9 @@ export const COR_DA_FORMA = Object.freeze({
   Dinheiro: 'bg-emerald-500',
   Boleto: 'bg-amber-500',
   'Transferência': 'bg-slate-500',
+  'Débito automático': 'bg-teal-500',
+  'Cartão': 'bg-violet-500',
+  'Dinheiro do caixa': 'bg-emerald-500',
 });
 
 // As partes de uma coluna do STRONIX Pay (Colunas, em payPartes.jsx), do chão

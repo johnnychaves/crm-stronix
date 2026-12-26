@@ -3,18 +3,22 @@
 // O dia anda pelas setas e nunca passa de hoje. O CaixaResumo é o cartão que
 // a aba Cobrar mostra ao lado da fila, compacto. Só relatório: não há
 // fechamento nem trava do dia.
+// Quem vê o Contas a pagar vê também o que saiu, o saldo e as duas pontas na
+// mesma lista (`saidas`); para os outros a aba é só dos recebimentos.
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { getSafeDateOrNull } from '../../lib/dates.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
-import { brl, ddmmaaaa, descricaoDoTitulo, plural, somarDias } from '../../lib/financeiro/telaFinanceiro.js';
+import { brl, ddmmaaaa, descricaoDoTitulo, plural, reaisComSinal, somarDias } from '../../lib/financeiro/telaFinanceiro.js';
 import { totalRecebidoCentavos } from '../../lib/financeiro/titulos.js';
 import { ehFit } from '../../lib/financeiro/fit.js';
 import { taxaRegistrada } from '../../lib/financeiro/taxa.js';
 import { ehCartao } from '../../lib/financeiro/recebimento.js';
+import { rotuloDaParcela, saiuDaConta } from '../../lib/contasPagar/contas.js';
+import { movimentosDoDia, saldoDoDia } from '../../lib/contasPagar/caixa.js';
 import { CARTAO, COR_DA_FORMA, SETA } from './estilos.js';
 
-const hora = (t) => getSafeDateOrNull(t.recebimento?.registradoEm)?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) || '';
+const hora = (quando) => getSafeDateOrNull(quando)?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) || '';
 
 export function CaixaResumo({ caixa, erro = false, titulo = 'Caixa do dia', compacto = false, acoes = null }) {
   return (
@@ -92,7 +96,106 @@ function CodigosDoCartao({ r }) {
   );
 }
 
-export function CaixaAba({ caixa, erro = false, dia, hoje, onDia, leadsById, contratosById }) {
+const PONTO = 'size-2 flex-none rounded-full';
+
+function LinhasPorForma({ linhas }) {
+  return linhas.map((f) => (
+    <li key={f.forma} className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
+      <span className="flex items-center gap-2"><span aria-hidden="true" className={cn(PONTO, COR_DA_FORMA[f.forma] || 'bg-slate-400')} />{f.forma}</span>
+      <span className="num font-semibold">{reaisComSinal(f.totalCentavos)}</span>
+    </li>
+  ));
+}
+
+function CartaoDoCaixa({ titulo, children }) {
+  return (
+    <section aria-label={titulo} className={cn(CARTAO, 'p-5')}>
+      <h3 className="font-display text-[15px] font-bold">{titulo}</h3>
+      {children}
+    </section>
+  );
+}
+
+const Recado = ({ ruim, children }) => <p className={cn('mt-3 text-[13px]', ruim ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>{children}</p>;
+
+function SaidasResumo({ saidas, erro }) {
+  return (
+    <CartaoDoCaixa titulo="Saídas">
+      {!saidas && <Recado ruim={erro}>{erro ? 'Não deu para ler as contas pagas. Recarregue a página.' : 'Carregando as saídas…'}</Recado>}
+      {saidas && !saidas.contas.length && <Recado>Nenhuma conta paga neste dia.</Recado>}
+      {saidas?.contas.length > 0 && (
+        <ul className="mt-3 flex flex-col">
+          <LinhasPorForma linhas={saidas.porForma} />
+          <li className="mt-1 flex justify-between border-t border-border pt-2 text-[13.5px] font-semibold"><span>Total</span><span className="num">{brl(saidas.totalCentavos)}</span></li>
+        </ul>
+      )}
+    </CartaoDoCaixa>
+  );
+}
+
+function SaldoResumo({ caixa, saidas, porque, erro }) {
+  const saldo = caixa && saidas && !porque ? saldoDoDia(caixa, saidas) : null;
+  return (
+    <CartaoDoCaixa titulo="Saldo das contas lançadas">
+      {porque && <Recado>{porque}</Recado>}
+      {!porque && !saldo && <Recado>{erro ? 'Sem as duas pontas, não dá para dizer o saldo.' : 'Carregando o saldo…'}</Recado>}
+      {saldo && (
+        <>
+          <p data-slot="saldo" className={cn('num mt-2 font-display text-[26px] font-bold tracking-tight', saldo.totalCentavos < 0 && 'text-rose-700 dark:text-rose-300')}>{reaisComSinal(saldo.totalCentavos)}</p>
+          {saldo.porForma.length > 0 && <ul className="mt-2 flex flex-col"><LinhasPorForma linhas={saldo.porForma} /></ul>}
+          <p className="mt-2 text-[12.5px] text-muted-foreground">
+            O que entrou, já sem a taxa do cartão, menos as contas pagas. Não é o saldo do banco.
+            {saldo.parcial && ` Falta a taxa de ${plural(caixa.semTaxa, 'recebimento', 'recebimentos')}.`}
+          </p>
+        </>
+      )}
+    </CartaoDoCaixa>
+  );
+}
+
+const CELULA = 'px-2.5 py-2.5';
+
+function LinhaDoRecebimento({ t, nome, contratosById, comSinal }) {
+  return (
+    <tr className="border-b border-border last:border-b-0">
+      <td className="num px-5 py-2.5 text-muted-foreground">{hora(t.recebimento?.registradoEm)}</td>
+      <td className={CELULA}>
+        <LeadLink leadId={t.leadId} className="rounded-md font-semibold outline-none hover:underline focus-visible:anel-foco">{nome}</LeadLink>
+      </td>
+      <td className={cn(CELULA, 'text-muted-foreground')}>{descricaoDoTitulo(t, contratosById)}</td>
+      <td className={CELULA}>
+        {t.recebimento?.forma}
+        {!ehFit(t) && <CodigosDoCartao r={t.recebimento} />}
+      </td>
+      <td className="num px-2.5 py-2.5 text-right font-semibold whitespace-nowrap">{comSinal && '+ '}{brl(totalRecebidoCentavos(t.recebimento))}</td>
+      <td className="num px-2.5 py-2.5 text-right text-muted-foreground">
+        {taxaRegistrada(t.recebimento) ? brl(t.recebimento.taxaCentavos) : <span data-slot="sem-taxa" className="text-[12px]">sem taxa registrada</span>}
+      </td>
+      <td className="px-5 py-2.5 text-muted-foreground">{t.recebimento?.porNome || '—'}</td>
+    </tr>
+  );
+}
+
+function LinhaDaSaida({ conta }) {
+  const parcela = rotuloDaParcela(conta);
+  return (
+    <tr data-slot="saida" className="border-b border-border last:border-b-0">
+      <td className="num px-5 py-2.5 text-muted-foreground">{hora(conta.pagamento.registradoEm)}</td>
+      <td className={cn(CELULA, 'font-semibold')}>{conta.fornecedorNome || conta.descricao}</td>
+      <td className={cn(CELULA, 'text-muted-foreground')}>{[conta.fornecedorNome ? conta.descricao : 'Conta paga', parcela && `parcela ${parcela}`].filter(Boolean).join(' · ')}</td>
+      <td className={CELULA}>{conta.pagamento.forma}</td>
+      <td className="num px-2.5 py-2.5 text-right font-semibold whitespace-nowrap text-rose-700 dark:text-rose-300">− {brl(saiuDaConta(conta))}</td>
+      <td className="px-2.5 py-2.5 text-right text-muted-foreground">—</td>
+      <td className="px-5 py-2.5 text-muted-foreground">{conta.pagamento.porNome || '—'}</td>
+    </tr>
+  );
+}
+
+const TITULO = 'border-b border-border px-2.5 py-2 font-semibold';
+
+// `saidas` é { resumo, erro } para quem vê o Contas a pagar; `porque` diz por que
+// não há saldo, quando a pessoa não está vendo todos os recebimentos.
+export function CaixaAba({ caixa, erro = false, dia, hoje, onDia, leadsById, contratosById, saidas = null, porque = '' }) {
   const ehHoje = dia >= hoje;
   const setas = (
     <div className="flex h-[38px] items-center gap-0.5 rounded-xl border border-border bg-card p-[3px]">
@@ -106,44 +209,39 @@ export function CaixaAba({ caixa, erro = false, dia, hoje, onDia, leadsById, con
       </button>
     </div>
   );
+  const movimentos = caixa ? movimentosDoDia(caixa, saidas?.resumo || { contas: [] }) : [];
   return (
     <div className="flex flex-col gap-4">
-      <CaixaResumo caixa={caixa} erro={erro} titulo="Caixa do dia" acoes={setas} />
-      {caixa && caixa.recebimentos.length > 0 && (
+      {saidas ? (
+        <>
+          <div className="flex justify-end">{setas}</div>
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+            <CaixaResumo caixa={caixa} erro={erro} titulo="Entradas" />
+            <SaidasResumo saidas={saidas.resumo} erro={saidas.erro} />
+            <SaldoResumo caixa={caixa} saidas={saidas.resumo} porque={porque} erro={erro || saidas.erro} />
+          </div>
+        </>
+      ) : <CaixaResumo caixa={caixa} erro={erro} titulo="Caixa do dia" acoes={setas} />}
+      {movimentos.length > 0 && (
         <section className={cn(CARTAO, 'overflow-hidden')}>
           <div className="overflow-x-auto overscroll-x-contain">
             <table className="w-full min-w-[820px] border-collapse text-[13.5px]">
-              <caption className="sr-only">Recebimentos de {ddmmaaaa(dia)}</caption>
+              <caption className="sr-only">{saidas ? 'Entradas e saídas' : 'Recebimentos'} de {ddmmaaaa(dia)}</caption>
               <thead>
                 <tr className="text-left text-[12px] text-muted-foreground">
-                  <th scope="col" className="border-b border-border px-5 py-2 font-semibold">Hora</th>
-                  <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Cliente</th>
-                  <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Parcela</th>
-                  <th scope="col" className="border-b border-border px-2.5 py-2 font-semibold">Forma</th>
-                  <th scope="col" className="border-b border-border px-2.5 py-2 text-right font-semibold">Valor</th>
-                  <th scope="col" className="border-b border-border px-2.5 py-2 text-right font-semibold">Taxa</th>
-                  <th scope="col" className="border-b border-border px-5 py-2 font-semibold">Recebeu</th>
+                  <th scope="col" className={cn(TITULO, 'px-5')}>Hora</th>
+                  <th scope="col" className={TITULO}>{saidas ? 'Quem' : 'Cliente'}</th>
+                  <th scope="col" className={TITULO}>{saidas ? 'O quê' : 'Parcela'}</th>
+                  <th scope="col" className={TITULO}>Forma</th>
+                  <th scope="col" className={cn(TITULO, 'text-right')}>Valor</th>
+                  <th scope="col" className={cn(TITULO, 'text-right')}>Taxa</th>
+                  <th scope="col" className={cn(TITULO, 'px-5')}>{saidas ? 'Registrou' : 'Recebeu'}</th>
                 </tr>
               </thead>
               <tbody>
-                {caixa.recebimentos.map((t) => (
-                  <tr key={t.id} className="border-b border-border last:border-b-0">
-                    <td className="num px-5 py-2.5 text-muted-foreground">{hora(t)}</td>
-                    <td className="px-2.5 py-2.5">
-                      <LeadLink leadId={t.leadId} className="rounded-md font-semibold outline-none hover:underline focus-visible:anel-foco">{leadsById.get(t.leadId)?.name || 'Cliente'}</LeadLink>
-                    </td>
-                    <td className="px-2.5 py-2.5 text-muted-foreground">{descricaoDoTitulo(t, contratosById)}</td>
-                    <td className="px-2.5 py-2.5">
-                      {t.recebimento?.forma}
-                      {!ehFit(t) && <CodigosDoCartao r={t.recebimento} />}
-                    </td>
-                    <td className="num px-2.5 py-2.5 text-right font-semibold">{brl(totalRecebidoCentavos(t.recebimento))}</td>
-                    <td className="num px-2.5 py-2.5 text-right text-muted-foreground">
-                      {taxaRegistrada(t.recebimento) ? brl(t.recebimento.taxaCentavos) : <span data-slot="sem-taxa" className="text-[12px]">sem taxa registrada</span>}
-                    </td>
-                    <td className="px-5 py-2.5 text-muted-foreground">{t.recebimento?.porNome || '—'}</td>
-                  </tr>
-                ))}
+                {movimentos.map((m) => (m.conta
+                  ? <LinhaDaSaida key={m.id} conta={m.conta} />
+                  : <LinhaDoRecebimento key={m.id} t={m.titulo} nome={leadsById.get(m.titulo.leadId)?.name || 'Cliente'} contratosById={contratosById} comSinal={Boolean(saidas)} />))}
               </tbody>
             </table>
           </div>

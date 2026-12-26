@@ -1,7 +1,7 @@
 // As peças dos avisos, usadas pelo sino, pelo Início e pelo pop-up. Só desenho:
 // a ordem, os textos e os destinos chegam prontos de lib/avisosTela.js.
 import { useState } from 'react';
-import { ArrowLeftRight, Cake, CalendarClock, ChevronDown, ChevronRight, Handshake, PlugZap, Trophy, UserRoundPlus, UserX, WalletCards } from 'lucide-react';
+import { ArrowLeftRight, Cake, CalendarClock, ChevronDown, ChevronRight, Handshake, PlugZap, ReceiptText, Trophy, UserRoundPlus, UserX, WalletCards } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { tempoRelativo } from '../../lib/avisosTela.js';
 import { AppLink, LeadLink } from '../nav/AppLink.jsx';
@@ -15,6 +15,8 @@ const ROSA = 'linear-gradient(180deg,#ff6b8f,#ee3a68)';
 const VISUAL = {
   'a-vencer': { fundo: LARANJA, Icon: CalendarClock },
   vencida: { fundo: VERMELHO, Icon: WalletCards },
+  'pagar-atrasada': { fundo: VERMELHO, Icon: ReceiptText },
+  'pagar-hoje': { fundo: LARANJA, Icon: ReceiptText },
   indicacao: { fundo: VERDE, Icon: Handshake },
   transferencia: { fundo: AZUL, Icon: UserRoundPlus },
   venda: { fundo: AZUL, Icon: ArrowLeftRight },

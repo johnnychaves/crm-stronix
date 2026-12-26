@@ -193,12 +193,14 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
     lastSeenReferralsAt: avisos.lastSeenReferralsAt,
     aVencer: avisos.aVencer,
     parcelas: avisos.parcelas,
+    contasAtrasadas: avisos.contasAtrasadas,
+    contasDeHoje: avisos.contasDeHoje,
     metasBatidas: avisos.metasBatidas,
     aniversarios: avisos.aniversarios,
     vendasTrocadas: avisos.vendasTrocadas,
     catraca: avisos.catraca,
     now: instante,
-  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.aVencer, avisos.parcelas, avisos.metasBatidas, avisos.aniversarios, avisos.vendasTrocadas, avisos.catraca, instante]);
+  }), [appUser, avisos.leads, avisos.handoffLeads, avisos.cancelamentos, avisos.seenIds, avisos.lastSeenReferralsAt, avisos.aVencer, avisos.parcelas, avisos.contasAtrasadas, avisos.contasDeHoje, avisos.metasBatidas, avisos.aniversarios, avisos.vendasTrocadas, avisos.catraca, instante]);
   // A mesma ordem e os mesmos textos do sino, numa lista só.
   const lista = useMemo(
     () => gruposDosAvisos(feed, { appUser, tenantId, hoje: avisos.hoje }).flatMap((g) => g.itens),

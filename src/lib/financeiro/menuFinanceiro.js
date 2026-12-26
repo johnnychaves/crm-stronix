@@ -29,6 +29,7 @@ export const SECOES_DO_FINANCEIRO = Object.freeze([
   secao({
     id: 'caixa', label: 'Caixa do dia', sub: 'caixa', abas: ['caixa'],
     texto: 'O que entrou em cada dia, por forma de pagamento e por pessoa.', textoMeu: 'O que entrou em cada dia, só dos seus clientes.',
+    textoComPagar: 'O que entrou e o que saiu em cada dia, por forma de pagamento.',
   }),
   secao({
     id: 'vendas', label: 'Vendas', sub: 'vendas', abas: ['vendas'],

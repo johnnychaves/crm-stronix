@@ -1,0 +1,17 @@
+// Boleto, nota e comprovante das contas a pagar (Financeiro da Gestão). Ficam em
+// tenants/<academia>/pagar/<conta>/<nome sorteado>.<pdf|jpg|png>, até 10 MB. Entra
+// dentro do bloco `match /b/{bucket}/o` das regras do Storage, no console do
+// Firebase, e é publicada à mão ANTES do merge do PR.
+//
+// A permissão pagar.ver não pode ser conferida aqui: a regra do Storage que lê o
+// perfil no Firestore pede uma permissão do IAM que não foi dada (a mesma limitação
+// do logo, das fotos e do Feed). Por isso ninguém lista a pasta (get, e não read), e
+// o nome do arquivo é sorteado: só chega ao caminho quem lê a conta, e a conta só lê
+// quem tem pagar.ver (firestore.rules). Arquivo gravado não se troca (create).
+match /tenants/{tenant}/pagar/{conta}/{fileName} {
+  allow get: if request.auth != null && request.auth.token.tenantId == tenant;
+  allow create: if request.auth != null && request.auth.token.tenantId == tenant
+                && request.resource.size <= 10 * 1024 * 1024
+                && request.resource.contentType in ['application/pdf', 'image/jpeg', 'image/png'];
+  allow delete: if request.auth != null && request.auth.token.tenantId == tenant;
+}

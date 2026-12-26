@@ -148,3 +148,23 @@ describe('tempoRelativo', () => {
     expect([ha(0), ha(5), ha(180), ha(60 * 13), ha(60 * 24 * 3)].map((d) => tempoRelativo(d, NOW))).toEqual(['agora', 'há 5 min', 'há 3 h', 'ontem', 'há 3 dias']);
   });
 });
+
+describe('as contas a pagar no sino', () => {
+  const conta = (id, nome, vencimento, valorCentavos = 10000, rotulo = '') => ({ id: `pagar-hoje:${id}`, contaId: id, nome, rotulo, valorCentavos, vencimento, href: `/acad/financeiro/contas-a-pagar?vence=${vencimento}` });
+  const limpo = (t) => t.replace(/\s/g, ' ');
+
+  it('uma conta diz o nome dela; várias viram uma linha só, depois das transferências', () => {
+    const g = grupos({
+      contasAtrasadas: [conta('a', 'Aluguel', '2026-12-20', 1200000)],
+      contasDeHoje: [conta('l', 'Luz', HOJE, 84000), conta('e', 'Esteira', HOJE, 50000, '2 de 3')],
+      parcelas: [parcela('b', '2026-12-20')],
+      aniversarios: [{ id: 'aniver:l3:2026', nome: 'João', href: '/acad/ficha/l3' }],
+    });
+    expect(g.map((x) => x.id)).toEqual(['parcelas', 'contas', 'outros']);
+    const [atrasada, deHoje] = g[1].itens;
+    expect([atrasada.titulo, limpo(atrasada.texto)]).toEqual(['Conta atrasada: Aluguel', 'R$ 12.000,00 para pagar']);
+    expect([deHoje.titulo, limpo(deHoje.texto)]).toEqual(['2 contas vencem hoje', 'R$ 1.340,00 para pagar']);
+    expect(deHoje.itens.map((i) => i.detalhe)).toEqual(['Vence hoje', '2 de 3, vence hoje']);
+    expect(deHoje.href).toMatch(/^\/acad\/financeiro\/contas-a-pagar/);
+  });
+});

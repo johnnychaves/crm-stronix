@@ -58,7 +58,7 @@ export function PopupShell({ title, icone: Icone = null, lead, context, chip = n
         <div className="grid gap-[18px] overflow-y-auto px-5 pb-1.5 pt-[18px]">{children}</div>
         <div className="flex flex-wrap items-center gap-3 px-5 pb-[18px] pt-4">
           {/* Existe desde o começo, para o leitor de tela ler o que falta quando muda. */}
-          <p role="status" className="min-w-0 flex-1 text-[12.5px] leading-snug text-rose-700 dark:text-rose-300">{hint}</p>
+          <p role="status" className={cn('min-w-0 flex-1 text-[12.5px] leading-snug text-rose-700 dark:text-rose-300', hint && 'basis-36')}>{hint}</p>
           <div className="ml-auto flex gap-2">{actions}</div>
         </div>
       </DialogContent>

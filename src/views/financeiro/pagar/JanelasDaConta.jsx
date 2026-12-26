@@ -12,6 +12,9 @@ import { lerReais, maskReais } from '../../../lib/financeiro/recebimento.js';
 import { brl, ddmmaaaa, plural } from '../../../lib/financeiro/telaFinanceiro.js';
 import { FORMAS_DE_PAGAR, LIMITES_DA_CONTA, emReais, problemaDoPagamento, rascunhoDaConta, rotuloDaParcela, somaDasContas, textoDaDiferenca } from '../../../lib/contasPagar/contas.js';
 import { cancelarContas, desfazerPagamento, editarConta, pagarContas } from '../../../lib/contasPagar/contasWrites.js';
+import { problemaDeAnexar } from '../../../lib/contasPagar/anexos.js';
+import { anexarOuAvisar } from '../../../lib/contasPagar/anexosWrites.js';
+import { CampoDoArquivo } from './Anexos.jsx';
 import { useGravar } from './useGravar.js';
 
 const OPCOES_DE_FORMA = FORMAS_DE_PAGAR.map((f) => ({ id: f, label: f }));
@@ -33,6 +36,7 @@ export function PagarContaModal({ db, appUser, contas, hoje, onPagas, onClose })
   const [valor, setValor] = useState(uma && !uma.valorEstimado ? emReais(uma.valorCentavos) : '');
   const [forma, setForma] = useState('');
   const [data, setData] = useState(hoje);
+  const [arquivo, setArquivo] = useState(null);
   const { busy, erro, limparErro, gravar } = useGravar(onClose);
   const formaId = useId();
   const valorId = useId();
@@ -42,6 +46,8 @@ export function PagarContaModal({ db, appUser, contas, hoje, onPagas, onClose })
   const diferenca = uma ? textoDaDiferenca(uma.valorCentavos, total, uma.valorEstimado) : '';
   const confirmar = () => gravar(async () => {
     await pagarContas({ db, appUser, contas, pagoCentavos: total, forma, data, hoje });
+    // O pagamento já está gravado: o comprovante que não subiu só avisa.
+    if (arquivo) await anexarOuAvisar({ db, appUser, conta: uma, arquivo, tipo: 'comprovante', toast, aviso: 'O pagamento foi registrado, mas o comprovante não subiu. Abra a conta e anexe de novo.' });
     onPagas?.(contas);
     toast.success(uma ? 'Conta marcada como paga.' : `${contas.length} contas marcadas como pagas.`);
   });
@@ -82,6 +88,7 @@ export function PagarContaModal({ db, appUser, contas, hoje, onPagas, onClose })
           <DiaCampo id={dataId} valor={data} onChange={(v) => { limparErro(); setData(v); }} hoje={hoje} max={hoje} />
         </LinhaDoValor>
       </div>
+      {uma && !problemaDeAnexar(uma) && <CampoDoArquivo rotulo="Comprovante" opcional arquivo={arquivo} onChange={setArquivo} />}
       <PopupNote>Aqui você só registra. O pagamento é feito no seu banco.</PopupNote>
     </PopupShell>
   );

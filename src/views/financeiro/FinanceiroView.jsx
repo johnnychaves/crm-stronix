@@ -41,6 +41,7 @@ import { donoFiltro, isSeller } from '../../lib/acesso.js';
 import { abaDoFinanceiro, ligadosDoFinanceiro, secaoDaAba } from '../../lib/financeiro/menuFinanceiro.js';
 import { acoesDoFinanceiro, acoesDoPagar } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
+import { saidasDoDia } from '../../lib/contasPagar/caixa.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
 import { LIMITE_LISTA, PERIODO_PADRAO, assinaturaDasListas, cortarGrupos, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
 import { FaixaFinanceiro } from './FaixaFinanceiro.jsx';
@@ -60,7 +61,7 @@ import { PayResumoAba } from './PayResumoAba.jsx';
 import { PayPagamentosAba } from './PayPagamentosAba.jsx';
 import { PayRepassesAba } from './PayRepassesAba.jsx';
 import { FitAba } from './FitAba.jsx';
-import { useCategoriasDoPagar } from '../../hooks/useContasPagar.js';
+import { useCategoriasDoPagar, useContasPagasNoDia } from '../../hooks/useContasPagar.js';
 import { PagarAba } from './pagar/PagarAba.jsx';
 import { BarraDoPagar } from './pagar/BarraDoPagar.jsx';
 import { MarcaDoFit } from '../../components/financeiro/MarcaDoFit.jsx';
@@ -117,6 +118,8 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const periodoQ = useTitulosAbertosEntre({ db, de: janela.de, ate: janela.ate, dono, active: listenersActive && noReceber });
   const hojeQ = useTitulosPagosNoDia({ db, dia: hoje, dono, active: listenersActive && (noReceber || abaAtual === 'caixa') });
   const diaQ = useTitulosPagosNoDia({ db, dia: diaCaixa, dono, active: listenersActive && outroDia });
+  // O que saiu no dia, só para quem vê o Contas a pagar.
+  const pagasQ = useContasPagasNoDia({ db, dia: diaCaixa, active: listenersActive && abaAtual === 'caixa' && ligados.pagar });
   // A aba Vendas (spec 2026-12-02-financeiro-vendas): as parcelas criadas no
   // período, lidas só com a aba aberta, e os contratos que o App já assina,
   // normalizados como no Gerencial. Enquanto as parcelas carregam, os contratos
@@ -198,6 +201,9 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const fila = useMemo(() => (vencidas ? itensDaFila(vencidas, { hoje, contratosById }) : null), [vencidas, hoje, contratosById]);
   const caixaHoje = useMemo(() => (pagosHoje ? caixaDoDia(pagosHoje) : null), [pagosHoje]);
   const caixaDia = useMemo(() => (pagosDia ? caixaDoDia(pagosDia) : null), [pagosDia]);
+  const saidasDia = useMemo(() => (pagasQ.contas ? saidasDoDia(pagasQ.contas) : null), [pagasQ.contas]);
+  // O saldo só existe com todos os recebimentos do dia à vista.
+  const semSaldo = dono ? 'Você vê só os seus recebimentos, então o saldo do dia não aparece aqui.' : resp.length ? 'Tire o filtro de consultor para ver o saldo do dia.' : '';
   const semana = doPeriodo && abaAtual !== 'a-receber'
     ? { centavos: doPeriodo.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0), qtd: doPeriodo.length }
     : null;
@@ -311,7 +317,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
 
   return (
     <div ref={raizRef} className="-m-4 font-sans md:-m-8">
-      <FilterBar className={noPagar ? 'max-md:static' : undefined} title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || secao.texto}>
+      <FilterBar className={noPagar ? 'max-md:static' : undefined} title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || (ligados.pagar && secao.textoComPagar) || secao.texto}>
         {!dono && !naConta && !noFit && !noPagar && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
         {noPagar && (
           <BarraDoPagar
@@ -411,7 +417,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             />
           </TabsContent>
           <TabsContent value="caixa" {...SEM_ABAS} ref={abaAtual === 'caixa' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
-            <CaixaAba caixa={caixaDia} erro={outroDia ? diaQ.erro : hojeQ.erro} dia={diaCaixa} hoje={hoje} onDia={(d) => setParams({ diaCaixa: d })} leadsById={leadsById} contratosById={contratosById} />
+            <CaixaAba caixa={caixaDia} erro={outroDia ? diaQ.erro : hojeQ.erro} dia={diaCaixa} hoje={hoje} onDia={(d) => setParams({ diaCaixa: d })} leadsById={leadsById} contratosById={contratosById} saidas={ligados.pagar ? { resumo: saidasDia, erro: pagasQ.erro } : null} porque={semSaldo} />
           </TabsContent>
           <TabsContent value="vendas" {...SEM_ABAS} ref={abaAtual === 'vendas' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
             <VendasAba
