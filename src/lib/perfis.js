@@ -259,6 +259,7 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'pagar.lancar': 'Lançar e editar contas a pagar',
   'pagar.pagar': 'Pagar contas',
   'pagar.cancelar': 'Cancelar conta e desfazer pagamento',
+  'pagar.categorias': 'Mudar as categorias das contas',
   'meta.verOutros': 'Ver a Meta diária de outra pessoa',
   'rotinas.montar': 'Montar as rotinas da equipe',
   'relatorios.exportar': 'Exportar e imprimir relatórios',

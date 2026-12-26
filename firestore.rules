@@ -1083,8 +1083,9 @@ service cloud.firestore {
     // contasPagarRules.test.js compara. Cada passo tem a permissão dele, todas só
     // do gestor de fábrica: ver, lançar e editar, pagar, e cancelar ou desfazer o
     // pagamento. A conta nasce em aberto e só muda por esses caminhos; ninguém
-    // apaga. fornecedorId, recorrenciaId e anexos nascem vazios: quem os usa são
-    // as próximas partes.
+    // apaga. A que nasce de um modelo de todo mês tem o id do modelo e do mês, para
+    // nunca nascer duas vezes, e é a única que pode ter valor estimado. Os
+    // anexos nascem vazios: quem os usa é a próxima parte.
     match /artifacts/{appId}/public/data/stronix_contas_pagar/{contaId} {
       function daAcademia() {
         return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
@@ -1104,6 +1105,7 @@ service cloud.firestore {
       function camposOk(d) {
         return texto(d.descricao, 80)
           && textoOuNada(d.fornecedorNome, 80)
+          && textoOuNada(d.fornecedorId, 40)
           && texto(d.categoriaId, 40)
           && d.valorCentavos is int && d.valorCentavos > 0 && d.valorCentavos <= 100000000
           && dia(d.vencimento)
@@ -1127,7 +1129,7 @@ service cloud.firestore {
           && p.valorCentavos is int && p.valorCentavos > 0 && p.valorCentavos <= 100000000
           && p.jurosCentavos is int && p.jurosCentavos >= 0
           && p.descontoCentavos is int && p.descontoCentavos >= 0
-          && p.valorCentavos == resource.data.valorCentavos + p.jurosCentavos - p.descontoCentavos
+          && p.valorCentavos == request.resource.data.valorCentavos + p.jurosCentavos - p.descontoCentavos
           && p.forma in ['Pix', 'Boleto', 'Transferência', 'Débito automático', 'Cartão', 'Dinheiro do caixa']
           && dia(p.data)
           && p.registradoEm == request.time;
@@ -1135,16 +1137,31 @@ service cloud.firestore {
       function contaEditada() {
         return pode(appId, ['pagar.lancar'])
           && resource.data.status == 'aberto'
-          && mudou().hasOnly(['descricao', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'atualizadoEm', 'atualizadoPorId'])
+          && mudou().hasOnly(['descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'valorEstimado', 'atualizadoEm', 'atualizadoPorId'])
           && camposOk(request.resource.data)
+          && (request.resource.data.valorEstimado == false || request.resource.data.valorEstimado == resource.data.valorEstimado)
           && request.resource.data.atualizadoEm == request.time;
       }
       function contaPaga() {
         return pode(appId, ['pagar.pagar'])
           && resource.data.status == 'aberto'
           && request.resource.data.status == 'pago'
-          && mudou().hasOnly(['status', 'pagamento'])
+          && mudou().hasOnly(['status', 'pagamento', 'valorCentavos', 'valorEstimado'])
+          && valorAoPagar(request.resource.data)
           && pagamentoOk(request.resource.data.pagamento);
+      }
+      // Na conta de valor estimado, o que foi pago vira o valor dela. Nas
+      // outras, pagar não mexe no valor.
+      function valorAoPagar(d) {
+        return resource.data.valorEstimado == true
+          ? d.valorEstimado == false && d.pagamento.jurosCentavos == 0 && d.pagamento.descontoCentavos == 0
+          : d.valorEstimado == resource.data.valorEstimado && d.valorCentavos == resource.data.valorCentavos;
+      }
+      function origemOk(d) {
+        return d.origem == 'manual'
+          ? d.recorrenciaId == null && d.valorEstimado == false
+          : (d.origem == 'recorrencia' && texto(d.recorrenciaId, 40) && d.valorEstimado is bool && d.parcela == null
+            && contaId == 'rec-' + d.recorrenciaId + '-' + d.vencimento[0:7]);
       }
       // O pagamento desfeito vai inteiro para o fim de `estornos`, com o motivo.
       function pagamentoDesfeito() {
@@ -1183,14 +1200,82 @@ service cloud.firestore {
         && camposOk(request.resource.data)
         && parcelaOk(request.resource.data)
         && request.resource.data.status == 'aberto'
-        && request.resource.data.fornecedorId == null
-        && request.resource.data.recorrenciaId == null
-        && request.resource.data.valorEstimado == false
+        && origemOk(request.resource.data)
         && request.resource.data.anexos is list && request.resource.data.anexos.size() == 0
-        && request.resource.data.origem == 'manual'
         && request.resource.data.criadoEm == request.time;
       allow update: if daAcademia()
         && (contaEditada() || contaPaga() || pagamentoDesfeito() || contaCancelada());
+      allow delete: if false;
+    }
+
+    // As contas que se repetem todo mês. Quem lança conta cria, muda e desliga;
+    // o primeiro mês não muda, e ninguém apaga, porque as contas já lançadas
+    // apontam para o modelo.
+    match /artifacts/{appId}/public/data/stronix_pagar_recorrentes/{modeloId} {
+      function daAcademia() {
+        return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      }
+      function texto(v, max) {
+        return v is string && v.size() > 0 && v.size() <= max;
+      }
+      function mes(v) {
+        return v is string && v.matches('[0-9]{4}-(0[1-9]|1[0-2])');
+      }
+      function modeloOk(d) {
+        return texto(d.descricao, 80)
+          && (d.fornecedorId == null || texto(d.fornecedorId, 40))
+          && (d.fornecedorNome == null || texto(d.fornecedorNome, 80))
+          && texto(d.categoriaId, 40)
+          && d.valorCentavos is int && d.valorCentavos > 0 && d.valorCentavos <= 100000000
+          && d.estimado is bool && d.ativo is bool
+          && d.dia is int && d.dia >= 1 && d.dia <= 31
+          && mes(d.inicio) && mes(d.geradoAte)
+          && (d.fim == null || (mes(d.fim) && d.fim >= d.inicio))
+          && (d.pix == null || texto(d.pix, 140))
+          && (d.obs == null || texto(d.obs, 500));
+      }
+      allow read: if pode(appId, ['pagar.ver']) && daAcademia();
+      allow create: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.keys().hasOnly(['tenantId', 'descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'estimado', 'dia', 'inicio', 'fim', 'pix', 'obs', 'ativo', 'geradoAte', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'estimado', 'dia', 'inicio', 'fim', 'pix', 'obs', 'ativo', 'geradoAte', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && modeloOk(request.resource.data)
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'estimado', 'dia', 'fim', 'pix', 'obs', 'ativo', 'geradoAte', 'atualizadoEm', 'atualizadoPorId'])
+        && modeloOk(request.resource.data)
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // Para quem a academia paga. Nasce na gaveta da conta ou nos Cadastros, e só
+    // se desliga: as contas antigas continuam dizendo o nome.
+    match /artifacts/{appId}/public/data/stronix_fornecedores/{fornecedorId} {
+      function daAcademia() {
+        return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      }
+      function textoOuNada(v, max) {
+        return v == null || (v is string && v.size() > 0 && v.size() <= max);
+      }
+      function fornecedorOk(d) {
+        return d.nome != null && textoOuNada(d.nome, 80)
+          && textoOuNada(d.documento, 20)
+          && textoOuNada(d.contato, 80)
+          && textoOuNada(d.pix, 140)
+          && textoOuNada(d.categoriaId, 40)
+          && d.ativo is bool;
+      }
+      allow read: if pode(appId, ['pagar.ver']) && daAcademia();
+      allow create: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'documento', 'contato', 'pix', 'categoriaId', 'ativo', 'criadoPorId', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'documento', 'contato', 'pix', 'categoriaId', 'ativo', 'criadoPorId', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && fornecedorOk(request.resource.data)
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'documento', 'contato', 'pix', 'categoriaId', 'ativo', 'atualizadoEm', 'atualizadoPorId'])
+        && fornecedorOk(request.resource.data)
+        && request.resource.data.atualizadoEm == request.time;
       allow delete: if false;
     }
 
@@ -1314,6 +1399,7 @@ service cloud.firestore {
         || (id == 'general' && pode(appId, ['cfg.contratos', 'cfg.crm', 'cfg.diaadia']))
         || (id == 'metas' && pode(appId, ['cfg.metas']))
         || (id == 'financeiro' && pode(appId, ['cfg.contratos']))
+        || (id == 'contasPagar' && pode(appId, ['pagar.categorias']))
         || (id == 'carreira' && pode(appId, ['carreira.equipe']))
         || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']))
         // O Clube de recompensas: quem cuida dele muda os pontos, o Pix e os

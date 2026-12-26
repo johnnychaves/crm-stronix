@@ -139,6 +139,7 @@ describe('tabelas', () => {
       PAGAR_LANCAR: 'pagar.lancar',
       PAGAR_PAGAR: 'pagar.pagar',
       PAGAR_CANCELAR: 'pagar.cancelar',
+      PAGAR_CATEGORIAS: 'pagar.categorias',
       FIN_DESFAZER: 'fin.desfazer',
       META_VER_OUTROS: 'meta.verOutros',
       ROTINAS_MONTAR: 'rotinas.montar',

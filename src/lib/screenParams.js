@@ -27,7 +27,7 @@ import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
 import { periodoDe, periodoValido } from './carreira/periodo.js';
 import { PERIODO_PADRAO, diaValido, recusaDoIntervalo } from './financeiro/telaFinanceiro.js';
-import { CATEGORIAS, FILTROS_DE_SITUACAO } from './contasPagar/contas.js';
+import { FILTROS_DE_SITUACAO } from './contasPagar/contas.js';
 import { SITUACOES_FIT } from './financeiro/fit.js';
 import { PERIODOS_VENDAS } from './financeiro/vendas.js';
 
@@ -440,6 +440,7 @@ const ciclo = param('ciclo',
 // Equipe & acessos (Configurações → Equipe). Ausente é Ativos e todas as
 // funções, vínculos e acessos. A busca pelo nome nunca vai para o endereço.
 const umDe = (campo, valores) => param(campo, (raw) => (valores.includes(raw) ? raw : null), (v) => (valores.includes(v) ? v : null));
+const idDaCategoria = (v) => (typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v) ? v : null);
 const situacaoEquipe = param('situacao', (raw) => (raw === 'desligados' ? 'desligados' : 'ativos'), (v) => (v === 'desligados' ? 'desligados' : null));
 // Tela Contratos (spec 2026-11-28-contratos-e-configuracoes): o que a tabela
 // mostra (contratos ou freepass; ausente é tudo) e a modalidade, conferida
@@ -672,7 +673,8 @@ const TABELA = {
     dia: diaDoCaixa,
     mes: mesDasNotas,
     vence: diaDeVencer,
-    cat: umDe('catPagar', CATEGORIAS.map((c) => c.id)),
+    // O id da categoria, que pode ser uma criada pela academia.
+    cat: param('catPagar', idDaCategoria, idDaCategoria),
     sit: umDe('sitPagar', FILTROS_DE_SITUACAO.map((f) => f.id)),
     notas: filtroDasNotas,
     fit: filtroDoFit,
