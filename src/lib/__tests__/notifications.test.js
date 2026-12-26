@@ -78,7 +78,7 @@ describe('buildNotificationFeed — contagem do badge', () => {
 
   it('sem usuário devolve feed vazio', () => {
     expect(buildNotificationFeed({ appUser: null, now: NOW }))
-      .toEqual({ aVencer: [], parcelas: [], referrals: [], handoffs: [], cancelamentos: [], metas: [], aniversarios: [], vendasTrocadas: [], catraca: [], idsNovos: [], unreadCount: 0 });
+      .toEqual({ aVencer: [], parcelas: [], referrals: [], handoffs: [], cancelamentos: [], metas: [], aniversarios: [], vendasTrocadas: [], catraca: [], contasAtrasadas: [], contasDeHoje: [], idsNovos: [], unreadCount: 0 });
   });
 });
 
@@ -253,5 +253,18 @@ describe('buildNotificationFeed: quer cancelar', () => {
     expect(gestor.cancelamentos).toEqual([{ id: 'l1', name: 'Marina', por: 'Heloísa', at, unread: true }]);
     expect(gestor.unreadCount).toBe(1);
     expect(buildNotificationFeed({ ...comum, appUser: consultor }).cancelamentos).toEqual([]);
+  });
+});
+
+describe('buildNotificationFeed: contas a pagar', () => {
+  it('cada pilha conta 1 e o "já li" vale por conta', () => {
+    const conta = (id) => ({ id, nome: 'Luz', valorCentavos: 100, vencimento: '2026-11-27' });
+    const dados = { appUser: admin, contasAtrasadas: [conta('pagar-atrasada:a'), conta('pagar-atrasada:b')], contasDeHoje: [conta('pagar-hoje:c')] };
+    const feed = buildNotificationFeed(dados);
+    expect(feed.unreadCount).toBe(2);
+    expect(feed.idsNovos).toEqual(['pagar-atrasada:a', 'pagar-atrasada:b', 'pagar-hoje:c']);
+    expect(buildNotificationFeed({ ...dados, seenIds: feed.idsNovos }).unreadCount).toBe(0);
+    // Lida no dia do vencimento, volta como nova quando atrasa: é outro id.
+    expect(buildNotificationFeed({ ...dados, contasAtrasadas: [conta('pagar-atrasada:c')], contasDeHoje: [], seenIds: ['pagar-hoje:c'] }).unreadCount).toBe(1);
   });
 });

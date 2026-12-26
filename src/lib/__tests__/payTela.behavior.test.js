@@ -12,6 +12,9 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 
 const s = vi.hoisted(() => ({ responder: null, doCartao: [], links: [], baixado: null }));
 vi.mock('../pay/chamarPay.js', () => ({ chamarPay: vi.fn((acao, corpo) => s.responder(acao, corpo)), cancelarLinksDasParcelas: vi.fn() }));
+vi.mock('../../hooks/useContasPagar.js', () => ({
+  useContasPagasNoDia: vi.fn(() => ({ contas: [], erro: false })), useCategoriasDoPagar: () => ({ categorias: [], pronta: true, erro: false }),
+}));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => {
   const nada = () => ({ titulos: [], erro: false });
   return {

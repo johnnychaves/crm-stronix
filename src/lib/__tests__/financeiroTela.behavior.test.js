@@ -12,6 +12,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null, criados: [], doCartao: [] }));
+vi.mock('../../hooks/useContasPagar.js', () => ({
+  useContasPagasNoDia: vi.fn(() => ({ contas: [], erro: false })), useCategoriasDoPagar: () => ({ categorias: [], pronta: true, erro: false }),
+}));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
   useTitulosVencidos: vi.fn(() => ({ titulos: s.vencidas, erro: s.erro })),
   useTitulosAbertosEntre: vi.fn(() => ({ titulos: s.periodo, erro: false })),
@@ -47,6 +50,7 @@ vi.mock('../../modals/RenegociarModal.jsx', async () => ({ RenegociarModal: awai
 vi.mock('../../modals/CartaoDoAlunoModal.jsx', async () => ({ CartaoDoAlunoModal: await janela('cartao')() }));
 vi.mock('../../modals/NovaCobrancaModal.jsx', async () => ({ NovaCobrancaModal: await janela('nova')() }));
 
+const { useContasPagasNoDia } = await import('../../hooks/useContasPagar.js');
 const hooks = await import('../../hooks/useTitulosFinanceiro.js');
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
 const { LeadProfileContext } = await import('../../contexts/LeadProfileContext.jsx');
@@ -261,6 +265,16 @@ describe('tela Financeiro', () => {
     const chamadas = hooks.useTitulosPagosNoDia.mock.calls.map((c) => c[0]);
     expect(chamadas.some((c) => c.dia === '2026-11-30' && c.active === true)).toBe(true);
     expect(texto()).toContain('30/11/2026');
+    // O gestor vê o Contas a pagar, então o que saiu é lido no mesmo dia.
+    expect(useContasPagasNoDia.mock.calls.at(-1)[0]).toMatchObject({ dia: '2026-11-30', active: true });
+    expect(texto()).toContain('Saldo das contas lançadas');
+  });
+
+  it('sem ver o Contas a pagar, o Caixa é só dos recebimentos e nada do que saiu é lido', async () => {
+    await montar('/acad/financeiro/caixa', { aba: 'caixa', appUser: { ...GESTOR, id: 'c', role: 'consultant', authUid: 'uc' } });
+    expect(useContasPagasNoDia.mock.calls.every((c) => !c[0].active)).toBe(true);
+    expect(texto()).not.toContain('Saídas');
+    expect(texto()).not.toContain('Saldo');
   });
 
   it('a linha da A receber que some depois de gravar leva o foco ao painel da aba, e não ao body', async () => {

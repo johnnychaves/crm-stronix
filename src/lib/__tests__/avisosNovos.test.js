@@ -2,7 +2,7 @@
 // a parcela vencida e a meta batida. Quem recebe cada uma, o id estável, a
 // parcela que some depois de paga ou cancelada e a meta que só avisa batida.
 import { describe, it, expect } from 'vitest';
-import { aniversarios, idAniversario, idMeta, idParcela, idVendaTrocada, metasBatidas, parcelasAVencer, parcelasVencidas, tituloDaMetaBatida, vendasTrocadas } from '../inicio/avisosNovos.js';
+import { aniversarios, contasParaPagar, idAniversario, idMeta, idParcela, idVendaTrocada, metasBatidas, parcelasAVencer, parcelasVencidas, tituloDaMetaBatida, vendasTrocadas } from '../inicio/avisosNovos.js';
 import { medirMetas } from '../metas/medir.js';
 import { birthMonthDayOf, planBirthMonthDay } from '../aniversario.js';
 import { normalizeContracts } from '../operacional/base.js';
@@ -236,5 +236,21 @@ describe('a venda registrada para outra pessoa', () => {
     expect(feed.vendasTrocadas.map((v) => [v.id, v.unread])).toEqual([['venda-trocada:k1', true]]);
     expect(feed.idsNovos).toEqual(['venda-trocada:k1']);
     expect(feed.unreadCount).toBe(1);
+  });
+});
+
+describe('contasParaPagar', () => {
+  const conta = (id, vencimento, extra) => ({ id, descricao: `Conta ${id}`, vencimento, valorCentavos: 100, status: 'aberto', ...extra });
+  it('separa as atrasadas das de hoje, e a paga, a cancelada e a de amanhã ficam fora', () => {
+    const { contasAtrasadas, contasDeHoje } = contasParaPagar({
+      contas: [
+        conta('hoje', '2026-11-30'), conta('velha', '2026-11-10', { parcela: { n: 2, de: 3 } }), conta('velhinha', '2026-10-01'),
+        conta('amanha', '2026-12-01'), conta('paga', '2026-11-10', { status: 'pago' }), conta('fora', '2026-11-30', { status: 'cancelado' }),
+      ],
+      hoje: '2026-11-30',
+    });
+    expect(contasAtrasadas.map((c) => c.id)).toEqual(['pagar-atrasada:velhinha', 'pagar-atrasada:velha']);
+    expect(contasDeHoje.map((c) => [c.id, c.contaId, c.nome])).toEqual([['pagar-hoje:hoje', 'hoje', 'Conta hoje']]);
+    expect(contasParaPagar({ contas: null, hoje: '2026-11-30' })).toEqual({ contasAtrasadas: [], contasDeHoje: [] });
   });
 });

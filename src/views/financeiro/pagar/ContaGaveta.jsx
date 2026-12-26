@@ -11,8 +11,10 @@ import { plural, diaValido } from '../../../lib/financeiro/telaFinanceiro.js';
 import { LIMITES_DA_CONTA, contaVazia, mesDoDia, mesPorExtenso, problemaDaConta, rascunhoDaConta, resumoDaConta, rotuloDaParcela } from '../../../lib/contasPagar/contas.js';
 import { mesMais, problemaDoModelo, rascunhoDoModelo, valeAPartirDe } from '../../../lib/contasPagar/recorrentes.js';
 import { editarConta, lancarConta } from '../../../lib/contasPagar/contasWrites.js';
+import { anexarOuAvisar } from '../../../lib/contasPagar/anexosWrites.js';
 import { editarModelo } from '../../../lib/contasPagar/cadastrosWrites.js';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_FANTASMA } from '../estilos.js';
+import { CampoDoArquivo } from './Anexos.jsx';
 import { CampoDoFornecedor, CampoDoValor, Gaveta, Grupo, Lista } from './partesDaGaveta.jsx';
 import { CAMPO, useGravar } from './useGravar.js';
 
@@ -53,6 +55,7 @@ const rascunhoInicial = ({ conta, modelo, vencimento, repete }) => {
 export function ContaGaveta({ db, appUser, hoje, conta = null, modelo = null, vencimento = '', repete = 'uma', fornecedores = null, categorias, podePagar = false, onPagar, onClose }) {
   const toast = useToast();
   const [r, setR] = useState(() => rascunhoInicial({ conta, modelo, vencimento, repete }));
+  const [arquivo, setArquivo] = useState(null);
   const { busy, erro, limparErro, gravar } = useGravar();
   const corpo = useRef(null);
   const base = useId();
@@ -82,6 +85,8 @@ export function ContaGaveta({ db, appUser, hoje, conta = null, modelo = null, ve
       } else {
         const lancadas = await lancarConta({ db, appUser, rascunho: r, fornecedores, hoje });
         toast.success(mensal ? `Conta de todo mês criada, com ${plural(lancadas.length, 'conta lançada', 'contas lançadas')}.` : lancadas.length > 1 ? `${lancadas.length} contas lançadas.` : 'Conta lançada.');
+        // A conta já está gravada: o arquivo que não subiu só avisa.
+        if (arquivo && !mensal) await anexarOuAvisar({ db, appUser, conta: lancadas[0], arquivo, tipo: 'boleto', toast, aviso: 'A conta foi lançada, mas o arquivo não subiu. Abra a conta e anexe de novo.' });
         if (depois === 'pagar') { onPagar(lancadas.slice(0, 1)); return; }
       }
       onClose();
@@ -163,6 +168,7 @@ export function ContaGaveta({ db, appUser, hoje, conta = null, modelo = null, ve
           <Campo id={id('pix')} rotulo="Chave Pix" opcional>
             <input id={id('pix')} value={r.pix} maxLength={LIMITES_DA_CONTA.pix} autoComplete="off" onChange={(e) => muda({ pix: e.target.value })} className={CAMPO} />
           </Campo>
+          {nova && !mensal && <CampoDoArquivo rotulo="Boleto ou nota" opcional arquivo={arquivo} onChange={setArquivo} dica={parcelada ? 'Fica na primeira parcela.' : ''} />}
           <Campo id={id('obs')} rotulo="Observação" opcional>
             <textarea id={id('obs')} rows={3} value={r.obs} maxLength={LIMITES_DA_CONTA.obs} onChange={(e) => muda({ obs: e.target.value })} className={cn(CAMPO, 'h-auto resize-none py-2')} />
           </Campo>

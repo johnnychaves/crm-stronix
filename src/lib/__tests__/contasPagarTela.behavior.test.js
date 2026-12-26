@@ -12,7 +12,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 Element.prototype.scrollIntoView ??= () => {};
 
-const s = vi.hoisted(() => ({ contas: [], modelos: [], fornecedores: [], erro: false }));
+const s = vi.hoisted(() => ({ contas: [], modelos: [], fornecedores: [], erro: false, entrou: [] }));
 vi.mock('../../hooks/useContasPagar.js', async () => {
   const { categoriasDe } = await import('../contasPagar/contas.js');
   const categorias = { categorias: categoriasDe(null), pronta: true, erro: false };
@@ -21,6 +21,7 @@ vi.mock('../../hooks/useContasPagar.js', async () => {
     useContasDoMes: vi.fn(({ mes }) => ler((c) => c.vencimento.startsWith(mes))),
     useContasAbertas: vi.fn(() => ler((c) => c.status === 'aberto')),
     useContasPagasNoMes: vi.fn(({ mes }) => ler((c) => c.pagamento?.data.startsWith(mes))),
+    useContasPagasNoDia: vi.fn(({ dia: d }) => ler((c) => c.pagamento?.data === d)),
     useCategoriasDoPagar: () => categorias,
     useFornecedores: () => ({ fornecedores: s.fornecedores, erro: false }),
     useRecorrentes: () => ({ modelos: s.modelos, erro: false }),
@@ -29,6 +30,7 @@ vi.mock('../../hooks/useContasPagar.js', async () => {
 vi.mock('../contasPagar/contasWrites.js', () => ({
   lancarConta: vi.fn(), editarConta: vi.fn(), pagarContas: vi.fn(), desfazerPagamento: vi.fn(), cancelarContas: vi.fn(),
 }));
+vi.mock('../contasPagar/anexosWrites.js', () => ({ anexarNaConta: vi.fn(), anexarOuAvisar: vi.fn(), tirarAnexo: vi.fn(), abrirAnexo: vi.fn() }));
 vi.mock('../contasPagar/cadastrosWrites.js', async (original) => ({
   ...(await original()),
   editarModelo: vi.fn(), ligarModelo: vi.fn(), salvarFornecedor: vi.fn(), ligarFornecedor: vi.fn(), salvarCategorias: vi.fn(),
@@ -40,11 +42,13 @@ vi.mock('../../hooks/useTitulosFinanceiro.js', () => {
     useTitulosCriadosEntre: vi.fn(nada), useTitulosComLink: vi.fn(nada), useTitulosDosContratos: vi.fn(nada),
   };
 });
+vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: vi.fn(({ active }) => (active ? s.entrou : null)) }));
 vi.mock('../../hooks/useLeadsPorId.js', () => ({ useLeadsPorId: vi.fn(() => new Map()) }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date(Date.UTC(2027, 0, 12, 15, 0)), useFrozenWhileIdle: (n) => n }));
 vi.mock('../../modals/CartaoDoAlunoModal.jsx', () => ({ CartaoDoAlunoModal: () => null }));
 
 const w = await import('../contasPagar/contasWrites.js');
+const arq = await import('../contasPagar/anexosWrites.js');
 const cad = await import('../contasPagar/cadastrosWrites.js');
 const { ACTIONS } = await import('../acesso.js');
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
@@ -78,7 +82,7 @@ async function montar({ url = '', appUser = GESTOR } = {}) {
   await desenhar();
 }
 beforeEach(() => {
-  Object.assign(s, { contas: [LUZ, ALUGUEL, parcela(1, '2027-01-15'), parcela(2, '2027-02-15'), parcela(3, '2027-03-15'), PAGA], modelos: [MENSAL], fornecedores: [CIA], erro: false });
+  Object.assign(s, { contas: [LUZ, ALUGUEL, parcela(1, '2027-01-15'), parcela(2, '2027-02-15'), parcela(3, '2027-03-15'), PAGA], modelos: [MENSAL], fornecedores: [CIA], erro: false, entrou: [] });
   w.lancarConta.mockImplementation(async ({ rascunho }) => [conta('nova', rascunho.descricao, rascunho.vencimento, 15000)]);
 });
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
@@ -100,13 +104,21 @@ const titulos = () => [...document.querySelectorAll('h3')].filter((x) => !x.clos
 const marcar = (descricao) => clicar(document.querySelector(`[role="checkbox"][aria-label="Marcar ${descricao}"]`));
 const escolha = (t) => [...janela().querySelectorAll('[role="radio"], button')].find((b) => nome(b) === t || b.textContent.trim() === t);
 
+const BOLETO = { id: 'a1', tipo: 'boleto', nome: 'aluguel.pdf', path: 'tenants/acad/pagar/aluguel/a1.pdf', contentType: 'application/pdf' };
+const pdf = (nomeDoPdf = 'conta.pdf', tipo = 'application/pdf') => new File(['%PDF'], nomeDoPdf, { type: tipo });
+const escolherArquivo = (arquivo) => act(async () => {
+  const campo = janela().querySelector('input[type="file"]');
+  Object.defineProperty(campo, 'files', { value: [arquivo], configurable: true });
+  campo.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
 describe('Contas a pagar', () => {
   it('abre nos números, no calendário do mês e no que pede atenção', async () => {
     await montar();
     expect(document.querySelector('h2').textContent).toBe('Contas a pagar');
     // 7 dias contando hoje: o aluguel e a primeira parcela da esteira.
     for (const t of ['R$ 12.500,00', 'R$ 840,00', 'R$ 310,00']) expect(texto()).toContain(t);
-    expect(titulos()).toEqual(['Atrasadas', 'Próximos 7 dias']);
+    expect(titulos()).toEqual(['Atrasadas', 'Próximos 7 dias', 'janeiro em resumo']);
     expect(document.querySelectorAll('[data-dia]')).toHaveLength(31);
     expect(dia(HOJE).getAttribute('aria-label')).toContain('hoje');
     expect(botao('Consultor')).toBeNull();
@@ -263,11 +275,82 @@ describe('Contas a pagar', () => {
     expect([...janela().querySelectorAll('[role="tab"]')].map((a) => a.textContent)).toEqual(['Todo mês', 'Fornecedores']);
   });
 
+  it('o arquivo se anexa, abre e se tira pela conta', async () => {
+    s.contas = [{ ...ALUGUEL, anexos: [BOLETO] }];
+    await montar();
+    await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Aluguel')));
+    await clicar(botao('Boleto ou contaaluguel.pdf'));
+    expect(arq.abrirAnexo.mock.calls[0][0]).toMatchObject({ conta: { id: 'aluguel' }, anexo: { id: 'a1' } });
+    await clicar(botao('Anexar arquivo'));
+    expect(botao('Anexar', janela()).disabled || botao('Anexar', janela()).getAttribute('aria-disabled') === 'true').toBe(true);
+    await escolherArquivo(pdf('planilha.xls', 'application/vnd.ms-excel'));
+    expect(limpo(janela())).toContain('PDF');
+    expect(limpo(janela())).not.toContain('planilha.xls');
+    await escolherArquivo(pdf());
+    await clicar(escolha('Nota fiscal'));
+    await clicar(botao('Anexar', janela()));
+    expect(arq.anexarNaConta.mock.calls[0][0]).toMatchObject({ conta: { id: 'aluguel' }, tipo: 'nota', arquivo: { name: 'conta.pdf' } });
+    await clicar(botao('Tirar Boleto ou conta'));
+    await clicar(botao('Tirar arquivo', janela()));
+    expect(arq.tirarAnexo.mock.calls[0][0]).toMatchObject({ conta: { id: 'aluguel' }, anexo: { id: 'a1' } });
+  });
+
+  it('quem só vê abre o arquivo, e não anexa nem tira', async () => {
+    s.contas = [{ ...ALUGUEL, anexos: [BOLETO] }];
+    await montar({ appUser: comPerfil(ACTIONS.PAGAR_VER) });
+    await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Aluguel')));
+    expect(botao('Boleto ou contaaluguel.pdf')).not.toBeNull();
+    expect(botao('Anexar arquivo')).toBeNull();
+    expect(botao('Tirar Boleto ou conta')).toBeNull();
+  });
+
+  it('o comprovante escolhido no pagamento sobe depois de a conta ser paga', async () => {
+    await montar();
+    await clicar(botao('Pagar Luz'));
+    await clicar(escolha('Pix'));
+    await escolherArquivo(pdf('pix.pdf'));
+    await clicar(botao('Confirmar R$', janela()));
+    expect(arq.anexarOuAvisar.mock.calls[0][0]).toMatchObject({ conta: { id: 'luz' }, tipo: 'comprovante', arquivo: { name: 'pix.pdf' } });
+    expect(w.pagarContas.mock.invocationCallOrder[0]).toBeLessThan(arq.anexarOuAvisar.mock.invocationCallOrder[0]);
+  });
+
   it('a leitura que falhou avisa, e nunca mostra zero', async () => {
     s.erro = true;
+    s.entrou = null;
     await montar();
     expect(document.querySelector('[role="alert"]').textContent).toContain('Não deu para ler as contas a pagar');
     expect(texto()).not.toContain('R$ 0,00');
     expect(texto()).not.toContain('Nenhuma conta lançada');
+  });
+
+  const resumo = () => document.querySelector('[aria-label="O mês em resumo"]');
+  const recebida = (id, valorCentavos, extra) => ({ id, leadId: 'l', status: 'pago', valorCentavos, recebimento: { valorCentavos, forma: 'Pix', data: '2027-01-10', taxaCentavos: 0, ...extra } });
+
+  it('o resumo do mês desconta a taxa do que entrou e as contas pagas', async () => {
+    s.entrou = [recebida('t1', 100000, { taxaCentavos: 3000, forma: 'Cartão de crédito' }), recebida('t2', 50000)];
+    await montar();
+    const t = limpo(resumo());
+    expect(t).toContain('janeiro em resumo');
+    expect(t).toContain('já sem a taxa do cartãoR$ 1.470,00');
+    expect(t).toContain('contas pagasR$ 310,00');
+    expect(t).toContain('Saldo das contas lançadasR$ 1.160,00');
+    expect(t).toContain('Não é o lucro nem o saldo do banco');
+  });
+
+  it('sem uma das pontas o saldo é um traço, nunca zero', async () => {
+    s.entrou = null;
+    await montar();
+    expect(limpo(resumo())).toContain('Saldo das contas lançadas—');
+    expect(limpo(resumo())).not.toContain('R$ 0,00');
+  });
+
+  it('quem vê só os seus recebimentos, e o mês que não começou, não têm resumo', async () => {
+    const so = comPerfil(ACTIONS.PAGAR_VER);
+    await montar({ appUser: { ...so, acesso: { ...so.acesso, alcance: { financeiro: 'meu' } } } });
+    expect(resumo()).toBeNull();
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar({ url: '?mes=2027-02' });
+    expect(resumo()).toBeNull();
   });
 });

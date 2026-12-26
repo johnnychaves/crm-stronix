@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useContasAbertas, useContasDoMes, useContasPagasNoMes, useFornecedores, useRecorrentes } from '../../../hooks/useContasPagar.js';
 import { cn } from '../../../lib/utils.js';
+import { donoFiltro } from '../../../lib/acesso.js';
 import { brl, plural } from '../../../lib/financeiro/telaFinanceiro.js';
 import {
   DIAS_A_FRENTE, FILTROS_DE_SITUACAO, atrasadasDe, diaPorExtenso, diasComContas, filtrarContas,
@@ -17,7 +18,9 @@ import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_FANTASMA, CARTAO } from '../estilos.
 import { CalendarioDasContas } from './CalendarioDasContas.jsx';
 import { LinhaDaConta } from './LinhaDaConta.jsx';
 import { ContaGaveta } from './ContaGaveta.jsx';
+import { MesEmResumo } from './MesEmResumo.jsx';
 import { CadastrosGaveta } from './CadastrosGaveta.jsx';
+import { AnexarModal, TirarAnexoModal } from './Anexos.jsx';
 import { CancelarContaModal, ConfirmarValorModal, DesfazerPagamentoModal, PagarContaModal } from './JanelasDaConta.jsx';
 
 const contas = (n) => plural(n, 'conta', 'contas');
@@ -66,6 +69,8 @@ function Janela({ janela, abertas, fornecedores, recorrentes, categorias, hoje, 
   if (janela.tipo === 'pagar') return <PagarContaModal {...comum} contas={janela.contas} hoje={hoje} onPagas={onPagas} />;
   if (janela.tipo === 'cancelar') return <CancelarContaModal {...comum} conta={janela.conta} proximas={proximasDoGrupo(abertas || [], janela.conta)} />;
   if (janela.tipo === 'desfazer') return <DesfazerPagamentoModal {...comum} conta={janela.conta} />;
+  if (janela.tipo === 'anexar') return <AnexarModal {...comum} conta={janela.conta} />;
+  if (janela.tipo === 'tirar-anexo') return <TirarAnexoModal {...comum} conta={janela.conta} anexo={janela.anexo} />;
   return null;
 }
 
@@ -152,6 +157,10 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ca
   // A academia que ainda não lançou nada vê por onde começar.
   const semNada = abertasQ.contas?.length === 0 && mesQ.contas?.length === 0 && pagasQ.contas?.length === 0 && mes === hoje.slice(0, 7);
 
+  // O resumo pede todos os recebimentos do mês: quem vê só os seus não o tem, e o
+  // mês que não começou não tem o que resumir.
+  const comResumo = !donoFiltro(appUser, 'financeiro') && mes <= hoje.slice(0, 7);
+
   return (
     <div className="flex flex-col gap-5">
       <FaixaFinanceiro
@@ -166,13 +175,13 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ca
           Não deu para ler as contas a pagar. Recarregue a página.
         </p>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
         <div className={CARTAO}>
           {mesQ.erro ? <div className="px-5"><Aviso erro>Sem as contas deste mês.</Aviso></div> : (
             <CalendarioDasContas mes={mes} porDia={dias} hoje={hoje} escolhido={dia} onEscolher={escolherDia} />
           )}
         </div>
-        <div ref={painelRef} className="flex scroll-mt-4 flex-col gap-3 lg:sticky lg:top-24">
+        <div ref={painelRef} className="flex scroll-mt-4 flex-col gap-3 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {marcadas.length > 0 && pode.pagar && (
             <div className={cn(CARTAO, 'flex flex-wrap items-center justify-between gap-3 px-5 py-3')}>
               <span role="status" className="text-[13.5px]">{plural(marcadas.length, 'conta marcada', 'contas marcadas')} · <b className="num">{brl(somaDasContas(marcadas))}</b></span>
@@ -192,6 +201,8 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ca
             ) : painel}
           </div>
         </div>
+        {/* No celular vem depois da lista; no computador, embaixo do calendário. */}
+        {comResumo && <div className="lg:col-start-1 lg:row-start-2"><MesEmResumo db={db} mes={mes} pagas={pagasQ.contas} active={active} /></div>}
       </div>
       {janela && (
         <Janela key={janela.n} janela={janela} abertas={abertasQ.contas} fornecedores={fornecedores} recorrentes={recorrentes} categorias={categorias} hoje={hoje} db={db} appUser={appUser} pode={pode} onJanela={onJanela} onPagas={desmarcar} onFechar={onFechar} />

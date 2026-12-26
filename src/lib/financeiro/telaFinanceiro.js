@@ -28,6 +28,7 @@ export const ddmmaaaa = (dia) => (diaValido(dia) ? `${ddmm(dia)}/${dia.slice(0, 
 // dd/mm no ano de hoje, dd/mm/aaaa nos outros ("venceu 10/11" e "venceu 10/11/2025").
 export const diaCurto = (dia, hoje) => (diaValido(dia) && diaValido(hoje) && dia.slice(0, 4) !== hoje.slice(0, 4) ? ddmmaaaa(dia) : ddmm(dia));
 export const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
+export const reaisComSinal = (centavos) => `${centavos < 0 ? '− ' : ''}${brl(Math.abs(centavos))}`;
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 // ---- O período da aba A receber ----

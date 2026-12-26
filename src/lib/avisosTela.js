@@ -3,6 +3,7 @@
 //
 // A ordem é a que o Johnny pediu em 24/12/2026: parcelas a vencer, parcelas
 // vencidas, indicações, transferência de carteira e, por fim, os outros avisos.
+// As contas a pagar entraram em 26/12, depois da transferência.
 // As parcelas viram duas pilhas (uma linha com o total, que abre a lista), para
 // 40 vencidas não esconderem a indicação que acabou de chegar.
 
@@ -48,7 +49,7 @@ function pilha({ tipo, parcelas, titulo, texto, href, acao, hoje }) {
     href: href || (parcelas.length === 1 ? parcelas[0].href : null),
     hrefDaLista: href,
     itens: parcelas.map((p) => ({
-      id: p.id, nome: p.nome, detalhe: `${p.rotulo}, ${vencimentoTexto(p.vencimento, hoje)}`,
+      id: p.id, nome: p.nome, detalhe: [p.rotulo, vencimentoTexto(p.vencimento, hoje)].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()),
       valor: fmtBRL((p.valorCentavos || 0) / 100), href: p.href,
     })),
   };
@@ -89,6 +90,20 @@ function pilhasDasParcelas({ aVencer, parcelas }, { appUser, tenantId, hoje }) {
   return pilhas;
 }
 
+// As contas a pagar, só para quem as vê. A que é uma só diz qual é no título.
+function pilhasDasContas({ contasAtrasadas, contasDeHoje }, { tenantId, hoje }) {
+  const base = { hoje, href: hrefFor(tenantId, 'financeiro', { sub: 'pagar' }), acao: 'Ver em Contas a pagar' };
+  const de = (tipo, contas, um, varias) => (contas.length ? [pilha({
+    ...base, tipo, parcelas: contas,
+    titulo: contas.length === 1 ? `${um}: ${contas[0].nome}` : `${contas.length} ${varias}`,
+    texto: `${reais(contas)} para pagar`,
+  })] : []);
+  return [
+    ...de('pagar-atrasada', contasAtrasadas, 'Conta atrasada', 'contas atrasadas'),
+    ...de('pagar-hoje', contasDeHoje, 'Vence hoje', 'contas vencem hoje'),
+  ];
+}
+
 const indicacaoTexto = (r) => [
   r.referredByName ? `Indicação de ${r.referredByName}` : 'Chegou pelo link de indicação',
   r.modalidade,
@@ -111,6 +126,7 @@ export function gruposDosAvisos(feed, ctx) {
     { id: 'parcelas', titulo: 'Parcelas', itens: pilhasDasParcelas(feed, ctx) },
     { id: 'indicacoes', titulo: 'Indicações', itens: feed.referrals.map((r) => ({ key: `r-${r.id}`, tipo: 'indicacao', titulo: r.name, texto: indicacaoTexto(r), at: r.at, nova: r.unread, leadId: r.id })) },
     { id: 'transferencias', titulo: 'Transferência de carteira', itens: feed.handoffs.map(transferencia) },
+    { id: 'contas', titulo: 'Contas a pagar', itens: pilhasDasContas(feed, ctx) },
     { id: 'outros', titulo: 'Outros avisos', itens: outros },
   ].filter((g) => g.itens.length > 0);
 }

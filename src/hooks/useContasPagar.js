@@ -1,5 +1,5 @@
 // As leituras do Contas a pagar, ao vivo e só com a tela aberta: as contas que
-// vencem no mês, as em aberto de qualquer mês e as pagas no mês, os
+// vencem no mês, as em aberto de qualquer mês, as pagas no mês ou no dia, os
 // fornecedores, as que se repetem e as categorias. Só usam o índice automático
 // de um campo. `active` é o portão de ociosidade do App.
 import { useEffect, useMemo, useState } from 'react';
@@ -29,6 +29,7 @@ const doMes = (campo, mes) => (mes ? [[campo, '>=', `${mes}-01`], [campo, '<=', 
 
 export const useContasDoMes = ({ db, mes, active = true }) => useAoVivo(db, doMes('vencimento', mes), active);
 export const useContasAbertas = ({ db, active = true }) => useAoVivo(db, [['status', '==', STATUS_CONTA.ABERTO]], active);
+export const useContasPagasNoDia = ({ db, dia, active = true }) => useAoVivo(db, dia ? [['pagamento.data', '==', dia]] : null, active);
 export const useContasPagasNoMes = ({ db, mes, active = true }) => useAoVivo(db, doMes('pagamento.data', mes), active);
 
 const TODOS = [];

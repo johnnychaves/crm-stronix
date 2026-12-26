@@ -9,6 +9,9 @@
 //     ou cancelada.
 //   - Parcela a vencer: a mesma regra, com o vencimento de hoje até daqui a
 //     DIAS_A_VENCER dias (Johnny, 24/12/2026).
+//   - Contas a pagar (spec 2026-12-03): a conta em aberto que vence hoje e a que
+//     já passou do vencimento, só para quem vê as contas. São da academia
+//     inteira: não têm dono.
 //   - Meta batida: meta do mês que passou do alvo. O consultor recebe também a
 //     parte dele batida, com um id próprio (`:parte`). Com níveis (spec
 //     2026-11-29-niveis-de-meta, seção 3), um aviso por nível alcançado: o da
@@ -26,6 +29,7 @@ import { birthIsoOf } from '../aniversario.js';
 import { getSafeDateOrNull } from '../dates.js';
 import { avisoDaCatraca } from '../catracaIntegration.js';
 import { somarDias } from '../financeiro/telaFinanceiro.js';
+import { atrasadasDe, estaAberta, ordenarContas, rotuloDaParcela } from '../contasPagar/contas.js';
 
 export const idParcela = (tituloId) => `parcela:${tituloId}`;
 // Id próprio: a parcela já lida como "a vencer" volta como aviso novo quando vence.
@@ -110,6 +114,24 @@ export const parcelasAVencer = (dados) => {
   const ate = limiteAVencer(dados.hoje);
   return parcelasDe(dados, (v) => v >= dados.hoje && v <= ate, idAVencer).sort(porVencimento);
 };
+
+// As contas da academia que vencem hoje e as atrasadas, a mais antiga primeiro.
+// Ids próprios, pela mesma razão das parcelas: lida hoje, a conta que ninguém
+// pagou volta amanhã como atrasada.
+export function contasParaPagar({ contas, hoje }) {
+  const aviso = (id) => (c) => ({
+    id: `${id}:${c.id}`,
+    contaId: c.id,
+    nome: c.descricao,
+    rotulo: rotuloDaParcela(c),
+    valorCentavos: c.valorCentavos,
+    vencimento: c.vencimento,
+  });
+  return {
+    contasAtrasadas: atrasadasDe(contas, hoje).map(aviso('pagar-atrasada')),
+    contasDeHoje: ordenarContas((contas || []).filter((c) => estaAberta(c) && c.vencimento === hoje)).map(aviso('pagar-hoje')),
+  };
+}
 
 // O dia do mês em que o acumulado passou do alvo, quando há acumulado por dia.
 function diaQueBateu(feitoPorDia, alvo, mes) {

@@ -1085,7 +1085,7 @@ service cloud.firestore {
     // pagamento. A conta nasce em aberto e só muda por esses caminhos; ninguém
     // apaga. A que nasce de um modelo de todo mês tem o id do modelo e do mês, para
     // nunca nascer duas vezes, e é a única que pode ter valor estimado. Os
-    // anexos nascem vazios: quem os usa é a próxima parte.
+    // anexos nascem vazios: o arquivo sobe com a conta já lançada, um por vez.
     match /artifacts/{appId}/public/data/stronix_contas_pagar/{contaId} {
       function daAcademia() {
         return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
@@ -1192,6 +1192,26 @@ service cloud.firestore {
           && texto(request.resource.data.cancelamento.motivo, 200)
           && request.resource.data.cancelamento.em == request.time;
       }
+      // Um arquivo a mais ou um a menos, e mais nada na conta. O caminho fica
+      // sempre dentro da pasta da própria conta no Storage.
+      function anexosOk(antes, agora) {
+        return pode(appId, ['pagar.lancar', 'pagar.pagar'])
+          && resource.data.status != 'cancelado'
+          && agora is list && agora.size() <= 10
+          && (agora.size() > antes.size()
+            ? (agora.size() == antes.size() + 1 && agora.hasAll(antes) && anexoOk(agora[agora.size() - 1]))
+            : (agora.size() == antes.size() - 1 && antes.hasAll(agora)));
+      }
+      function anexoOk(a) {
+        return a.keys().hasOnly(['id', 'tipo', 'nome', 'path', 'contentType', 'tamanho', 'porId', 'porNome', 'em'])
+          && a.keys().hasAll(['id', 'tipo', 'nome', 'path', 'contentType', 'tamanho', 'porId', 'porNome', 'em'])
+          && a.tipo in ['boleto', 'nota', 'comprovante']
+          && texto(a.nome, 120)
+          && a.path.matches('tenants/' + appId + '/pagar/' + contaId + '/[a-f0-9-]{36}[.](pdf|jpg|png)')
+          && a.contentType in ['application/pdf', 'image/jpeg', 'image/png']
+          && a.tamanho is int && a.tamanho > 0 && a.tamanho <= 10485760
+          && a.em is string;
+      }
       allow read: if pode(appId, ['pagar.ver']) && daAcademia();
       allow create: if pode(appId, ['pagar.lancar']) && daAcademia()
         && request.resource.data.keys().hasOnly(['tenantId', 'descricao', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'fornecedorId', 'valorEstimado', 'status', 'parcela', 'grupoId', 'recorrenciaId', 'anexos', 'origem', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
@@ -1207,7 +1227,9 @@ service cloud.firestore {
       // limite de contas que o Firestore aceita numa regra.
       allow update: if daAcademia()
         && (request.resource.data.status == resource.data.status
-          ? contaEditada()
+          ? (mudou().hasOnly(['anexos'])
+            ? anexosOk(resource.data.anexos, request.resource.data.anexos)
+            : contaEditada())
           : (contaPaga() || pagamentoDesfeito() || contaCancelada()));
       allow delete: if false;
     }

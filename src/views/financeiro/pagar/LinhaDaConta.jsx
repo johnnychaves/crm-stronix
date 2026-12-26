@@ -10,6 +10,7 @@ import { SITUACOES, estaAberta, estaPaga, mesDoDia, mesPorExtenso, nomeDaCategor
 import { ehRecorrente } from '../../../lib/contasPagar/recorrentes.js';
 import { BOTAO_PEQUENO } from '../estilos.js';
 import { Selo } from '../payPartes.jsx';
+import { AnexosDaConta } from './Anexos.jsx';
 
 const primeiroNome = (nome) => String(nome || '').split(' ')[0];
 
@@ -69,6 +70,7 @@ function Detalhes({ conta, pode, onAcao }) {
       {conta.codigoBarras && <Codigo nome="Código de barras" valor={conta.codigoBarras} />}
       {conta.pix && <Codigo nome="Chave Pix" valor={conta.pix} />}
       {conta.valorEstimado && estaAberta(conta) && <p className="text-muted-foreground">O valor é uma estimativa. Confirme quando a conta chegar.</p>}
+      <AnexosDaConta conta={conta} pode={pode} onAcao={onAcao} />
       {(editar || cancelar || desfazer) && (
         <div className="flex flex-wrap gap-2">
           {confirmar && <button type="button" onClick={() => onAcao({ tipo: 'confirmar', conta })} className={BOTAO_PEQUENO}>Confirmar o valor</button>}

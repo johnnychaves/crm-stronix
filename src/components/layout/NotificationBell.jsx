@@ -18,14 +18,14 @@ const SINO_ID = 'sino-avisos';
 export function NotificationBell({ appUser, tenantId, leads, handoffLeads, cancelamentos, avisosNovos = {}, parcelasProntas = false, seenIds, lastSeenReferralsAt, onMarkAllSeen }) {
   const [open, setOpen] = useState(false);
   const tituloRef = useRef(null);
-  const { hoje, aVencer, parcelas, metasBatidas, aniversarios, vendasTrocadas, catraca } = avisosNovos;
+  const { hoje, aVencer, parcelas, contasAtrasadas, contasDeHoje, metasBatidas, aniversarios, vendasTrocadas, catraca } = avisosNovos;
 
   const feed = useMemo(
     () => buildNotificationFeed({
       appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, now: new Date(),
-      aVencer, parcelas, metasBatidas, aniversarios, vendasTrocadas, catraca,
+      aVencer, parcelas, contasAtrasadas, contasDeHoje, metasBatidas, aniversarios, vendasTrocadas, catraca,
     }),
-    [appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, aVencer, parcelas, metasBatidas, aniversarios, vendasTrocadas, catraca]
+    [appUser, leads, handoffLeads, cancelamentos, seenIds, lastSeenReferralsAt, aVencer, parcelas, contasAtrasadas, contasDeHoje, metasBatidas, aniversarios, vendasTrocadas, catraca]
   );
   const grupos = useMemo(() => gruposDosAvisos(feed, { appUser, tenantId, hoje }), [feed, appUser, tenantId, hoje]);
   const { banners, fechar } = usePopupAvisos({ feed, aVencer, parcelas, hoje, prontas: parcelasProntas, quem: `${tenantId}:${appUser?.id}` });
