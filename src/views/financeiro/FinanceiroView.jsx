@@ -39,7 +39,7 @@ import { PERIODO_DAS_VENDAS, janelaVendas, vendasDoPeriodo } from '../../lib/fin
 import { screenParamsQuery } from '../../lib/screenParams.js';
 import { donoFiltro, isSeller } from '../../lib/acesso.js';
 import { abaDoFinanceiro, ligadosDoFinanceiro, secaoDaAba } from '../../lib/financeiro/menuFinanceiro.js';
-import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
+import { acoesDoFinanceiro, acoesDoPagar } from '../../lib/financeiro/permissoes.js';
 import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
 import { LIMITE_LISTA, PERIODO_PADRAO, assinaturaDasListas, cortarGrupos, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
@@ -60,6 +60,8 @@ import { PayResumoAba } from './PayResumoAba.jsx';
 import { PayPagamentosAba } from './PayPagamentosAba.jsx';
 import { PayRepassesAba } from './PayRepassesAba.jsx';
 import { FitAba } from './FitAba.jsx';
+import { PagarAba } from './pagar/PagarAba.jsx';
+import { BarraDoPagar } from './pagar/BarraDoPagar.jsx';
 import { MarcaDoFit } from '../../components/financeiro/MarcaDoFit.jsx';
 import { ControlesDaConta, MesDoPay } from './ControlesDaConta.jsx';
 import { NotasAba } from './NotasAba.jsx';
@@ -90,6 +92,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // As abas da conta do STRONIX Pay (Resumo, Pagamentos e Repasses), do gestor.
   const naConta = Boolean(secao.daConta?.includes(abaAtual));
   const noFit = abaAtual === 'fit';
+  const noPagar = abaAtual === 'pagar';
   const noReceber = secao.id === 'receber';
   const contratosById = useMemo(() => new Map((contratos || []).map((c) => [c.id, c])), [contratos]);
   const users = useMemo(() => (usersList || []).filter((u) => u?.id && isSeller(u)), [usersList]);
@@ -98,6 +101,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   const ctx = useMemo(() => ({ users, podeResp: true, respPadrao: [], hoje, periodoPadrao }), [users, hoje, periodoPadrao]);
   const [params, setParams] = useScreenParams('financeiro', ctx);
   const { resp, periodoAReceber, de, ate, diaCaixa, mesNotas, filtroNotas, filtroFit } = params;
+  const podePagar = acoesDoPagar(appUser);
   const filtrado = resp.length > 0;
   // O recorte por consultor lê o dono no contrato: sem os contratos, a lista
   // fica em carregando (null) em vez de perder os títulos.
@@ -248,6 +252,18 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
       else painelRef.current?.focus();
     }, 0);
   };
+  // As janelas do Contas a pagar. O "Lançar e pagar" troca uma pela outra, e o
+  // foco volta a quem abriu a primeira.
+  const [janelaPagar, setJanelaPagar] = useState(null);
+  const abrirConta = (j) => {
+    if (!janelaPagar) voltarFoco.current = document.activeElement;
+    contador.current += 1;
+    setJanelaPagar({ ...j, n: contador.current });
+  };
+  const fecharConta = () => {
+    setJanelaPagar(null);
+    fecharAcao(false);
+  };
   useEffect(() => {
     const alvo = vigiar.current;
     if (!alvo) return;
@@ -293,8 +309,16 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
 
   return (
     <div ref={raizRef} className="-m-4 font-sans md:-m-8">
-      <FilterBar title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || secao.texto}>
-        {!dono && !naConta && !noFit && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+      <FilterBar className={noPagar ? 'max-md:static' : undefined} title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || secao.texto}>
+        {!dono && !naConta && !noFit && !noPagar && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+        {noPagar && (
+          <BarraDoPagar
+            params={params}
+            hoje={hoje}
+            onParams={setParams}
+            onNova={podePagar.lancar ? () => abrirConta({ tipo: 'nova', vencimento: params.diaPagar || '' }) : null}
+          />
+        )}
         {noFit && <MesDoPay mes={mesConta} hoje={hoje} onMes={(m) => setParams({ mesNotas: m })} />}
         {naConta && (
           <ControlesDaConta
@@ -433,6 +457,22 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
                 filtro={filtroFit}
                 onFiltro={(f) => setParams({ filtroFit: f })}
                 contratos={contratosProntos ? contratosNorm : null}
+              />
+            </TabsContent>
+          )}
+          {ligados.pagar && (
+            <TabsContent value="pagar" {...SEM_ABAS} ref={noPagar ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
+              <PagarAba
+                db={db}
+                appUser={appUser}
+                active={listenersActive}
+                hoje={hoje}
+                params={params}
+                onParams={setParams}
+                pode={podePagar}
+                janela={janelaPagar}
+                onJanela={abrirConta}
+                onFechar={fecharConta}
               />
             </TabsContent>
           )}

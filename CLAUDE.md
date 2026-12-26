@@ -900,7 +900,7 @@ NFS-e automática pela Focus NFe, só com o Stronix 2.0. Spec `docs/superpowers/
 
 Menu Financeiro (`/<academia>/financeiro`), só com o Stronix 2.0, para gestor e consultor. O professor não abre. Spec em `docs/superpowers/specs/2026-12-01-financeiro-contas-a-receber-design.md`.
 
-- **O menu é um grupo que desliza** (Johnny, 25/12/2026; protótipo aprovado: https://claude.ai/artifact/KU2ivdctT7UK5v8XNAXLzu), com um submenu por assunto: Contas a receber (abas Cobrar e A vencer), Caixa do dia, Vendas, STRONIX Pay (só com o Pay ligado; ver "A tela do STRONIX Pay") e Notas fiscais (só com a emissão já ligada alguma vez). Contas a pagar entra quando existir. O STRONIX Fit é uma aba do STRONIX Pay (Johnny, 25/12/2026: "Coloca o stronix fit dentro do stronix pay"); na academia sem o Pay, ele é um submenu próprio (`dentroDe`, no `menuFinanceiro.js`).
+- **O menu é um grupo que desliza** (Johnny, 25/12/2026; protótipo aprovado: https://claude.ai/artifact/KU2ivdctT7UK5v8XNAXLzu), com um submenu por assunto: Contas a receber (abas Cobrar e A vencer), Contas a pagar (ver "Contas a pagar"), Caixa do dia, Vendas, STRONIX Pay (só com o Pay ligado; ver "A tela do STRONIX Pay") e Notas fiscais (só com a emissão já ligada alguma vez). O STRONIX Fit é uma aba do STRONIX Pay (Johnny, 25/12/2026: "Coloca o stronix fit dentro do stronix pay"); na academia sem o Pay, ele é um submenu próprio (`dentroDe`, no `menuFinanceiro.js`).
   - Que submenu cada aba tem mora em `src/lib/financeiro/menuFinanceiro.js` (`SECOES_DO_FINANCEIRO`), puro. Aba nova entra ali e no `FINANCEIRO_SUBS`; o `menuFinanceiro.behavior.test.js` cobra que as duas listas batam. Os endereços são os de antes, e a aba do que está desligado abre a Cobrar.
   - A `FinanceiroView` é uma casca só para todas as seções, com o título e as abas da aberta. **Cada leitura é só da seção que a mostra** (a fila, a semana e a soma da academia não são lidas em Vendas, por exemplo). A Cobrar fica montada escondida em todas, para o Pular sobreviver.
   - Os submenus e os números saem do `useMenuFinanceiro`, montado no App: os clientes em atraso (das vencidas que o sino já lê; só para quem vê a mesma conta na tela, `parcelasSemRecorte`), quem pede atenção no recorrente (dos contratos) e as notas para resolver.
@@ -914,6 +914,19 @@ Menu Financeiro (`/<academia>/financeiro`), só com o Stronix 2.0, para gestor e
 - **Caixa do dia:** setas (a próxima trava em hoje com `aria-disabled`), por forma, total, taxa, líquido, por pessoa e a lista. Só relatório.
 - **Vendas** (`src/lib/financeiro/vendas.js`): abre sempre no dia de hoje (`PERIODO_DAS_VENDAS`; Johnny, 25/12/2026: "As vendas, sempre aparecer do dia como padrão"). Contratos do `soldContracts` do Gerencial (a cancelada depois fica, riscada) e avulsas `origem: 'cobranca'` pelo `criadoEm`, com o pagamento tirado das parcelas (`useTitulosCriadosEntre`). Limites: com "Só os dele", a venda num lead de outra pessoa mostra o pagamento em traço.
 - **Testes:** `menuFinanceiro`, `telaFinanceiro`, `useTitulosFinanceiro`, `useLeadsPorId` e, em jsdom, `financeiroCaixa`, `financeiroCobrar`, `financeiroAReceber`, `financeiroTela`.
+
+## Contas a pagar
+
+As despesas da academia, dentro do Financeiro (`/<academia>/financeiro/contas-a-pagar`, aba `pagar`), só com o Stronix 2.0. Spec: https://claude.ai/artifact/4EXK4yq55vdpKdbomCho47 (quatro partes; Johnny escolheu a tela de calendário em 03/12/2026). Parte 1: lançar, pagar, cancelar e ver no mês. Faltam as contas que se repetem com fornecedores (2), o boleto anexado, a saída no Caixa do dia e os avisos (3) e a comissão do mês fechado (4).
+
+- **A conta** é um documento de `stronix_contas_pagar`: descrição, fornecedor em texto, categoria (`CATEGORIAS`), valor em centavos, vencimento, competência (o mês da despesa), código de barras, Pix e observação. Atrasada não é gravada: é a `aberto` com vencimento antes de hoje. `fornecedorId`, `recorrenciaId`, `valorEstimado` e `anexos` já nascem no documento, vazios, para as próximas partes.
+- **Contas puras** em `src/lib/contasPagar/contas.js`; gravação em `contasWrites.js`, em transação que relê a conta e recusa a que mudou. A parcelada vira uma conta por parcela, com o mesmo `grupoId`.
+- **Pagar** uma ou várias de uma vez, com forma e dia (nunca depois de hoje). Só na de uma conta o valor pago pode ser outro: a diferença vira juros ou desconto. Desfazer guarda o pagamento em `estornos`, com motivo. Cancelar pede motivo e, na parcela, pergunta se leva as próximas. Ninguém apaga.
+- **Permissões** (área Contas a pagar): `pagar.ver`, `pagar.lancar`, `pagar.pagar` e `pagar.cancelar`, todas em `SO_DO_GESTOR`. A aba mora no Financeiro, então quem recebe `pagar.ver` precisa também da tela Financeiro. As regras do Firestore conferem cada passo e que o valor pago fecha com juros e desconto. Publicar antes do merge.
+- **Tela** em `src/views/financeiro/pagar/`: os números, o calendário do mês e a lista ao lado (Atrasadas e Próximos 7 dias ou, com um dia escolhido, as contas dele). No endereço: `mes`, `vence` (o dia), `cat` e `sit`. A leitura que falhou avisa e nunca mostra zero. O número do menu é o das atrasadas mais as de hoje.
+- Leitura em `src/hooks/useContasPagar.js`, de um campo por consulta, sem índice novo.
+- **Limites:** não entra no Caixa do dia nem em resultado do mês, e não paga nada no banco: só registra.
+- Testes: `contasPagar`, `contasPagarRules`, `contasPagarTela.behavior` e `menuFinanceiro.behavior`.
 
 ## STRONIX Pay (link de pagamento da parcela)
 
@@ -1485,7 +1498,7 @@ Proposta com as telas aprovada pelo Johnny em 22/12/2026: https://claude.ai/arti
 
 ### Relatórios do Financeiro
 
-A mesma proposta de 22/12/2026. Recebimentos, Inadimplência e A receber, só na Gestão e só para quem abre a tela Financeiro (`TELA_FINANCEIRO`): sem a permissão o grupo some da lista, o endereço abre a Entrada e nenhuma parcela é lida (`relatoriosGroups` e `relatoriosSection`, terceiro argumento). Não há lucro nem resultado do mês enquanto não existir contas a pagar. As vendas ficam no Gerencial e na aba Vendas do Financeiro.
+A mesma proposta de 22/12/2026. Recebimentos, Inadimplência e A receber, só na Gestão e só para quem abre a tela Financeiro (`TELA_FINANCEIRO`): sem a permissão o grupo some da lista, o endereço abre a Entrada e nenhuma parcela é lida (`relatoriosGroups` e `relatoriosSection`, terceiro argumento). Não há lucro nem resultado do mês: o Contas a pagar ainda não tem todas as despesas. As vendas ficam no Gerencial e na aba Vendas do Financeiro.
 
 - **Contas** puras em `src/lib/relatorios/financeiro/`, com as da tela Financeiro: `totalRecebidoCentavos`, `acrescimoDe` com a configuração da academia, `diasDeAtraso`, `donoDoTitulo` (o consultor é o do contrato; na avulsa, quem lançou). O valor anda em centavos. O dia é o de Brasília.
 - **Leitura** ao vivo pelos `useTitulos*` (`useTitulosPagosEntre` é daqui), presa ao portão, com o cliente de teste fora e, em "Só os dele", só as parcelas da pessoa, com o aviso na tela. Depois, os leads delas por id. Sem índice nem regra nova.

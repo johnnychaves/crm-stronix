@@ -17,7 +17,9 @@ const LABEL = 'mb-2 block text-[13px] font-semibold text-foreground';
 // `proof`: uma linha opcional entre a faixa do lead e o corpo, só para ler
 // (sem role e sem foco). Hoje só o Concluir contato a usa, com a prova do
 // contato pelo Stronizap (Parte B).
-export function PopupShell({ title, lead, context, chip = null, proof = null, busy = false, onClose, hint = '', actions, children }) {
+// `icone`: no lugar das iniciais, quando a janela não é de uma pessoa (a conta a
+// pagar).
+export function PopupShell({ title, icone: Icone = null, lead, context, chip = null, proof = null, busy = false, onClose, hint = '', actions, children }) {
   const contentRef = useRef(null);
   return (
     <Dialog open onOpenChange={(next) => { if (!next && !busy) onClose?.(); }}>
@@ -34,7 +36,7 @@ export function PopupShell({ title, lead, context, chip = null, proof = null, bu
           <DialogTitle className="font-display text-[19px] font-semibold leading-tight tracking-[-0.015em]">{title}</DialogTitle>
         </div>
         <div className="mx-5 mt-3.5 flex items-center gap-3 rounded-[14px] bg-muted px-3 py-2.5">
-          <Avatar name={lead?.name} size={38} />
+          {Icone ? <span aria-hidden="true" className="grid size-[38px] flex-none place-items-center rounded-full bg-muted text-muted-foreground"><Icone className="size-[18px]" /></span> : <Avatar name={lead?.name} size={38} />}
           <DialogDescription asChild>
             <div className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold leading-tight text-foreground">{lead?.name || 'Lead sem nome'}</span>

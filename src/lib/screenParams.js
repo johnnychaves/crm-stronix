@@ -27,6 +27,7 @@ import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
 import { periodoDe, periodoValido } from './carreira/periodo.js';
 import { PERIODO_PADRAO, diaValido, recusaDoIntervalo } from './financeiro/telaFinanceiro.js';
+import { CATEGORIAS, FILTROS_DE_SITUACAO } from './contasPagar/contas.js';
 import { SITUACOES_FIT } from './financeiro/fit.js';
 import { PERIODOS_VENDAS } from './financeiro/vendas.js';
 
@@ -543,6 +544,13 @@ const filtroDoFit = param(
   (raw) => (FILTROS_FIT_NA_URL.includes(raw) ? raw : 'todos'),
   (v) => (FILTROS_FIT_NA_URL.includes(v) ? v : null),
 );
+// As contas a pagar: o dia escolhido no calendário (dentro do mês da tela, que
+// é o mesmo `mes` das notas), a categoria e a situação. Ausente é sem recorte.
+const diaDeVencer = param(
+  'diaPagar',
+  (raw, ctx, ja) => (diaValido(raw) && raw.slice(0, 7) === ja?.mesNotas ? raw : null),
+  (v, ctx, ja) => (diaValido(v) && v.slice(0, 7) === ja?.mesNotas ? v : null),
+);
 function ajustaFinanceiro(valores) {
   return intervaloFinanceiro(valores) ? valores : { ...valores, de: null, ate: null };
 }
@@ -663,6 +671,9 @@ const TABELA = {
     ate: dataDoFinanceiro('ate'),
     dia: diaDoCaixa,
     mes: mesDasNotas,
+    vence: diaDeVencer,
+    cat: umDe('catPagar', CATEGORIAS.map((c) => c.id)),
+    sit: umDe('sitPagar', FILTROS_DE_SITUACAO.map((f) => f.id)),
     notas: filtroDasNotas,
     fit: filtroDoFit,
   },

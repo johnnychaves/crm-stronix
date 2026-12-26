@@ -23,3 +23,12 @@ export const leParcelas = (user) => isSeller(user) || can(user, ACTIONS.TELA_FIN
 // Quem vê a lista de quem assina o STRONIX Fit: só o gestor (Johnny,
 // 25/12/2026), e com o STRONIX Coach ligado, que é quem sabe das assinaturas.
 export const veQuemAssinaOFit = (user) => isGestor(user) && user?.tenantCoach === true;
+
+// O que a pessoa pode fazer no Contas a pagar. Ver é o que abre o submenu.
+export function acoesDoPagar(user) {
+  return {
+    lancar: can(user, ACTIONS.PAGAR_LANCAR),
+    pagar: can(user, ACTIONS.PAGAR_PAGAR),
+    cancelar: can(user, ACTIONS.PAGAR_CANCELAR),
+  };
+}
