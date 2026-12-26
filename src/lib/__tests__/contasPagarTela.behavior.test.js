@@ -29,6 +29,10 @@ vi.mock('../../hooks/useContasPagar.js', async () => {
 vi.mock('../contasPagar/contasWrites.js', () => ({
   lancarConta: vi.fn(), editarConta: vi.fn(), pagarContas: vi.fn(), desfazerPagamento: vi.fn(), cancelarContas: vi.fn(),
 }));
+vi.mock('../contasPagar/cadastrosWrites.js', async (original) => ({
+  ...(await original()),
+  editarModelo: vi.fn(), ligarModelo: vi.fn(), salvarFornecedor: vi.fn(), ligarFornecedor: vi.fn(), salvarCategorias: vi.fn(),
+}));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => {
   const nada = () => ({ titulos: [], erro: false });
   return {
@@ -41,6 +45,7 @@ vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date
 vi.mock('../../modals/CartaoDoAlunoModal.jsx', () => ({ CartaoDoAlunoModal: () => null }));
 
 const w = await import('../contasPagar/contasWrites.js');
+const cad = await import('../contasPagar/cadastrosWrites.js');
 const { ACTIONS } = await import('../acesso.js');
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
 const { LeadProfileContext } = await import('../../contexts/LeadProfileContext.jsx');
@@ -57,6 +62,8 @@ const LUZ = conta('luz', 'Luz', '2027-01-05', 84000, { categoriaId: 'utilidades'
 const ALUGUEL = conta('aluguel', 'Aluguel', HOJE, 1200000);
 const parcela = (n, vencimento) => conta(`e${n}`, 'Esteira', vencimento, 50000, { categoriaId: 'equipamentos', grupoId: 'e1', parcela: { n, de: 3 } });
 const PAGA = conta('agua', 'Água', '2027-01-08', 30000, { categoriaId: 'utilidades', status: 'pago', pagamento: { valorCentavos: 31000, jurosCentavos: 1000, descontoCentavos: 0, forma: 'Pix', data: '2027-01-10', porNome: 'Ana Souza' } });
+const MENSAL = { id: 'm1', descricao: 'Aluguel', categoriaId: 'ocupacao', valorCentavos: 1200000, estimado: false, dia: 12, inicio: '2026-11', fim: null, ativo: true, geradoAte: '2027-02' };
+const CIA = { id: 'f1', nome: 'Companhia de Luz', ativo: true, categoriaId: 'utilidades', pix: 'luz@exemplo.com' };
 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
 let root = null;
@@ -71,7 +78,7 @@ async function montar({ url = '', appUser = GESTOR } = {}) {
   await desenhar();
 }
 beforeEach(() => {
-  Object.assign(s, { contas: [LUZ, ALUGUEL, parcela(1, '2027-01-15'), parcela(2, '2027-02-15'), parcela(3, '2027-03-15'), PAGA], erro: false });
+  Object.assign(s, { contas: [LUZ, ALUGUEL, parcela(1, '2027-01-15'), parcela(2, '2027-02-15'), parcela(3, '2027-03-15'), PAGA], modelos: [MENSAL], fornecedores: [CIA], erro: false });
   w.lancarConta.mockImplementation(async ({ rascunho }) => [conta('nova', rascunho.descricao, rascunho.vencimento, 15000)]);
 });
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
@@ -201,8 +208,59 @@ describe('Contas a pagar', () => {
     await montar({ appUser: comPerfil(ACTIONS.PAGAR_VER) });
     expect(texto()).toContain('Aluguel');
     await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Aluguel')));
-    for (const t of ['Nova conta', 'Pagar', 'Editar', 'Cancelar conta']) expect(botao(t), t).toBeNull();
+    for (const t of ['Nova conta', 'Cadastros', 'Pagar', 'Editar', 'Cancelar conta']) expect(botao(t), t).toBeNull();
     expect(document.querySelector('[role="checkbox"]')).toBeNull();
+  });
+
+  it('a conta de todo mês leva o fornecedor sugerido, com a categoria e o Pix dele', async () => {
+    await montar();
+    await clicar(botao('Nova conta'));
+    await digitar(janela().querySelector('[data-campo="descricao"]'), 'Luz da unidade nova');
+    await clicar(escolha('Todo mês'));
+    const paraQuem = janela().querySelector('input[placeholder^="Imobiliária"]');
+    await act(async () => { paraQuem.focus(); });
+    await digitar(paraQuem, 'comp');
+    await clicar(botao('Companhia de Luz', janela()));
+    await digitar(janela().querySelector('[data-campo="valor"]'), '90000');
+    await digitar(janela().querySelector('[data-campo="vencimento"]'), '2027-01-20');
+    await clicar(botao('Lançar todo mês', janela()));
+    expect(w.lancarConta.mock.calls[0][0].rascunho).toMatchObject({ repete: 'mensal', fornecedorId: 'f1', categoriaId: 'utilidades', pix: 'luz@exemplo.com' });
+  });
+
+  it('a estimada pede o valor da conta que chegou, e a confirmação tira a estimativa', async () => {
+    s.contas = [{ ...LUZ, valorEstimado: true, recorrenciaId: 'm2' }];
+    await montar();
+    await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Luz')));
+    await clicar(botao('Confirmar o valor'));
+    expect(limpo(janela())).toContain('A estimativa era R$ 840,00.');
+    expect(botao('Confirmar', janela()).getAttribute('aria-disabled')).toBe('true');
+    await digitar(janela().querySelector('input[inputmode="numeric"]'), '91234');
+    await clicar(botao('Confirmar', janela()));
+    expect(w.editarConta.mock.calls[0][0]).toMatchObject({ conta: { id: 'luz' }, rascunho: { valor: '912,34', estimado: false } });
+  });
+
+  it('os cadastros desligam a conta de todo mês e mudam o nome da categoria', async () => {
+    await montar();
+    await clicar(botao('Cadastros'));
+    expect(limpo(janela())).toContain('Ligadas, somam R$ 12.000,00 por mês.');
+    await clicar(janela().querySelector('[role="switch"][aria-label="Aluguel: ligado"]'));
+    expect(cad.ligarModelo.mock.calls[0][0]).toMatchObject({ modelo: { id: 'm1' }, ativo: false, hoje: HOJE });
+    const aba = [...janela().querySelectorAll('[role="tab"]')].find((a) => a.textContent === 'Categorias');
+    await act(async () => { aba.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); });
+    await clicar(botao('Editar Pessoal', janela()));
+    // O nome repetido não grava.
+    await digitar(janela().querySelector('form input'), 'Ocupação');
+    await clicar(botao('Salvar', janela()));
+    expect(cad.salvarCategorias).not.toHaveBeenCalled();
+    await digitar(janela().querySelector('form input'), 'Equipe');
+    await clicar(botao('Salvar', janela()));
+    expect(cad.salvarCategorias.mock.calls[0][0].categorias).toContainEqual(expect.objectContaining({ id: 'pessoal', nome: 'Equipe', ativa: true }));
+  });
+
+  it('quem lança sem mexer nas categorias não vê a aba delas', async () => {
+    await montar({ appUser: comPerfil(ACTIONS.PAGAR_VER, ACTIONS.PAGAR_LANCAR) });
+    await clicar(botao('Cadastros'));
+    expect([...janela().querySelectorAll('[role="tab"]')].map((a) => a.textContent)).toEqual(['Todo mês', 'Fornecedores']);
   });
 
   it('a leitura que falhou avisa, e nunca mostra zero', async () => {
