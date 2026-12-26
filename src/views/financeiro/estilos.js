@@ -28,3 +28,12 @@ export const COR_DA_FORMA = Object.freeze({
 // As partes de uma coluna do STRONIX Pay (Colunas, em payPartes.jsx), do chão
 // para cima: o certo e o que depende da renovação.
 export const COR_DA_PARTE = ['bg-brand-600 dark:bg-brand-500', 'bg-brand-300 dark:bg-brand-300/45'];
+
+// As cores de situação do Selo e das contas no calendário do Contas a pagar.
+export const TOM_DO_SELO = Object.freeze({
+  verde: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
+  azul: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
+  ambar: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
+  rosa: 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300',
+  cinza: 'bg-muted text-muted-foreground',
+});

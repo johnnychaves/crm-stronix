@@ -1078,6 +1078,122 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // As contas a pagar da academia (26/12/2026, Financeiro › Contas a pagar),
+    // gravadas pelo src/lib/contasPagar/contasWrites.js com as chaves que o
+    // contasPagarRules.test.js compara. Cada passo tem a permissão dele, todas só
+    // do gestor de fábrica: ver, lançar e editar, pagar, e cancelar ou desfazer o
+    // pagamento. A conta nasce em aberto e só muda por esses caminhos; ninguém
+    // apaga. fornecedorId, recorrenciaId e anexos nascem vazios: quem os usa são
+    // as próximas partes.
+    match /artifacts/{appId}/public/data/stronix_contas_pagar/{contaId} {
+      function daAcademia() {
+        return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      }
+      function texto(v, max) {
+        return v is string && v.size() > 0 && v.size() <= max;
+      }
+      function textoOuNada(v, max) {
+        return v == null || texto(v, max);
+      }
+      function dia(v) {
+        return v is string && v.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+      }
+      function mudou() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      function camposOk(d) {
+        return texto(d.descricao, 80)
+          && textoOuNada(d.fornecedorNome, 80)
+          && texto(d.categoriaId, 40)
+          && d.valorCentavos is int && d.valorCentavos > 0 && d.valorCentavos <= 100000000
+          && dia(d.vencimento)
+          && d.competencia is string && d.competencia.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+          && textoOuNada(d.codigoBarras, 60)
+          && textoOuNada(d.pix, 140)
+          && textoOuNada(d.obs, 500);
+      }
+      function parcelaOk(d) {
+        return d.parcela == null
+          ? d.grupoId == null
+          : (d.parcela.keys().hasOnly(['n', 'de']) && d.parcela.keys().hasAll(['n', 'de'])
+            && d.parcela.n is int && d.parcela.de is int
+            && d.parcela.n >= 1 && d.parcela.n <= d.parcela.de && d.parcela.de >= 2 && d.parcela.de <= 60
+            && texto(d.grupoId, 40));
+      }
+      // O valor pago é o da conta mais os juros, menos o desconto.
+      function pagamentoOk(p) {
+        return p.keys().hasOnly(['valorCentavos', 'jurosCentavos', 'descontoCentavos', 'forma', 'data', 'porId', 'porNome', 'registradoEm'])
+          && p.keys().hasAll(['valorCentavos', 'jurosCentavos', 'descontoCentavos', 'forma', 'data', 'porId', 'porNome', 'registradoEm'])
+          && p.valorCentavos is int && p.valorCentavos > 0 && p.valorCentavos <= 100000000
+          && p.jurosCentavos is int && p.jurosCentavos >= 0
+          && p.descontoCentavos is int && p.descontoCentavos >= 0
+          && p.valorCentavos == resource.data.valorCentavos + p.jurosCentavos - p.descontoCentavos
+          && p.forma in ['Pix', 'Boleto', 'Transferência', 'Débito automático', 'Cartão', 'Dinheiro do caixa']
+          && dia(p.data)
+          && p.registradoEm == request.time;
+      }
+      function contaEditada() {
+        return pode(appId, ['pagar.lancar'])
+          && resource.data.status == 'aberto'
+          && mudou().hasOnly(['descricao', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'atualizadoEm', 'atualizadoPorId'])
+          && camposOk(request.resource.data)
+          && request.resource.data.atualizadoEm == request.time;
+      }
+      function contaPaga() {
+        return pode(appId, ['pagar.pagar'])
+          && resource.data.status == 'aberto'
+          && request.resource.data.status == 'pago'
+          && mudou().hasOnly(['status', 'pagamento'])
+          && pagamentoOk(request.resource.data.pagamento);
+      }
+      // O pagamento desfeito vai inteiro para o fim de `estornos`, com o motivo.
+      function pagamentoDesfeito() {
+        return pode(appId, ['pagar.cancelar'])
+          && resource.data.status == 'pago'
+          && request.resource.data.status == 'aberto'
+          && mudou().hasOnly(['status', 'pagamento', 'estornos'])
+          && !('pagamento' in request.resource.data)
+          && request.resource.data.estornos is list
+          && request.resource.data.estornos.size() == resource.data.get('estornos', []).size() + 1
+          && request.resource.data.estornos.hasAll(resource.data.get('estornos', []))
+          && estornoOk(request.resource.data.estornos[request.resource.data.estornos.size() - 1]);
+      }
+      function estornoOk(e) {
+        return e.keys().hasOnly(['motivo', 'porId', 'porNome', 'em', 'pagamento'])
+          && e.keys().hasAll(['motivo', 'porId', 'porNome', 'em', 'pagamento'])
+          && texto(e.motivo, 200)
+          && e.em is string
+          && e.pagamento == resource.data.pagamento;
+      }
+      function contaCancelada() {
+        return pode(appId, ['pagar.cancelar'])
+          && resource.data.status == 'aberto'
+          && request.resource.data.status == 'cancelado'
+          && mudou().hasOnly(['status', 'cancelamento'])
+          && request.resource.data.cancelamento.keys().hasOnly(['motivo', 'porId', 'porNome', 'em'])
+          && request.resource.data.cancelamento.keys().hasAll(['motivo', 'porId', 'porNome', 'em'])
+          && texto(request.resource.data.cancelamento.motivo, 200)
+          && request.resource.data.cancelamento.em == request.time;
+      }
+      allow read: if pode(appId, ['pagar.ver']) && daAcademia();
+      allow create: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.keys().hasOnly(['tenantId', 'descricao', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'fornecedorId', 'valorEstimado', 'status', 'parcela', 'grupoId', 'recorrenciaId', 'anexos', 'origem', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'descricao', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'fornecedorId', 'valorEstimado', 'status', 'parcela', 'grupoId', 'recorrenciaId', 'anexos', 'origem', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && camposOk(request.resource.data)
+        && parcelaOk(request.resource.data)
+        && request.resource.data.status == 'aberto'
+        && request.resource.data.fornecedorId == null
+        && request.resource.data.recorrenciaId == null
+        && request.resource.data.valorEstimado == false
+        && request.resource.data.anexos is list && request.resource.data.anexos.size() == 0
+        && request.resource.data.origem == 'manual'
+        && request.resource.data.criadoEm == request.time;
+      allow update: if daAcademia()
+        && (contaEditada() || contaPaga() || pagamentoDesfeito() || contaCancelada());
+      allow delete: if false;
+    }
+
     // Regras de comissão da academia (spec 2026-11-29-comissoes), só com o
     // Stronix 2.0. Uma regra por documento, gravada inteira pelo gestor
     // (src/lib/comissoes/comissoesWrites.js), com exatamente as chaves que o

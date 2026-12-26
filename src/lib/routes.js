@@ -163,6 +163,8 @@ export const RELATORIOS_SUBS = Object.freeze({
 export const FINANCEIRO_SUBS = Object.freeze({
   cobrar: 'cobrar',
   'a-receber': 'a-receber',
+  // As contas da academia, só de quem tem pagar.ver.
+  pagar: 'contas-a-pagar',
   caixa: 'caixa',
   vendas: 'vendas',
   // A conta do STRONIX Pay (25/12/2026), só do gestor.
