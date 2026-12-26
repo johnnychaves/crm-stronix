@@ -172,6 +172,9 @@ export const FREEPASS_PATH = 'stronix_freepass';
 // Títulos do Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente),
 // só com o Stronix 2.0. Um documento por título, gravado no lote da venda.
 export const TITULOS_PATH = 'stronix_titulos';
+// As contas a pagar da academia (só na Gestão): uma por documento, e uma por
+// parcela na parcelada.
+export const CONTAS_PAGAR_PATH = 'stronix_contas_pagar';
 // Os comprovantes do recebimento (Financeiro C, PR 2; spec
 // 2026-12-01-financeiro-c, Parte 2): a cópia que não muda de cada Receber.
 export const COMPROVANTES_PATH = 'stronix_comprovantes';

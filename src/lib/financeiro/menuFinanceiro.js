@@ -4,7 +4,7 @@
 // aqui só se diz a que submenu cada aba pertence. Puro, testado em node.
 
 import { chaveDoItem } from './cobranca.js';
-import { isGestor } from '../acesso.js';
+import { ACTIONS, can, isGestor } from '../acesso.js';
 import { veQuemAssinaOFit } from './permissoes.js';
 import { temNotaFiscal } from '../notaFiscalMes.js';
 import { payLigado } from '../pay/link.js';
@@ -21,6 +21,10 @@ export const SECOES_DO_FINANCEIRO = Object.freeze([
   secao({
     id: 'receber', label: 'Contas a receber', sub: null, abas: ['cobrar', 'a-receber'],
     texto: 'Quem está devendo e o que ainda vai vencer.', textoMeu: 'Suas parcelas: quem está devendo e o que ainda vai vencer.',
+  }),
+  secao({
+    id: 'pagar', label: 'Contas a pagar', sub: 'pagar', abas: ['pagar'], quando: 'pagar',
+    texto: 'O que a academia tem para pagar e o que já pagou.', textoMeu: 'O que a academia tem para pagar e o que já pagou.',
   }),
   secao({
     id: 'caixa', label: 'Caixa do dia', sub: 'caixa', abas: ['caixa'],
@@ -45,10 +49,10 @@ export const SECOES_DO_FINANCEIRO = Object.freeze([
   }),
 ]);
 
-// O que esta sessão tem ligado: { pay, conta, fit, notas }.
+// O que esta sessão tem ligado: { pagar, pay, conta, fit, notas }.
 export const ligadosDoFinanceiro = (appUser, notaFiscal) => {
   const pay = payLigado(appUser);
-  return { pay, conta: pay && isGestor(appUser), fit: veQuemAssinaOFit(appUser), notas: temNotaFiscal(notaFiscal) };
+  return { pagar: can(appUser, ACTIONS.PAGAR_VER), pay, conta: pay && isGestor(appUser), fit: veQuemAssinaOFit(appUser), notas: temNotaFiscal(notaFiscal) };
 };
 
 const ligada = (s, ligados) => !s.quando || ligados[s.quando] === true;

@@ -7,9 +7,11 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-const s = vi.hoisted(() => ({ notas: null }));
+const s = vi.hoisted(() => ({ notas: null, contas: null }));
 vi.mock('../../hooks/useNotas.js', () => ({ useNotasPendentes: vi.fn(() => ({ notas: s.notas, erro: false })) }));
+vi.mock('../../hooks/useContasPagar.js', () => ({ useContasAbertas: vi.fn(() => ({ contas: s.contas, erro: false })) }));
 
+const { useContasAbertas } = await import('../../hooks/useContasPagar.js');
 const { useNotasPendentes } = await import('../../hooks/useNotas.js');
 const { useMenuFinanceiro } = await import('../../hooks/useMenuFinanceiro.js');
 const { SECOES_DO_FINANCEIRO, abaDoFinanceiro, itensEmAtraso, ligadosDoFinanceiro, secaoDaAba, secoesDoFinanceiro } = await import('../financeiro/menuFinanceiro.js');
@@ -17,7 +19,7 @@ const { itensDaFila } = await import('../financeiro/cobranca.js');
 const { parcelasVencidas } = await import('../inicio/avisosNovos.js');
 const { FINANCEIRO_SUBS, SCREENS, hrefFor, parseAppPath } = await import('../routes.js');
 
-const TUDO = { pay: true, conta: true, fit: true, notas: true };
+const TUDO = { pagar: true, pay: true, conta: true, fit: true, notas: true };
 
 describe('as seções do Financeiro', () => {
   it('toda aba do endereço tem um submenu só, e o clique no submenu abre uma aba dele', () => {
@@ -53,7 +55,7 @@ describe('as seções do Financeiro', () => {
   });
 
   it('a conta do STRONIX Pay é só do gestor: para os outros, o endereço dela abre os Links', () => {
-    expect(ligadosDoFinanceiro(GESTOR, null)).toEqual({ pay: true, conta: true, fit: false, notas: false });
+    expect(ligadosDoFinanceiro(GESTOR, null)).toEqual({ pagar: true, pay: true, conta: true, fit: false, notas: false });
     expect(ligadosDoFinanceiro(CONSULTOR, null)).toMatchObject({ pay: true, conta: false });
     expect(ligadosDoFinanceiro({ ...GESTOR, tenantPay: null }, null)).toMatchObject({ pay: false, conta: false });
     for (const aba of ['pay', 'pagamentos', 'repasses']) {
@@ -82,17 +84,17 @@ async function montar(props) {
   root = createRoot(document.createElement('div'));
   await act(async () => { root.render(h(Menu, { db: {}, appUser: GESTOR, abre: true, contratos: CONTRATOS, parcelas: vencidas(props?.appUser || GESTOR), notaFiscal: null, hoje: HOJE, ...props })); });
 }
-afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; itens = null; s.notas = null; vi.clearAllMocks(); });
+afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; itens = null; s.notas = null; s.contas = null; vi.clearAllMocks(); });
 const numeros = () => Object.fromEntries(itens.map((i) => [i.id, i.badge]));
 
 describe('useMenuFinanceiro', () => {
   it('o número de Contas a receber é o da fila da Cobrar: um por cliente e contrato', async () => {
     await montar();
-    expect(itens.map((i) => i.label)).toEqual(['Contas a receber', 'Caixa do dia', 'Vendas', 'STRONIX Pay']);
+    expect(itens.map((i) => i.label)).toEqual(['Contas a receber', 'Contas a pagar', 'Caixa do dia', 'Vendas', 'STRONIX Pay']);
     const fila = itensDaFila(TITULOS, { hoje: HOJE, contratosById: new Map(CONTRATOS.map((c) => [c.id, c])) });
     expect(numeros().receber).toBe(fila.length);
     expect(itensEmAtraso(vencidas(GESTOR))).toBe(3);
-    expect(itens.map((i) => hrefFor('acad', 'financeiro', { sub: i.sub }))).toEqual(['/acad/financeiro', '/acad/financeiro/caixa', '/acad/financeiro/vendas', '/acad/financeiro/stronix-pay']);
+    expect(itens.map((i) => hrefFor('acad', 'financeiro', { sub: i.sub }))).toEqual(['/acad/financeiro', '/acad/financeiro/contas-a-pagar', '/acad/financeiro/caixa', '/acad/financeiro/vendas', '/acad/financeiro/stronix-pay']);
   });
 
   it('o STRONIX Pay conta quem pede atenção no recorrente', async () => {
@@ -131,6 +133,20 @@ describe('useMenuFinanceiro', () => {
       expect(acesos(), JSON.stringify(props)).toEqual(esperado);
       await act(async () => { root.unmount(); });
     }
+  });
+
+  it('Contas a pagar é de quem vê as contas, e o número junta as atrasadas e as de hoje', async () => {
+    const conta = (id, vencimento) => ({ id, vencimento, status: 'aberto', valorCentavos: 1000 });
+    s.contas = [conta('a', '2026-12-20'), conta('b', HOJE), conta('c', '2026-12-26')];
+    await montar();
+    expect(numeros().pagar).toBe(2);
+    expect(useContasAbertas.mock.lastCall[0].active).toBe(true);
+    await act(async () => { root.unmount(); });
+    // O consultor de fábrica não vê, e o endereço cai na Cobrar.
+    await montar({ appUser: CONSULTOR, naTela: true, aba: 'pagar' });
+    expect(itens.some((i) => i.id === 'pagar')).toBe(false);
+    expect(itens.find((i) => i.ativo).id).toBe('receber');
+    expect(useContasAbertas.mock.lastCall[0].active).toBe(false);
   });
 
   it('sem a tela Financeiro, nada aparece e nada é lido', async () => {

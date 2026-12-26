@@ -4,17 +4,10 @@
 import { cn } from '../../lib/utils.js';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { dinheiro, nomeDaVia, situacaoDaLinha } from '../../lib/pay/conta.js';
-import { CARTAO, COR_DA_PARTE } from './estilos.js';
+import { CARTAO, COR_DA_PARTE, TOM_DO_SELO } from './estilos.js';
 
-const TOM = {
-  verde: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
-  azul: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300',
-  ambar: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-  rosa: 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300',
-  cinza: 'bg-muted text-muted-foreground',
-};
 export function Selo({ tom, children }) {
-  return <span className={cn('inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold', TOM[tom] || TOM.cinza)}>{children}</span>;
+  return <span className={cn('inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold', TOM_DO_SELO[tom] || TOM_DO_SELO.cinza)}>{children}</span>;
 }
 
 export function Bloco({ id, titulo, nota, acao, className, children }) {

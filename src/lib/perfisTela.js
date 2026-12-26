@@ -11,7 +11,7 @@ import { nivelDaArea } from './perfis.js';
 export const AREA_COACH = 'coach';
 
 export const GRUPOS_DE_AREAS = Object.freeze([
-  ['Vendas e dinheiro', ['visao', 'leads', 'contratos', 'financeiro', 'relatorios']],
+  ['Vendas e dinheiro', ['visao', 'leads', 'contratos', 'financeiro', 'pagar', 'relatorios']],
   ['Alunos e aulas', ['clientes', 'agenda', AREA_COACH]],
   ['Equipe e academia', ['meta', 'carreira', 'mensagens', 'feed', 'pesquisas', 'clube', 'config']],
 ]);
@@ -23,6 +23,7 @@ export const SOBRE_A_AREA = Object.freeze({
   clientes: ['A lista de Clientes e a ficha de cada um.', 'Clientes'],
   contratos: ['Vender, renovar, trancar, cancelar e lançar freepass, na ficha do cliente.', 'Contratos'],
   financeiro: ['A tela Financeiro e a aba Financeiro da ficha.', 'Financeiro'],
+  pagar: ['As contas da academia: lançar, pagar e cancelar. Fica dentro da tela Financeiro, então a pessoa também precisa dela.', 'Contas a pagar'],
   meta: ['Ver a Meta diária de outra pessoa e montar as rotinas da equipe.', 'Rotinas'],
   relatorios: ['Os relatórios de leads.', 'Relatórios'],
   carreira: ['O plano de carreira, o perfil de cada pessoa da equipe e a importação dos faltosos.', 'Carreira'],

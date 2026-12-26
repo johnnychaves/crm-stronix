@@ -33,7 +33,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
     expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
-    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia', 'mes', 'notas', 'fit']);
+    expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia', 'mes', 'vence', 'cat', 'sit', 'notas', 'fit']);
     const proibidos = ['invite', 't', 'ref'];
     for (const nomes of Object.values(SCREEN_PARAM_NAMES)) {
       for (const n of nomes) expect(proibidos, n).not.toContain(n);
@@ -862,7 +862,13 @@ describe('Financeiro', () => {
   const ler = (q) => readScreenParams('financeiro', q, ctx);
 
   it('sem nada no endereço: equipe toda, esta semana e o caixa de hoje', () => {
-    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', mesNotas: '2026-12', filtroNotas: 'todas', filtroFit: 'todos' });
+    expect(ler('')).toEqual({ resp: [], periodoAReceber: 'semana', de: null, ate: null, diaCaixa: '2026-12-01', mesNotas: '2026-12', filtroNotas: 'todas', diaPagar: null, catPagar: null, sitPagar: null, filtroFit: 'todos' });
+  });
+
+  it('o dia das contas a pagar só vale dentro do mês da tela, e o que não existe é ignorado', () => {
+    expect(ler('?vence=2026-12-10&cat=pessoal&sit=pagas')).toMatchObject({ diaPagar: '2026-12-10', catPagar: 'pessoal', sitPagar: 'pagas' });
+    expect(ler('?mes=2026-11&vence=2026-12-10&cat=xyz&sit=xyz')).toMatchObject({ mesNotas: '2026-11', diaPagar: null, catPagar: null, sitPagar: null });
+    expect(screenParamsQuery('financeiro', { ...ler(''), mesNotas: '2026-11', diaPagar: '2026-12-10' }, ctx)).toBe('?mes=2026-11');
   });
 
   it('a aba Vendas abre no dia de hoje, e a semana passa a ser escrita', () => {

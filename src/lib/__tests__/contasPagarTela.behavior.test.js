@@ -1,0 +1,210 @@
+// @vitest-environment jsdom
+// A tela do Contas a pagar montada (spec 2026-12-03, calendário escolhido pelo
+// Johnny): o dia, o pagamento de uma e de várias, a parcelada, o cancelamento,
+// o desfazer, as permissões e a leitura que falhou. As leituras do Firestore e
+// as gravações são dublês; as gravações de verdade são do contasPagarRules.
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { createElement as h, act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+Element.prototype.scrollIntoView ??= () => {};
+
+const s = vi.hoisted(() => ({ contas: [], erro: false }));
+vi.mock('../../hooks/useContasPagar.js', () => {
+  const ler = (serve) => (s.erro ? { contas: null, erro: true } : { contas: s.contas.filter(serve), erro: false });
+  return {
+    useContasDoMes: vi.fn(({ mes }) => ler((c) => c.vencimento.startsWith(mes))),
+    useContasAbertas: vi.fn(() => ler((c) => c.status === 'aberto')),
+    useContasPagasNoMes: vi.fn(({ mes }) => ler((c) => c.pagamento?.data.startsWith(mes))),
+  };
+});
+vi.mock('../contasPagar/contasWrites.js', () => ({
+  lancarConta: vi.fn(), editarConta: vi.fn(), pagarContas: vi.fn(), desfazerPagamento: vi.fn(), cancelarContas: vi.fn(),
+}));
+vi.mock('../../hooks/useTitulosFinanceiro.js', () => {
+  const nada = () => ({ titulos: [], erro: false });
+  return {
+    useTitulosVencidos: vi.fn(nada), useTitulosAbertosEntre: vi.fn(nada), useTitulosPagosNoDia: vi.fn(nada), useTotaisAReceber: vi.fn(() => null),
+    useTitulosCriadosEntre: vi.fn(nada), useTitulosComLink: vi.fn(nada), useTitulosDosContratos: vi.fn(nada),
+  };
+});
+vi.mock('../../hooks/useLeadsPorId.js', () => ({ useLeadsPorId: vi.fn(() => new Map()) }));
+vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date(Date.UTC(2027, 0, 12, 15, 0)), useFrozenWhileIdle: (n) => n }));
+vi.mock('../../modals/CartaoDoAlunoModal.jsx', () => ({ CartaoDoAlunoModal: () => null }));
+
+const w = await import('../contasPagar/contasWrites.js');
+const { ACTIONS } = await import('../acesso.js');
+const { ToastContext } = await import('../../contexts/ToastContext.jsx');
+const { LeadProfileContext } = await import('../../contexts/LeadProfileContext.jsx');
+const { GeneralConfigContext } = await import('../../contexts/GeneralConfigContext.jsx');
+const { FinanceiroView } = await import('../../views/financeiro/FinanceiroView.jsx');
+
+const HOJE = '2027-01-12';
+const GESTOR = { id: 'g', name: 'Johnny', role: 'admin', tenantId: 'acad', tenantModules: ['faltosos'] };
+const comPerfil = (...permissoes) => ({ ...GESTOR, id: 'c', role: 'consultant', authUid: 'uc', acesso: { perfilId: 'p', atende: true, permissoes: [ACTIONS.TELA_FINANCEIRO, ...permissoes] } });
+const conta = (id, descricao, vencimento, valorCentavos, extra = {}) => ({
+  id, descricao, vencimento, valorCentavos, categoriaId: 'ocupacao', competencia: vencimento.slice(0, 7), status: 'aberto', fornecedorNome: '', criadoPorNome: 'Ana Souza', ...extra,
+});
+const LUZ = conta('luz', 'Luz', '2027-01-05', 84000, { categoriaId: 'utilidades' });
+const ALUGUEL = conta('aluguel', 'Aluguel', HOJE, 1200000);
+const parcela = (n, vencimento) => conta(`e${n}`, 'Esteira', vencimento, 50000, { categoriaId: 'equipamentos', grupoId: 'e1', parcela: { n, de: 3 } });
+const PAGA = conta('agua', 'Água', '2027-01-08', 30000, { categoriaId: 'utilidades', status: 'pago', pagamento: { valorCentavos: 31000, jurosCentavos: 1000, descontoCentavos: 0, forma: 'Pix', data: '2027-01-10', porNome: 'Ana Souza' } });
+
+const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
+let root = null;
+let desenhar = null;
+async function montar({ url = '', appUser = GESTOR } = {}) {
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  desenhar = () => act(async () => {
+    root.render(h(MemoryRouter, { initialEntries: [`/acad/financeiro/contas-a-pagar${url}`] },
+      h(ToastContext.Provider, { value: toast }, h(LeadProfileContext.Provider, { value: { openProfile: () => {}, leadHref: () => '/', from: 'financeiro' } },
+        h(GeneralConfigContext.Provider, { value: { contratos: [] } }, h(FinanceiroView, { db: {}, appUser, usersList: [], listenersActive: true, onAba: vi.fn(), aba: 'pagar' }))))));
+  });
+  await desenhar();
+}
+beforeEach(() => {
+  Object.assign(s, { contas: [LUZ, ALUGUEL, parcela(1, '2027-01-15'), parcela(2, '2027-02-15'), parcela(3, '2027-03-15'), PAGA], erro: false });
+  w.lancarConta.mockImplementation(async ({ rascunho }) => [conta('nova', rascunho.descricao, rascunho.vencimento, 15000)]);
+});
+afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
+
+const limpo = (el) => el.textContent.replace(/\u00a0/g, ' ');
+const texto = () => limpo(document.body);
+const janela = () => [...document.querySelectorAll('[role="dialog"]')].pop() || null;
+const nome = (b) => b.getAttribute('aria-label') || b.textContent.trim();
+const botao = (t, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => nome(b).startsWith(t)) || null;
+const clicar = (el) => act(async () => { el.click(); });
+const digitar = (el, v) => act(async () => {
+  const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const dia = (d) => document.querySelector(`[data-dia="${d}"]`);
+// A aba Cobrar fica montada escondida; os títulos são só os da tela aberta.
+const titulos = () => [...document.querySelectorAll('h3')].filter((x) => !x.closest('[hidden]')).map((x) => x.textContent);
+const marcar = (descricao) => clicar(document.querySelector(`[role="checkbox"][aria-label="Marcar ${descricao}"]`));
+const escolha = (t) => [...janela().querySelectorAll('[role="radio"], button')].find((b) => nome(b) === t || b.textContent.trim() === t);
+
+describe('Contas a pagar', () => {
+  it('abre nos números, no calendário do mês e no que pede atenção', async () => {
+    await montar();
+    expect(document.querySelector('h2').textContent).toBe('Contas a pagar');
+    // 7 dias contando hoje: o aluguel e a primeira parcela da esteira.
+    for (const t of ['R$ 12.500,00', 'R$ 840,00', 'R$ 310,00']) expect(texto()).toContain(t);
+    expect(titulos()).toEqual(['Atrasadas', 'Próximos 7 dias']);
+    expect(document.querySelectorAll('[data-dia]')).toHaveLength(31);
+    expect(dia(HOJE).getAttribute('aria-label')).toContain('hoje');
+    expect(botao('Consultor')).toBeNull();
+  });
+
+  it('o dia escolhido mostra as contas dele, e Fechar devolve o foco ao calendário', async () => {
+    await montar();
+    await clicar(dia('2027-01-08'));
+    expect(titulos()[0]).toContain('8 de janeiro');
+    expect(texto()).toContain('Nova conta neste dia');
+    await clicar(botao('Fechar o dia'));
+    expect(titulos()[0]).toBe('Atrasadas');
+    expect(document.activeElement).toBe(dia('2027-01-08'));
+  });
+
+  it('paga uma conta com juros, só depois de dizer como foi pago', async () => {
+    await montar();
+    await clicar(botao('Pagar Luz'));
+    expect(botao('Confirmar', janela()).getAttribute('aria-disabled')).toBe('true');
+    await digitar(janela().querySelector('input[inputmode="numeric"]'), '85000');
+    expect(limpo(janela())).toContain('R$ 10,00');
+    await clicar(escolha('Pix'));
+    await clicar(botao('Confirmar R$', janela()));
+    expect(w.pagarContas).toHaveBeenCalledTimes(1);
+    expect(w.pagarContas.mock.calls[0][0]).toMatchObject({ contas: [{ id: 'luz' }], pagoCentavos: 85000, forma: 'Pix', data: HOJE });
+    expect(janela()).toBeNull();
+  });
+
+  it('várias de uma vez: fechar a janela mantém as marcas, e pagar tira só as pagas', async () => {
+    await montar();
+    await marcar('Luz');
+    await marcar('Aluguel');
+    expect(texto()).toContain('2 contas marcadas · R$ 12.840,00');
+    const abrir = () => clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Pagar' && !b.getAttribute('aria-label')));
+    await abrir();
+    await clicar(botao('Voltar', janela()));
+    expect(texto()).toContain('2 contas marcadas');
+    // Pagar uma pela linha não desmarca a outra.
+    await clicar(botao('Pagar Luz'));
+    await clicar(escolha('Boleto'));
+    await clicar(botao('Confirmar R$', janela()));
+    expect(texto()).toContain('1 conta marcada · R$ 12.000,00');
+    await abrir();
+    await clicar(escolha('Pix'));
+    await clicar(botao('Confirmar R$', janela()));
+    expect(texto()).not.toContain('marcada');
+  });
+
+  it('a falha ao gravar fica na janela, com o que a pessoa escolheu', async () => {
+    w.pagarContas.mockRejectedValueOnce(Object.assign(new Error('Essa conta mudou. Feche e abra de novo.'), { code: 'mudou' }));
+    await montar();
+    await clicar(botao('Pagar Luz'));
+    await clicar(escolha('Pix'));
+    await clicar(botao('Confirmar R$', janela()));
+    expect(limpo(janela())).toContain('Essa conta mudou.');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('a conta nova diz o que falta, e Lançar e pagar abre o pagamento dela', async () => {
+    await montar();
+    await clicar(botao('Nova conta'));
+    await clicar(botao('Lançar', janela()));
+    expect(w.lancarConta).not.toHaveBeenCalled();
+    await digitar(janela().querySelector('[data-campo="descricao"]'), 'Contador');
+    await clicar(escolha('Administrativo'));
+    await digitar(janela().querySelector('[data-campo="valor"]'), '15000');
+    await digitar(janela().querySelector('[data-campo="vencimento"]'), '2027-01-20');
+    await clicar(botao('Lançar e pagar', janela()));
+    expect(w.lancarConta.mock.calls[0][0].rascunho).toMatchObject({ descricao: 'Contador', categoriaId: 'administrativo', vencimento: '2027-01-20', repete: 'uma' });
+    expect(limpo(janela())).toContain('Marcar como paga');
+    expect(limpo(janela())).toContain('Contador');
+  });
+
+  it('a parcela em aberto cancela só ela ou as próximas junto, com motivo', async () => {
+    w.cancelarContas.mockResolvedValue(3);
+    await montar();
+    await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Esteira')));
+    await clicar(botao('Cancelar conta'));
+    await clicar(escolha('Esta e 2 próximas'));
+    expect(botao('Cancelar 3 parcelas', janela()).getAttribute('aria-disabled')).toBe('true');
+    await digitar(janela().querySelector('[data-autofocus]'), 'Compra desfeita');
+    await clicar(botao('Cancelar 3 parcelas', janela()));
+    const pedido = w.cancelarContas.mock.calls[0][0];
+    expect(pedido).toMatchObject({ conta: { id: 'e1' }, motivo: 'Compra desfeita' });
+    expect(pedido.proximas.map((c) => c.id)).toEqual(['e2', 'e3']);
+  });
+
+  it('o pagamento se desfaz com motivo, pela conta paga', async () => {
+    await montar({ url: '?sit=pagas' });
+    await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Água')));
+    expect(texto()).toContain('10/01/2027, Pix, por Ana');
+    await clicar(botao('Desfazer pagamento'));
+    await digitar(janela().querySelector('[data-autofocus]'), 'Marquei a errada');
+    await clicar(botao('Desfazer pagamento', janela()));
+    expect(w.desfazerPagamento.mock.calls[0][0]).toMatchObject({ conta: { id: 'agua' }, motivo: 'Marquei a errada' });
+  });
+
+  it('quem só vê não lança, não paga e não cancela', async () => {
+    await montar({ appUser: comPerfil(ACTIONS.PAGAR_VER) });
+    expect(texto()).toContain('Aluguel');
+    await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Aluguel')));
+    for (const t of ['Nova conta', 'Pagar', 'Editar', 'Cancelar conta']) expect(botao(t), t).toBeNull();
+    expect(document.querySelector('[role="checkbox"]')).toBeNull();
+  });
+
+  it('a leitura que falhou avisa, e nunca mostra zero', async () => {
+    s.erro = true;
+    await montar();
+    expect(document.querySelector('[role="alert"]').textContent).toContain('Não deu para ler as contas a pagar');
+    expect(texto()).not.toContain('R$ 0,00');
+    expect(texto()).not.toContain('Nenhuma conta lançada');
+  });
+});
