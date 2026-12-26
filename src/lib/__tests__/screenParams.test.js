@@ -867,7 +867,7 @@ describe('Financeiro', () => {
 
   it('o dia das contas a pagar só vale dentro do mês da tela, e o que não existe é ignorado', () => {
     expect(ler('?vence=2026-12-10&cat=pessoal&sit=pagas')).toMatchObject({ diaPagar: '2026-12-10', catPagar: 'pessoal', sitPagar: 'pagas' });
-    expect(ler('?mes=2026-11&vence=2026-12-10&cat=xyz&sit=xyz')).toMatchObject({ mesNotas: '2026-11', diaPagar: null, catPagar: null, sitPagar: null });
+    expect(ler('?mes=2026-11&vence=2026-12-10&cat=Outra%20Coisa&sit=xyz')).toMatchObject({ mesNotas: '2026-11', diaPagar: null, catPagar: null, sitPagar: null });
     expect(screenParamsQuery('financeiro', { ...ler(''), mesNotas: '2026-11', diaPagar: '2026-12-10' }, ctx)).toBe('?mes=2026-11');
   });
 

@@ -13,7 +13,7 @@ export const STATUS_CONTA = Object.freeze({ ABERTO: 'aberto', PAGO: 'pago', CANC
 // Os tetos da regra de stronix_contas_pagar (contasPagarRules.test.js).
 export const LIMITES_DA_CONTA = Object.freeze({
   descricao: 80, fornecedor: 80, obs: 500, codigoBarras: 60, pix: 140, motivo: 200,
-  valorCentavos: 100000000, vezes: 60,
+  valorCentavos: 100000000, vezes: 60, documento: 20, contato: 80, categoria: 40, categorias: 40,
 });
 export const VEZES_MIN = 2;
 
@@ -27,12 +27,24 @@ export const CATEGORIAS = Object.freeze([
   categoria('marketing', 'Marketing', 'Anúncios, material e eventos'),
   categoria('administrativo', 'Administrativo', 'Contador, material e limpeza'),
   categoria('impostos', 'Impostos e taxas', 'DAS, alvará e outras guias'),
-  categoria('financeiro', 'Financeiro', 'Tarifas do banco e juros pagos'),
+  categoria('financeiro', 'Financeiro', 'Tarifas do banco e juros. A taxa da maquininha já sai do líquido: não lance aqui'),
   categoria('sistemas', 'Sistemas', 'Programas e assinaturas'),
   categoria('outros', 'Outros', 'O que não cabe nas outras'),
 ]);
-const POR_CATEGORIA = new Map(CATEGORIAS.map((c) => [c.id, c]));
-export const nomeDaCategoria = (id) => (POR_CATEGORIA.get(id) || POR_CATEGORIA.get('outros')).nome;
+
+// A lista da academia: as padrão, que ela pode renomear ou desligar, e as que
+// ela criou. `gravadas` é o campo categorias de stronix_config/contasPagar.
+export function categoriasDe(gravadas) {
+  const lista = (Array.isArray(gravadas) ? gravadas : []).filter((c) => c?.id && c?.nome);
+  const gravada = new Map(lista.map((c) => [c.id, c]));
+  const completa = (c, dica) => ({ id: c.id, nome: gravada.get(c.id)?.nome || c.nome, dica, ativa: gravada.get(c.id)?.ativa !== false });
+  return [
+    ...CATEGORIAS.map((c) => completa(c, c.dica)),
+    ...lista.filter((c) => !CATEGORIAS.some((p) => p.id === c.id)).map((c) => completa(c, '')),
+  ];
+}
+export const nomeDaCategoria = (id, categorias = CATEGORIAS) => (categorias.find((c) => c.id === id)
+  || categorias.find((c) => c.id === 'outros') || CATEGORIAS[CATEGORIAS.length - 1]).nome;
 
 export const FORMAS_DE_PAGAR = Object.freeze(['Pix', 'Boleto', 'Transferência', 'Débito automático', 'Cartão', 'Dinheiro do caixa']);
 
@@ -167,13 +179,13 @@ export const diaPorExtenso = (dia) => (diaValido(dia)
 /* ── Lançar e editar ────────────────────────────────────────────────────── */
 
 export const contaVazia = ({ vencimento = '' } = {}) => ({
-  descricao: '', fornecedorNome: '', categoriaId: '', valor: '', vencimento,
-  competencia: '', repete: 'uma', vezes: '', codigoBarras: '', pix: '', obs: '',
+  descricao: '', fornecedorId: null, fornecedorNome: '', categoriaId: '', valor: '', estimado: false, vencimento,
+  competencia: '', repete: 'uma', vezes: '', fim: '', codigoBarras: '', pix: '', obs: '',
 });
 export const rascunhoDaConta = (c) => ({
   ...contaVazia(),
-  descricao: c.descricao || '', fornecedorNome: c.fornecedorNome || '', categoriaId: c.categoriaId || '',
-  valor: emReais(c.valorCentavos), vencimento: c.vencimento || '',
+  descricao: c.descricao || '', fornecedorId: c.fornecedorId || null, fornecedorNome: c.fornecedorNome || '', categoriaId: c.categoriaId || '',
+  valor: emReais(c.valorCentavos), estimado: c.valorEstimado === true, vencimento: c.vencimento || '',
   competencia: c.competencia && c.competencia !== mesDoDia(c.vencimento) ? c.competencia : '',
   codigoBarras: c.codigoBarras || '', pix: c.pix || '', obs: c.obs || '',
 });
@@ -189,7 +201,7 @@ const vezesDe = (r) => (r.repete === 'parcelas' ? Number(r.vezes) || 0 : 1);
 export function problemaDaConta(r) {
   const falta = (campo, texto) => ({ campo, texto });
   if (!limpo(r.descricao, LIMITES_DA_CONTA.descricao)) return falta('descricao', 'Diga o que é a conta.');
-  if (!POR_CATEGORIA.has(r.categoriaId)) return falta('categoria', 'Escolha a categoria.');
+  if (!r.categoriaId) return falta('categoria', 'Escolha a categoria.');
   const valor = lerReais(r.valor);
   if (!valor) return falta('valor', 'Digite o valor.');
   if (valor > LIMITES_DA_CONTA.valorCentavos) return falta('valor', 'O valor vai até R$ 1 milhão.');
@@ -200,6 +212,7 @@ export function problemaDaConta(r) {
     if (!Number.isInteger(n) || n < VEZES_MIN || n > LIMITES_DA_CONTA.vezes) return falta('vezes', `Diga em quantas parcelas, de ${VEZES_MIN} a ${LIMITES_DA_CONTA.vezes}.`);
     if (valor < n) return falta('valor', 'O valor não dá para dividir em tantas parcelas.');
   }
+  if (r.repete === 'mensal' && r.fim && (!mesValido(r.fim) || r.fim < mesDoDia(r.vencimento))) return falta('fim', 'O último mês não pode ser antes do primeiro.');
   return null;
 }
 
@@ -211,6 +224,10 @@ export const parcelasDaConta = (r) => gerarParcelas({
 // "10 contas de R$ 450,00, de 10/01/2027 a 10/10/2027".
 export function resumoDaConta(r) {
   if (problemaDaConta(r)) return '';
+  if (r.repete === 'mensal') {
+    const ate = r.fim ? `até ${mesPorExtenso(r.fim)}` : 'sem data para acabar';
+    return `${r.estimado ? 'Cerca de ' : ''}${brl(lerReais(r.valor))} todo dia ${Number(r.vencimento.slice(8))}, a partir de ${ddmmaaaa(r.vencimento)}, ${ate}`;
+  }
   const p = parcelasDaConta(r);
   if (p.length === 1) return `${brl(p[0].valorCentavos)}, vence em ${ddmmaaaa(p[0].vencimento)}`;
   const de = `de ${ddmmaaaa(p[0].vencimento)} a ${ddmmaaaa(p[p.length - 1].vencimento)}`;
@@ -224,6 +241,7 @@ export function resumoDaConta(r) {
 // (o mês a que a conta se refere) é o mês do vencimento quando ninguém diz outra.
 export const camposDaConta = (r, { valorCentavos = lerReais(r.valor), vencimento = r.vencimento, competencia = r.competencia } = {}) => ({
   descricao: limpo(r.descricao, LIMITES_DA_CONTA.descricao),
+  fornecedorId: r.fornecedorId || null,
   fornecedorNome: ouNull(limpo(r.fornecedorNome, LIMITES_DA_CONTA.fornecedor)),
   categoriaId: r.categoriaId,
   valorCentavos,
@@ -243,12 +261,14 @@ export const proximasDoGrupo = (contas, c) => (c?.grupoId
 /* ── Pagar ──────────────────────────────────────────────────────────────── */
 
 // O que saiu do bolso é o valor da conta mais os juros, menos o desconto. A
-// tela pede só o valor pago: a diferença vira juros ou desconto sozinha.
-export function pagamentoDoValor(valorCentavos, pagoCentavos) {
-  const dif = pagoCentavos - valorCentavos;
+// tela pede só o valor pago: a diferença vira juros ou desconto sozinha. Na
+// conta de valor estimado não há diferença: o valor pago é o valor da conta.
+export function pagamentoDoValor(valorCentavos, pagoCentavos, estimado = false) {
+  const dif = estimado ? 0 : pagoCentavos - valorCentavos;
   return { valorCentavos: pagoCentavos, jurosCentavos: Math.max(0, dif), descontoCentavos: Math.max(0, -dif) };
 }
-export function textoDaDiferenca(valorCentavos, pagoCentavos) {
+export function textoDaDiferenca(valorCentavos, pagoCentavos, estimado = false) {
+  if (estimado) return `O valor lançado era uma estimativa de ${brl(valorCentavos)}. Digite o da conta que chegou.`;
   if (!pagoCentavos || pagoCentavos === valorCentavos) return '';
   const { jurosCentavos, descontoCentavos } = pagamentoDoValor(valorCentavos, pagoCentavos);
   return jurosCentavos ? `${brl(jurosCentavos)} de juros ou multa` : `${brl(descontoCentavos)} de desconto. A conta fica paga, sem resto.`;
@@ -257,6 +277,8 @@ export function textoDaDiferenca(valorCentavos, pagoCentavos) {
 export function problemaDoPagamento({ contas, pagoCentavos, forma, data, hoje }) {
   if (!contas?.length) return 'Escolha pelo menos uma conta.';
   if (!FORMAS_DE_PAGAR.includes(forma)) return 'Escolha como foi pago.';
+  const estimada = contas.length > 1 && contas.find((c) => c.valorEstimado);
+  if (estimada) return `Falta confirmar o valor de ${estimada.descricao}. Pague essa sozinha.`;
   if (contas.length === 1 && !pagoCentavos) return 'Digite o valor pago.';
   if (contas.length === 1 && pagoCentavos > LIMITES_DA_CONTA.valorCentavos) return 'O valor vai até R$ 1 milhão.';
   if (!diaValido(data)) return 'Escolha o dia do pagamento.';

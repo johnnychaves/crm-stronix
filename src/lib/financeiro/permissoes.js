@@ -30,5 +30,6 @@ export function acoesDoPagar(user) {
     lancar: can(user, ACTIONS.PAGAR_LANCAR),
     pagar: can(user, ACTIONS.PAGAR_PAGAR),
     cancelar: can(user, ACTIONS.PAGAR_CANCELAR),
+    categorias: can(user, ACTIONS.PAGAR_CATEGORIAS),
   };
 }

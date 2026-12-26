@@ -175,6 +175,11 @@ export const TITULOS_PATH = 'stronix_titulos';
 // As contas a pagar da academia (só na Gestão): uma por documento, e uma por
 // parcela na parcelada.
 export const CONTAS_PAGAR_PATH = 'stronix_contas_pagar';
+// As contas que se repetem todo mês, para quem a academia paga e, em
+// stronix_config, as categorias que ela criou, renomeou ou desligou.
+export const PAGAR_RECORRENTES_PATH = 'stronix_pagar_recorrentes';
+export const FORNECEDORES_PATH = 'stronix_fornecedores';
+export const CONFIG_CONTAS_PAGAR_ID = 'contasPagar';
 // Os comprovantes do recebimento (Financeiro C, PR 2; spec
 // 2026-12-01-financeiro-c, Parte 2): a cópia que não muda de cada Receber.
 export const COMPROVANTES_PATH = 'stronix_comprovantes';

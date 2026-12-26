@@ -1,6 +1,7 @@
-// As janelas de uma conta: marcar como paga (uma ou várias de uma vez), cancelar
-// e desfazer o pagamento. O sistema só registra: ninguém paga por aqui.
-import { useId, useRef, useState } from 'react';
+// As janelas de uma conta: marcar como paga (uma ou várias de uma vez), confirmar
+// o valor que era estimado, cancelar e desfazer o pagamento. O sistema só
+// registra: ninguém paga por aqui.
+import { useId, useState } from 'react';
 import { Receipt } from 'lucide-react';
 import { ChoiceChips, PopupButton, PopupLabel, PopupNote, PopupShell } from '../../../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../../../components/dailygoal/popup/popupKit.js';
@@ -9,39 +10,27 @@ import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { lerReais, maskReais } from '../../../lib/financeiro/recebimento.js';
 import { brl, ddmmaaaa, plural } from '../../../lib/financeiro/telaFinanceiro.js';
-import { FORMAS_DE_PAGAR, LIMITES_DA_CONTA, emReais, problemaDoPagamento, rotuloDaParcela, somaDasContas, textoDaDiferenca } from '../../../lib/contasPagar/contas.js';
-import { cancelarContas, desfazerPagamento, pagarContas } from '../../../lib/contasPagar/contasWrites.js';
+import { FORMAS_DE_PAGAR, LIMITES_DA_CONTA, emReais, problemaDoPagamento, rascunhoDaConta, rotuloDaParcela, somaDasContas, textoDaDiferenca } from '../../../lib/contasPagar/contas.js';
+import { cancelarContas, desfazerPagamento, editarConta, pagarContas } from '../../../lib/contasPagar/contasWrites.js';
+import { useGravar } from './useGravar.js';
 
 const OPCOES_DE_FORMA = FORMAS_DE_PAGAR.map((f) => ({ id: f, label: f }));
 
-// Uma gravação por vez: o segundo clique não faz nada, e a falha fica no rodapé.
-function useGravar(onClose) {
-  const enviando = useRef(false);
-  const [busy, setBusy] = useState(false);
-  const [erro, setErro] = useState('');
-  const gravar = async (fn) => {
-    if (enviando.current) return;
-    enviando.current = true;
-    setBusy(true);
-    setErro('');
-    try {
-      await fn();
-      onClose();
-    } catch (e) {
-      setErro(e?.code === 'invalido' || e?.code === 'mudou' ? e.message : 'Não deu para gravar. Confira a internet e tente de novo.');
-      enviando.current = false;
-      setBusy(false);
-    }
-  };
-  return { busy, erro, limparErro: () => setErro(''), gravar };
-}
+const contextoDa = (c) => [`Vence em ${ddmmaaaa(c.vencimento)}`, rotuloDaParcela(c) && `parcela ${rotuloDaParcela(c)}`, `${c.valorEstimado ? 'cerca de ' : ''}${brl(c.valorCentavos)}`].filter(Boolean).join(' · ');
 
-const contextoDa = (c) => [`Vence em ${ddmmaaaa(c.vencimento)}`, rotuloDaParcela(c) && `parcela ${rotuloDaParcela(c)}`, brl(c.valorCentavos)].filter(Boolean).join(' · ');
+function ValorNaLinha({ id, valor, onChange, ...props }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden="true" className="text-[14px] text-muted-foreground">R$</span>
+      <input {...props} id={id} inputMode="numeric" value={valor} placeholder="0,00" autoComplete="off" onChange={(e) => onChange(maskReais(e.target.value))} className={cn(POPUP_FIELD, 'num w-[124px] text-right font-semibold')} />
+    </span>
+  );
+}
 
 export function PagarContaModal({ db, appUser, contas, hoje, onPagas, onClose }) {
   const toast = useToast();
   const uma = contas.length === 1 ? contas[0] : null;
-  const [valor, setValor] = useState(uma ? emReais(uma.valorCentavos) : '');
+  const [valor, setValor] = useState(uma && !uma.valorEstimado ? emReais(uma.valorCentavos) : '');
   const [forma, setForma] = useState('');
   const [data, setData] = useState(hoje);
   const { busy, erro, limparErro, gravar } = useGravar(onClose);
@@ -50,7 +39,7 @@ export function PagarContaModal({ db, appUser, contas, hoje, onPagas, onClose })
   const dataId = useId();
   const total = uma ? lerReais(valor) || 0 : somaDasContas(contas);
   const problema = problemaDoPagamento({ contas, pagoCentavos: total, forma, data, hoje });
-  const diferenca = uma ? textoDaDiferenca(uma.valorCentavos, total) : '';
+  const diferenca = uma ? textoDaDiferenca(uma.valorCentavos, total, uma.valorEstimado) : '';
   const confirmar = () => gravar(async () => {
     await pagarContas({ db, appUser, contas, pagoCentavos: total, forma, data, hoje });
     onPagas?.(contas);
@@ -86,10 +75,7 @@ export function PagarContaModal({ db, appUser, contas, hoje, onPagas, onClose })
       <div className="divide-y divide-border rounded-xl border border-border">
         {uma && (
           <LinhaDoValor id={valorId} rotulo="Valor pago" apoio={diferenca}>
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="text-[14px] text-muted-foreground">R$</span>
-              <input id={valorId} inputMode="numeric" value={valor} placeholder="0,00" autoComplete="off" onChange={(e) => { limparErro(); setValor(maskReais(e.target.value)); }} className={cn(POPUP_FIELD, 'num w-[124px] text-right font-semibold')} />
-            </span>
+            <ValorNaLinha id={valorId} valor={valor} onChange={(v) => { limparErro(); setValor(v); }} />
           </LinhaDoValor>
         )}
         <LinhaDoValor id={dataId} rotulo="Dia do pagamento">
@@ -97,6 +83,44 @@ export function PagarContaModal({ db, appUser, contas, hoje, onPagas, onClose })
         </LinhaDoValor>
       </div>
       <PopupNote>Aqui você só registra. O pagamento é feito no seu banco.</PopupNote>
+    </PopupShell>
+  );
+}
+
+// A conta que muda todo mês nasce com um valor aproximado. Quando ela chega,
+// aqui entra o valor certo, e ela passa a poder ser paga junto com as outras.
+export function ConfirmarValorModal({ db, appUser, conta, onClose }) {
+  const toast = useToast();
+  const [valor, setValor] = useState('');
+  const { busy, erro, limparErro, gravar } = useGravar(onClose);
+  const valorId = useId();
+  const centavos = lerReais(valor) || 0;
+  const problema = centavos ? '' : 'Digite o valor da conta que chegou.';
+  const confirmar = () => gravar(async () => {
+    await editarConta({ db, appUser, conta, rascunho: { ...rascunhoDaConta(conta), valor, estimado: false } });
+    toast.success('Valor confirmado.');
+  });
+  return (
+    <PopupShell
+      title="Confirmar o valor"
+      icone={Receipt}
+      lead={{ name: conta.descricao }}
+      context={contextoDa(conta)}
+      busy={busy}
+      onClose={onClose}
+      hint={erro || problema}
+      actions={(
+        <>
+          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
+          <PopupButton onClick={confirmar} disabled={busy || Boolean(problema)}>{busy ? 'Gravando…' : 'Confirmar'}</PopupButton>
+        </>
+      )}
+    >
+      <div className="rounded-xl border border-border">
+        <LinhaDoValor id={valorId} rotulo="Valor da conta" apoio={`A estimativa era ${brl(conta.valorCentavos)}.`}>
+          <ValorNaLinha id={valorId} valor={valor} data-autofocus="" onChange={(v) => { limparErro(); setValor(v); }} />
+        </LinhaDoValor>
+      </div>
     </PopupShell>
   );
 }
@@ -150,7 +174,7 @@ export function CancelarContaModal({ db, appUser, conta, proximas, onClose }) {
         </div>
       )}
       <Motivo id={motivoId} valor={motivo} onChange={(v) => { limparErro(); setMotivo(v); }} exemplo="Lançada em dobro" />
-      <PopupNote>A conta sai dos totais, mas não se apaga: ela aparece no filtro Canceladas.</PopupNote>
+      <PopupNote>A conta sai dos totais, mas não se apaga: ela aparece no filtro Canceladas.{conta.recorrenciaId ? ' Os outros meses continuam.' : ''}</PopupNote>
     </PopupShell>
   );
 }

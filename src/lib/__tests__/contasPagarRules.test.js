@@ -9,19 +9,28 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const m = vi.hoisted(() => ({ store: new Map(), n: 0, gravou: [] }));
-vi.mock('../firebase.js', () => ({ appId: 'acad', CONTAS_PAGAR_PATH: 'stronix_contas_pagar' }));
+vi.mock('../firebase.js', () => ({
+  appId: 'acad',
+  CONTAS_PAGAR_PATH: 'stronix_contas_pagar',
+  PAGAR_RECORRENTES_PATH: 'stronix_pagar_recorrentes',
+  FORNECEDORES_PATH: 'stronix_fornecedores',
+  CONFIG_PATH: 'stronix_config',
+  CONFIG_CONTAS_PAGAR_ID: 'contasPagar',
+}));
 vi.mock('firebase/firestore', () => {
   const aplicar = (ref, dados) => {
     const novo = { ...m.store.get(ref.id), ...dados };
     for (const k of Object.keys(novo)) if (novo[k] === 'APAGAR') delete novo[k];
     m.store.set(ref.id, novo);
-    m.gravou.push({ id: ref.id, dados });
+    m.gravou.push({ id: ref.id, caminho: ref.path, dados });
   };
   return {
     collection: (_db, ...p) => ({ path: p.join('/') }),
-    doc: (a, ...p) => (p.length ? { id: p[p.length - 1] } : { id: `novo${(m.n += 1)}`, path: a.path }),
+    doc: (a, ...p) => (p.length ? { id: p[p.length - 1], path: p.slice(0, -1).join('/') } : { id: `novo${(m.n += 1)}`, path: a.path }),
     deleteField: () => 'APAGAR',
     serverTimestamp: () => 'SERVIDOR',
+    setDoc: async (ref, dados) => aplicar(ref, dados),
+    updateDoc: async (ref, dados) => aplicar(ref, dados),
     writeBatch: () => {
       const ops = [];
       return { set: (r, d) => ops.push([r, d]), commit: async () => ops.forEach(([r, d]) => aplicar(r, d)) };
@@ -31,6 +40,7 @@ vi.mock('firebase/firestore', () => {
       const r = await fn({
         get: async (ref) => ({ exists: () => m.store.has(ref.id), data: () => m.store.get(ref.id) }),
         update: (ref, d) => ops.push([ref, d]),
+        set: (ref, d) => ops.push([ref, d]),
       });
       ops.forEach(([ref, d]) => aplicar(ref, d));
       return r;
@@ -39,16 +49,20 @@ vi.mock('firebase/firestore', () => {
 });
 
 const w = await import('../contasPagar/contasWrites.js');
+const cad = await import('../contasPagar/cadastrosWrites.js');
 const { contaVazia, FORMAS_DE_PAGAR, LIMITES_DA_CONTA, VEZES_MIN } = await import('../contasPagar/contas.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
-const inicio = RULES.indexOf('/stronix_contas_pagar/{contaId} {');
-const BLOCO = RULES.slice(inicio, RULES.indexOf('\n    }\n', inicio));
-const funcao = (nome) => {
-  const i = BLOCO.indexOf(`function ${nome}(`);
-  return BLOCO.slice(i, BLOCO.indexOf('\n      }\n', i));
+const blocoDe = (caminho) => {
+  const i = RULES.indexOf(`/${caminho}} {`);
+  return RULES.slice(i, RULES.indexOf('\n    }\n', i));
 };
-const allow = (acao) => BLOCO.slice(BLOCO.indexOf(`allow ${acao}:`)).split(';')[0];
+const BLOCO = blocoDe('stronix_contas_pagar/{contaId');
+const funcao = (nome, bloco = BLOCO) => {
+  const i = bloco.indexOf(`function ${nome}(`);
+  return bloco.slice(i, bloco.indexOf('\n      }\n', i));
+};
+const allow = (acao, bloco = BLOCO) => bloco.slice(bloco.indexOf(`allow ${acao}:`)).split(';')[0];
 const lista = (trecho, nome) => trecho.match(new RegExp(`\\.${nome}\\(\\[([^\\]]*)\\]\\)`))[1].split(',').map((s) => s.trim().replace(/'/g, '')).sort();
 const chaves = (o) => Object.keys(o).sort();
 
@@ -56,7 +70,8 @@ const db = {};
 const appUser = { id: 'g1', name: 'Gestora' };
 const HOJE = '2026-12-26';
 const rascunho = (o) => ({ ...contaVazia({ vencimento: '2026-12-10' }), descricao: 'Luz', categoriaId: 'utilidades', valor: '100,00', ...o });
-const lancar = async (o) => w.lancarConta({ db, appUser, rascunho: rascunho(o) });
+const lancar = async (o, mais) => w.lancarConta({ db, appUser, rascunho: rascunho(o), hoje: HOJE, ...mais });
+const gravadas = (caminho) => m.gravou.filter((g) => g.caminho.endsWith(caminho));
 const pagar = (contas, o) => w.pagarContas({ db, appUser, contas, pagoCentavos: 10000, forma: 'Pix', data: HOJE, hoje: HOJE, ...o });
 const agora = (c) => ({ ...m.store.get(c.id), id: c.id });
 
@@ -109,7 +124,7 @@ describe('o que muda depois', () => {
     m.gravou.length = 0;
     await pagar([c], { pagoCentavos: 10350 });
     const [{ dados }] = m.gravou;
-    expect(chaves(dados)).toEqual(lista(funcao('contaPaga'), 'hasOnly'));
+    expect(chaves(dados)).toEqual(['pagamento', 'status']);
     expect(chaves(dados.pagamento)).toEqual(lista(funcao('pagamentoOk'), 'hasOnly'));
     expect(lista(funcao('pagamentoOk'), 'hasAll')).toEqual(lista(funcao('pagamentoOk'), 'hasOnly'));
     expect(dados.pagamento).toMatchObject({ valorCentavos: 10350, jurosCentavos: 350, descontoCentavos: 0, porId: 'g1', registradoEm: 'SERVIDOR' });
@@ -159,6 +174,129 @@ describe('o que muda depois', () => {
     await expect(w.cancelarContas({ db, appUser, conta: agora(c), motivo: 'x' })).rejects.toMatchObject({ code: 'mudou' });
     await expect(w.desfazerPagamento({ db, appUser, conta: agora(c), motivo: '  ' })).rejects.toMatchObject({ code: 'invalido' });
     expect(m.gravou).toEqual([]);
+  });
+});
+
+describe('a conta que se repete todo mês', () => {
+  const MODELO = blocoDe('stronix_pagar_recorrentes/{modeloId');
+  const todoMes = (o) => lancar({ repete: 'mensal', vencimento: '2026-12-31', ...o });
+  const modeloGravado = () => { const { id } = gravadas('recorrentes')[0]; return { ...m.store.get(id), id }; };
+
+  it('grava o modelo e os dois primeiros meses, com as chaves da regra e id fixo', async () => {
+    const contas = await todoMes({ estimado: true });
+    const modelo = modeloGravado();
+    const regra = allow('create', MODELO);
+    expect(chaves(modelo).filter((k) => k !== 'id')).toEqual(lista(regra, 'hasOnly'));
+    expect(lista(regra, 'hasAll')).toEqual(lista(regra, 'hasOnly'));
+    expect(modelo).toMatchObject({ dia: 31, inicio: '2026-12', geradoAte: '2027-01', ativo: true, estimado: true });
+    expect(contas.map((c) => c.id)).toEqual([`rec-${modelo.id}-2026-12`, `rec-${modelo.id}-2027-01`]);
+    for (const c of contas) expect(chaves(m.store.get(c.id))).toEqual(lista(allow('create'), 'hasOnly'));
+    expect(contas[0]).toMatchObject({ origem: 'recorrencia', recorrenciaId: modelo.id, valorEstimado: true, competencia: '2026-12' });
+    expect(funcao('origemOk')).toContain("contaId == 'rec-' + d.recorrenciaId + '-' + d.vencimento[0:7]");
+  });
+
+  it('pagar a de valor estimado grava o valor de verdade, sem juros nem desconto', async () => {
+    const [c] = await todoMes({ estimado: true });
+    m.gravou.length = 0;
+    await pagar([agora(c)], { pagoCentavos: 13290 });
+    expect(chaves(m.gravou[0].dados)).toEqual(lista(funcao('contaPaga'), 'hasOnly'));
+    expect(agora(c)).toMatchObject({ valorCentavos: 13290, valorEstimado: false, pagamento: { valorCentavos: 13290, jurosCentavos: 0, descontoCentavos: 0 } });
+  });
+
+  it('a estimativa confirmada em outra aba recusa o pagamento antigo', async () => {
+    const [c] = await todoMes({ estimado: true });
+    const vista = agora(c);
+    await w.editarConta({ db, appUser, conta: vista, rascunho: { ...rascunho({ vencimento: '2026-12-31' }), estimado: false } });
+    expect(agora(c).valorEstimado).toBe(false);
+    await expect(pagar([vista], { pagoCentavos: 13290 })).rejects.toMatchObject({ code: 'mudou' });
+  });
+
+  it('mudar o modelo não mexe no que já nasceu, e só toca as chaves da regra', async () => {
+    const [c] = await todoMes();
+    const modelo = modeloGravado();
+    m.gravou.length = 0;
+    const { rascunhoDoModelo } = await import('../contasPagar/recorrentes.js');
+    await cad.editarModelo({ db, appUser, modelo, rascunho: { ...rascunhoDoModelo(modelo), valor: '150,00', dia: '5' }, hoje: HOJE });
+    expect(m.gravou).toHaveLength(1);
+    const permitidas = lista(allow('update', MODELO), 'hasOnly');
+    for (const k of chaves(m.gravou[0].dados)) expect(permitidas).toContain(k);
+    expect(m.store.get(modelo.id)).toMatchObject({ valorCentavos: 15000, dia: 5, inicio: '2026-12' });
+    expect(agora(c)).toMatchObject({ valorCentavos: 10000, vencimento: '2026-12-31' });
+  });
+
+  it('ligar de novo pula os meses parados e lança do próximo vencimento em diante', async () => {
+    await todoMes({ vencimento: '2026-12-10' });
+    const modelo = modeloGravado();
+    await cad.ligarModelo({ db, appUser, modelo, ativo: false, hoje: HOJE });
+    m.gravou.length = 0;
+    await cad.ligarModelo({ db, appUser, modelo, ativo: true, hoje: '2027-04-20' });
+    expect(gravadas('contas_pagar').map((g) => g.dados.vencimento)).toEqual(['2027-05-10']);
+    expect(m.store.get(modelo.id)).toMatchObject({ ativo: true, geradoAte: '2027-05' });
+  });
+
+  it('limites do modelo são os do código', () => {
+    const f = funcao('modeloOk', MODELO);
+    for (const [campo, max] of [['descricao', 'descricao'], ['fornecedorNome', 'fornecedor'], ['pix', 'pix'], ['obs', 'obs']]) expect(f).toContain(`texto(d.${campo}, ${LIMITES_DA_CONTA[max]})`);
+    expect(f).toContain(`d.valorCentavos <= ${LIMITES_DA_CONTA.valorCentavos}`);
+  });
+});
+
+describe('os fornecedores e as categorias', () => {
+  const FORNECEDOR = blocoDe('stronix_fornecedores/{fornecedorId');
+
+  it('o nome novo vira fornecedor no lançamento, e o de sempre é reaproveitado', async () => {
+    const [c] = await lancar({ fornecedorNome: ' Imobiliária  Sul ', pix: 'sul@x.com' }, { fornecedores: [] });
+    const [{ id, dados }] = gravadas('fornecedores');
+    const regra = allow('create', FORNECEDOR);
+    expect(chaves(dados)).toEqual(lista(regra, 'hasOnly'));
+    expect(lista(regra, 'hasAll')).toEqual(lista(regra, 'hasOnly'));
+    expect(dados).toMatchObject({ nome: 'Imobiliária Sul', pix: 'sul@x.com', categoriaId: 'utilidades', ativo: true });
+    expect(agora(c)).toMatchObject({ fornecedorId: id, fornecedorNome: 'Imobiliária Sul' });
+    m.gravou.length = 0;
+    const [outra] = await lancar({ fornecedorNome: 'imobiliaria sul' }, { fornecedores: [{ id, nome: 'Imobiliária Sul' }] });
+    expect(gravadas('fornecedores')).toEqual([]);
+    expect(agora(outra)).toMatchObject({ fornecedorId: id, fornecedorNome: 'Imobiliária Sul' });
+  });
+
+  it('com a lista por ler, a conta fica só com o nome', async () => {
+    const [c] = await lancar({ fornecedorNome: 'CEEE' });
+    expect(gravadas('fornecedores')).toEqual([]);
+    expect(agora(c)).toMatchObject({ fornecedorId: null, fornecedorNome: 'CEEE' });
+  });
+
+  it('salvar e desligar só mexem nas chaves da regra', async () => {
+    const rasc = { nome: 'CEEE', documento: '', contato: '51 3333-0000', pix: '', categoriaId: 'utilidades' };
+    await cad.salvarFornecedor({ db, appUser, rascunho: rasc, fornecedores: [] });
+    const [{ id }] = m.gravou;
+    m.gravou.length = 0;
+    const f = { id, nome: 'CEEE', ativo: true };
+    await cad.salvarFornecedor({ db, appUser, fornecedor: f, rascunho: { ...rasc, pix: 'x' }, fornecedores: [f] });
+    await cad.ligarFornecedor({ db, appUser, fornecedor: f, ativo: false });
+    const permitidas = lista(allow('update', FORNECEDOR), 'hasOnly');
+    for (const { dados } of m.gravou) for (const k of chaves(dados)) expect(permitidas).toContain(k);
+    await expect(cad.salvarFornecedor({ db, appUser, rascunho: { ...rasc, nome: 'ceee' }, fornecedores: [f] })).rejects.toMatchObject({ code: 'invalido' });
+    const ok = funcao('fornecedorOk', FORNECEDOR);
+    for (const [campo, max] of [['nome', 'fornecedor'], ['documento', 'documento'], ['contato', 'contato'], ['pix', 'pix'], ['categoriaId', 'categoria']]) expect(ok).toContain(`textoOuNada(d.${campo}, ${LIMITES_DA_CONTA[max]})`);
+  });
+
+  it('das categorias padrão só grava a que mudou, e uma tem de ficar ligada', async () => {
+    const { categoriasDe } = await import('../contasPagar/contas.js');
+    const lista0 = categoriasDe(null);
+    const nova = lista0.map((c, i) => (i === 0 ? { ...c, ativa: false } : c)).concat({ id: 'cat-abc12345', nome: 'Eventos', dica: '', ativa: true });
+    await cad.salvarCategorias({ db, appUser, categorias: nova });
+    expect(m.store.get('contasPagar').categorias).toEqual([{ id: lista0[0].id, nome: lista0[0].nome, ativa: false }, { id: 'cat-abc12345', nome: 'Eventos', ativa: true }]);
+    await expect(cad.salvarCategorias({ db, appUser, categorias: lista0.map((c) => ({ ...c, ativa: false })) })).rejects.toMatchObject({ code: 'invalido' });
+    expect(cad.problemaDaCategoria('eventos', nova)).toContain('Já existe');
+    expect(RULES).toContain("(id == 'contasPagar' && pode(appId, ['pagar.categorias']))");
+  });
+
+  it('ver é de quem vê, gravar é de quem lança, e ninguém apaga', () => {
+    for (const bloco of [FORNECEDOR, blocoDe('stronix_pagar_recorrentes/{modeloId')]) {
+      expect(allow('read', bloco)).toContain("pode(appId, ['pagar.ver']) && daAcademia()");
+      for (const acao of ['create', 'update']) expect(allow(acao, bloco)).toContain("pode(appId, ['pagar.lancar']) && daAcademia()");
+      expect(allow('delete', bloco)).toContain('if false');
+      for (const t of ['inTenant(appId)', 'tenantActive(appId)', "hasModule(appId, 'faltosos')"]) expect(funcao('daAcademia', bloco)).toContain(t);
+    }
   });
 });
 
