@@ -144,6 +144,21 @@ describe('Clientes bloqueados', () => {
     expect(r.rows[0]).toMatchObject({ motivos: ['inadimplencia'], dias: 15, atraso: 119.8 });
     expect([celula(r, 'inadimplencia'), celula(r, 'nextfit'), r.regra.dias]).toEqual([1, 0, 5]);
     expect(r.exportRows[0].motivo).toBe('Inadimplência');
+    expect(r.rows[0].detalhes).toEqual(['Parcela vencida em 01/12']);
+  });
+
+  it('quem está liberado tem a célula dele, com o motivo e quando volta, e não conta como bloqueado', () => {
+    const solto = devendo('solto', '2026-12-07', 5000, { bloqueioLiberado: { ate: '2026-12-24', motivo: 'Paga na sexta' } });
+    solto.bloqueio = { ...solto.bloqueio, bloqueado: false, liberadoAte: '2026-12-24' };
+    const ctx = ctxDe([contrato('a'), contrato('solto')], [], { inadimplentes: [devendo('a', '2026-12-07', 11980), solto], veDivida: true });
+    const r = bloqueadosReport(ctx, { recorte: 'situacao:liberados' });
+    expect([r.total, celula(r, 'liberados'), r.soltos, r.cutLabel]).toEqual([1, 1, true, 'Liberados']);
+    expect(quem(r)).toEqual(['solto']);
+    expect(r.rows[0]).toMatchObject({ solto: true, dias: 2, atraso: 50, detalhes: ['Parcela vencida em 01/12', 'Liberado: Paga na sexta'] });
+    expect(r.exportRows[0]).toMatchObject({ motivo: 'Liberado até 24/12/2026', dias: '' });
+    // Sem ninguém liberado, a célula some e o recorte antigo mostra a lista toda.
+    const sem = bloqueadosReport({ ...ctx, inadimplentes: ctx.inadimplentes.slice(0, 1) }, { recorte: 'situacao:liberados' });
+    expect([celula(sem, 'liberados'), quem(sem)]).toEqual([undefined, ['a']]);
   });
 
   it('quem deve aqui e veio da Next Fit conta uma vez, com a dívida daqui', () => {

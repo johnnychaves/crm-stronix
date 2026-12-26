@@ -14,7 +14,9 @@ const secao = (def) => Object.freeze({ ...def, abas: Object.freeze(def.abas) });
 // `sub` é a aba que o clique no menu abre (null é o endereço curto). `texto` é
 // a frase embaixo do título, e `textoMeu`, a de quem tem "Só os dele". `daConta`
 // são as abas que mostram o dinheiro da conta da Stripe, só do gestor (Johnny,
-// 25/12/2026); para ele, o clique abre a `subDaConta`.
+// 25/12/2026); para ele, o clique abre a `subDaConta`. `dentroDe` é o submenu
+// que recebe esta seção como uma aba quando ele existe: o STRONIX Fit mora no
+// STRONIX Pay (Johnny, 25/12/2026) e só tem submenu próprio na academia sem o Pay.
 export const SECOES_DO_FINANCEIRO = Object.freeze([
   secao({
     id: 'receber', label: 'Contas a receber', sub: null, abas: ['cobrar', 'a-receber'],
@@ -34,7 +36,7 @@ export const SECOES_DO_FINANCEIRO = Object.freeze([
     texto: 'Os links de pagamento e quem paga no cartão todo mês.', textoMeu: 'Os links de pagamento e quem paga no cartão todo mês, só dos seus clientes.',
   }),
   secao({
-    id: 'fit', label: 'STRONIX Fit', sub: 'fit', abas: ['fit'], quando: 'fit',
+    id: 'fit', label: 'STRONIX Fit', sub: 'fit', abas: ['fit'], quando: 'fit', dentroDe: 'pay',
     texto: 'Os alunos que assinam o STRONIX Fit pelo aplicativo.', textoMeu: 'Os alunos que assinam o STRONIX Fit pelo aplicativo.',
   }),
   secao({
@@ -49,8 +51,12 @@ export const ligadosDoFinanceiro = (appUser, notaFiscal) => {
   return { pay, conta: pay && isGestor(appUser), fit: veQuemAssinaOFit(appUser), notas: temNotaFiscal(notaFiscal) };
 };
 
-// O submenu do que a academia não usa não existe.
-export const secoesDoFinanceiro = (ligados = {}) => SECOES_DO_FINANCEIRO.filter((s) => !s.quando || ligados[s.quando] === true);
+const ligada = (s, ligados) => !s.quando || ligados[s.quando] === true;
+const casaDa = (s, ligados) => SECOES_DO_FINANCEIRO.find((x) => x.id === s.dentroDe && ligada(x, ligados)) || s;
+
+// Os submenus: o do que a academia não usa não existe, e o que mora dentro de
+// outro é uma aba dele.
+export const secoesDoFinanceiro = (ligados = {}) => SECOES_DO_FINANCEIRO.filter((s) => ligada(s, ligados) && casaDa(s, ligados) === s);
 
 // A aba que a tela desenha para o `sub` do endereço: a que não existe, ou a do
 // que está desligado, cai na Cobrar, sem trocar o endereço. A da conta, para
@@ -60,9 +66,9 @@ export function abaDoFinanceiro(sub, ligados = {}) {
     const s = secoesDoFinanceiro(ligados).find((x) => x.daConta?.includes(sub));
     if (s) return s.sub;
   }
-  return secoesDoFinanceiro(ligados).some((s) => s.abas.includes(sub)) ? sub : 'cobrar';
+  return SECOES_DO_FINANCEIRO.some((s) => ligada(s, ligados) && s.abas.includes(sub)) ? sub : 'cobrar';
 }
-export const secaoDaAba = (aba) => SECOES_DO_FINANCEIRO.find((s) => s.abas.includes(aba)) || SECOES_DO_FINANCEIRO[0];
+export const secaoDaAba = (aba, ligados = {}) => casaDa(SECOES_DO_FINANCEIRO.find((s) => s.abas.includes(aba)) || SECOES_DO_FINANCEIRO[0], ligados);
 
 // Quantos itens a fila da Cobrar tem: um por cliente e contrato, a mesma conta
 // do itensDaFila, sobre as parcelas vencidas que o sino já lê.

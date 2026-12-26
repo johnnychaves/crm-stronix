@@ -3,6 +3,7 @@
 // para quem já vê o Financeiro da ficha. Fora da STRONIX Academia não há
 // mensalidade: o dinheiro não é da academia.
 import { SeloDoFit } from '../../financeiro/SeloDoFit.jsx';
+import { MarcaDoFit } from '../../financeiro/MarcaDoFit.jsx';
 import { cobrancaDoFit, proximaDoFit } from '../../../lib/financeiro/fit.js';
 
 export function FitDoAluno({ assinatura, casa = false, hoje, temPagamento = false, children = null }) {
@@ -13,6 +14,7 @@ export function FitDoAluno({ assinatura, casa = false, hoje, temPagamento = fals
     <section aria-labelledby="ficha-fit" className="rounded-2xl border border-border bg-card px-5 py-[18px] shadow-card">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <h3 id="ficha-fit" className="flex flex-wrap items-center gap-2 font-display text-[16px] font-bold leading-tight">
+          <MarcaDoFit className="h-[18px]" />
           STRONIX Fit · R$ 39,90 por mês
           {assinatura && <SeloDoFit situacao={assinatura.situacao} casa={casa} />}
         </h3>

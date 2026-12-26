@@ -32,14 +32,16 @@ describe('as seções do Financeiro', () => {
   });
 
   it('os endereços de antes abrem no submenu certo', () => {
-    const abre = (caminho) => secaoDaAba(abaDoFinanceiro(parseAppPath(caminho).sub, TUDO)).label;
+    const abre = (caminho, ligados = TUDO) => secaoDaAba(abaDoFinanceiro(parseAppPath(caminho).sub, ligados), ligados).label;
     expect(abre('/acad/financeiro')).toBe('Contas a receber');
     expect(abre('/acad/financeiro/a-receber')).toBe('Contas a receber');
     expect(abre('/acad/financeiro/caixa')).toBe('Caixa do dia');
     expect(abre('/acad/financeiro/vendas')).toBe('Vendas');
     expect(abre('/acad/financeiro/links')).toBe('STRONIX Pay');
     expect(abre('/acad/financeiro/recorrentes')).toBe('STRONIX Pay');
-    expect(abre('/acad/financeiro/stronix-fit')).toBe('STRONIX Fit');
+    // O Fit mora no Pay (Johnny, 25/12/2026); a academia sem o Pay o tem no menu.
+    expect(abre('/acad/financeiro/stronix-fit')).toBe('STRONIX Pay');
+    expect(abre('/acad/financeiro/stronix-fit', { fit: true })).toBe('STRONIX Fit');
     expect(abre('/acad/financeiro/notas-fiscais')).toBe('Notas fiscais');
   });
 
@@ -106,10 +108,15 @@ describe('useMenuFinanceiro', () => {
   });
 
   it('o STRONIX Fit é só do gestor, e só com o Coach ligado', async () => {
-    for (const [appUser, tem] of [[{ ...GESTOR, tenantCoach: true }, true], [GESTOR, false], [{ ...CONSULTOR, tenantCoach: true }, false]]) {
+    const semPay = { tenantPay: null };
+    for (const [appUser, noMenu, aceso] of [
+      // Com o Pay, é uma aba dele, e o menu não ganha outro item.
+      [{ ...GESTOR, tenantCoach: true }, false, 'pay'], [GESTOR, false, 'receber'], [{ ...CONSULTOR, tenantCoach: true }, false, 'receber'],
+      [{ ...GESTOR, ...semPay, tenantCoach: true }, true, 'fit'], [{ ...CONSULTOR, ...semPay, tenantCoach: true }, false, 'receber'],
+    ]) {
       await montar({ appUser, naTela: true, aba: 'fit' });
-      expect(itens.some((i) => i.id === 'fit'), appUser.role).toBe(tem);
-      expect(itens.find((i) => i.ativo).id).toBe(tem ? 'fit' : 'receber');
+      expect(itens.some((i) => i.id === 'fit'), appUser.role).toBe(noMenu);
+      expect(itens.find((i) => i.ativo).id).toBe(aceso);
       await act(async () => { root.unmount(); });
     }
   });

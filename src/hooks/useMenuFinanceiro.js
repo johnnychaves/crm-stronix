@@ -18,7 +18,7 @@ export function useMenuFinanceiro({ db, appUser, abre, naTela = false, aba = nul
   const dono = donoFiltro(appUser, 'financeiro');
   const { pay, conta, fit, notas } = ligadosDoFinanceiro(appUser, notaFiscal);
   const { notas: pendentes } = useNotasPendentes({ db, dono, active: liberado && notas && listenersActive });
-  const acesa = naTela ? secaoDaAba(abaDoFinanceiro(aba, { pay, conta, fit, notas })).id : null;
+  const acesa = naTela ? secaoDaAba(abaDoFinanceiro(aba, { pay, conta, fit, notas }), { pay, conta, fit, notas }).id : null;
   return useMemo(() => {
     if (!liberado) return SEM_ITENS;
     // O sino do consultor conta só as parcelas dele, e a tela abre com a

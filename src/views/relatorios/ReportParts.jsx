@@ -179,7 +179,7 @@ export function ReportList({ listId = '', total, noun, cutLabel = null, onClearC
           )}
         </>
       )}
-      <ReportPrint heading={heading} total={total} noun={noun} columns={columns} rows={rows} />
+      <ReportPrint heading={heading} total={total} noun={noun} columns={columns.filter((c) => !c.semImprimir)} rows={rows} />
     </section>
   );
 }

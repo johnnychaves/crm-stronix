@@ -2,7 +2,8 @@
 // mês, que começam hoje, e o Período livre, de até 92 dias. A recusa do
 // intervalo é a mesma do endereço (recusaDoIntervalo). O rascunho das datas é
 // do balão, não da tela: só o Aplicar o leva ao endereço.
-// A aba Vendas usa o mesmo balão, com os atalhos dela (`atalhos`) e o rótulo "Vendido".
+// A aba Vendas usa o mesmo balão, com os atalhos dela (`atalhos`), o rótulo "Vendido" e o
+// dia de hoje como padrão (`padrao`: a pílula só acende fora dele).
 import { useState } from 'react';
 import { CalendarRange } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
@@ -15,7 +16,7 @@ import { BOTAO_CHEIO } from './estilos.js';
 const ATALHOS = [{ key: 'hoje', label: 'Hoje' }, { key: 'semana', label: 'Esta semana' }, { key: 'mes', label: 'Este mês' }];
 const CAMPO = 'mt-1 h-9 w-full rounded-lg border border-border bg-background px-2 text-[13px] outline-none focus-visible:anel-foco';
 
-export function PeriodoAReceber({ janela, onPeriodo, onIntervalo, atalhos = ATALHOS, rotulo = 'Vence' }) {
+export function PeriodoAReceber({ janela, onPeriodo, onIntervalo, atalhos = ATALHOS, rotulo = 'Vence', padrao = 'semana' }) {
   const [aberto, setAberto] = useState(false);
   const [rascunho, setRascunho] = useState({ de: '', ate: '' });
   // Depois de um Aplicar recusado, o aviso aparece mesmo com as datas vazias.
@@ -32,11 +33,11 @@ export function PeriodoAReceber({ janela, onPeriodo, onIntervalo, atalhos = ATAL
     setAberto(false);
     onIntervalo(rascunho.de, rascunho.ate);
   };
-  const texto = janela.tipo === 'intervalo' ? janela.rotulo : `${janela.rotulo}, ${ddmm(janela.de)} a ${ddmm(janela.ate)}`;
+  const texto = janela.tipo === 'intervalo' ? janela.rotulo : `${janela.rotulo}, ${ddmm(janela.de)}${janela.ate === janela.de ? '' : ` a ${ddmm(janela.ate)}`}`;
   return (
     <Popover open={aberto} onOpenChange={abrir}>
       <PopoverTrigger asChild>
-        <FilterButton label={rotulo} icon={CalendarRange} active={janela.tipo !== 'semana'} text={texto} />
+        <FilterButton label={rotulo} icon={CalendarRange} active={janela.tipo !== padrao} text={texto} />
       </PopoverTrigger>
       <PopoverContent align="start" sideOffset={8} className="w-72 rounded-[14px] border-border p-1.5 shadow-card-lg">
         <OptionList radio label="Período" value={janela.tipo} options={atalhos} onPick={(k) => { setAberto(false); onPeriodo(k); }} />

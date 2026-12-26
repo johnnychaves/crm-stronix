@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Lock, Send, Newspaper, ClipboardList, Gift } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Send, Newspaper, ClipboardList, Gift } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -135,7 +135,6 @@ import { RotinasView } from './views/RotinasView.jsx';
 import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
 import { AgendaView } from './views/agenda/AgendaView.jsx';
 import { OcupacaoView } from './views/agenda/OcupacaoView.jsx';
-import { ClientesBloqueadosView } from './views/clientes/ClientesBloqueadosView.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
@@ -1913,7 +1912,6 @@ useEffect(() => {
                 )}
                 {nav.kanban && <SidebarItem icon={<Kanban className="w-[18px] h-[18px]" />} label="Pipeline" href={menuHref('kanban')} onNavigate={closeDrawer} active={activeTab === 'kanban'} />}
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
-                {nav.clientesBloqueados && <SidebarItem icon={<Lock className="w-[18px] h-[18px]" />} label="Clientes bloqueados" href={menuHref('clientesBloqueados')} onNavigate={closeDrawer} active={activeTab === 'clientesBloqueados'} />}
                 {/* O Financeiro é um grupo com um submenu por assunto (Johnny,
                     25/12/2026). A lista e os números são do useMenuFinanceiro. */}
                 {nav.financeiro && (
@@ -2147,7 +2145,6 @@ useEffect(() => {
               {resolvedTab === 'dashGerencial' && 'Gerencial'}
               {activeTab === 'kanban' && 'Pipeline de Vendas'}
               {activeTab === 'clientes' && 'Clientes'}
-              {activeTab === 'clientesBloqueados' && 'Clientes bloqueados'}
               {activeTab === 'financeiro' && 'Financeiro'}
               {activeTab === 'dailyGoal' && 'Sua Meta Diária'}
               {activeTab === 'gradeHorarios' && 'Grade de horários'}
@@ -2339,8 +2336,6 @@ useEffect(() => {
               {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {activeTab === 'kanban' && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
-              {activeTab === 'clientesBloqueados' && <ClientesBloqueadosView db={db} appUser={appUser} contratos={contratos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive} configurarHref={can(appUser, ACTIONS.CFG_CONTRATOS) ? hrefFor(sessionTenant, 'settings', { sub: 'financeiro' }) : null}
-                key={sessionTenant} />}
               {activeTab === 'clientes' && <ClientsView appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} />}
               {/* Financeiro (spec 2026-12-01): a aba vem do endereço (sub), e
                   trocar de aba leva a query (o Consultor continua escolhido).

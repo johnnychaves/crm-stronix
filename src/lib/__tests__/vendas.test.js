@@ -11,13 +11,17 @@ describe('janelaVendas', () => {
     expect(PERIODOS_VENDAS).toEqual(['hoje', 'semana', 'mes', 'mes-passado']);
   });
 
-  it('sem nada, é esta semana: de segunda até hoje', () => {
-    expect(janelaVendas({}, HOJE)).toEqual({ tipo: 'semana', de: '2026-11-30', ate: '2026-12-03', rotulo: 'Esta semana' });
+  it('sem nada, é o dia de hoje (Johnny, 25/12/2026)', () => {
+    expect(janelaVendas({}, HOJE)).toEqual({ tipo: 'hoje', de: HOJE, ate: HOJE, rotulo: 'Hoje' });
+  });
+
+  it('esta semana vai de segunda até hoje', () => {
+    expect(janelaVendas({ periodo: 'semana' }, HOJE)).toEqual({ tipo: 'semana', de: '2026-11-30', ate: '2026-12-03', rotulo: 'Esta semana' });
   });
 
   it('na segunda, a semana é só o dia; no domingo, vai de segunda a domingo', () => {
-    expect(janelaVendas({}, '2026-11-30')).toMatchObject({ de: '2026-11-30', ate: '2026-11-30' });
-    expect(janelaVendas({}, '2026-12-06')).toMatchObject({ de: '2026-11-30', ate: '2026-12-06' });
+    expect(janelaVendas({ periodo: 'semana' }, '2026-11-30')).toMatchObject({ de: '2026-11-30', ate: '2026-11-30' });
+    expect(janelaVendas({ periodo: 'semana' }, '2026-12-06')).toMatchObject({ de: '2026-11-30', ate: '2026-12-06' });
   });
 
   it('hoje, este mês e mês passado', () => {
@@ -35,9 +39,9 @@ describe('janelaVendas', () => {
   });
 
   it('o intervalo que começa depois de hoje, o torto e o atalho desconhecido caem no padrão', () => {
-    expect(janelaVendas({ de: '2026-12-10', ate: '2026-12-20' }, HOJE)).toMatchObject({ tipo: 'semana' });
-    expect(janelaVendas({ de: '2026-12-10', ate: '2026-12-01' }, HOJE)).toMatchObject({ tipo: 'semana' });
-    expect(janelaVendas({ periodo: 'ontem' }, HOJE)).toMatchObject({ tipo: 'semana' });
+    expect(janelaVendas({ de: '2026-12-10', ate: '2026-12-20' }, HOJE)).toMatchObject({ tipo: 'hoje' });
+    expect(janelaVendas({ de: '2026-12-10', ate: '2026-12-01' }, HOJE)).toMatchObject({ tipo: 'hoje' });
+    expect(janelaVendas({ periodo: 'ontem' }, HOJE)).toMatchObject({ tipo: 'hoje' });
   });
 });
 

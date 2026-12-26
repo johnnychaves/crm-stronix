@@ -503,12 +503,14 @@ const abaDaNota = umDe('abaDaNota', ABAS_DA_NOTA);
 // nunca passa de hoje (ctx.hoje), e hoje é o padrão. As regras do período são
 // as de telaFinanceiro.js, as mesmas do balão.
 const intervaloFinanceiro = (ja) => recusaDoIntervalo(ja?.de, ja?.ate) === null;
-// A aba Vendas (spec 2026-12-02-financeiro-vendas) usa o mesmo período e tem o
-// Mês passado, que o A receber trata como o padrão dele (janelaAReceber).
+// A aba Vendas (spec 2026-12-02-financeiro-vendas) usa o mesmo período, com o
+// padrão dela (ctx.periodoPadrao, o dia de hoje), e tem o Mês passado, que o A
+// receber trata como o padrão dele (janelaAReceber).
+const periodoPadrao = (ctx) => ctx.periodoPadrao || PERIODO_PADRAO;
 const periodoAReceber = param(
   'periodoAReceber',
-  (raw) => (PERIODOS_VENDAS.includes(raw) ? raw : PERIODO_PADRAO),
-  (v, ctx, ja) => (PERIODOS_VENDAS.includes(v) && v !== PERIODO_PADRAO && !intervaloFinanceiro(ja) ? v : null),
+  (raw, ctx) => (PERIODOS_VENDAS.includes(raw) ? raw : periodoPadrao(ctx)),
+  (v, ctx, ja) => (PERIODOS_VENDAS.includes(v) && v !== periodoPadrao(ctx) && !intervaloFinanceiro(ja) ? v : null),
 );
 // A leitura guarda o valor cru: quem decide se o par vale é o ajuste.
 const dataDoFinanceiro = (campo) => param(campo, (raw) => raw, (v, ctx, ja) => (intervaloFinanceiro(ja) ? v : null));

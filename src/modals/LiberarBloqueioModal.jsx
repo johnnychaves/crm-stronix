@@ -1,5 +1,5 @@
-// O Liberar por alguns dias do bloqueio por inadimplência, na ficha e na tela
-// Clientes bloqueados. A parcela continua vencida: quando o prazo passa, o
+// O Liberar por alguns dias do bloqueio por inadimplência, na ficha e no
+// relatório Clientes bloqueados. A parcela continua vencida: quando o prazo passa, o
 // cliente volta a ficar bloqueado sozinho.
 import { useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';

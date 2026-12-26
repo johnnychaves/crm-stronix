@@ -488,6 +488,9 @@ export function RelatoriosView({
                 allRows={shown.allRows}
                 period={shown.period}
                 now={now}
+                db={db}
+                appUser={appUser}
+                configurarHref={can(appUser, ACTIONS.CFG_CONTRATOS) ? hrefFor(tenantSlug, 'settings', { sub: 'financeiro' }) : null}
               />
             </ReportPrintContext.Provider>
           </div>

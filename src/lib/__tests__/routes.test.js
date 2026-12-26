@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { UNSAFE_createBrowserHistory } from 'react-router';
 import {
   HOME_SCREEN, SCREENS, SUPER_TABS, FIRST_LEVEL_SEGMENTS,
-  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, screenKey, routeTemplate, documentTitle,
+  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, routeDecision, screenKey, routeTemplate, documentTitle,
 } from '../routes.js';
 
 const T = 'academia-alpha';
@@ -647,10 +647,12 @@ describe('Clientes bloqueados (contrato não assinado)', () => {
     expect(canAccess('clientesBloqueados', comModulo())).toBe(true);
     expect(canAccess('clientesBloqueados', { id: 'u1', role: 'gestor', tenantModules: [] })).toBe(false);
   });
-  it('quem só dá aula não abre (a regra não deixa o professor ler)', () => {
+  it('quem só dá aula não abre', () => {
     expect(canAccess('clientesBloqueados', comModulo({ role: 'professor', professorId: 'p1' }))).toBe(false);
   });
-  it('endereço próprio', () => {
-    expect(hrefFor(T, 'clientesBloqueados')).toBe(`/${T}/clientes-bloqueados`);
+  it('saiu do menu (Johnny, 25/12/2026): o endereço de antes leva ao relatório, com a trava dos Relatórios', () => {
+    const ir = (over) => routeDecision(parseAppPath(`/${T}/clientes-bloqueados`), comModulo({ tenantId: T, ...over }));
+    expect(ir()).toMatchObject({ kind: 'redirect', to: `/${T}/relatorios/bloqueados`, notice: null, target: { screen: 'relatorios', sub: 'bloqueados' } });
+    expect(ir({ role: 'consultant', acesso: { atende: true, permissoes: ['tela.clientes'] } })).toMatchObject({ kind: 'redirect', to: `/${T}/inicio`, notice: 'nao-liberada' });
   });
 });

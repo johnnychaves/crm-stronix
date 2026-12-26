@@ -52,7 +52,7 @@ afterEach(async () => {
 const texto = () => document.body.textContent;
 const botao = (inicio) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(inicio) || b.getAttribute('aria-label') === inicio);
 const clicar = async (el) => { await act(async () => { el.click(); }); };
-const aba = (over = {}) => montar(h(FitAba, { db: {}, appUser: GESTOR, active: true, hoje: '2026-12-20', mes: '2026-12', onMes: vi.fn(), filtro: 'todos', onFiltro: vi.fn(), contratos: [], ...over }));
+const aba = (over = {}) => montar(h(FitAba, { db: {}, appUser: GESTOR, active: true, hoje: '2026-12-20', mes: '2026-12', filtro: 'todos', onFiltro: vi.fn(), contratos: [], ...over }));
 
 describe('a aba na STRONIX Academia', () => {
   it('mostra o que entrou, quem assina e o que cada um já pagou, com o recusado primeiro', async () => {
@@ -75,16 +75,13 @@ describe('a aba na STRONIX Academia', () => {
     expect(comBotao.map((l) => l.textContent.includes('Camila'))).toEqual([true]);
   });
 
-  it('o filtro vai ao endereço, e o mês não passa de hoje nem de antes do Fit', async () => {
+  it('o filtro vai ao endereço', async () => {
     s.fit = { ligada: true, casa: true, assinantes: LISTA };
-    const onFiltro = vi.fn(); const onMes = vi.fn();
-    await aba({ onFiltro, onMes, filtro: 'teste', mes: '2027-05' });
+    const onFiltro = vi.fn();
+    await aba({ onFiltro, filtro: 'teste' });
     expect(document.querySelectorAll('tbody tr')).toHaveLength(1);
     await clicar(botao('Cancelou'));
     expect(onFiltro).toHaveBeenCalledWith('cancelou');
-    expect(texto()).toContain('Dezembro de 2026');
-    await clicar(botao('Próximo mês')); await clicar(botao('Mês anterior'));
-    expect(onMes).not.toHaveBeenCalled();
   });
 
   it('com as mensalidades por ler, não diz que ninguém pagou', async () => {
