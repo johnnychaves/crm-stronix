@@ -16,7 +16,7 @@ vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => ({ ok: true }),
 
 const { handlePay, PAY_ACADEMIAS, COLECOES } = await import('../_pay.js');
 const rec = await import('../_payRecorrencia.js');
-const { nomeNoAviso } = await import('../../src/lib/pay/recorrencia.js');
+const { nomeNoAviso, vaiNoCartao } = await import('../../src/lib/pay/recorrencia.js');
 const { handleCartaoPublico, handlePayDiario, cobrarContrato, corpoDaSessao, CARTOES } = rec;
 
 const ACAD = PAY_ACADEMIAS[0];
@@ -188,6 +188,19 @@ describe('a página da Stripe', () => {
 
 describe('a cobrança do mês', () => {
   const cobrar = (s, agora = AGORA, forcar = false) => cobrarContrato({ tenantId: ACAD, contratoId: 'k1', agora, forcar, opts: s.opts });
+
+  // Devolver ao aluno e cobrar de novo no dia seguinte seria pior que não devolver.
+  it.each([
+    ['com o pagamento devolvido no link', { pagamentoLink: { id: 'pi_1', status: 'devolvido', pedido: { id: 'pi_1' } } }],
+    ['com um link novo por cima', { pagamentoLink: { id: 'plink_2', status: 'cancelado' }, estornos: [{ recebimento: { porId: 'stripe' } }] }],
+  ])('a parcela devolvida não volta sozinha para o cartão, %s', async (_, extra) => {
+    comCartao();
+    ctx.banco.semear(A(COLECOES.titulos, 't1'), { ...ler(COLECOES.titulos, 't1'), ...extra });
+    const s = stripeFalsa({ 'POST /payment_intents': [200, cobranca()] });
+    expect(await cobrar(s)).toBe('sem_vencida');
+    expect(s.feitos('POST /payment_intents')).toHaveLength(0);
+    expect(vaiNoCartao({ status: 'aberto', ...extra }, { recorrenciaRegra: {}, recorrencia: { status: 'ativa' } })).toBe(false);
+  });
 
   it('cobra a vencida, dá baixa e não repete no mesmo dia', async () => {
     comCartao();

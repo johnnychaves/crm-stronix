@@ -2,7 +2,7 @@
 // de pagamento criado nos últimos 30 dias, em quatro grupos (linksDaTela, em
 // src/lib/pay/link.js). "A conferir" é o pagamento que não virou baixa sozinho
 // (a parcela já estava paga, foi cancelada ou o valor não bateu); quem confere
-// devolve pelo painel da Stripe ou dá a baixa à mão. Só desenha: a leitura é
+// devolve pela aba Pagamentos (só o gestor) ou dá a baixa à mão. Só desenha: a leitura é
 // da casca (useTitulosComLink).
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { cn } from '../../lib/utils.js';
@@ -12,7 +12,7 @@ import { DIAS_DA_ABA_LINKS, NOME_DA_FORMA, diaDoExpiraEm, linksDaTela } from '..
 import { BOTAO_PEQUENO, CARTAO } from './estilos.js';
 
 const GRUPOS = [
-  { id: 'conferir', titulo: 'A conferir', nota: 'O aluno pagou, mas a parcela não ficou paga sozinha.', tom: 'text-rose-700 dark:text-rose-300' },
+  { id: 'conferir', titulo: 'A conferir', nota: 'O aluno pagou, mas a parcela não ficou paga sozinha. O gestor devolve pela aba Pagamentos.', tom: 'text-rose-700 dark:text-rose-300' },
   { id: 'ativos', titulo: 'Esperando o pagamento', nota: null, tom: '' },
   { id: 'pagos', titulo: 'Pagos pelo link', nota: 'A parcela ficou paga sozinha, com comprovante.', tom: 'text-emerald-700 dark:text-emerald-300' },
   { id: 'vencidos', titulo: 'Venceram sem pagamento', nota: 'A parcela continua em aberto. Mande um link novo se precisar.', tom: 'text-muted-foreground' },
@@ -24,7 +24,7 @@ function detalhe(grupo, t) {
   if (grupo === 'ativos') return `Vale até ${ddmm(diaDoExpiraEm(l.expiraEm))} · ${formas}`;
   if (grupo === 'vencidos') return `Venceu em ${ddmm(diaDoExpiraEm(l.expiraEm))}`;
   if (grupo === 'pagos') return `Pago em ${ddmm(l.pedido?.data) || '—'}${l.pedido?.forma ? ` · ${l.pedido.forma}` : ''}`;
-  return l.conferir || 'Confira no painel da Stripe.';
+  return l.conferir || 'Confira na aba Pagamentos.';
 }
 
 export function LinksAba({ titulos, erro = false, hoje, leadsById, contratosById, podeLink = false, onAcao }) {

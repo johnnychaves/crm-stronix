@@ -39,6 +39,7 @@ function arquivosDeCodigo(dir) {
 const CRIAM_A_INTERACAO = [
   'src/lib/leads.js',
   'api/_pay.js',
+  'api/_payDevolver.js',
   'api/_payRecorrencia.js',
   'api/_payRenovacao.js',
   'api/_trancamentoDiario.js',

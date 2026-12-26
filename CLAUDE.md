@@ -937,8 +937,15 @@ Johnny, 25/12/2026 ("uma tela só para ele, completa", para não abrir a Stripe)
 - **O nome do aluno não vem da Stripe:** a resposta leva `leadId`, `contratoId` e o rótulo da parcela (pelo `tituloId` da metadata), e a tela põe o nome. Nome do cartão, e-mail, CPF e `cus_` não saem do servidor.
 - **O Fit e o Coach caem na mesma conta.** A cobrança sem `tituloId` é reconhecida pela marca `produto` do cliente na Stripe (`fit` ou `coach`); sem marca, "Fora da Gestão". A do Fit de um aluno da academia ganha o nome pela parcela `fit-<cobrança>` (`idDoTituloFit`), quando ela existe.
 - **Recorrentes** lê só as parcelas dos contratos com recorrência (`useTitulosDosContratos`, em grupos de 30), pagas e em aberto. `mesesDoCartao` (`recorrentesTela.js`) dá 12 meses, com o que já está contratado separado do que só vem se o plano renovar (pelo valor da última parcela). Sem cartão, bloqueado e trancado ficam fora.
-- **Limites:** a conta não é ao vivo (o botão Atualizar relê); a previsão é o dia em que a Stripe libera, e o depósito pode cair no dia útil seguinte; repasse com dinheiro real ainda não foi visto na tela; o estorno pela Gestão é a etapa seguinte.
-- Testes: `payConta`, `payTela.behavior`, `recorrentesTela`, `useTitulosFinanceiro` e `api/__tests__/payConta`.
+- **Limites:** a conta não é ao vivo (o botão Atualizar relê); a previsão é o dia em que a Stripe libera, e o depósito pode cair no dia útil seguinte; repasse com dinheiro real ainda não foi visto na tela.
+- **Devolver ao aluno** (Johnny, 25/12/2026: pela Gestão, só o gestor, com motivo): botão na linha de Pagamentos (`DevolverPagamentoModal`, `useDevolverPagamento`) e ação `pay-devolver { cobrancaId, motivo }` (`api/_payDevolver.js`).
+  - Sempre o valor inteiro, só de parcela daqui (o Fit e o Coach se devolvem na Stripe). Tudo é conferido antes de o dinheiro sair: papel, motivo, contestação, devolução parcial e restante gerado pelo recebimento.
+  - A parcela só volta para em aberto quando foi aquele pagamento que a deixou paga (`pagaPeloPay`); no pagamento em dobro e no "A conferir", ela fica como está. Reabrir espelha o `desfazerRecebimento`: mudou um, mude o outro.
+  - **Nunca duas devoluções:** quem diz se já saiu é a própria cobrança (`amount_refunded`), relida depois de um pedido sem resposta. Dinheiro devolvido e banco fora dá `faltou_gravar`, e pedir de novo só termina a parcela. A devolvida pelo painel da Stripe ganha "Acertar parcela".
+  - A parcela devolvida nunca volta sozinha para o cartão (`jaPassouPeloPay`), e o aviso atrasado de um pagamento devolvido inteiro não dá baixa (`recebimentoDoPedido`).
+  - A devolução usa o saldo livre da Stripe, e a taxa não volta. O Desfazer recebimento da ficha não devolve dinheiro, e a janela dele diz isso.
+  - Limites: nunca visto com dinheiro de verdade; a chave da Vercel precisa da permissão de reembolso (sem ela, `sem_acesso`); a devolução que a Stripe aceita e depois falha (`refund.failed`, mais comum no Pix) não avisa aqui, e a parcela segue em aberto.
+- Testes: `payConta`, `payTela.behavior`, `recorrentesTela`, `useTitulosFinanceiro`, `api/__tests__/payConta` e `api/__tests__/payDevolver`.
 
 ### Plano com recorrência (cartão cobrado todo mês)
 

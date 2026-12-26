@@ -55,6 +55,7 @@ import { desdeDaAbaLinks, linksDaTela } from '../../lib/pay/link.js';
 import { COLUNAS_DA_PLANILHA, leadsParaLer, linhasDoMes, mesDaConta, planilhaDoMes, quemPagou } from '../../lib/pay/conta.js';
 import { downloadCsv, toCsv } from '../../lib/csvExport.js';
 import { useContaDoPay, useDentroDoRepasse } from '../../hooks/useContaDoPay.js';
+import { useDevolverPagamento } from '../../hooks/useDevolverPagamento.js';
 import { PayResumoAba } from './PayResumoAba.jsx';
 import { PayPagamentosAba } from './PayPagamentosAba.jsx';
 import { PayRepassesAba } from './PayRepassesAba.jsx';
@@ -141,6 +142,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
   // A conta da Stripe não passa pelo filtro de consultor: o dinheiro é da academia.
   const mesConta = mesDaConta(mesNotas, hoje);
   const contaQ = useContaDoPay({ mes: mesConta, ativo: listenersActive && naConta });
+  const devolver = useDevolverPagamento({ cfgNota, atualizar: contaQ.atualizar });
   const dentroQ = useDentroDoRepasse();
   // As notas do mês (só com a aba aberta) e as que precisam de alguém em
   // qualquer mês, que também dão o número da aba. O recebido sem nota sai das
@@ -402,7 +404,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           )}
           {veConta && (
             <TabsContent value="pagamentos" ref={abaAtual === 'pagamentos' ? painelRef : undefined} tabIndex={-1} className={PAINEL}>
-              {(contaQ.conta || !contaQ.erro) && <PayPagamentosAba conta={contaQ.conta} mapas={mapas} />}
+              {(contaQ.conta || !contaQ.erro) && <PayPagamentosAba conta={contaQ.conta} mapas={mapas} onDevolver={devolver} />}
             </TabsContent>
           )}
           {veConta && (

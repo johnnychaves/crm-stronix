@@ -98,6 +98,24 @@ describe('pay-conta', () => {
     expect(s.pedidos.find((p) => p.caminho === '/charges').q.getAll('expand[]')).toEqual(['data.balance_transaction', 'data.customer']);
   });
 
+  it('diz qual pagamento deixou a parcela paga, que é o que o Devolver reabre', async () => {
+    const pago = { leadId: 'l1', contratoId: 'k1', rotulo: '3 de 10', status: 'pago', recebimento: { porId: 'stripe' }, pagamentoLink: { status: 'pago' } };
+    const ler = async (titulo, extra) => {
+      ctx.banco.semear(A(COLECOES.titulos, 't1'), titulo);
+      const r = await chamar('pay-conta', { mes: '2027-01' }, stripeFalsa({ 'GET /charges': lista([cobranca('ch_Um123456', '2027-01-18', extra)]) }).opts);
+      return r.corpo.pagamentos[0].deixouPaga;
+    };
+    const devolvida = { amount_refunded: 10000 };
+    expect(await ler(pago)).toBe(true);
+    // Devolvida pelo painel da Stripe: falta acertar a parcela.
+    expect(await ler(pago, devolvida)).toBe(true);
+    // Já devolvida e paga de novo por outro link.
+    expect(await ler({ ...pago, estornos: [{ recebimento: { porId: 'stripe' } }] }, devolvida)).toBe(false);
+    expect(await ler({ ...pago, recebimento: { porId: 'c1' } })).toBe(false);
+    expect(await ler({ ...pago, pagamentoLink: { status: 'conferir' } })).toBe(false);
+    expect(await ler({ ...pago, status: 'aberto' })).toBe(false);
+  });
+
   it('a mensalidade do Fit acha o aluno da casa pela parcela fit-<cobrança>', async () => {
     ctx.banco.semear(A(COLECOES.titulos, 'fit-ch_Fit33333'), { leadId: 'l7', contratoId: null, rotulo: 'STRONIX Fit', origem: 'fit', fitPagamento: 'ch_Fit33333', valorCentavos: 3990, status: 'pago' });
     const s = stripeFalsa({ 'GET /charges': lista([cobranca('ch_Fit33333', '2027-01-08', { metadata: {}, customer: { id: 'cus_9', metadata: { produto: 'fit' } } })]) });

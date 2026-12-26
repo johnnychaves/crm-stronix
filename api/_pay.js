@@ -43,6 +43,7 @@ import {
 } from '../src/lib/pay/link.js';
 import { depoisDeResolver } from '../src/lib/pay/recorrencia.js';
 import { ACOES_DA_CONTA, handleConta } from './_payConta.js';
+import { ACOES_DA_DEVOLUCAO, handleDevolucao } from './_payDevolver.js';
 import { ACOES_DA_RECORRENCIA, handleRecorrencia, processarSessaoDoCartao, soltarParcelasResolvidas } from './_payRecorrencia.js';
 
 const HORA = 60 * 60 * 1000;
@@ -496,6 +497,7 @@ export async function handlePay(req, res, { opts, agora } = {}) {
   const action = req.body?.action;
   if (ACOES_DA_RECORRENCIA.includes(action)) return handleRecorrencia(req, res, { opts, agora });
   if (ACOES_DA_CONTA.includes(action)) return handleConta(req, res, { opts, agora });
+  if (ACOES_DA_DEVOLUCAO.includes(action)) return handleDevolucao(req, res, { opts, agora });
   const deConexao = ['pay-situacao', 'pay-ligar', 'pay-desligar'].includes(action);
   if (!deConexao && !['pay-link-criar', 'pay-link-cancelar'].includes(action)) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
   const aberto = await abrirPelaEquipe(req, deConexao ? ACTIONS.CFG_CONEXOES : ACTIONS.FIN_RECEBER);

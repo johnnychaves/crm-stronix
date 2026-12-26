@@ -21,6 +21,9 @@ export const LINK_STATUS = Object.freeze({
   // Pago na Stripe, mas a parcela já não estava em aberto (recebida à mão,
   // cancelada, renegociada) ou o valor não bate: alguém confere e devolve.
   CONFERIR: 'conferir',
+  // Pago e depois devolvido ao aluno pela Gestão (api/_payDevolver.js). O
+  // `pedido` fica: é ele que barra o aviso repetido da Stripe.
+  DEVOLVIDO: 'devolvido',
 });
 
 // As formas que o link da parcela aceita. O cartão é só à vista: parcelar uma
@@ -125,6 +128,7 @@ export function seloDoLink(link, hoje) {
   const s = situacaoDoLink(link, hoje);
   if (s === LINK_STATUS.ATIVO) return { tom: 'azul', texto: `${link.porNome === QUEM_E_O_APP.name ? 'Link aberto no app' : 'Link enviado'} · vale até ${ddmm(diaDoExpiraEm(link.expiraEm))}` };
   if (s === 'vencido') return { tom: 'cinza', texto: `Link venceu em ${ddmm(diaDoExpiraEm(link.expiraEm))}` };
+  if (s === LINK_STATUS.DEVOLVIDO) return { tom: 'cinza', texto: `Devolvido ao aluno em ${ddmm(link.devolvido?.dia)}` };
   if (s === LINK_STATUS.CONFERIR) return { tom: 'vermelho', texto: 'Pago pelo link, conferir' };
   return null;
 }
@@ -156,6 +160,10 @@ export function recebimentoDoPedido(sessao) {
   if (sessao?.status !== 'complete' || sessao?.payment_status !== 'paid') return null;
   const pi = obj(sessao.payment_intent);
   const cobranca = obj(pi?.latest_charge);
+  // Já devolvida: o aviso que a Stripe repete não paga a parcela outra vez. No
+  // cartão guardado (pi_) segue como paga, porque o "não" viraria recusa, e a
+  // recusa cobra o aluno de novo.
+  if (String(sessao.id || '').startsWith('cs_') && cobranca?.amount_captured > 0 && cobranca.amount_refunded >= cobranca.amount_captured) return null;
   const det = obj(cobranca?.payment_method_details);
   const tipo = String(det?.type || '');
   const card = obj(det?.card);
