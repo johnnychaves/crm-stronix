@@ -217,7 +217,19 @@ function Parte({ titulo, valor, detalhe, destaque = false }) {
   );
 }
 
-export function InicioComissao({ comissao, nomeMes, recebimento = false, semReceita = false }) {
+// O que mexe na prévia: com a troca de "Quando a venda conta", os dois.
+const quandoAtualiza = (naVenda, recebimento) => {
+  if (naVenda && recebimento) return 'Atualiza a cada venda e a cada parcela recebida.';
+  return recebimento ? 'Atualiza a cada parcela recebida.' : 'Atualiza a cada venda.';
+};
+function descontosTexto(descontos) {
+  const n = descontos.length;
+  const estornos = descontos.filter((l) => l.tipo === 'estorno').length;
+  if (estornos === n) return plural(n, 'recebimento desfeito', 'recebimentos desfeitos');
+  return estornos ? `${n} descontos` : plural(n, 'cancelamento', 'cancelamentos');
+}
+
+export function InicioComissao({ comissao, nomeMes, naVenda = true, recebimento = false, semReceita = false }) {
   const contado = useContagem(comissao.total);
   const premios = comissao.premios || [];
   // O prêmio inteiro de cada regra que pagou, para "Sua parte de R$ 2.500".
@@ -262,7 +274,7 @@ export function InicioComissao({ comissao, nomeMes, recebimento = false, semRece
             <span aria-hidden="true">{reaisDe(contado)}</span>
             <span className="sr-only">{reaisDe(comissao.total)}</span>
           </p>
-          <p className="mt-2 text-[13px] text-white/85">{recebimento ? 'Atualiza a cada parcela recebida.' : 'Atualiza a cada venda.'} O valor final sai no fechamento do mês.</p>
+          <p className="mt-2 text-[13px] text-white/85">{quandoAtualiza(naVenda, recebimento)} O valor final sai no fechamento do mês.</p>
           {semReceita && <p className="mt-1.5 text-[12.5px] text-white/85">Sem a meta de receita, que o seu perfil não vê.</p>}
           <div className="mt-4 flex flex-col gap-2.5">
             <Parte titulo="Por venda" valor={comissao.porVenda} detalhe={comissao.vendas.length ? plural(comissao.vendas.length, 'venda', 'vendas') : 'nenhuma venda ainda'} />
@@ -271,7 +283,7 @@ export function InicioComissao({ comissao, nomeMes, recebimento = false, semRece
               <Parte titulo="Prêmio da equipe" valor={comissao.porPremio} detalhe={`Sua parte de ${fmtBRL(premioInteiro / 100)}`} destaque />
             )}
             {comissao.descontoTotal > 0 && (
-              <Parte titulo="Descontos" valor={-comissao.descontoTotal} detalhe={comissao.descontos.every((l) => l.tipo === 'estorno') ? plural(comissao.descontos.length, 'recebimento desfeito', 'recebimentos desfeitos') : plural(comissao.descontos.length, 'cancelamento', 'cancelamentos')} />
+              <Parte titulo="Descontos" valor={-comissao.descontoTotal} detalhe={descontosTexto(comissao.descontos)} />
             )}
           </div>
         </div>

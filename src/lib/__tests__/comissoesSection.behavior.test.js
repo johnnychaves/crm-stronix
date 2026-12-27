@@ -114,6 +114,17 @@ describe('quando a venda conta', () => {
     expect(faixa()).toContain('No recebimento');
     expect(faixa()).not.toContain('Cancelada depois');
   });
+
+  it('depois da troca, diz desde quando vale e o que segue pela regra de antes', async () => {
+    leitura.config = { ...CONFIG, quando: 'recebimento', quandoAntes: [{ quando: 'venda', ate: '2026-11-10' }] };
+    await montar();
+    expect(faixa()).toContain('No recebimento desde 10/11/2026');
+    // Ainda há venda "Na venda" que pode ser cancelada depois do fechamento.
+    expect(faixa()).toContain('Cancelada depois: desconta no mês seguinte');
+    await abrirComoConta();
+    expect(document.body.textContent).toContain('Vendas até 09/11/2026: na venda');
+    expect(document.body.textContent).toContain('Cancelada depois do fechamento');
+  });
 });
 
 describe('lista de regras', () => {

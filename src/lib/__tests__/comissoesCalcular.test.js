@@ -9,7 +9,7 @@
 // entra, os níveis e junto com as outras regras.
 import { describe, expect, it } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
-import { baseDoPremio, calcularComissoes, comissaoDaPessoa, dividirPremio, premioDaRegra, premiosDaMeta } from '../comissoes/calcular.js';
+import { baseDoPremio, calcularComissoes, comissaoDaPessoa, dividirPremio, mesesDosDescontos, premioDaRegra, premiosDaMeta } from '../comissoes/calcular.js';
 import { regraLida } from '../comissoes/regras.js';
 import { medirMetas } from '../metas/medir.js';
 import { linhasDoExtrato, pessoaFechada, pessoaParaGravar } from '../comissoes/fechamento.js';
@@ -488,8 +488,7 @@ describe('o desconto da venda cancelada depois do fechamento', () => {
     expect(nov({ mes: '2026-12', agora: D(2026, 12, 20) }).pessoas).toEqual([]);
   });
 
-  it('os meses fechados que a conta precisa ler', async () => {
-    const { mesesDosDescontos } = await import('../comissoes/calcular.js');
+  it('os meses fechados que a conta precisa ler', () => {
     expect(mesesDosDescontos({ config: VENDA, contratos: cancelada, mes: '2026-11', agora: AGORA })).toEqual(['2026-10']);
     expect(mesesDosDescontos({ config: RECEBIMENTO, contratos: cancelada, mes: '2026-11', agora: AGORA })).toEqual([]);
     expect(mesesDosDescontos({ config: VENDA, contratos: cancelada, mes: '2026-10', agora: AGORA })).toEqual([]);
@@ -561,8 +560,7 @@ describe('o desconto do recebimento desfeito depois do fechamento (no recebiment
     expect(conta10(D(2026, 11, 12), duas)).toBe(1200);
   });
 
-  it('os meses fechados que a conta precisa ler vêm dos recebimentos desfeitos', async () => {
-    const { mesesDosDescontos } = await import('../comissoes/calcular.js');
+  it('os meses fechados que a conta precisa ler vêm dos recebimentos desfeitos', () => {
     expect(mesesDosDescontos({ config: RECEBIMENTO, contratos: CONTRATOS, estornados: [t9], mes: '2026-11', agora: AGORA })).toEqual(['2026-10']);
     expect(mesesDosDescontos({ config: RECEBIMENTO, contratos: CONTRATOS, mes: '2026-11', agora: AGORA })).toEqual([]);
     expect(mesesDosDescontos({ config: VENDA, contratos: CONTRATOS, estornados: [t9], mes: '2026-11', agora: AGORA })).toEqual([]);
@@ -609,5 +607,46 @@ describe('o mês reaberto cuja venda já foi descontada num mês seguinte', () =
     const { mesesFechadosDepois } = await import('../comissoes/calcular.js');
     expect(mesesFechadosDepois('2026-10', D(2027, 1, 5))).toEqual(['2026-11', '2026-12']);
     expect(mesesFechadosDepois('2026-11', D(2026, 12, 20))).toEqual([]);
+  });
+});
+
+// Bug do code review de 26/12/2026: a escolha de agora valia para toda venda,
+// então trocar pagava duas vezes ou deixava de pagar. As vendas do teste: k1 em
+// 03/11 e k2 em 05/11 (Ana), k3 em 08/11 (Bruno). A troca é em 05/11.
+describe('a troca de "Quando a venda conta" no meio do mês', () => {
+  const REGRAS = [regra('toda', { percentual: 5 })];
+  const paga = (id, contratoId, valorCentavos, data) => ({ id, leadId: 'x', contratoId, rotulo: id, valorCentavos, status: 'pago', recebimento: { valorCentavos, data } });
+  const TITULOS = [paga('p1', 'k1', 12000, '2026-11-03'), paga('p2', 'k2', 6000, '2026-11-06'), paga('p3', 'k3', 12000, '2026-11-09')];
+  const chaves = (r) => r.pessoas.flatMap((p) => p.vendas.map((v) => v.chave)).sort();
+  const PARA_RECEBIMENTO = { ...RECEBIMENTO, quandoAntes: [{ quando: 'venda', ate: '2026-11-05' }] };
+  const PARA_VENDA = { ...VENDA, quandoAntes: [{ quando: 'recebimento', ate: '2026-11-05' }] };
+
+  it('da venda para o recebimento: a venda antiga paga inteira uma vez, e só as novas pagam por parcela', () => {
+    const r = conta(REGRAS, { config: PARA_RECEBIMENTO, titulos: TITULOS });
+    expect(chaves(r)).toEqual(['contrato:k1', 'titulo:p2', 'titulo:p3']);
+    expect(comissaoDaPessoa(r, 'ana').porVenda).toBe(6000 + 300);
+  });
+
+  it('no mês seguinte, a parcela da venda antiga não paga de novo', () => {
+    const r = conta(REGRAS, { config: PARA_RECEBIMENTO, mes: '2026-12', agora: D(2026, 12, 20), titulos: [paga('p4', 'k1', 12000, '2026-12-03'), paga('p5', 'k3', 12000, '2026-12-08')] });
+    expect(chaves(r)).toEqual(['titulo:p5']);
+  });
+
+  it('do recebimento para a venda: as parcelas da venda antiga continuam pagando, sem perder nenhuma', () => {
+    const r = conta(REGRAS, { config: PARA_VENDA, titulos: TITULOS });
+    expect(chaves(r)).toEqual(['contrato:k2', 'contrato:k3', 'titulo:p1']);
+    const dez = conta(REGRAS, { config: PARA_VENDA, mes: '2026-12', agora: D(2026, 12, 20), titulos: [paga('p4', 'k1', 12000, '2026-12-03'), paga('p5', 'k3', 12000, '2026-12-08')] });
+    expect(chaves(dez)).toEqual(['titulo:p4']);
+  });
+
+  it('o mesmo mês desconta a venda cancelada de um modo e o recebimento desfeito do outro', () => {
+    const contratos = CONTRATOS.map((c) => (c.id === 'k1' ? { ...c, ...normalizeContracts([{ id: 'k1', leadId: 'l1', leadName: 'Lucas', consultantId: 'ana', planId: 'start', value: 1200, status: 'cancelado', cancelledAt: D(2026, 12, 10), createdAt: D(2026, 11, 3), startsAt: D(2026, 11, 3), endsAt: D(2027, 11, 3) }])[0] } : c));
+    const desfeita = { ...paga('p2', 'k2', 6000, '2026-11-06'), status: 'aberto', recebimento: null, estornos: [{ em: D(2026, 12, 12).toISOString(), motivo: 'x', recebimento: { valorCentavos: 6000, data: '2026-11-06' } }], estornadoMeses: ['2026-12'] };
+    const x = { config: PARA_RECEBIMENTO, contratos, estornados: [desfeita], mes: '2026-12', agora: D(2026, 12, 20) };
+    expect(mesesDosDescontos(x)).toEqual(['2026-11']);
+    const anteriores = [{ mes: '2026-11', userId: 'ana', status: 'fechado', vendas: [{ chave: 'contrato:k1', valor: 6000 }, { chave: 'titulo:p2', valor: 300 }] }];
+    const ana = comissaoDaPessoa(calcularComissoes({ regras: REGRAS, titulos: [], anteriores, ...x }), 'ana');
+    expect(ana.descontos.map((d) => d.valor).sort((a, b) => a - b)).toEqual([300, 6000]);
+    expect(ana.descontoTotal).toBe(6300);
   });
 });

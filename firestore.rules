@@ -1451,17 +1451,23 @@ service cloud.firestore {
     // conta, o que fazer com a venda cancelada depois do fechamento, quem bate
     // mais de um nível da mesma meta (niveisMeta, spec 2026-11-29-niveis-de-
     // meta) e a marca da migração da "Comissão por venda" dos contratos. Gravada
-    // com merge, um campo por vez (src/lib/comissoes/comissoesWrites.js). Quem
-    // lê é da academia com o módulo, menos o professor. Ninguém apaga.
+    // com merge, um campo por vez (src/lib/comissoes/comissoesWrites.js). O
+    // `quando` só muda junto do `quandoAntes`, que diz até que dia valeu a
+    // escolha de antes: a aba aberta com a versão antiga é recusada. Quem lê é
+    // da academia com o módulo, menos o professor. Ninguém apaga.
     match /artifacts/{appId}/public/data/stronix_config/comissoes {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && (atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']));
       allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'quandoAntes', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
         && request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']
+        && request.resource.data.get('quandoAntes', []) is list
+        && request.resource.data.get('quandoAntes', []).size() <= 60
+        && (request.resource.data.get('quando', 'venda') == (resource == null ? 'venda' : resource.data.get('quando', 'venda'))
+          || request.resource.data.get('quandoAntes', []) != (resource == null ? [] : resource.data.get('quandoAntes', [])))
         && request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']
         && request.resource.data.get('niveisMeta', 'alto') in ['alto', 'soma']
         && request.resource.data.get('migrado', false) is bool

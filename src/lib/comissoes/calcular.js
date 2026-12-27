@@ -11,6 +11,9 @@
 //     entrou: o fixo vezes o recebido sobre o valor do contrato, mais o
 //     percentual sobre o recebido. O cancelamento não tira o recebido.
 //     O título sem contrato (a cobrança avulsa) não vira linha.
+//   - Cada venda segue a escolha que valia no dia em que foi feita
+//     (`quandoAntes`, em regras.js): depois de uma troca, o mesmo mês pode ter
+//     venda nova por um caminho e venda antiga pelo outro.
 //   - O contrato com "Gera comissão" desligado e o sem consultantId não entram.
 //     A venda é do consultantId do contrato (o responsável pela venda).
 //   - A regra por meta paga quem bateu a parte dele no nível da regra, na
@@ -44,7 +47,7 @@ import { hojeEmBrasilia } from '../financeiro/titulos.js';
 import { ehFit } from '../financeiro/fit.js';
 import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
 import { NIVEL_META, trilhaDe } from '../metas/niveis.js';
-import { CANCELADA, NIVEIS_META, PERCENTUAL_BASE, QUANDO, RATEIO, TIPOS_REGRA } from './regras.js';
+import { CANCELADA, NIVEIS_META, PERCENTUAL_BASE, QUANDO, RATEIO, TIPOS_REGRA, quandoDaVenda, usaRecebimento, usaVenda } from './regras.js';
 
 const centavosDe = (c) => Math.round((Number(c?.value) || 0) * 100);
 
@@ -86,55 +89,68 @@ function linhaDaVenda({ c, tipo, base, fixo, regras, quando, chave, parcela = nu
 
 const entra = (c) => Boolean(c?.consultantId) && comissaoDoContrato(c).geraComissao;
 
-function linhasPorVenda({ regras, config, contratos, titulos, j }) {
-  const { byPerson } = indexContracts(contratos || []);
-  if (config?.quando === QUANDO.RECEBIMENTO) {
-    const porId = new Map((contratos || []).map((c) => [c.id, c]));
-    // Importado da Next Fit (Financeiro B, vendido e comissionado lá) e cobrança
-    // lançada à mão (uma reavaliação no contrato): não são parcela da venda. A
-    // mensalidade do STRONIX Fit não é venda de ninguém.
-    const pagas = (titulos || [])
-      .filter((t) => t.status === 'pago' && t.recebimento?.data && t.origem !== 'nextfit' && t.origem !== 'cobranca' && !ehFit(t))
-      .sort((a, b) => a.recebimento.data.localeCompare(b.recebimento.data) || String(a.id).localeCompare(String(b.id)));
-    // O recebido acumulado do contrato até cada parcela, na ordem acima.
-    // shortcut: só soma as parcelas que vêm em `titulos`; com só as do mês, a
-    // soma fecha no fixo dentro do mês. Para fechar entre meses, quem chama
-    // passa também as parcelas pagas antes (o filtro do mês continua abaixo).
-    const acumulado = new Map();
-    const antesDe = new Map();
-    for (const t of pagas) {
-      const antes = acumulado.get(t.contratoId) || 0;
-      antesDe.set(t.id, antes);
-      acumulado.set(t.contratoId, antes + (Number(t.recebimento.valorCentavos) || 0));
-    }
-    return pagas
-      .filter((t) => t.recebimento.data.startsWith(`${j.mes}-`) && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
-      .map((t) => {
-        const c = porId.get(t.contratoId);
-        const valor = centavosDe(c);
-        if (!entra(c) || valor <= 0) return null;
-        const recebido = Number(t.recebimento.valorCentavos) || 0;
-        const antes = antesDe.get(t.id);
-        return linhaDaVenda({
-          c, tipo: saleTypeOf(c, byPerson), base: recebido, fixo: { ate: antes + recebido, antes, de: valor }, regras,
-          quando: t.recebimento.data, chave: `titulo:${t.id}`, parcela: t.rotulo || null,
-        });
-      })
-      .filter(Boolean);
+// A regra de "Quando a venda conta" do dia em que o contrato foi vendido.
+const quandoDoContrato = (config, c) => {
+  const q = saleMoment(c);
+  return quandoDaVenda(config, q ? hojeEmBrasilia(q) : null);
+};
+
+function linhasPorRecebimento({ regras, config, contratos, titulos, byPerson, j }) {
+  const porId = new Map((contratos || []).map((c) => [c.id, c]));
+  // Importado da Next Fit (Financeiro B, vendido e comissionado lá) e cobrança
+  // lançada à mão (uma reavaliação no contrato): não são parcela da venda. A
+  // mensalidade do STRONIX Fit não é venda de ninguém.
+  const pagas = (titulos || [])
+    .filter((t) => t.status === 'pago' && t.recebimento?.data && t.origem !== 'nextfit' && t.origem !== 'cobranca' && !ehFit(t))
+    .sort((a, b) => a.recebimento.data.localeCompare(b.recebimento.data) || String(a.id).localeCompare(String(b.id)));
+  // O recebido acumulado do contrato até cada parcela, na ordem acima.
+  // shortcut: só soma as parcelas que vêm em `titulos`; com só as do mês, a
+  // soma fecha no fixo dentro do mês. Para fechar entre meses, quem chama
+  // passa também as parcelas pagas antes (o filtro do mês continua abaixo).
+  const acumulado = new Map();
+  const antesDe = new Map();
+  for (const t of pagas) {
+    const antes = acumulado.get(t.contratoId) || 0;
+    antesDe.set(t.id, antes);
+    acumulado.set(t.contratoId, antes + (Number(t.recebimento.valorCentavos) || 0));
   }
+  return pagas
+    .filter((t) => t.recebimento.data.startsWith(`${j.mes}-`) && (!j.hojeIso || t.recebimento.data <= j.hojeIso))
+    .map((t) => {
+      const c = porId.get(t.contratoId);
+      const valor = centavosDe(c);
+      if (!entra(c) || valor <= 0 || quandoDoContrato(config, c) !== QUANDO.RECEBIMENTO) return null;
+      const recebido = Number(t.recebimento.valorCentavos) || 0;
+      const antes = antesDe.get(t.id);
+      return linhaDaVenda({
+        c, tipo: saleTypeOf(c, byPerson), base: recebido, fixo: { ate: antes + recebido, antes, de: valor }, regras,
+        quando: t.recebimento.data, chave: `titulo:${t.id}`, parcela: t.rotulo || null,
+      });
+    })
+    .filter(Boolean);
+}
+
+function linhasNaVenda({ regras, config, contratos, byPerson, j }) {
   return (contratos || [])
     .filter((c) => {
       // O que passou todos os dias por transferência continua vendido: o
       // dinheiro ficou. O que recebeu não é venda.
       if (c.imported || c.transferidoEntrada || neverTookEffect(c) || (c.status === 'cancelado' && !c.transferidoSaida) || !entra(c)) return false;
       const q = saleMoment(c);
-      return Boolean(q) && q >= j.start && q < j.corte;
+      return Boolean(q) && q >= j.start && q < j.corte && quandoDoContrato(config, c) === QUANDO.VENDA;
     })
     .map((c) => linhaDaVenda({
       c, tipo: saleTypeOf(c, byPerson), base: centavosDe(c), regras,
       quando: saleMoment(c).toISOString(), chave: `contrato:${c.id}`,
     }))
     .filter(Boolean);
+}
+
+// Uma venda entra por um caminho só, então a troca da escolha não paga ninguém
+// duas vezes nem deixa parcela sem pagar.
+function linhasPorVenda({ contratos, ...resto }) {
+  const ctx = { ...resto, contratos, byPerson: indexContracts(contratos || []).byPerson };
+  return [...linhasPorRecebimento(ctx), ...linhasNaVenda(ctx)];
 }
 
 // A posição do nível da regra na trilha (da pessoa ou da academia), se foi
@@ -299,7 +315,7 @@ export function premiosDaMeta({ regras, config, medida, nomes, planos }) {
 
 // O desconto da venda cancelada depois do fechamento só existe na venda, com
 // "Descontar no mês seguinte".
-const descontaNoMesSeguinte = (config) => config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== CANCELADA.MANTER;
+const descontaNoMesSeguinte = (config, mes) => usaVenda(config, mes) && config?.canceladaDepois !== CANCELADA.MANTER;
 const canceladoNoMes = (c, j) => c.status === 'cancelado' && c.cancelledAt instanceof Date && !c.imported && !c.cancelFromImport && !c.transferidoSaida
   && c.cancelledAt >= j.start && c.cancelledAt < j.corte;
 const mesDaVenda = (c) => {
@@ -309,7 +325,6 @@ const mesDaVenda = (c) => {
 
 // No recebimento: os estornos feitos no mês (até agora no mês corrente) de um
 // recebimento com data num mês anterior.
-const ehRecebimento = (config) => config?.quando === QUANDO.RECEBIMENTO;
 function estornosDoMes(estornados, j) {
   const lista = [];
   for (const t of estornados || []) {
@@ -325,16 +340,17 @@ function estornosDoMes(estornados, j) {
   return lista;
 }
 
-// Os meses fechados que a conta do mês precisa ler para os descontos: na venda,
-// os meses de venda dos contratos cancelados no mês; no recebimento, os meses
-// dos recebimentos desfeitos no mês. Sempre antes dele.
+// Os meses fechados que a conta do mês precisa ler para os descontos: pelas
+// vendas "na venda", os meses de venda dos contratos cancelados no mês; pelas "no
+// recebimento", os meses dos recebimentos desfeitos no mês. Sempre antes dele.
 export function mesesDosDescontos({ config, contratos, estornados = [], mes, agora = new Date() }) {
   const j = janelaDoMes(mes, agora);
   if (j.futuro) return [];
-  if (ehRecebimento(config)) return [...new Set(estornosDoMes(estornados, j).map((x) => x.mes))].sort();
-  if (!descontaNoMesSeguinte(config)) return [];
-  const meses = (contratos || []).filter((c) => canceladoNoMes(c, j)).map(mesDaVenda).filter((m) => m && m < mes);
-  return [...new Set(meses)].sort();
+  const dosEstornos = usaRecebimento(config, mes) ? estornosDoMes(estornados, j).map((x) => x.mes) : [];
+  const dosCancelados = descontaNoMesSeguinte(config, mes)
+    ? (contratos || []).filter((c) => canceladoNoMes(c, j)).map(mesDaVenda).filter((m) => m && m < mes)
+    : [];
+  return [...new Set([...dosEstornos, ...dosCancelados])].sort();
 }
 
 const congeladasDe = (anteriores) => {
@@ -352,35 +368,41 @@ const congeladasDe = (anteriores) => {
 const recebidaNoMes = (t, mes) => t.status === 'pago' && String(t.recebimento?.data || '').startsWith(`${mes}-`);
 const tiraDoFechado = ({ t, mes, quando }, f) => f.valor > 0 && !recebidaNoMes(t, mes) && !(f.fechadoEm && quando < f.fechadoEm);
 
-function linhasDeDesconto({ config, contratos, estornados, anteriores, j }) {
-  if (ehRecebimento(config)) {
-    const congeladas = congeladasDe(anteriores);
-    const porId = new Map((contratos || []).map((c) => [c.id, c]));
-    // Um desconto por parcela e mês do recebimento.
-    const vistos = new Set();
-    return estornosDoMes(estornados, j).map(({ t, mes, quando }) => {
-      const f = congeladas.get(`${mes}|titulo:${t.id}`);
-      if (!f || !tiraDoFechado({ t, mes, quando }, f) || vistos.has(`${t.id}|${mes}`)) return null;
-      vistos.add(`${t.id}|${mes}`);
-      const c = porId.get(t.contratoId) || null;
-      return {
-        chave: `estorno:${t.id}:${mes}`, tipo: 'estorno', userId: f.userId, contratoId: t.contratoId || null, tituloId: t.id,
-        leadId: t.leadId || c?.leadId || null, cliente: c?.leadName || null, plano: c?.planName || null, parcela: t.rotulo || null,
-        mesDaVenda: mes, quando: quando.toISOString(), valor: f.valor,
-      };
-    }).filter(Boolean);
-  }
-  if (!descontaNoMesSeguinte(config)) return [];
-  const congeladas = congeladasDe(anteriores);
-  return (contratos || []).filter((c) => canceladoNoMes(c, j)).map((c) => {
-    const venda = mesDaVenda(c);
-    const f = venda && venda < j.mes ? congeladas.get(`${venda}|contrato:${c.id}`) : null;
-    if (!f || f.valor <= 0) return null;
+// A linha congelada já diz como a venda foi paga (`titulo:` ou `contrato:`), então
+// quem trocou "Quando a venda conta" pode ter os dois descontos no mesmo mês.
+function descontosDeEstorno({ contratos, estornados, congeladas, j }) {
+  const porId = new Map((contratos || []).map((c) => [c.id, c]));
+  // Um desconto por parcela e mês do recebimento.
+  const vistos = new Set();
+  return estornosDoMes(estornados, j).map(({ t, mes, quando }) => {
+    const f = congeladas.get(`${mes}|titulo:${t.id}`);
+    if (!f || !tiraDoFechado({ t, mes, quando }, f) || vistos.has(`${t.id}|${mes}`)) return null;
+    vistos.add(`${t.id}|${mes}`);
+    const c = porId.get(t.contratoId) || null;
     return {
-      chave: `desconto:${c.id}`, userId: f.userId, contratoId: c.id, leadId: c.leadId || null, cliente: c.leadName || null,
-      plano: c.planName || null, mesDaVenda: venda, quando: c.cancelledAt.toISOString(), valor: f.valor,
+      chave: `estorno:${t.id}:${mes}`, tipo: 'estorno', userId: f.userId, contratoId: t.contratoId || null, tituloId: t.id,
+      leadId: t.leadId || c?.leadId || null, cliente: c?.leadName || null, plano: c?.planName || null, parcela: t.rotulo || null,
+      mesDaVenda: mes, quando: quando.toISOString(), valor: f.valor,
     };
   }).filter(Boolean);
+}
+
+const descontosDeCancelamento = ({ contratos, congeladas, j }) => (contratos || []).filter((c) => canceladoNoMes(c, j)).map((c) => {
+  const venda = mesDaVenda(c);
+  const f = venda && venda < j.mes ? congeladas.get(`${venda}|contrato:${c.id}`) : null;
+  if (!f || f.valor <= 0) return null;
+  return {
+    chave: `desconto:${c.id}`, userId: f.userId, contratoId: c.id, leadId: c.leadId || null, cliente: c.leadName || null,
+    plano: c.planName || null, mesDaVenda: venda, quando: c.cancelledAt.toISOString(), valor: f.valor,
+  };
+}).filter(Boolean);
+
+function linhasDeDesconto({ config, contratos, estornados, anteriores, j }) {
+  const congeladas = congeladasDe(anteriores);
+  return [
+    ...(usaRecebimento(config, j.mes) ? descontosDeEstorno({ contratos, estornados, congeladas, j }) : []),
+    ...(descontaNoMesSeguinte(config, j.mes) ? descontosDeCancelamento({ contratos, congeladas, j }) : []),
+  ];
 }
 
 // O mês reaberto cuja venda já foi descontada num mês seguinte, também fechado:

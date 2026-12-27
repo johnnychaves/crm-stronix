@@ -20,6 +20,7 @@ import { SALE_TYPES } from '../gerencial/scope.js';
 import { regraDeComissao } from '../contratosRegras.js';
 import { ehDinheiro, nomeDaMeta, TIPOS_META } from '../metas/metas.js';
 import { NIVEL_META } from '../metas/niveis.js';
+import { diaValido, somarDias } from '../faltosos/dias.js';
 
 export const TIPOS_REGRA = Object.freeze({ VENDA: 'venda', META: 'meta', EQUIPE: 'equipe' });
 const TIPO_IDS = Object.values(TIPOS_REGRA);
@@ -58,16 +59,66 @@ const META_IDS = TIPOS_META.map((t) => t.id);
 const VENDAS_CONTRATO = 'vendas_contrato';
 
 // stronix_config/comissoes. Sem documento, ou com valor estranho, vale o padrão:
-// na venda, descontar o cancelamento depois do fechamento, só o nível mais alto
-// e ainda não migrado.
+// na venda, descontar o cancelamento depois do fechamento, só o nível mais alto,
+// ainda não migrado e sem troca de "Quando a venda conta".
 export function configDeComissoes(data) {
   return {
     quando: data?.quando === QUANDO.RECEBIMENTO ? QUANDO.RECEBIMENTO : QUANDO.VENDA,
     canceladaDepois: data?.canceladaDepois === CANCELADA.MANTER ? CANCELADA.MANTER : CANCELADA.DESCONTAR,
     niveisMeta: data?.niveisMeta === NIVEIS_META.SOMA ? NIVEIS_META.SOMA : NIVEIS_META.ALTO,
     migrado: data?.migrado === true,
+    quandoAntes: quandoAntesLido(data?.quandoAntes),
   };
 }
+
+// Cada venda segue a regra de "Quando a venda conta" do dia em que foi feita
+// (Johnny, 26/12/2026): sem isso, a troca pagava de novo a venda antiga ou
+// deixava de pagar as parcelas que faltavam. `quandoAntes` guarda as escolhas de
+// antes, [{ quando, ate }], da mais antiga para a mais nova: cada uma vale para as
+// vendas de antes do dia `ate`, e o `quando` vale de lá em diante.
+function quandoAntesLido(x) {
+  return (Array.isArray(x) ? x : [])
+    .filter((p) => Object.values(QUANDO).includes(p?.quando) && diaValido(p.ate))
+    .map((p) => ({ quando: p.quando, ate: p.ate }))
+    .sort((a, b) => a.ate.localeCompare(b.ate));
+}
+
+// A regra da venda feita no `dia` (AAAA-MM-DD, em Brasília). A venda sem data
+// segue a escolha mais antiga.
+export function quandoDaVenda(config, dia) {
+  const antes = config?.quandoAntes || [];
+  const p = dia ? antes.find((x) => dia < x.ate) : antes[0];
+  return (p || config)?.quando === QUANDO.RECEBIMENTO ? QUANDO.RECEBIMENTO : QUANDO.VENDA;
+}
+
+// A troca da escolha a partir de `hoje`. Voltar atrás no mesmo dia desfaz a troca
+// por inteiro. Null quando a escolha já é essa.
+export function trocarQuando(data, valor, hoje) {
+  const { quando, quandoAntes } = configDeComissoes(data);
+  if (valor === quando) return null;
+  if (quandoAntes.length && quandoAntes.at(-1).ate >= hoje) return { quando: valor, quandoAntes: quandoAntes.slice(0, -1) };
+  return { quando: valor, quandoAntes: [...quandoAntes, { quando, ate: hoje }] };
+}
+
+// Se alguma venda feita até o fim do mês segue essa regra: é o que diz se a conta
+// do mês precisa ler as parcelas e se tem desconto de cancelamento.
+function usaQuando(config, mes, quando) {
+  const antes = config?.quandoAntes || [];
+  return [...antes, { quando: config?.quando ?? QUANDO.VENDA }]
+    .some((p, i) => p.quando === quando && (i === 0 || antes[i - 1].ate.slice(0, 7) <= mes));
+}
+export const usaRecebimento = (config, mes) => usaQuando(config, mes, QUANDO.RECEBIMENTO);
+export const usaVenda = (config, mes) => usaQuando(config, mes, QUANDO.VENDA);
+
+const diaBR = (iso) => iso.split('-').reverse().join('/');
+// Desde que dia vale a escolha de agora. Null sem troca nenhuma.
+export const quandoDesde = (config) => (config?.quandoAntes?.length ? diaBR(config.quandoAntes.at(-1).ate) : null);
+// As escolhas de antes, uma linha cada, da mais nova para a mais antiga.
+export const quandoAntesTexto = (config) => (config?.quandoAntes || []).map((p, i, todas) => {
+  const ate = diaBR(somarDias(p.ate, -1));
+  const vendas = i ? `Vendas de ${diaBR(todas[i - 1].ate)} a ${ate}` : `Vendas até ${ate}`;
+  return `${vendas}: ${p.quando === QUANDO.RECEBIMENTO ? 'no recebimento' : 'na venda'}`;
+}).reverse();
 
 // O nível da regra: o `null`, o ausente e o 'meta' são todos a Meta.
 const nivelLido = (id) => (typeof id === 'string' && id && id !== NIVEL_META ? id : null);

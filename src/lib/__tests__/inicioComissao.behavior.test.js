@@ -11,11 +11,11 @@ import { MemoryRouter } from 'react-router';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { regraLida } from '../comissoes/regras.js';
 
-const m = vi.hoisted(() => ({ metas: [], anteriores: [], extras: [], comissoes: { config: null, regras: null, erro: false } }));
+const m = vi.hoisted(() => ({ metas: [], titulos: [], anteriores: [], extras: [], comissoes: { config: null, regras: null, erro: false } }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? m.metas : null, erro: false }) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
-vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
+vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: ({ active }) => (active ? m.titulos : null) }));
 vi.mock('../../hooks/useTitulosEstornadosDoMes.js', () => ({ useTitulosEstornadosDoMes: () => [] }));
 vi.mock('../../hooks/useClientesDoProfessor.js', () => ({ useClientesDoProfessor: () => ({ leads: null, erro: false }) }));
 vi.mock('../../hooks/useFaltososDoProfessor.js', () => ({ useFaltososDoProfessor: () => ({ estados: [], leadsById: new Map() }) }));
@@ -59,6 +59,7 @@ afterEach(async () => {
   root = null;
   document.body.innerHTML = '';
   m.metas = [];
+  m.titulos = [];
   m.anteriores = [];
   m.extras = [];
   m.comissoes = { config: null, regras: null, erro: false };
@@ -141,5 +142,17 @@ describe('a prévia da comissão no Início', () => {
     expect(previa().textContent).toContain('Descontos1 cancelamento−R$ 60,00');
     const linhas = [...document.querySelectorAll('[aria-labelledby="inicio-comissao-de-onde"] tbody tr')].map((tr) => tr.textContent);
     expect(linhas.at(-1)).toBe('Rafael LimaCancelada, vendida em outubro de 2026Desconto−R$ 60,00');
+  });
+
+  it('no mês da troca de "Quando a venda conta", soma a venda de antes e a parcela da venda de depois', async () => {
+    m.comissoes = { config: { quando: 'recebimento', quandoAntes: [{ quando: 'venda', ate: '2026-11-05' }], canceladaDepois: 'descontar', migrado: true }, regras: [REGRAS[0]], erro: false };
+    m.titulos = [
+      { id: 't1', leadId: 'l1', contratoId: 'k1', rotulo: 'Parcela 1', valorCentavos: 10000, status: 'pago', recebimento: { valorCentavos: 10000, data: '2026-11-02' } },
+      { id: 't2', leadId: 'l2', contratoId: 'k2', rotulo: 'Parcela 1', valorCentavos: 10000, status: 'pago', recebimento: { valorCentavos: 10000, data: '2026-11-09' } },
+    ];
+    await montar(ana);
+    // Lucas (dia 2): 5% de R$ 1.200, sem a parcela. Bruna (dia 9): 5% da parcela de R$ 100.
+    expect(previa().querySelector('.sr-only').textContent).toBe('R$ 65,00');
+    expect(previa().textContent).toContain('Atualiza a cada venda e a cada parcela recebida.');
   });
 });

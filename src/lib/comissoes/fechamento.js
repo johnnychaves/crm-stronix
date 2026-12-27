@@ -24,7 +24,7 @@ export function fechamentoParaGravar({ mes, regras, config, appUser, reaberturas
     mes,
     status: STATUS_FECHAMENTO.FECHADO,
     regras: limpo(regras || []),
-    config: { quando: config?.quando ?? 'venda', canceladaDepois: config?.canceladaDepois ?? 'descontar', niveisMeta: config?.niveisMeta ?? 'alto' },
+    config: { quando: config?.quando ?? 'venda', canceladaDepois: config?.canceladaDepois ?? 'descontar', niveisMeta: config?.niveisMeta ?? 'alto', quandoAntes: limpo(config?.quandoAntes || []) },
     fechadoPorId: appUser?.id ?? null,
     fechadoPorNome: appUser?.name ?? null,
     reaberturas: limpo(reaberturas || []),

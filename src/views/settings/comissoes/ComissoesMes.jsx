@@ -23,7 +23,7 @@ import { normalizeContracts } from '../../../lib/operacional/base.js';
 import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
 import { janelaDoMes, medirMetas } from '../../../lib/metas/medir.js';
 import { calcularComissoes, mesesDosDescontos, mesesFechadosDepois } from '../../../lib/comissoes/calcular.js';
-import { QUANDO, TIPOS_REGRA, TIPOS_VENDA } from '../../../lib/comissoes/regras.js';
+import { TIPOS_REGRA, TIPOS_VENDA, usaRecebimento, usaVenda } from '../../../lib/comissoes/regras.js';
 import { STATUS_FECHAMENTO, equipeComQuemSaiu, fichaDoExtrato, linhasDoExtrato } from '../../../lib/comissoes/fechamento.js';
 import { fecharMes, lancarContasDoMes, reabrirMes } from '../../../lib/comissoes/fechamentoWrites.js';
 import { planoDasContas, resumoDasContas } from '../../../lib/contasPagar/comissao.js';
@@ -81,13 +81,15 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   // A conta espera os níveis da academia: sem eles, a regra de um nível acima da
   // Meta pagaria zero, e o fechamento congelaria isso.
   const { niveis, carregado: niveisCarregados, erro: erroNiveis } = useNiveisDaAcademia({ db, active: aoVivo });
-  const precisaTitulos = config?.quando === QUANDO.RECEBIMENTO || (metas || []).some((m) => m.tipo === 'receita');
+  // Cada venda segue a regra do dia dela, então o mesmo mês pode ter as duas.
+  const noRecebimento = usaRecebimento(config, mes);
+  const descontaCancelada = usaVenda(config, mes) && config?.canceladaDepois !== 'manter';
+  const precisaTitulos = noRecebimento || (metas || []).some((m) => m.tipo === 'receita');
   const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && precisaTitulos });
   // O prêmio da equipe olha o total da academia, que soma o STRONIX Fit.
   const precisaFit = !donoFiltro(appUser, 'financeiro') && (metas || []).some((m) => m.tipo === 'faturamento');
   const fit = useTitulosDoFit({ db, desde: `${mes}-01`, ate: `${mes}-31`, active: aoVivo && precisaFit });
   // No recebimento, as parcelas desfeitas no mês: as de um mês fechado viram desconto.
-  const noRecebimento = config?.quando === QUANDO.RECEBIMENTO;
   const estornados = useTitulosEstornadosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && noRecebimento });
   const mesesDeDesconto = useMemo(
     () => (config ? mesesDosDescontos({ config, contratos: normalizados, estornados: estornados || [], mes, agora }) : []),
@@ -328,8 +330,13 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
           {!fechado && contaParcial && (
             <p className="px-2.5 pt-3 text-[12.5px] text-amber-800 dark:text-amber-300">O seu acesso ao Financeiro mostra só as suas parcelas, então esta conta não está completa. Quem vê o Financeiro inteiro precisa fechar o mês.</p>
           )}
-          {!fechado && (noRecebimento || config?.canceladaDepois !== 'manter') && (
-            <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">{noRecebimento ? 'Recebimento desfeito depois do fechamento do mês em que entrou vira desconto no mês em que foi desfeito.' : 'Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.'}</p>
+          {!fechado && (noRecebimento || descontaCancelada) && (
+            <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">
+              {[
+                noRecebimento && 'Recebimento desfeito depois do fechamento do mês em que entrou vira desconto no mês em que foi desfeito.',
+                descontaCancelada && 'Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.',
+              ].filter(Boolean).join(' ')}
+            </p>
           )}
         </div>
       </section>
