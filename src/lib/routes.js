@@ -142,6 +142,10 @@ export const CONSULTOR_TABS = Object.freeze({
 // Clientes (Sem vir e Bloqueados só na Gestão). O id é também o segmento, e a lista ao lado
 // (src/lib/relatoriosRail.js) usa os mesmos ids.
 export const RELATORIOS_SUBS = Object.freeze({
+  // Os grupos são telas só na STRONIX Gestão; no Stronilead abrem a Entrada.
+  leads: 'leads',
+  clientes: 'clientes',
+  financeiro: 'financeiro',
   entrada: 'entrada',
   conversao: 'conversao',
   'visitas-e-aulas': 'visitas-e-aulas',
@@ -286,7 +290,7 @@ export const SCREENS = Object.freeze({
   leads: tela(['leads'], 'Leads', { perm: ACTIONS.TELA_LEADS }),
   aulas: tela(['leads', 'aulas'], 'Aulas', { perm: ACTIONS.TELA_LEADS }),
   visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
-  relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
+  relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'leads' }),
   settings: tela(['configuracoes'], 'Configurações', { cfg: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
   // No Stronilead, para toda a equipe; na Gestão, para quem configura a nota
   // fiscal (temLoja, lido no canAccess).

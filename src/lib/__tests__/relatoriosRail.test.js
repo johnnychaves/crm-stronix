@@ -2,13 +2,13 @@
 // settingsRail.test.js faz com as Configurações.
 import { describe, it, expect } from 'vitest';
 import {
-  RELATORIOS_RAIL_GROUPS, RELATORIOS_RAIL_IDS, RELATORIOS_DEFAULT_SECTION, relatoriosGroup, relatoriosGroups, relatoriosSection,
+  RELATORIOS_RAIL_GROUPS, RELATORIOS_RAIL_IDS, RELATORIOS_DEFAULT_SECTION, relatoriosGroup, relatoriosGroups, relatoriosLugar, relatoriosSection,
 } from '../relatoriosRail.js';
 import { RELATORIOS_SUBS } from '../routes.js';
 
 describe('lista ao lado dos Relatórios', () => {
-  it('cada item é um submenu do endereço, e todo submenu do endereço está na lista', () => {
-    expect([...RELATORIOS_RAIL_IDS].sort()).toEqual(Object.keys(RELATORIOS_SUBS).sort());
+  it('cada item e cada grupo é um submenu do endereço, e todo submenu do endereço está na lista', () => {
+    expect([...RELATORIOS_RAIL_IDS, ...RELATORIOS_RAIL_GROUPS.map((g) => g.id)].sort()).toEqual(Object.keys(RELATORIOS_SUBS).sort());
   });
 
   it('o grupo Leads, com os cinco submenus na ordem da spec e os nomes do handoff, e depois Clientes e Financeiro', () => {
@@ -40,6 +40,14 @@ describe('lista ao lado dos Relatórios', () => {
     });
     expect(relatoriosSection('a-receber', true, true)).toBe('a-receber');
     expect(relatoriosGroup('inadimplencia')).toBe('financeiro');
+  });
+
+  it('na Gestão, o grupo é uma tela, e o que a pessoa não vê abre o grupo Leads', () => {
+    expect(relatoriosLugar('leads')).toMatchObject({ grupo: 'leads', secao: null });
+    expect(relatoriosLugar('clientes').secoes).toEqual(['base', 'renovacoes', 'saidas', 'sem-vir', 'bloqueados']);
+    expect(relatoriosLugar('bloqueados')).toMatchObject({ grupo: 'clientes', secao: 'bloqueados' });
+    expect(relatoriosLugar('financeiro', true)).toMatchObject({ grupo: 'financeiro', secao: null });
+    for (const sub of ['financeiro', 'recebimentos', null, 'nada']) expect(relatoriosLugar(sub)).toMatchObject({ grupo: 'leads', secao: null });
   });
 
   it('cada relatório sabe o grupo dele', () => {

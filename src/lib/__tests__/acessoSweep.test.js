@@ -71,7 +71,7 @@ const LISTAS_DE_QUEM_VENDE = [
   // Rotinas: quem pode seguir modelo (routineParticipants).
   'lib/rotinas.js',
   // Relatórios: o filtro de consultores e os nomes dos recortes.
-  'views/relatorios/RelatoriosView.jsx',
+  'hooks/useRelatorios.js',
   // Carreira: quem aparece como consultor (consultoresDaCarreira).
   'lib/carreiraConsultor.js',
 ];
