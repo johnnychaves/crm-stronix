@@ -66,7 +66,7 @@ export function aulasDoMes({ leadId, grades, fixos, docs, mes, agora, foraDe = n
 
 const ORIGEM = { fixo: 'Horário fixo', reposicao: 'Reposição', checkin: 'Aula avulsa', avulsa: 'Aula avulsa' };
 export const origemTexto = (origem) => ORIGEM[origem] ?? 'Aula avulsa';
-const LIBERADA = { trancado: 'Contrato trancado.', 'sem-contrato': 'Sem contrato no dia.', contrato: 'Contrato cancelado.' };
+const LIBERADA = { trancado: 'Contrato trancado.', 'sem-contrato': 'Sem contrato no dia.', contrato: 'Contrato cancelado.', reagendada: 'Reagendada para outro horário.' };
 
 // A linha do balão do dia para uma aula: { tom, titulo, sub }. `nomeMod` dá o
 // nome da modalidade.

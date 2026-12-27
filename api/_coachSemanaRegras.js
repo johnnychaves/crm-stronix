@@ -96,6 +96,9 @@ export function experimentaisParaOCoach({ registros, daSemana, leads, passes, ho
         procura: texto(lead?.dor),
         observacao: texto(lead?.observation),
         consultor: texto(lead?.consultantName),
+        recado: r.professorDiz ? {
+          veio: r.professorDiz.veio === true, como: texto(r.professorDiz.como), por: texto(r.professorDiz.porNome), em: r.professorDiz.em ?? null,
+        } : null,
         passe: passeParaOCoach({ registro: r, lead, passes, registros, hoje }),
       };
     });

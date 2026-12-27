@@ -402,6 +402,22 @@ Proposta aprovada pelo Johnny em 07/12/2026: https://claude.ai/artifact/PZxHR5J2
 - As aulas saem do `aulasDaSemana`, com os fixos conciliados, sem a conta de quem não ocupa vaga. Leitura em `lerDiaDaTurma` (`_coachAgendaDados.js`). Teste: `api/__tests__/coachTurma.test.js`.
 - **A presença pelo tablet** (22/12/2026, ver "Presença na aula"): cada aluno vem com `chegou` (a hora da catraca que vale para a aula), e a aula com `confirmada` (`{ em, por }` ou null), `podeConfirmar` e `catraca` (`{ ligada, emDia }`). A ação `coach-aula-confirmar` recebe `chave`, `presentes`, `faltas`, `extras` e `professor` (o nome, que o Coach tira do turno aberto com o código), só da aula de hoje, no mesmo limite por hora.
 
+### Agenda da equipe na web do Coach (`coach-semana*`)
+
+Johnny, 27/12/2026; telas: https://claude.ai/artifact/XD3o2nyiEwFuaV6tS2v29c. O professor vê a semana e cuida das turmas dele no Coach. A agenda mora só aqui.
+
+- **`coach-semana`** (`api/_coachSemana.js`, regras em `_coachSemanaRegras.js`): as turmas da semana, com alunos e fila, e as aulas experimentais com o passe livre (qual aula é, quantas faltam, as marcadas), de 8 semanas atrás a 8 à frente. Só lê.
+- **`coach-semana-*`** (`api/_coachAulas.js`, regras em `_coachAulasRegras.js`): `marcar`, `cancelar`, `destinos`, `reagendar`, `confirmar` e `experimental`. Pela chave `sck_` com `pessoa`, e o papel é relido aqui: o professor só mexe na turma do `professorId` dele; a coordenação e o dono, em qualquer uma. Valem as contas da Agenda (vaga, contrato, limite, reposição, mesma hora) e o bloqueio da equipe (`lerBloqueio` com `'equipe'`), que só diz para passar na recepção.
+- **Acima do limite** só a coordenação e o dono, com `motivo`. Cancelar a aula inteira continua só na Agenda daqui.
+- **Reagendar** grava as duas aulas numa transação só (`gravarNasAulas`): o aluno só sai da antiga se a nova o aceitar. Só a mesma modalidade. Na mesma semana e no prazo, a antiga fica `canceladaComo: 'reagendada'` com `canceladaNoPrazo: null`: não conta na semana nem dá crédito. Fora do prazo ou em outra semana, vale como cancelar uma e marcar a outra.
+- **Fora do prazo** responde 409 `fora_do_prazo` com o aviso, e só grava com `foraDoPrazo: true`.
+- **Presença:** a mesma `confirmarAula`; o professor só no dia, a coordenação por 7 dias.
+- **Recado da experimental:** o professor da aula diz se a pessoa veio e como foi, até 7 dias depois. Fica em `professorDiz` no registro de `stronix_aulas` e numa linha `agenda_fixo` da ficha. Não muda o desfecho, a fase nem a Meta: o consultor continua marcando.
+- Tudo o que muda a aula grava uma linha `agenda_fixo` com quem fez (`via: 'coach'`).
+- **Tempo real:** os gatilhos `avisarAulas`, `avisarFixos`, `avisarGrades` e `avisarExperimentais` (`functions/`) mandam `{ acao: 'agenda-mudou', tenant }` ao Coach, sem dado de aluno. Sem eles, a tela do Coach confere a cada minuto.
+- Limites: a presença com quem apareceu sem marcar não confere o bloqueio; limite e saldo são lidos antes da transação, como na Agenda.
+- Testes: `api/__tests__/coachSemana.test.js` e `coachAulas.test.js`.
+
 ### Agenda do aluno pelo app (PR 1 da agenda do aluno)
 
 Plano: https://claude.ai/artifact/QRspDTP7FjtWMmAw46uC6f. O STRONIX 2.0 é o dono da agenda: o app pergunta a cada abertura e grava aqui, e o Coach não guarda turma, vaga nem regra.

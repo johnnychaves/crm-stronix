@@ -24,28 +24,34 @@ const COL = Object.freeze({
   CONFIG: 'stronix_config',
   EXPERIMENTAIS: 'stronix_aulas',
   FREEPASS: 'stronix_freepass',
+  INTERACOES: 'stronix_interactions',
 });
 const IN_MAX = 30;
 
 const docs = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 const col = (tenantId, nome) => colecaoDaAcademia(tenantId, nome);
 
-// O aluno ({ id, name }) ou null.
+// O aluno ou null, com o dono do lead para a linha do tempo.
 export async function lerAluno(tenantId, leadId) {
   const snap = await col(tenantId, COL.LEADS).doc(leadId).get();
-  return snap.exists ? { id: snap.id, name: snap.data()?.name ?? null, bloqueioLiberado: snap.data()?.bloqueioLiberado ?? null } : null;
+  if (!snap.exists) return null;
+  const { name = null, bloqueioLiberado = null, consultantId = null, consultantAuthUid = null } = snap.data() ?? {};
+  return { id: snap.id, name, bloqueioLiberado, consultantId, consultantAuthUid };
 }
 
 // O bloqueio por inadimplência vale para o aluno marcar aula pelo app hoje? As
 // parcelas dele só são lidas com o bloqueio ligado para o app.
-export async function lerBloqueioNoApp(tenantId, aluno, hoje) {
+export const lerBloqueioNoApp = (tenantId, aluno, hoje) => lerBloqueio(tenantId, aluno, hoje, 'app');
+
+// `onde` é o lugar da trava na configuração: 'app' (o aluno) ou 'equipe'.
+export async function lerBloqueio(tenantId, aluno, hoje, onde) {
   const snap = await col(tenantId, COL.CONFIG).doc('financeiro').get();
   const config = snap.exists ? snap.data() : null;
   const regra = configBloqueio(config?.bloqueio);
-  if (!regra.ligado || !regra.app) return false;
+  if (!regra.ligado || !regra[onde]) return false;
   const titulos = docs(await col(tenantId, COL.TITULOS).where('leadId', '==', aluno.id).get());
   const maisAntiga = vencidasPorCliente(titulos, hoje).get(aluno.id)?.maisAntiga;
-  return travaEm(bloqueioDoCliente({ maisAntiga, lead: aluno, config, hoje }), 'app', config);
+  return travaEm(bloqueioDoCliente({ maisAntiga, lead: aluno, config, hoje }), onde, config);
 }
 
 // As aulas gravadas em que o aluno tem reserva (o alunoIds guarda também as
@@ -149,22 +155,58 @@ export async function lerPresencasDoDia(tenantId, leadIds, dia) {
 // navegador (montarLido), chama `mudar(lido)` e grava o documento inteiro.
 // `mudar` devolve { reservas, extra, resultado } ou lança o erro da agenda.
 // `porId` vai em atualizadoPorId: aqui não há usuário do CRM.
-export async function gravarNaAula({ tenantId, aula, grade, agora, porId, mudar }) {
-  const aulasCol = col(tenantId, COL.AULAS);
-  const horario = horarioParaLer(aula, grade);
-  const aulaRef = aulasCol.doc(aula.chave);
+export async function gravarNaAula({ mudar, aula, grade, ...resto }) {
+  return gravarNasAulas({
+    ...resto, partes: [{ aula, grade }],
+    mudar: ([lido]) => {
+      const { resultado = null, linha = null, ...parte } = mudar(lido);
+      return { partes: [parte], resultado, linha };
+    },
+  });
+}
+
+// O mesmo, sobre uma ou mais aulas numa transação só: no reagendar, o aluno só
+// sai da antiga se a nova o aceitar. `mudar(lidos)` devolve { partes: [{ reservas,
+// extra }], resultado, linha }, na ordem das aulas. `linha` é a interação que
+// entra junto na linha do tempo da ficha.
+export async function gravarNasAulas({ tenantId, partes, agora, porId, mudar }) {
+  const alvos = partes.map(({ aula, grade }) => {
+    const horario = horarioParaLer(aula, grade);
+    return {
+      aula, grade, ref: col(tenantId, COL.AULAS).doc(aula.chave),
+      fixosRef: horario ? col(tenantId, COL.FIXOS).doc(`${grade.id}_${horario.id}`) : null,
+    };
+  });
   return adminDb.runTransaction(async (tx) => {
-    const [aSnap, fSnap] = await Promise.all([
-      tx.get(aulaRef),
-      horario ? tx.get(col(tenantId, COL.FIXOS).doc(`${grade.id}_${horario.id}`)) : null,
-    ]);
-    const lido = montarLido({
-      aula, grade, gravado: aSnap.exists ? aSnap.data() : null, fixosDoc: fSnap?.exists ? fSnap.data() : null, agora,
+    const lidos = await Promise.all(alvos.map(async ({ aula, grade, ref, fixosRef }) => {
+      const [aSnap, fSnap] = await Promise.all([tx.get(ref), fixosRef ? tx.get(fixosRef) : null]);
+      return montarLido({
+        aula, grade, gravado: aSnap.exists ? aSnap.data() : null, fixosDoc: fSnap?.exists ? fSnap.data() : null, agora,
+      });
+    }));
+    const { partes: mudadas, resultado = null, linha = null } = mudar(lidos);
+    const carimbo = admin.firestore.FieldValue.serverTimestamp();
+    mudadas.forEach(({ reservas, extra = {} }, i) => {
+      tx.set(alvos[i].ref, docDaAula(lidos[i], reservas, { tenantId, porId, carimbo }, extra));
     });
-    const { reservas, extra = {}, resultado = null } = mudar(lido);
-    tx.set(aulaRef, docDaAula(lido, reservas, {
-      tenantId, porId, carimbo: admin.firestore.FieldValue.serverTimestamp(),
-    }, extra));
+    if (linha) tx.set(col(tenantId, COL.INTERACOES).doc(), { ...linha, createdAt: carimbo });
     return resultado;
+  });
+}
+
+// O que o professor conta da aula experimental, no registro dela e na linha do
+// tempo do lead. `montar(registro, lead)` devolve { patch, linha } ou { erro }. O
+// desfecho e a fase do lead continuam com o consultor.
+export async function gravarRecadoDaExperimental({ tenantId, id, montar }) {
+  const ref = col(tenantId, COL.EXPERIMENTAIS).doc(id);
+  return adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const registro = snap.exists ? { id, ...snap.data() } : null;
+    const leadSnap = registro?.leadId ? await tx.get(col(tenantId, COL.LEADS).doc(registro.leadId)) : null;
+    const r = montar(registro, leadSnap?.exists ? { id: leadSnap.id, ...leadSnap.data() } : null);
+    if (r.erro) return r;
+    tx.update(ref, r.patch);
+    tx.set(col(tenantId, COL.INTERACOES).doc(), { ...r.linha, createdAt: admin.firestore.FieldValue.serverTimestamp() });
+    return { ok: true };
   });
 }
