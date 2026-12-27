@@ -22,6 +22,8 @@ const COL = Object.freeze({
   PRESENCAS: 'stronix_presencas',
   TITULOS: 'stronix_titulos',
   CONFIG: 'stronix_config',
+  EXPERIMENTAIS: 'stronix_aulas',
+  FREEPASS: 'stronix_freepass',
 });
 const IN_MAX = 30;
 
@@ -52,13 +54,33 @@ export async function lerAulasDoAluno(tenantId, leadId) {
   return docs(await col(tenantId, COL.AULAS).where('alunoIds', 'array-contains', leadId).get());
 }
 
-// Os contratos de vários alunos, em consultas de 30 (o limite do `in`).
-export async function lerContratosDe(tenantId, leadIds) {
-  const ids = [...new Set(leadIds.filter(Boolean))];
+// Os documentos com o campo numa lista de valores, em consultas de 30 (o limite do `in`).
+async function lerPorCampo(tenantId, nome, campo, valores) {
+  const unicos = [...new Set(valores.filter(Boolean))];
   const partes = [];
-  for (let i = 0; i < ids.length; i += IN_MAX) partes.push(ids.slice(i, i + IN_MAX));
-  const snaps = await Promise.all(partes.map((p) => col(tenantId, COL.CONTRATOS).where('leadId', 'in', p).get()));
+  for (let i = 0; i < unicos.length; i += IN_MAX) partes.push(unicos.slice(i, i + IN_MAX));
+  const snaps = await Promise.all(partes.map((p) => col(tenantId, nome).where(campo, 'in', p).get()));
   return snaps.flatMap(docs);
+}
+
+export const lerContratosDe = (tenantId, leadIds) => lerPorCampo(tenantId, COL.CONTRATOS, 'leadId', leadIds);
+
+// Os mesmos contratos, guardados por 5 minutos na função: a agenda da equipe
+// pergunta a cada minuto, e aqui eles só dizem quem não ocupa vaga. Quem grava
+// lê de novo pelo lerContratosDe.
+export const CONTRATOS_GUARDADOS_MS = 5 * 60 * 1000;
+const guardados = new Map();
+export const esquecerContratos = () => guardados.clear();
+export async function lerContratosGuardados(tenantId, leadIds, agora = new Date()) {
+  const ids = [...new Set(leadIds.filter(Boolean))];
+  const chave = (id) => `${tenantId}|${id}`;
+  const vale = (id) => agora.getTime() - (guardados.get(chave(id))?.em ?? -Infinity) < CONTRATOS_GUARDADOS_MS;
+  const faltam = ids.filter((id) => !vale(id));
+  if (faltam.length) {
+    const lidos = await lerContratosDe(tenantId, faltam);
+    faltam.forEach((id) => guardados.set(chave(id), { em: agora.getTime(), contratos: lidos.filter((c) => c.leadId === id) }));
+  }
+  return ids.flatMap((id) => guardados.get(chave(id))?.contratos ?? []);
 }
 
 // Só as grades de aulas: as de aula experimental e de visita não viram aula.
@@ -88,6 +110,27 @@ export async function lerDiaDaTurma(tenantId, dia) {
     col(tenantId, COL.AULAS).where('dia', '==', dia).get().then(docs),
   ]);
   return { grades, fixos, modalidades, docsDoDia };
+}
+
+// A semana da equipe: o que as turmas precisam e as aulas experimentais entre os
+// dois instantes, com o lead, os passes de cada pessoa e as outras aulas do passe.
+export async function lerSemanaDaEquipe(tenantId, segunda, { de, ate }) {
+  const [grades, fixos, planos, modalidades, docsDaSemana, daSemana] = await Promise.all([
+    col(tenantId, COL.GRADES).get().then(docs).then(gradesDeAula),
+    col(tenantId, COL.FIXOS).get().then(docs),
+    col(tenantId, COL.PLANOS).get().then(docs),
+    col(tenantId, COL.MODALIDADES).get().then(docs),
+    col(tenantId, COL.AULAS).where('dia', '>=', segunda).where('dia', '<=', somarDias(segunda, 6)).get().then(docs),
+    col(tenantId, COL.EXPERIMENTAIS).where('scheduledFor', '>=', de).where('scheduledFor', '<', ate).get().then(docs),
+  ]);
+  const leadIds = [...new Set(daSemana.map((r) => r.leadId).filter(Boolean))];
+  const [leads, passes] = leadIds.length === 0 ? [[], []] : await Promise.all([
+    adminDb.getAll(...leadIds.map((id) => col(tenantId, COL.LEADS).doc(id)))
+      .then((snaps) => snaps.filter((s) => s.exists).map((s) => ({ id: s.id, ...s.data() }))),
+    lerPorCampo(tenantId, COL.FREEPASS, 'leadId', leadIds),
+  ]);
+  const registros = await lerPorCampo(tenantId, COL.EXPERIMENTAIS, 'freepassId', passes.map((p) => p.id));
+  return { grades, fixos, planos, modalidades, docsDaSemana, experimentais: { daSemana, leads, passes, registros } };
 }
 
 // O dia de presença de cada aluno (dias[dia] do stronix_presencas), pelo id:

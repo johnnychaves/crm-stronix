@@ -48,6 +48,23 @@ export function mudouParaOCoach(antes, depois) {
   return false;
 }
 
+// As coleções da agenda que o professor vê no Coach (api/_coachSemana.js): as
+// aulas gravadas, os horários fixos, a grade e as aulas experimentais.
+export const COLECOES_DA_AGENDA = Object.freeze({
+  avisarAulas: 'stronix_agenda_aulas',
+  avisarFixos: 'stronix_agenda_fixos',
+  avisarGrades: 'stronix_grades',
+  avisarExperimentais: 'stronix_aulas',
+});
+const CARIMBOS = new Set(['atualizadoEm', 'updatedAt', 'atualizadoPorId']);
+
+// A gravação muda a agenda? Regravar o mesmo documento só com o carimbo novo não.
+export function mudouAAgenda(antes, depois) {
+  if (!antes || !depois) return Boolean(antes || depois);
+  return [...new Set([...Object.keys(antes), ...Object.keys(depois)])]
+    .some((k) => !CARIMBOS.has(k) && !iguais(antes[k], depois[k]));
+}
+
 // A academia tem o Coach ligado: o Stronix 2.0 (módulo faltosos) e a chave da
 // ponte sem revogar. É só para poupar chamadas: o Coach confere de novo.
 export function coachLigado(tenant) {

@@ -6,7 +6,8 @@
 // pagamento da parcela, coach-financeiro-pagar, no _coachPagar.js), e a
 // coach-mensagens-app, das mensagens automáticas pelo app, no _coachMensagens.js, a
 // coach-fit-pagamentos, dos pagamentos do STRONIX Fit, no _coachFit.js, e as
-// coach-meta*, da Meta diária do professor no Coach, no _coachMeta.js):
+// coach-meta*, da Meta diária do professor no Coach, no _coachMeta.js, e a
+// coach-semana, da agenda da equipe no Coach, no _coachSemana.js):
 // - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
 //   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
 //   campos fechada do _coachAlunos.js. Só lê.
@@ -38,6 +39,7 @@ import { EQUIPE_MENSAGENS, academiaAtiva, pessoaDoCoach, recusaDoToken } from '.
 import { handleAgenda } from './_coachAgenda.js';
 import { PROFESSOR_MENSAGENS, lerTrocaDeProfessor, lerTrocasDeProfessor } from './_coachProfessor.js';
 import { handleConfirmarPeloTablet, handleTurma } from './_coachTurma.js';
+import { handleSemana } from './_coachSemana.js';
 import { handleFeed } from './_coachFeed.js';
 import { handleFinanceiro } from './_coachFinanceiro.js';
 import { handlePagarPeloApp } from './_coachPagar.js';
@@ -82,6 +84,7 @@ export async function handleCoach(req, res) {
   if (acao === 'coach-aluno-professor') return handleAlunoProfessor(req, res);
   if (acao === 'coach-alunos-professor') return handleAlunosProfessor(req, res);
   if (typeof acao === 'string' && acao.startsWith('coach-agenda')) return handleAgenda(req, res, abrirPeloCoach);
+  if (acao === 'coach-semana') return handleSemana(req, res, abrirPeloCoach);
   if (acao === 'coach-aulas-do-dia') return handleTurma(req, res, abrirPeloCoach);
   if (acao === 'coach-aula-confirmar') return handleConfirmarPeloTablet(req, res, abrirPeloCoach);
   if (typeof acao === 'string' && acao.startsWith('coach-feed')) return handleFeed(req, res, abrirPeloCoach);
