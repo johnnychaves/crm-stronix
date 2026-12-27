@@ -41,7 +41,6 @@ export const SETTINGS_SECTIONS = Object.freeze({
   team: 'equipe',
   carreira: 'carreira',
   transfer: 'transferencia',
-  'referral-owners': 'indicacoes',
   import: 'importacao',
   pace: 'ritmo',
   sched: 'agenda',

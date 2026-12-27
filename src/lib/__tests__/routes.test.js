@@ -402,7 +402,7 @@ describe('sub-tela no caminho', () => {
   it('Configurações lê as dez seções e devolve o id interno', () => {
     const pares = [
       ['visao-geral', 'overview'], ['equipe', 'team'], ['transferencia', 'transfer'],
-      ['indicacoes', 'referral-owners'], ['importacao', 'import'], ['ritmo', 'pace'],
+      ['importacao', 'import'], ['ritmo', 'pace'],
       ['agenda', 'sched'], ['funis', 'funnels'], ['catalogos', 'catalogs'], ['stronizap', 'zap'],
     ];
     for (const [seg, id] of pares) {

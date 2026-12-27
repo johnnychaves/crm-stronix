@@ -397,10 +397,8 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: '4. Corrigindo e vinculando depois' },
       { t: 'steps', items: [
         'Vínculo errado: na ficha do indicado, clique no lápis ao lado de Indicado por e troque ou remova.',
-        'Lead antigo sem vínculo: use a ferramenta Indicações sem dono, em Configurações, Pessoas.',
         'Lead que já está no sistema: mova para o funil Indicações pelo Mudar fase, e ele vai pedir o indicador.',
       ] },
-      { t: 'demo', name: 'backfill', caption: 'A fila de indicações antigas sem dono.' },
       { t: 'tip', text: 'Só aluno matriculado pode ser indicador. Se um lead ainda não fechado indicou alguém, registre a origem como Indicação e faça o vínculo quando ele virar aluno.' },
     ],
   },
@@ -459,9 +457,7 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: 'Ferramentas que resolvem bagunça' },
       { t: 'steps', items: [
         'Transferir carteira (só o gestor): passa a carteira de um consultor ou professor para outra pessoa, inteira, por porcentagem ou pelo turno que o aluno costuma vir, com Desfazer por 24 horas.',
-        'Indicações sem dono: mostra os leads que vieram por indicação e ficaram sem vínculo, para você dizer quem indicou cada um.',
       ] },
-      { t: 'demo', name: 'backfill', caption: 'Cada linha tem a busca do aluno que indicou.' },
 
       { t: 'h', text: 'Mexer no catálogo depois' },
       { t: 'tip', text: 'Catálogo renomeado atualiza sozinho todas as fichas que usavam o nome antigo. Você não perde histórico ao ajustar o vocabulário com o tempo.' },

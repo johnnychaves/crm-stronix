@@ -14,7 +14,7 @@ import {
   settingsRailGroups, settingsSection, filtrarTrilho,
 } from '../settingsRail.js';
 import { SETTINGS_GROUP_ICONS, SETTINGS_ITEM_ICONS, EXTERNAL_ICON } from '../../views/settings/settingsRailIcons.js';
-import { ACTIONS, PERMS_DE_CONFIG } from '../acesso.js';
+import { ACTIONS, PERMS_DE_CONFIG, podeConfigurar } from '../acesso.js';
 
 const T = 'academia-alpha';
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -78,7 +78,7 @@ describe('trilho das Configurações', () => {
     expect(idsDo(false, [])).toEqual(todosOsItens.map((i) => i.id).filter((id) => id !== 'import'));
     // Importar clientes é o único item que some, e o grupo dele continua com os outros dois.
     for (const modulos of [MOD, []]) {
-      expect(settingsRailGroups(false, modulos).find((g) => g.id === 'base').items.map((i) => i.id)).toEqual(['transfer', 'referral-owners']);
+      expect(settingsRailGroups(false, modulos).find((g) => g.id === 'base').items.map((i) => i.id)).toEqual(['transfer']);
     }
   });
 
@@ -139,7 +139,7 @@ describe('trilho do Stronix 2.0', () => {
 
   it('com o módulo, os grupos do mockup A, sem a Visão geral nem o Plano & faturas', () => {
     expect(grupos2().map((g) => g.label)).toEqual(['Academia', 'Equipe', 'Administrativo', 'CRM', 'Dia a dia', 'Conexões', 'Manutenção da base']);
-    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'perfis', 'contratos', 'modelosContrato', 'modalidades', 'metas', 'comissoes', 'financeiro', 'funnels', 'cadastro', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'catraca', 'coach', 'tv', 'pay', 'transfer', 'referral-owners']);
+    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'perfis', 'contratos', 'modelosContrato', 'modalidades', 'metas', 'comissoes', 'financeiro', 'funnels', 'cadastro', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'catraca', 'coach', 'tv', 'pay', 'transfer']);
     expect(ids2(true)).toContain('import');
     expect(settingsRailGroups(true, MOD)).toBe(SETTINGS_RAIL_GROUPS_2);
   });
@@ -223,9 +223,17 @@ describe('o trilho segue a permissão (perfis de acesso, PR 4b)', () => {
     expect(settingsSection('comissoes', false, MOD, metas)).toBe('comissoes');
     expect(settingsSection(undefined, false, MOD, comPerfil([ACTIONS.FALTOSOS_IMPORTAR]))).toBe('pace');
   });
+  it('Indicações sem dono saiu do sistema: o endereço antigo cai na seção padrão, sem tela vazia', () => {
+    for (const mods of [[], MOD]) {
+      expect(settingsSection('referral-owners', true, mods)).toBe('team');
+      expect(settingsRailGroups(true, mods).flatMap((g) => g.items).map((i) => i.label)).not.toContain('Indicações sem dono');
+    }
+    // Só importava para essa página: sem ela, a permissão sozinha não abre Configurações.
+    expect(podeConfigurar(comPerfil([ACTIONS.CFG_MANUTENCAO]))).toBe(false);
+  });
   it('todo perm do trilho abre a tela de Configurações', () => {
     const perms = [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2].flatMap((g) => g.items)
-      .flatMap((i) => [].concat(i.perm ?? [])).filter((p) => p !== ACTIONS.ROTINAS_MONTAR);
+      .flatMap((i) => [].concat(i.perm ?? [])).filter((p) => p !== ACTIONS.ROTINAS_MONTAR && p !== ACTIONS.CFG_MANUTENCAO);
     expect(perms.filter((p) => !PERMS_DE_CONFIG.includes(p))).toEqual([]);
     for (const g of [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2]) {
       for (const i of g.items) expect('perm' in i, i.id).toBe(true);

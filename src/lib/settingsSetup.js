@@ -303,13 +303,11 @@ function sectionDois(p) {
 }
 
 // Os números do trilho: os da pendência de cada seção (ou de cada item, com
-// `dois`, o trilho do Stronix 2.0) mais as indicações sem dono, que a view
-// conta à parte (vêm dos leads, não do setup).
-function railCounts(setup, pendingOwners = 0, dois = false) {
-  const base = dois
+// `dois`, o trilho do Stronix 2.0).
+function railCounts(setup, dois = false) {
+  return dois
     ? setup.pendings.reduce((acc, p) => { const k = sectionDois(p); acc[k] = (acc[k] || 0) + p.count; return acc; }, {})
     : setup.counts;
-  return pendingOwners > 0 ? { ...base, 'referral-owners': pendingOwners } : base;
 }
 
 /**
@@ -320,8 +318,8 @@ function railCounts(setup, pendingOwners = 0, dois = false) {
  *
  * @returns {Object<string, {text: string, pede: boolean}>} por id de grupo
  */
-function railSummaries(setup, { teamSize = 0, funnelCount = 0, catalogTotal = 0, pendingOwners = 0 } = {}) {
-  const counts = railCounts(setup, pendingOwners);
+function railSummaries(setup, { teamSize = 0, funnelCount = 0, catalogTotal = 0 } = {}) {
+  const counts = railCounts(setup);
   const pending = (id) => setup.pendings.find(p => p.id === id);
   const noAccess = pending('access')?.count || 0;
   const noTarget = pending('prospect')?.count || 0;
@@ -336,7 +334,7 @@ function railSummaries(setup, { teamSize = 0, funnelCount = 0, catalogTotal = 0,
     dia: noTarget > 0 ? `${plural(noTarget, 'consultor', 'consultores')} sem meta` : 'Metas, agenda e rotinas',
     funil: thin ? thin.title : `${plural(funnelCount, 'funil', 'funis')}, ${plural(catalogTotal, 'item', 'itens')} nos catálogos`,
     conexoes: 'Stronizap',
-    base: pendingOwners > 0 ? `${plural(pendingOwners, 'indicação', 'indicações')} sem dono` : 'Migração e importação',
+    base: 'Migração e importação',
   };
 
   const out = {};

@@ -11,8 +11,6 @@ import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { OverviewSection } from './OverviewSection.jsx';
 import { TeamAccessSection } from './TeamAccessSection.jsx';
 import { TransferirCarteiraSection } from './transferir/TransferirCarteiraSection.jsx';
-import { ReferralOwnersSection } from './ReferralOwnersSection.jsx';
-import { getReferralFunnel, pendingReferralOwners } from '../../lib/referrals.js';
 import { PaceSection } from './PaceSection.jsx';
 import { SchedulingSection } from './SchedulingSection.jsx';
 import { payLigado } from '../../lib/pay/link.js';
@@ -103,19 +101,6 @@ function SettingsView({
   const catalogTotal = (tags || []).length + (sources || []).length + (planos || []).length
     + (lossReasons || []).length + (dores || []).length;
 
-  // Indicações antigas ainda sem quem indicou: a fila da seção e o número do
-  // trilho saem da MESMA lista, com o funil de Indicações e sem os resolvidos
-  // nesta sessão (o lead resolvido só some da base no próximo recarregar).
-  // Memo: a varredura passa pela base inteira.
-  const referralFunnelId = getReferralFunnel(funnels)?.id || null;
-  const [resolvedReferrals, setResolvedReferrals] = useState(() => new Set());
-  const markReferralResolved = useCallback((id) => setResolvedReferrals((prev) => new Set(prev).add(id)), []);
-  const pendingReferrals = useMemo(
-    () => pendingReferralOwners(leads, referralFunnelId).filter((l) => !resolvedReferrals.has(l.id)),
-    [leads, referralFunnelId, resolvedReferrals],
-  );
-  const pendingOwnersCount = pendingReferrals.length;
-
   // Importação de clientes: só na sessão assumida do super console (spec
   // 2026-09-03). Em dev local não existe "Entrar como" (a /api dá 404 no
   // vite), então o admin vê a seção para conseguir testar; em produção a
@@ -130,13 +115,12 @@ function SettingsView({
 
   // O número de cada item do trilho é quanto dele pede ação, e o resumo de cada
   // grupo diz o que há nele (src/lib/settingsSetup.js).
-  const counts = railCounts(setup, pendingOwnersCount, dois);
+  const counts = railCounts(setup, dois);
   const summaries = railSummaries(setup, {
     teamSize: (usersList || []).length,
     // Os funis de clientes (Renovações, Vencidos, Upgrade) são do sistema e ficam fora da conta, como no passo Funil criado.
     funnelCount: leadFunnelsOf(funnels).length,
     catalogTotal,
-    pendingOwners: pendingOwnersCount,
   });
 
   // Os links do trilho levam o identificador da academia, lido do endereço como
@@ -206,12 +190,6 @@ function SettingsView({
         )}
         {secao === 'transfer' && (
           <TransferirCarteiraSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />
-        )}
-        {secao === 'referral-owners' && (
-          <ReferralOwnersSection
-            db={db} leads={leads} funnels={funnels} statuses={statuses} appUser={appUser}
-            pendentes={pendingReferrals} onResolved={markReferralResolved} onLeadsChanged={reloadLeads}
-          />
         )}
         {secao === 'import' && canImport && (
           <ImportClientsSection db={db} appUser={appUser} usersList={usersList} funnels={funnels} planos={planos} />

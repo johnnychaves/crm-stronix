@@ -62,7 +62,6 @@ export const SETTINGS_RAIL_GROUPS = Object.freeze([
     label: 'Manutenção da base',
     items: [
       { id: 'transfer', label: 'Transferir carteira', perm: null },
-      { id: 'referral-owners', label: 'Indicações sem dono', perm: P.CFG_MANUTENCAO },
       { id: 'import', label: 'Importar clientes', soAssumida: true, perm: P.CFG_MANUTENCAO },
     ],
   },
@@ -124,7 +123,6 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
     label: 'Manutenção da base',
     items: [
       { id: 'transfer', label: 'Transferir carteira', perm: null },
-      { id: 'referral-owners', label: 'Indicações sem dono', perm: P.CFG_MANUTENCAO },
       { id: 'import', label: 'Importar clientes', soAssumida: true, perm: P.CFG_MANUTENCAO },
     ],
   },

@@ -1,6 +1,6 @@
 import {
   ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, ClipboardCheck, CreditCard, DoorOpen, Dumbbell,
-  FileSignature, FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Handshake, Kanban, KeyRound, Library, ListChecks, Megaphone,
+  FileSignature, FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Kanban, KeyRound, Library, ListChecks, Megaphone,
   PlugZap, Tag, Target, TrendingUp, Trophy, Tv, Users, Wallet, Wrench, XCircle,
 } from 'lucide-react';
 
@@ -39,7 +39,6 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   tv: Tv,
   pay: CreditCard,
   transfer: ArrowRightLeft,
-  'referral-owners': Handshake,
   import: FileSpreadsheet,
 });
 

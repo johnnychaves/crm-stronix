@@ -302,27 +302,20 @@ describe('buildSetupState — itens que pedem ação por seção', () => {
     expect(buildSetupState(complete({ sources: [], lossReasons: [], planos: [] })).counts.catalogs).toBe(3);
   });
 
-  it('railCounts soma as indicações sem dono, que vêm dos leads', () => {
-    const s = buildSetupState(complete());
-    expect(railCounts(s, 0)).toEqual({});
-    expect(railCounts(s, 10)).toEqual({ 'referral-owners': 10 });
-    expect(s.counts).toEqual({});
-  });
-
   it('com o Stronix 2.0, cada pendência conta no item novo', () => {
     const vazio = buildSetupState(complete({ sources: [], modalities: [], planos: [], lossReasons: [] }));
-    const c = railCounts(vazio, 2, true);
-    expect(c).toEqual({ sources: 1, loss: 1, contratos: 1, modalidades: 1, 'referral-owners': 2 });
+    const c = railCounts(vazio, true);
+    expect(c).toEqual({ sources: 1, loss: 1, contratos: 1, modalidades: 1 });
     // Sem o módulo, a conta é a de sempre, por seção.
-    expect(railCounts(vazio, 2)).toEqual({ catalogs: 3, sched: 1, 'referral-owners': 2 });
+    expect(railCounts(vazio)).toEqual({ catalogs: 3, sched: 1 });
     // As pendências que já têm item próprio no trilho novo contam no mesmo lugar.
     const equipe = buildSetupState(complete({ usersList: [] }));
-    expect(railCounts(equipe, 0, true)).toEqual(railCounts(equipe, 0));
+    expect(railCounts(equipe, true)).toEqual(railCounts(equipe));
   });
 });
 
 describe('railSummaries', () => {
-  const base = { teamSize: 7, funnelCount: 5, catalogTotal: 27, pendingOwners: 0 };
+  const base = { teamSize: 7, funnelCount: 5, catalogTotal: 27 };
   const resumo = (over, opts = {}) => railSummaries(buildSetupState(complete(over)), { ...base, ...opts });
 
   it('sem pendência, cada grupo diz o que há nele e ninguém pede ação', () => {
@@ -348,11 +341,10 @@ describe('railSummaries', () => {
         { id: 'u3', name: 'Bia', role: 'consultant', authUid: 'uid-3' },
         { id: 'u4', name: 'Davi', role: 'consultant', authUid: '', dailyVolumeTarget: 10 },
       ],
-    }, { teamSize: 7, pendingOwners: 10 });
+    }, { teamSize: 7 });
     expect(r.equipe).toEqual({ text: '7 pessoas, 1 sem acesso', pede: true });
     expect(r.dia).toEqual({ text: '2 consultores sem meta', pede: true });
     expect(r.funil).toEqual({ text: '4 funis sem etapa', pede: true });
-    expect(r.base).toEqual({ text: '10 indicações sem dono', pede: true });
     expect(r.academia.pede).toBe(false);
     expect(r.conexoes.pede).toBe(false);
   });
@@ -361,11 +353,10 @@ describe('railSummaries', () => {
     const r = resumo({
       funnels: [{ id: 'f0', name: 'A' }], statuses: [],
       usersList: [{ id: 'u2', name: 'Ana', role: 'consultant', authUid: '' }],
-    }, { teamSize: 1, funnelCount: 1, catalogTotal: 1, pendingOwners: 1 });
+    }, { teamSize: 1, funnelCount: 1, catalogTotal: 1 });
     expect(r.equipe.text).toBe('1 pessoa sem acesso');
     expect(r.dia.text).toBe('1 consultor sem meta');
     expect(r.funil.text).toBe('1 funil sem etapa');
-    expect(r.base.text).toBe('1 indicação sem dono');
     expect(resumo({}, { teamSize: 1, funnelCount: 1, catalogTotal: 1 }).funil.text).toBe('1 funil, 1 item nos catálogos');
   });
 

@@ -53,7 +53,7 @@ function RailItem({ item, active, href, count, onSection, aberto = false }) {
       aria-current={active ? 'page' : undefined}
       // O clique simples troca de seção pela tela (replace); o resto fica com o navegador.
       onNavigate={item.screen ? undefined : (e) => { e.preventDefault(); onSection(item.id); }}
-      // gap-2 e pr-2, e não os 2.5 dos Relatórios: com o número ao lado, "Indicações sem dono" cabe inteiro.
+      // gap-2 e pr-2, e não os 2.5 dos Relatórios: com o número ao lado, "Transferir carteira" cabe inteiro.
       className={aberto ? abertoItemClassName(active) : cn(railItemClassName(active), 'gap-2 pr-2')}
     >
       {!aberto && (

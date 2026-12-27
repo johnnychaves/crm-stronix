@@ -35,8 +35,8 @@ const academia = {
   ],
 };
 const setup = buildSetupState(academia);
-const counts = railCounts(setup, 10);
-const summaries = railSummaries(setup, { teamSize: 3, funnelCount: 2, catalogTotal: 4, pendingOwners: 10 });
+const counts = railCounts(setup);
+const summaries = railSummaries(setup, { teamSize: 3, funnelCount: 2, catalogTotal: 4 });
 // O trilho de antes, das academias sem o Stronix 2.0. O trilho aberto do
 // módulo é coberto pelo settingsRailAberto.behavior.test.js.
 const groups = settingsRailGroups(true, []);
@@ -114,7 +114,6 @@ describe('trilho das Configurações', () => {
     expect(numero('Metas & ritmo').textContent).toBe('2');
     expect(numero('Funis & etapas').textContent).toBe('2');
     expect(numero('Funis & etapas').getAttribute('aria-label')).toBe('2 pedem ação');
-    expect(numero('Indicações sem dono').getAttribute('aria-label')).toBe('10 pedem ação');
     // Sem pendência, sem número: nada de contagem de pessoas, funis ou catálogos.
     for (const nome of ['Perfil da academia', 'Plano & faturas', 'Agendamento', 'Rotinas', 'Catálogos', 'Stronizap', 'Transferir carteira', 'Visão geral']) {
       expect(numero(nome), nome).toBeNull();
@@ -130,7 +129,7 @@ describe('trilho das Configurações', () => {
     expect(resumo('Equipe').textContent).toBe('3 pessoas, 1 sem acesso');
     expect(resumo('Dia a dia').textContent).toBe('2 consultores sem meta');
     expect(resumo('Funil').textContent).toBe('2 funis sem etapa');
-    expect(resumo('Manutenção da base').textContent).toBe('10 indicações sem dono');
+    expect(resumo('Manutenção da base').textContent).toBe('Migração e importação');
     expect(classes(resumo('Equipe'))).toEqual(expect.arrayContaining(['font-semibold', 'text-amber-700']));
     expect(classes(resumo('Academia'))).toContain('text-muted-foreground');
     expect(classes(resumo('Academia'))).not.toContain('font-semibold');
@@ -215,11 +214,11 @@ describe('trilho das Configurações', () => {
     expect(local).toBe('/acad/rotinas');
   });
 
-  it('sem a sessão assumida, Importar clientes não aparece e o grupo segue com os outros dois', async () => {
+  it('sem a sessão assumida, Importar clientes não aparece e o grupo segue com a Transferir carteira', async () => {
     await montar('team', vi.fn(), { groups: settingsRailGroups(false) });
     expect(item('Importar clientes')).toBeUndefined();
     expect(item('Transferir carteira')).toBeTruthy();
-    expect(item('Indicações sem dono')).toBeTruthy();
+    expect(item('Indicações sem dono')).toBeUndefined();
   });
 
   it('no celular, o seletor agrupa as seções e chama onSection, e Rotinas leva à outra tela', async () => {
