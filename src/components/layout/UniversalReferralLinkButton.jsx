@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
+import { Link2 } from 'lucide-react';
+import { cn } from '../../lib/utils.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { hasModule, MODULES } from '../../lib/modules.js';
 import { buildUniversalReferralLink } from '../../lib/universalReferral.js';
 import { LINK_INDICACAO_INTRO_ID, linkIndicacaoIntroSeen } from '../../lib/linkIndicacaoIntro.js';
 import { dismissIntro } from '../../lib/rotinasWrites.js';
 import { Button } from '../ui/button.jsx';
+import { CascaDaGestao } from './cascaDaGestao.js';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog.jsx';
 
 const PASSOS = [
@@ -20,6 +23,7 @@ const PASSOS = [
 // pessoa abre um pop-up que explica o que é e como funciona, e dali em diante
 // o clique copia direto.
 function UniversalReferralLinkButton({ appUser, db }) {
+  const gestao = useContext(CascaDaGestao);
   const toast = useToast();
   const botao = useRef(null);
   const [aberto, setAberto] = useState(false);
@@ -61,13 +65,20 @@ function UniversalReferralLinkButton({ appUser, db }) {
         type="button"
         onClick={clicar}
         title="Link de indicação universal: copia o link para mandar ao aluno"
-        className="rounded-md text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap focus-visible:anel-foco"
+        className={gestao
+          ? 'inline-flex h-9 items-center gap-1.5 rounded-2xl px-3 text-[14px] font-medium whitespace-nowrap outline-none transition-colors hover:bg-muted focus-visible:anel-foco motion-reduce:transition-none'
+          : 'rounded-md text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap focus-visible:anel-foco'}
       >
-        Link de indicação universal
+        {gestao ? (
+          <>
+            <Link2 aria-hidden="true" className="size-4" strokeWidth={1.8} />
+            <span className="max-xl:sr-only">Link de indicação</span>
+          </>
+        ) : 'Link de indicação universal'}
       </button>
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent
-          className="max-h-[calc(100dvh-2rem)] overflow-y-auto border-border sm:max-w-[480px]"
+          className={cn('max-h-[calc(100dvh-2rem)] overflow-y-auto border-border sm:max-w-[480px]', gestao && 'gestao rounded-3xl')}
           // Sem gatilho do Radix, o foco volta ao botão por aqui (no Safari o clique nem o focaria).
           onCloseAutoFocus={(e) => { e.preventDefault(); botao.current?.focus(); }}
         >
@@ -82,7 +93,7 @@ function UniversalReferralLinkButton({ appUser, db }) {
               <li key={passo} className="flex items-start gap-3 text-[13.5px] leading-relaxed text-foreground">
                 <span
                   aria-hidden="true"
-                  className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-600/10 text-[12px] font-semibold text-brand-700 dark:text-brand-300"
+                  className={cn('mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full font-semibold', gestao ? 'bg-secondary text-[13px]' : 'bg-brand-600/10 text-[12px] text-brand-700 dark:text-brand-300')}
                 >
                   {i + 1}
                 </span>

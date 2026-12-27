@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog.jsx';
 import { Button } from './ui/button.jsx';
 import { cn } from '../lib/utils.js';
 import { isNewFeatureOn } from '../lib/newFeature.js';
+import { CascaDaGestao } from './layout/cascaDaGestao.js';
 
 // Balão "Novo" de uma tela nova. Aparece até o dia `until` (AAAA-MM-DD,
 // inclusive, no dia do aparelho, pela conta de `isNewFeatureOn`) e, no clique,
@@ -39,12 +40,20 @@ const TONES = {
     ),
     dot: 'bg-white ring-2 ring-white/35',
   },
+  // O alert no menu da STRONIX Gestão: laranja da marca, porque ali vermelho é
+  // só do que é grave.
+  gestao: {
+    button: 'h-6 border-transparent bg-marca/12 px-2.5 text-[13px] font-medium normal-case tracking-normal text-marca-texto hover:bg-marca/20',
+    dot: 'hidden',
+  },
 };
 
 function NewFeatureBadge({ until, now = new Date(), tone = 'soft', title, description, children, renderContent, contentClassName, className }) {
   const [open, setOpen] = useState(false);
+  const gestao = useContext(CascaDaGestao);
   if (!isNewFeatureOn(until, now)) return null;
-  const look = TONES[tone] ?? TONES.soft;
+  const noMenuDaGestao = gestao && tone === 'alert';
+  const look = noMenuDaGestao ? TONES.gestao : TONES[tone] ?? TONES.soft;
   const close = () => setOpen(false);
 
   return (
@@ -68,7 +77,7 @@ function NewFeatureBadge({ until, now = new Date(), tone = 'soft', title, descri
           Novo
         </button>
       </DialogTrigger>
-      <DialogContent className={cn('max-h-[calc(100dvh-2rem)] overflow-y-auto border-border sm:max-w-[480px]', contentClassName)}>
+      <DialogContent className={cn('max-h-[calc(100dvh-2rem)] overflow-y-auto border-border sm:max-w-[480px]', noMenuDaGestao && !renderContent && 'gestao rounded-3xl', contentClassName)}>
         {renderContent ? renderContent({ close }) : (
           <>
             <DialogHeader className="text-left">

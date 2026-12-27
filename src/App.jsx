@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Send, Newspaper, ClipboardList, Gift } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Send, Newspaper, ClipboardList, Gift, CircleHelp } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -101,6 +101,7 @@ import { SurgeMark, StronileadWordmark } from './components/brand/SurgeMark.jsx'
 import { TrialBanner, PaymentDueBanner, ImpersonationBanner } from './components/layout/Banners.jsx';
 import { ViewSkeleton } from './components/ui/Skeleton.jsx';
 import { SidebarItem, SidebarGroup, SidebarSubItem, SIDEBAR_EXPANDED_ONLY } from './components/layout/Sidebar.jsx';
+import { BOTAO_DO_TOPO, CADASTRAR_NO_TOPO, CascaDaGestao, colunaDoMenu, telaComVisualNovo } from './components/layout/cascaDaGestao.js';
 import { TenantBlockedScreen } from './views/auth/TenantBlockedScreen.jsx';
 import { TrialActivationScreen } from './views/auth/TrialActivationScreen.jsx';
 import { ProfessorAccessOffScreen } from './views/auth/ProfessorAccessOffScreen.jsx';
@@ -123,8 +124,9 @@ import { DashboardOperacionalView } from './views/dashboard/DashboardOperacional
 import { DashboardCrmView } from './views/dashboard/DashboardCrmView.jsx';
 import { DashboardGerencialView } from './views/dashboard/DashboardGerencialView.jsx';
 import { KanbanView } from './views/KanbanView.jsx';
-import { ehGestao } from './lib/produto.js';
+import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
 import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
+import { ClientesGestao } from './views/clientes/ClientesGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
 import { LeadsView } from './views/LeadsView.jsx';
 import { ClientsView } from './views/ClientsView.jsx';
@@ -1886,20 +1888,40 @@ useEffect(() => {
     );
   }
 
+  // O menu e o topo da STRONIX Gestão têm o visual novo (Johnny, 27/12/2026); o
+  // Stronilead fica como está. O conteúdo é o mesmo nos dois.
+  const gestao = ehGestao(appUser?.tenantModules);
+  const telaNova = gestao && !fichaOpen && telaComVisualNovo(activeTab);
+  const tituloDoMenu = gestao
+    ? 'px-3 pt-5 pb-1.5 text-[13px] text-muted-foreground'
+    : `px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`;
+  const listaDoMenu = gestao ? 'flex flex-col gap-0.5' : 'space-y-1';
+
   return (
     <GeneralConfigContext.Provider value={generalConfigValue}>
     <LeadProfileContext.Provider value={leadProfileValue}>
+    <CascaDaGestao.Provider value={gestao}>
     {/* Endereço que não vale para esta sessão: a tela de destino já está
         desenhada abaixo, e isto só troca o endereço (replace) e mostra o
         aviso. A key nova a cada endereço dá uma troca por endereço barrado. */}
     {decision.kind === 'redirect' && <RouteRedirect key={location.key} to={decision.to} notice={decision.notice} />}
     <div className="flex h-[100dvh] bg-page text-gray-900 dark:text-white selection:bg-brand-600 selection:text-white overflow-hidden" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, sans-serif' }}>
-      {isMobileMenuOpen && <div className="fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm transition-opacity" onClick={closeDrawer} />}
+      {isMobileMenuOpen && (
+        <div className={gestao ? 'lg:hidden' : 'md:hidden'}>
+          <div className="fixed inset-0 bg-black/60 z-40 backdrop-blur-sm transition-opacity" onClick={closeDrawer} />
+        </div>
+      )}
 
       {/* Desktop: trilho recolhido (só ícones) que expande por cima do
           conteúdo no hover ou foco de teclado. Mobile: drawer como antes. */}
-      <aside className={`group/sidebar fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-ink-900 border-r border-border flex flex-col overflow-hidden transition-[transform,width,box-shadow] duration-300 ease-in-out transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 md:w-18 md:hover:w-64 md:has-[:focus-visible]:w-64 md:hover:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)] md:has-[:focus-visible]:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)]`}>
+      <aside className={gestao ? colunaDoMenu(isMobileMenuOpen) : `group/sidebar fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-ink-900 border-r border-border flex flex-col overflow-hidden transition-[transform,width,box-shadow] duration-300 ease-in-out transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 md:w-18 md:hover:w-64 md:has-[:focus-visible]:w-64 md:hover:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)] md:has-[:focus-visible]:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)]`}>
         {/* Marca */}
+        {gestao ? (
+          <div className="flex h-16 shrink-0 items-center justify-between pr-3 pl-6">
+            <span className="text-[16px] font-semibold tracking-tight">{NOME_DO_PRODUTO[PRODUTOS.GESTAO]}</span>
+            <button type="button" aria-label="Fechar o menu" className={`${BOTAO_DO_TOPO} lg:hidden`} onClick={closeDrawer}><X className="size-5" strokeWidth={1.7} /></button>
+          </div>
+        ) : (
         <div className="h-16 px-5 flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl grid place-items-center bg-brand-50 dark:bg-white/[0.06] ring-1 ring-brand-100 dark:ring-white/[0.08] shrink-0">
@@ -1911,16 +1933,17 @@ useEffect(() => {
           </div>
           <button className="md:hidden text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white p-1 shrink-0" onClick={closeDrawer}><X className="w-5 h-5" /></button>
         </div>
+        )}
 
         {/* Navegação. Cada tela é um link de verdade: Ctrl+clique, botão do
             meio e "Abrir em nova aba" funcionam. onNavigate fecha o menu do
             celular quando o clique troca de tela nesta aba. Os acordeões
             (Visão geral, Financeiro, Agenda, Leads, Organizações) e o Suporte continuam botão. */}
-        <nav className="flex-1 px-3 pt-5 pb-4 overflow-y-auto overflow-x-hidden custom-scrollbar">
+        <nav className={`flex-1 px-3 pb-4 overflow-y-auto overflow-x-hidden custom-scrollbar ${gestao ? 'pt-1' : 'pt-5'}`}>
           {!appUser.superAdminOnly && (
             <>
-              <div className={`px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Workspace</div>
-              <div className="space-y-1">
+              {!gestao && <div className={`px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Workspace</div>}
+              <div className={listaDoMenu}>
                 {nav.inicio && <SidebarItem icon={<House className="w-[18px] h-[18px]" />} label="Início" href={menuHref('inicio')} onNavigate={closeDrawer} active={activeTab === 'inicio'} />}
                 {nav.overview && (
                   <SidebarGroup
@@ -2002,8 +2025,8 @@ useEffect(() => {
 
           {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed || pesquisasNoMenu || clubeNoMenu))) && (
             <>
-              <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
-              <div className="space-y-1">
+              <div className={tituloDoMenu}>Administração</div>
+              <div className={listaDoMenu}>
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
                 )}
@@ -2142,9 +2165,10 @@ useEffect(() => {
         </nav>
       </aside>
 
-      {/* Reserva a largura do trilho recolhido no layout (a sidebar é fixed
-          e expande por cima do conteúdo sem empurrá-lo). */}
-      <div aria-hidden="true" className="hidden md:block w-18 shrink-0" />
+      {/* Reserva a largura do menu: na Gestão, a coluna inteira; no Stronilead, a
+          do trilho recolhido (a sidebar é fixed e expande por cima do conteúdo
+          sem empurrá-lo). */}
+      <div aria-hidden="true" className={gestao ? 'hidden w-[232px] shrink-0 lg:block' : 'hidden md:block w-18 shrink-0'} />
 
       <main className="flex-1 flex flex-col min-w-0 relative">
         {(impersonation || appUser.impersonating) && (
@@ -2155,16 +2179,25 @@ useEffect(() => {
         {/* z-[35]: na frente das barras fixas do conteúdo (z-30), senão a
             busca, o sino e o menu da conta abrem atrás delas; atrás do fundo
             do menu do celular (z-40). O camadaDoCabecalho.test.js cobra. */}
-        <header className="h-16 border-b border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 backdrop-blur-md flex items-center justify-between px-4 md:px-8 z-[35] shrink-0">
-          <div className="flex items-center min-w-0">
-            <button className="md:hidden mr-4 text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white dark:text-white p-1" onClick={() => setDrawerKey(location.key)}><Menu className="w-6 h-6" /></button>
+        <header className="z-[35] shrink-0">
+          <div className={gestao
+            ? `gestao flex h-16 items-center gap-2 bg-background px-5 md:px-10 ${telaNova ? '' : 'border-b'}`
+            : 'h-16 border-b border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 backdrop-blur-md flex items-center justify-between px-4 md:px-8'}>
+          <div className={`flex items-center min-w-0 ${telaNova ? 'lg:hidden' : ''}`}>
+            {gestao ? (
+              <button type="button" aria-label="Abrir o menu" className={`${BOTAO_DO_TOPO} mr-1 -ml-2 lg:hidden`} onClick={() => setDrawerKey(location.key)}><Menu className="size-5" strokeWidth={1.7} /></button>
+            ) : (
+              <button className="md:hidden mr-4 text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white dark:text-white p-1" onClick={() => setDrawerKey(location.key)}><Menu className="w-6 h-6" /></button>
+            )}
             {/* O cabeçalho fica fora do AppErrorBoundary: cada peça dele tem
                 proteção própria e, se quebrar, some sem levar o app junto.
                 O título leva a chave da tela, então trocar de tela troca o
                 título inteiro em vez de mexer no texto, e um título que
-                quebrou volta na tela seguinte. */}
+                quebrou volta na tela seguinte. A tela no visual novo traz o
+                próprio título, então o topo não o repete. */}
             <SilentErrorBoundary key={screenKey(shown)}>
-            <h2 className="font-display text-xl font-bold text-gray-900 dark:text-white capitalize truncate tracking-tight">
+            {!telaNova && (
+            <h2 className={gestao ? 'mr-4 truncate text-[17px] font-semibold tracking-tight' : 'font-display text-xl font-bold text-gray-900 dark:text-white capitalize truncate tracking-tight'}>
               {resolvedTab === 'dashOperacional' && 'Operacional'}
               {resolvedTab === 'dashCrm' && 'CRM'}
               {resolvedTab === 'dashGerencial' && 'Gerencial'}
@@ -2194,6 +2227,7 @@ useEffect(() => {
               {activeTab === 'superadmin' && (({ overview: 'Visão Geral', clients: 'Clientes', finance: 'Financeiro', plans: 'Planos' }[superTab] || 'Organizações') + ' · Super-admin')}
               {activeTab === 'ficha' && 'Ficha'}
             </h2>
+            )}
             </SilentErrorBoundary>
           </div>
           {/* Quem não cria lead (o professor) fica sem o "Cadastrar novo lead"
@@ -2207,13 +2241,14 @@ useEffect(() => {
               />
             </SilentErrorBoundary>
           )}
-          <div className="flex items-center gap-2 md:gap-3">
+          <div className={gestao ? 'flex shrink-0 items-center gap-1' : 'flex items-center gap-2 md:gap-3'}>
             {!appUser.superAdminOnly && can(appUser, ACTIONS.LEAD_CRIAR) && (
-              <div className="hidden sm:flex items-center gap-3 mr-1">
+              <div className={`hidden sm:flex items-center mr-1 ${gestao ? 'flex-row-reverse gap-1' : 'gap-3'}`}>
                 <button
                   onClick={() => setIsAddLeadModalOpen(true)}
-                  className="text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap"
+                  className={gestao ? CADASTRAR_NO_TOPO : 'text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap'}
                 >
+                  {gestao && <Plus aria-hidden="true" className="size-4" />}
                   Cadastrar lead
                 </button>
                 {/* Copia o link universal de indicação (módulo indicacao_universal). */}
@@ -2227,20 +2262,23 @@ useEffect(() => {
             {!appUser.superAdminOnly && (
               <button
                 onClick={() => setTutorialsOpen(true)}
-                className="hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700"
+                className={gestao ? `${BOTAO_DO_TOPO} max-sm:hidden` : 'hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700'}
                 title="Central de ajuda"
                 aria-label="Central de ajuda"
               >
-                <GraduationCap className="w-5 h-5" />
+                {gestao ? <CircleHelp className="size-5" strokeWidth={1.7} /> : <GraduationCap className="w-5 h-5" />}
               </button>
             )}
-            <button
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              className="hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700"
-              title="Alternar Tema"
-            >
-              {isDarkMode ? <Sun className="w-5 h-5 text-yellow-400" /> : <Moon className="w-5 h-5 text-brand-600" />}
-            </button>
+            {/* Na Gestão o tema mora no menu da conta. */}
+            {!gestao && (
+              <button
+                onClick={() => setIsDarkMode(!isDarkMode)}
+                className="hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700"
+                title="Alternar Tema"
+              >
+                {isDarkMode ? <Sun className="w-5 h-5 text-yellow-400" /> : <Moon className="w-5 h-5 text-brand-600" />}
+              </button>
+            )}
             {!appUser.superAdminOnly && (
               <SilentErrorBoundary>
                 <NotificationBell
@@ -2271,6 +2309,7 @@ useEffect(() => {
               />
             </SilentErrorBoundary>
           </div>
+          </div>
         </header>
 
         {!appUser.superAdminOnly && trialEndsAtMs && <TrialBanner endsAtMs={trialEndsAtMs} />}
@@ -2294,7 +2333,7 @@ useEffect(() => {
           </div>
         )}
 
-        <div ref={contentScrollRef} onScroll={onContentScroll} className="flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-8 relative custom-scrollbar">
+        <div ref={contentScrollRef} onScroll={onContentScroll} className={`flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-8 relative custom-scrollbar ${telaNova ? 'gestao bg-background' : ''}`}>
           {/* Envolve só o conteúdo, não o shell: view que quebra não leva
               junto a barra lateral nem o cabeçalho. A key é a tela mostrada:
               trocar de tela limpa a tela de erro, sem precisar do "Tentar de novo". */}
@@ -2361,9 +2400,10 @@ useEffect(() => {
               {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {/* As mesmas regras (useKanbanBoard), dois desenhos: o da Gestão é o visual novo. */}
-              {activeTab === 'kanban' && ehGestao(appUser?.tenantModules) && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
-              {activeTab === 'kanban' && !ehGestao(appUser?.tenantModules) && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
-              {activeTab === 'clientes' && <ClientsView appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} />}
+              {activeTab === 'kanban' && gestao && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'kanban' && !gestao && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'clientes' && gestao && <ClientesGestao appUser={appUser} usersList={usersList} db={db} />}
+              {activeTab === 'clientes' && !gestao && <ClientsView appUser={appUser} usersList={usersList} db={db} />}
               {/* Financeiro (spec 2026-12-01): a aba vem do endereço (sub), e
                   trocar de aba leva a query (o Consultor continua escolhido).
                   A key pela academia remonta a tela e as leituras no "Acessar
@@ -2554,6 +2594,7 @@ useEffect(() => {
         />
       </ModalErrorBoundary>
     </div>
+    </CascaDaGestao.Provider>
     </LeadProfileContext.Provider>
     </GeneralConfigContext.Provider>
   );

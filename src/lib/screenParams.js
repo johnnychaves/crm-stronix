@@ -183,10 +183,10 @@ const sit = param(
   },
 );
 
-// Risco de abandono em Clientes (spec 2026-12-01-risco-de-abandono): Alto e
-// Médio, na ordem da lista. Só com o Stronix 2.0 (ctx.riscoOn): sem o módulo a
-// tela não tem a pílula, e o link não pode prender um filtro sem como limpar.
-export const RISCOS = Object.freeze(['alto', 'medio']);
+// Risco de abandono em Clientes, na ordem da lista: do mais grave ao mais
+// tranquilo (riscoNaLista.js). Só com o Stronix 2.0 (ctx.riscoOn): sem o módulo
+// a tela não tem o filtro, e o link não pode prender um que não se limpa.
+export const RISCOS = Object.freeze(['sem_vir', 'alto', 'medio', 'baixo']);
 const risco = param(
   'risco',
   (raw, ctx) => (ctx.riscoOn && raw ? RISCOS.filter((r) => lista(raw).includes(r)) : []),

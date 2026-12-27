@@ -24,10 +24,13 @@ const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFil
 const TELAS_DO_VISUAL_NOVO = [
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   'views/pipeline/PipelineGestao.jsx',
+  'views/clientes/ClientesGestao.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
-const PARTES_DAS_TELAS = ['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil']
-  .map((nome) => `views/pipeline/${nome}.jsx`);
+const PARTES_DAS_TELAS = [
+  ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
+  ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
+];
 
 function blocos(seletor) {
   const re = new RegExp(`(?:^|\\n)\\s*${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`, 'g');
