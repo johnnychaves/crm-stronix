@@ -1,5 +1,6 @@
-// A gravação do Cadastro obrigatório e quem pode gravar: só o gestor, pela regra
-// geral de `stronix_config`, então nada se publica no firestore.rules.
+// O Cadastro obrigatório no firestore.rules, publicado à mão: quem grava a
+// configuração é quem tem `cfg.crm` (o gestor incluído), no mesmo documento em
+// que o navegador grava.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
@@ -12,7 +13,6 @@ vi.mock('firebase/firestore', () => ({
 }));
 const { gravarLista, marcarCampo } = await import('../cadastroObrigatorioWrites.js');
 const { CONFIG_CADASTRO_ID, configDoCadastro, SUGESTAO } = await import('../cadastroObrigatorio.js');
-const { SETTINGS_RAIL_GROUPS_2 } = await import('../settingsRail.js');
 const RULES = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
 const ctx = { db: {}, appUser: { id: 'g1' } };
 
@@ -37,11 +37,7 @@ describe('a gravação', () => {
   });
 });
 
-it('só o gestor grava, pela regra geral, e a página só aparece para ele', () => {
+it('a regra aceita quem tem cfg.crm no documento gravado', () => {
   const i = RULES.indexOf('function podeConfig(');
-  const regra = RULES.slice(i, RULES.indexOf('\n    }\n', i));
-  expect(regra).toContain('return isAdmin(appId)');
-  expect(regra).not.toContain(`id == '${CONFIG_CADASTRO_ID}'`);
-  const item = SETTINGS_RAIL_GROUPS_2.flatMap((g) => g.items).find((x) => x.id === 'cadastro');
-  expect(item.perm).toBe(null);
+  expect(RULES.slice(i, RULES.indexOf('\n    }\n', i))).toContain(`(id == '${CONFIG_CADASTRO_ID}' && pode(appId, ['cfg.crm']))`);
 });

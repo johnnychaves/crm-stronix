@@ -11,8 +11,7 @@ import { gravarLista, marcarCampo } from '../../../lib/cadastroObrigatorioWrites
 // Configurações → CRM → Cadastro obrigatório (Johnny, 27/12/2026): sim ou não
 // campo por campo, uma coluna para o lead e outra para o cliente. A regra mora
 // em src/lib/cadastroObrigatorio.js, e cada chave grava na hora. Não há chave
-// geral: ele pediu só as marcações. Ele pediu para subir só esta página
-// primeiro: por enquanto nenhuma outra tela lê as marcas.
+// geral: ele pediu só as marcações.
 const GRANDE = 'align-middle data-[size=default]:h-7 data-[size=default]:w-12 [&>span]:size-6! [&>span]:data-checked:translate-x-5! data-unchecked:bg-input';
 const COLUNAS = [['lead', 'Lead'], ['cliente', 'Cliente']];
 
@@ -67,7 +66,7 @@ export function CadastroObrigatorioSection({ db, appUser }) {
       <header className="max-w-[36em]">
         <h2 id="cadastro-obrigatorio-titulo" className="text-[clamp(26px,3.2vw,34px)] leading-[1.1] font-bold tracking-[-.025em] text-balance">Cadastro obrigatório</h2>
         <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-          Marque o que a equipe precisa preencher no lead e no cliente. Por enquanto a lista só fica guardada: o Novo lead e a matrícula ainda não mudam.
+          Marque o que a equipe precisa preencher. O do lead vale no Novo lead, e o do cliente, na matrícula. Cada marca vale na hora.
         </p>
       </header>
 
@@ -120,7 +119,7 @@ export function CadastroObrigatorioSection({ db, appUser }) {
             </Table>
           </div>
           <p className="mt-8 max-w-[44em] text-[14.5px] text-pretty text-muted-foreground">
-            Cada marca grava na hora. RG, profissão, estado civil e contato de emergência continuam na ficha, sem obrigar ninguém.
+            Só a equipe é barrada, no Novo lead e na matrícula. Quem chega pelo Stronizap ou pelo link de indicação entra do mesmo jeito, e a ficha mostra o que falta. RG, profissão, estado civil e contato de emergência continuam na ficha, sem obrigar ninguém.
           </p>
         </>
       )}

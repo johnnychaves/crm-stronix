@@ -102,8 +102,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
     items: [
       { id: 'funnels', label: 'Funis & etapas', perm: P.CFG_CRM },
       // O que a equipe precisa preencher no lead e no cliente (Johnny, 27/12/2026).
-      // Só do gestor: a regra do Firestore ainda não aceita `cfg.crm` neste documento.
-      { id: 'cadastro', label: 'Cadastro obrigatório', novoAte: '2027-01-31', perm: null },
+      { id: 'cadastro', label: 'Cadastro obrigatório', novoAte: '2027-01-31', perm: P.CFG_CRM },
       { id: 'tags', label: 'Etiquetas', perm: P.CFG_CRM },
       { id: 'sources', label: 'Origens', perm: P.CFG_CRM },
       { id: 'loss', label: 'Motivos de perda', perm: P.CFG_CRM },
