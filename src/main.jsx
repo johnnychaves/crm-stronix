@@ -4,7 +4,7 @@ import * as Sentry from '@sentry/react'
 import { BrowserRouter } from 'react-router'
 import { initSentry } from './lib/sentry.js'
 import App from './App.jsx'
-import './index.css'
+import './app.css'
 
 // Antes do render, para que erro durante o boot da árvore seja capturado.
 initSentry()

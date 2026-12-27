@@ -72,6 +72,8 @@ export const SETTINGS_SECTIONS = Object.freeze({
   perfis: 'perfis-de-acesso',
   // Financeiro (spec 2026-12-01-financeiro-c): multa, juros e, no PR 3, as taxas.
   financeiro: 'financeiro',
+  // Cadastro obrigatório (src/lib/cadastroObrigatorio.js), só na Gestão.
+  cadastro: 'cadastro-obrigatorio',
   tags: 'etiquetas',
   sources: 'origens',
   loss: 'perdas',

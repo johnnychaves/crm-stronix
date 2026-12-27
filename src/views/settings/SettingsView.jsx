@@ -31,6 +31,7 @@ import { CatracaSection } from './CatracaSection.jsx';
 import { CoachSection } from './CoachSection.jsx';
 import { TvSection } from './TvSection.jsx';
 import { PaySection } from './PaySection.jsx';
+import { CadastroObrigatorioSection } from './cadastro/CadastroObrigatorioSection.jsx';
 import { CarreiraSettingsSection } from './carreira/CarreiraSettingsSection.jsx';
 import { PerfisSection } from './perfis/PerfisSection.jsx';
 import { GymProfileTab } from './GymProfileTab.jsx';
@@ -284,6 +285,7 @@ function SettingsView({
           <TvSection db={db} appUser={appUser} listenersActive={listenersActive !== false} />
         )}
         {secao === 'pay' && <PaySection />}
+        {secao === 'cadastro' && <CadastroObrigatorioSection db={db} appUser={appUser} />}
         {secao === 'profile' && (
           <div className="flex flex-col gap-5">
             <SettingsSectionHeader

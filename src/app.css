@@ -1,0 +1,5 @@
+/* A folha do app: o index.css e o visual da STRONIX Gestão. O gestao.css entra
+   aqui, e não no index.css, porque o programa da catraca também lê o index.css,
+   e cada mudança nele na main publica uma versão nova na recepção. */
+@import "./index.css";
+@import "./gestao.css";

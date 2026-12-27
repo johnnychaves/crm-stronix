@@ -28,7 +28,7 @@ Escolhido pelo Johnny em 27/12/2026, vale só para a Gestão. O Stronilead conti
 | Botão principal | Grafite, um por tela |
 | Ligar e desligar a função da tela | No topo, à direita, nunca no meio |
 
-- **Tema:** `src/gestao.css`, preso à classe `gestao`. Ela troca os mesmos tokens do shadcn (`--background`, `--primary`, `--ring`...), então `bg-card` e `text-muted-foreground` funcionam nas duas identidades. A borda sem cor escrita sai no cinza do tema.
+- **Tema:** `src/gestao.css`, preso à classe `gestao`. Ele entra pelo `src/app.css`, nunca pelo `index.css`, que o programa da catraca também lê. Ela troca os mesmos tokens do shadcn (`--background`, `--primary`, `--ring`...), então `bg-card` e `text-muted-foreground` funcionam nas duas identidades. A borda sem cor escrita sai no cinza do tema.
 - **Peças:** `src/components/gestao/`, do shadcn no estilo Rhea sobre o Radix: `avatar`, `badge`, `button`, `card`, `checkbox`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `popover`, `select`, `separator`, `sheet`, `switch`, `table`, `tabs`, `textarea` e `tooltip`. Peça nova entra quando uma tela precisar dela.
 - **O que abre no body** (janela, gaveta, menu, lista, balão, dica) sai de dentro da tela, por isso leva a classe `gestao` na própria peça.
 - **Chave principal da tela** em laranja: `<Switch className="data-[state=checked]:border-marca data-[state=checked]:bg-marca" />`. As outras ficam em grafite.
