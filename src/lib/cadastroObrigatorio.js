@@ -5,7 +5,8 @@
 // A trava é só da equipe e só na hora de cadastrar ou de lançar o contrato.
 // O que chega pelo Stronizap, pela IA ou pelo link de indicação nunca é
 // recusado, e quem já está cadastrado continua como está: a ficha diz o que
-// falta. Desligado, nada muda.
+// falta. Não há chave geral (Johnny, 27/12/2026): quem decide é a marca de cada
+// campo, e o campo em que ninguém mexeu vale o que o cadastro sempre pediu.
 import { isCepComplete, isValidCpf } from './brazilLookups.js';
 import { hasPhone } from './guardian.js';
 
@@ -81,13 +82,17 @@ export const SUGESTAO = Object.freeze(Object.fromEntries(PESSOAS.map((quem) => [
   Object.freeze(Object.fromEntries(CAMPOS_DO_CADASTRO.filter((c) => temChave(c, quem)).map((c) => [c.id, c[quem]]))),
 ])));
 
-// O documento gravado, com o que falta na sugestão. Sem documento, desligado.
+// O que o Novo lead já pedia antes desta tela. A matrícula não pedia nada da
+// pessoa. É o que vale no campo sem marca gravada: a lista sugerida só entra
+// quando alguém a escolhe, para a equipe não ser travada de surpresa.
+const SEMPRE_PEDIU = Object.freeze({ lead: ['origem', 'objetivo'], cliente: [] });
+
 export function configDoCadastro(dados) {
-  const out = { ligada: dados?.ligada === true };
+  const out = {};
   for (const quem of PESSOAS) {
-    out[quem] = Object.fromEntries(Object.entries(SUGESTAO[quem]).map(([id, padrao]) => {
+    out[quem] = Object.fromEntries(Object.keys(SUGESTAO[quem]).map((id) => {
       const gravado = dados?.[quem]?.[id];
-      return [id, typeof gravado === 'boolean' ? gravado : padrao];
+      return [id, typeof gravado === 'boolean' ? gravado : SEMPRE_PEDIU[quem].includes(id)];
     }));
   }
   return out;
@@ -104,13 +109,11 @@ export const quantosPede = (config, quem) => (
   CAMPOS_DO_CADASTRO.filter((c) => marcaDoCampo(config, quem, c)).length
 );
 
-// Ainda não lido (`pronta: false`) ou desligado não pede nada além do que o
-// cadastro já pedia.
 export function pede(config, quem, id) {
   const campo = campoDoCadastro(id);
   if (!campo) return false;
   if (campo[quem] === 'sempre') return true;
-  return config?.ligada === true && marcaDoCampo(config, quem, campo) === true;
+  return marcaDoCampo(config, quem, campo) === true;
 }
 
 export const idsPedidos = (config, quem) => CAMPOS_DO_CADASTRO.filter((c) => pede(config, quem, c.id)).map((c) => c.id);
@@ -173,9 +176,10 @@ export function problemaDoCampo(id, form = {}, hoje = '') {
 const CATALOGOS = ['origem', 'objetivo', 'modalidade', 'professor'];
 export const semOpcao = (id, catalogos) => CATALOGOS.includes(id) && !!catalogos && (catalogos[id]?.length ?? 0) === 0;
 
-// Os campos obrigatórios que ainda faltam, na ordem da tela.
+// Os campos obrigatórios que ainda faltam, na ordem da tela. Com a configuração
+// ainda não lida (`pronta: false`, e no Stronilead, que não a tem), nada falta.
 export function faltaNoCadastro(config, quem, form, { hoje = '', catalogos = null } = {}) {
-  if (config?.ligada !== true) return [];
+  if (!config || config.pronta === false) return [];
   return CAMPOS_DO_CADASTRO.filter((c) => (
     pede(config, quem, c.id) && !semOpcao(c.id, catalogos) && problemaDoCampo(c.id, form, hoje)
   ));

@@ -614,12 +614,24 @@ describe('Novo lead em etapas', () => {
 });
 
 // O Cadastro obrigatório das Configurações (só na STRONIX Gestão).
-describe('Novo lead com o Cadastro obrigatório ligado', () => {
+describe('Novo lead com o Cadastro obrigatório', () => {
   const modalidades = [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Pilates' }];
   const NADA = Object.fromEntries(['origem', 'objetivo', 'modalidade', 'horario', 'cpf', 'nascimento', 'sexo', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro'].map((k) => [k, false]));
-  const config = (lead) => configDoCadastro({ ligada: true, lead: { ...NADA, ...lead } });
+  const config = (lead) => configDoCadastro({ lead: { ...NADA, ...lead } });
   const campo = (nome) => gaveta().querySelector(`input[name="${nome}"]`);
   afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('sem marca nenhuma, tudo como sempre: só a modalidade se pula', async () => {
+    await montar({ modalidades, cadastro: configDoCadastro(null) });
+    await ateAOrigem();
+    expect(botao('Pular')).toBeUndefined();
+    await clicar(opcao('Instagram'));
+    expect(botao('Pular')).toBeUndefined();
+    await clicar(opcao('Emagrecer'));
+    await clicar(botao('Pular'));
+    await clicar(opcao('Novo'));
+    expect(botao('Cadastrar lead').disabled).toBe(false);
+  });
 
   it('o que não é obrigatório dá para pular', async () => {
     await montar({ modalidades, cadastro: config({}) });

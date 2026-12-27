@@ -6,12 +6,12 @@ import { cn } from '@/lib/utils';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { GRUPOS_DO_CADASTRO, igualASugestao, marcaDoCampo, quantosPede } from '../../../lib/cadastroObrigatorio.js';
-import { ligarCadastro, marcarCampo, voltarParaSugestao } from '../../../lib/cadastroObrigatorioWrites.js';
+import { gravarLista, marcarCampo } from '../../../lib/cadastroObrigatorioWrites.js';
 
 // Configurações → CRM → Cadastro obrigatório (Johnny, 27/12/2026): sim ou não
 // campo por campo, uma coluna para o lead e outra para o cliente. A regra mora
-// em src/lib/cadastroObrigatorio.js, e cada chave grava na hora. Dá para montar
-// a lista com ela desligada e ligar depois.
+// em src/lib/cadastroObrigatorio.js, e cada chave grava na hora. Não há chave
+// geral: ele pediu só as marcações.
 const GRANDE = 'align-middle data-[size=default]:h-7 data-[size=default]:w-12 [&>span]:size-6! [&>span]:data-checked:translate-x-5! data-unchecked:bg-input';
 const COLUNAS = [['lead', 'Lead'], ['cliente', 'Cliente']];
 
@@ -36,9 +36,10 @@ function Celula({ config, quem, campo, onMarcar }) {
 export function CadastroObrigatorioSection({ db, appUser }) {
   const { cadastro } = useGeneralConfig();
   const toast = useToast();
-  const [ligando, setLigando] = useState(false);
+  // As marcas de antes de usar a lista sugerida, para o Desfazer.
+  const [antes, setAntes] = useState(null);
   const pronta = cadastro?.pronta === true && !cadastro.erro;
-  const ligada = pronta && cadastro.ligada;
+  const sugerida = igualASugestao(cadastro);
   const ctx = { db, appUser };
 
   const gravar = async (acao) => {
@@ -52,36 +53,21 @@ export function CadastroObrigatorioSection({ db, appUser }) {
     }
   };
 
-  const ligar = async (valor) => {
-    if (ligando) return;
-    setLigando(true);
-    const ok = await gravar(() => ligarCadastro(ctx, valor));
-    setLigando(false);
-    if (ok) toast.success(valor ? 'Cadastro obrigatório ligado.' : 'Cadastro obrigatório desligado.');
+  const usarLista = async () => {
+    setAntes({ lead: cadastro.lead, cliente: cadastro.cliente });
+    if (!await gravar(() => gravarLista(ctx))) setAntes(null);
+  };
+  const desfazer = async () => {
+    if (antes && await gravar(() => gravarLista(ctx, antes))) setAntes(null);
   };
 
   return (
     <section className="gestao rounded-3xl bg-background px-5 py-6 text-foreground sm:px-8 sm:py-8" aria-labelledby="cadastro-obrigatorio-titulo">
-      <header className="flex flex-wrap-reverse items-end justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0 max-w-[36em] flex-1 basis-72">
-          <h2 id="cadastro-obrigatorio-titulo" className="text-[clamp(26px,3.2vw,34px)] leading-[1.1] font-bold tracking-[-.025em] text-balance">Cadastro obrigatório</h2>
-          <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-            {ligada
-              ? 'O lead responde o básico para vender. O cliente completa o resto na matrícula.'
-              : 'Desligado, a equipe cadastra como hoje e a matrícula não pede nada da pessoa. Você pode montar a lista antes de ligar.'}
-          </p>
-        </div>
-        <label className="ml-auto flex h-11 shrink-0 cursor-pointer items-center gap-3 text-[15px] font-medium">
-          <span aria-hidden="true">{ligada ? 'Ligado' : 'Desligado'}</span>
-          <Switch
-            className={cn(GRANDE, 'data-[state=checked]:border-marca data-[state=checked]:bg-marca')}
-            checked={ligada}
-            disabled={!pronta}
-            aria-busy={ligando}
-            aria-label="Cadastro obrigatório"
-            onCheckedChange={ligar}
-          />
-        </label>
+      <header className="max-w-[36em]">
+        <h2 id="cadastro-obrigatorio-titulo" className="text-[clamp(26px,3.2vw,34px)] leading-[1.1] font-bold tracking-[-.025em] text-balance">Cadastro obrigatório</h2>
+        <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
+          Marque o que a equipe precisa preencher. O do lead vale no Novo lead, e o do cliente, na matrícula. Cada marca vale na hora.
+        </p>
       </header>
 
       {cadastro?.erro && <p role="alert" className="mt-5 text-[15px] text-destructive">Não deu para ler a configuração. Recarregue a página.</p>}
@@ -91,10 +77,10 @@ export function CadastroObrigatorioSection({ db, appUser }) {
         <>
           <Button
             variant="link"
-            className={cn('mt-3 h-10 px-0 text-marca-texto', igualASugestao(cadastro) && 'invisible')}
-            onClick={() => gravar(() => voltarParaSugestao(ctx))}
+            className={cn('mt-3 h-10 px-0 text-marca-texto', sugerida && !antes && 'invisible')}
+            onClick={sugerida ? desfazer : usarLista}
           >
-            Voltar para a sugestão
+            {sugerida ? 'Desfazer' : 'Usar a lista sugerida'}
           </Button>
           <div className="[&_[data-slot=table-container]]:overflow-visible">
             <Table className="table-fixed text-[15px]">

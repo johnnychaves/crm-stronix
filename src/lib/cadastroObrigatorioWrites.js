@@ -12,10 +12,9 @@ function gravar({ db, appUser }, patch) {
   }, { merge: true });
 }
 
-export const ligarCadastro = (ctx, ligada) => gravar(ctx, { ligada: ligada === true });
-
 // `quem` é 'lead' ou 'cliente'. Só a chave mudada vai, para dois gestores
 // mexendo em campos diferentes não se apagarem.
 export const marcarCampo = (ctx, { quem, id, valor }) => gravar(ctx, { [quem]: { [id]: valor === true } });
 
-export const voltarParaSugestao = (ctx) => gravar(ctx, { lead: { ...SUGESTAO.lead }, cliente: { ...SUGESTAO.cliente } });
+// A lista inteira de uma vez: a sugerida, ou a de antes quando a pessoa desfaz.
+export const gravarLista = (ctx, { lead, cliente } = SUGESTAO) => gravar(ctx, { lead: { ...lead }, cliente: { ...cliente } });

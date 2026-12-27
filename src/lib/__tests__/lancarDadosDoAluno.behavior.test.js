@@ -51,15 +51,15 @@ const digitar = async (el, v) => {
 };
 const status = () => document.body.querySelector('[data-slot="lancar-status"]').textContent;
 
-it('desligado, a matrícula segue como antes', async () => {
+it('sem campo marcado, a matrícula segue como antes', async () => {
   await montar(configDoCadastro(null));
   expect(document.body.textContent).not.toContain('Dados do aluno');
 });
 
-describe('ligado', () => {
+describe('com campos marcados', () => {
   it('trava no que falta, o CEP preenche a rua, e a venda leva os dados', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ logradouro: 'Rua Padre Chagas', bairro: 'Moinhos', localidade: 'Porto Alegre', uf: 'RS' }) })));
-    await montar(configDoCadastro({ ligada: true, cliente: { ...nada, cpf: true, cep: true, rua: true, numero: true, bairro: true } }));
+    await montar(configDoCadastro({ cliente: { ...nada, cpf: true, cep: true, rua: true, numero: true, bairro: true } }));
     await clicar(botao('Continuar'));
     expect(status()).toBe('Falta o CPF.');
     expect(botao('Continuar').disabled).toBe(true);

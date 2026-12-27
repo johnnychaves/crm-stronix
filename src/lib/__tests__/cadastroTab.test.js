@@ -27,7 +27,7 @@ vi.mock('../../hooks/useGuardianMatches.js', () => ({
 
 const { CadastroTab } = await import('../../components/profile/cadastro/CadastroTab.jsx');
 const { buildSectionPatch, readSectionForm } = await import('../cadastroSections.js');
-const { configDoCadastro } = await import('../cadastroObrigatorio.js');
+const { configDoCadastro, SUGESTAO } = await import('../cadastroObrigatorio.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -474,7 +474,7 @@ describe('CadastroTab: acessibilidade', () => {
 // O Cadastro obrigatório das Configurações, só na STRONIX Gestão.
 describe('Rotina de treino e o que falta do obrigatório', () => {
   const aviso = () => document.body.querySelector('[data-slot="obrigatorios-que-faltam"]');
-  const config = configDoCadastro({ ligada: true });
+  const config = configDoCadastro(SUGESTAO);
   const catalogos = { origem: ['Instagram'], objetivo: ['Emagrecer'], modalidade: ['Pilates'], professor: [{ id: 'p1' }] };
   const obrigatorio = { config, quem: 'cliente', hoje: '2026-12-27', catalogos };
 
@@ -504,7 +504,7 @@ describe('Rotina de treino e o que falta do obrigatório', () => {
     expect(aviso().textContent).toBe('Faltam os obrigatórios: Origem e dias por semana. Origem se preenche no Contexto comercial, na Linha do tempo.');
   });
 
-  it('desligado, ou com tudo preenchido, não avisa', async () => {
+  it('sem campo marcado, não avisa', async () => {
     await montar({ gestao: true, obrigatorio: { ...obrigatorio, config: configDoCadastro(null) } });
     expect(aviso()).toBeNull();
   });

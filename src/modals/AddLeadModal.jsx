@@ -440,10 +440,10 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
   const dorOk = form.dor.trim().length > 0;
   const sourceOk = !!form.source && (!isReferral || !!referrer);
 
-  // O Cadastro obrigatório da Gestão (src/lib/cadastroObrigatorio.js). Ligado,
-  // a chave diz também o que dá para pular: origem, dor e modalidade.
+  // O Cadastro obrigatório da Gestão (src/lib/cadastroObrigatorio.js). A
+  // marca diz também o que dá para pular: origem, dor e modalidade.
   const pedeNoLead = (id) => pede(cadastro, 'lead', id);
-  const podePular = (id) => cadastro?.ligada === true && !pedeNoLead(id);
+  const podePular = (id) => !!cadastro && !pedeNoLead(id);
   const hoje = toDateInputValue(new Date());
   const pedidos = perguntasDoNovoLead(cadastro);
   const faltaNosDados = problemaDasPerguntas(cadastro, 'lead', pedidos, form, hoje);

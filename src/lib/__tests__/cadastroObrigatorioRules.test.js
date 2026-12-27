@@ -11,8 +11,8 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'SERVIDOR',
   setDoc: async (ref, data, opcoes) => { m.writes.push({ path: ref.path, data, opcoes }); },
 }));
-const { ligarCadastro, marcarCampo, voltarParaSugestao } = await import('../cadastroObrigatorioWrites.js');
-const { CONFIG_CADASTRO_ID, SUGESTAO } = await import('../cadastroObrigatorio.js');
+const { gravarLista, marcarCampo } = await import('../cadastroObrigatorioWrites.js');
+const { CONFIG_CADASTRO_ID, configDoCadastro, SUGESTAO } = await import('../cadastroObrigatorio.js');
 const RULES = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
 const ctx = { db: {}, appUser: { id: 'g1' } };
 
@@ -28,12 +28,12 @@ describe('a gravação', () => {
     }]);
   });
 
-  it('ligar não mexe nos campos, e voltar para a sugestão não desliga', async () => {
-    await ligarCadastro(ctx, true);
-    expect(Object.keys(m.writes[0].data)).toEqual(['ligada', 'atualizadoPorId', 'atualizadoEm']);
-    await voltarParaSugestao(ctx);
-    expect(m.writes[1].data).toMatchObject({ lead: SUGESTAO.lead, cliente: SUGESTAO.cliente });
-    expect(m.writes[1].data).not.toHaveProperty('ligada');
+  it('a lista sugerida vai inteira, e o Desfazer grava a de antes', async () => {
+    await gravarLista(ctx);
+    expect(m.writes[0].data).toMatchObject({ lead: SUGESTAO.lead, cliente: SUGESTAO.cliente });
+    const antes = configDoCadastro(null);
+    await gravarLista(ctx, antes);
+    expect(m.writes[1].data).toMatchObject({ lead: antes.lead, cliente: antes.cliente });
   });
 });
 

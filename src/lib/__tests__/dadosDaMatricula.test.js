@@ -1,13 +1,13 @@
 // O passo "Dados do aluno" de quem lança o contrato: o que se pergunta, o que
 // vai para o lead e o que o contrato para assinar deixa de pedir.
 import { describe, it, expect } from 'vitest';
-import { configDoCadastro } from '../cadastroObrigatorio.js';
+import { configDoCadastro, SUGESTAO } from '../cadastroObrigatorio.js';
 import { passoDosDados, patchDosDados, previaComDados, professoresDoPlano } from '../dadosDaMatricula.js';
 import { passosDe } from '../lancarContrato.js';
 
 const HOJE = '2026-12-27';
 const CPF = '529.982.247-25';
-const config = configDoCadastro({ ligada: true });
+const config = configDoCadastro(SUGESTAO);
 const modalities = [{ id: 'mu', name: 'Musculação' }, { id: 'pi', name: 'Pilates' }];
 const professores = [
   { id: 'p1', nome: 'Bruno', modalidadeIds: ['mu'] },
@@ -23,7 +23,7 @@ const completo = {
 const umaModalidade = { id: 'x', modalityIds: ['mu'] };
 
 describe('o que o passo pergunta', () => {
-  it('nada para o cadastro completo, e nada com a tela desligada', () => {
+  it('nada para o cadastro completo, e nada sem campo marcado', () => {
     expect(passoDosDados({ ...base, lead: completo, plano: umaModalidade }).ids).toEqual([]);
     expect(passoDosDados({ ...base, config: configDoCadastro(null), lead: { name: 'Ana' }, plano: umaModalidade }).ids).toEqual([]);
   });
