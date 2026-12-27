@@ -1,0 +1,169 @@
+// O visual novo da STRONIX Gestão (27/12/2026): as cores e a letra moram em
+// src/gestao.css, presas à classe `gestao`, e as peças em
+// src/components/gestao/. Este teste segura o que faria a tela sair errada sem
+// ninguém perceber:
+// - o tema só vale dentro da classe, então nenhuma tela de hoje muda;
+// - o que abre no body leva a classe, senão a janela sai com as cores antigas;
+// - o contraste das cores, no claro e no escuro;
+// - a letra num lugar só e nenhum texto abaixo de 13 px;
+// - quem usa as peças está na lista daqui, e só tela da Gestão entra nela.
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SRC = fileURLToPath(new URL('../..', import.meta.url));
+const semComentario = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+const css = semComentario(readFileSync(join(SRC, 'gestao.css'), 'utf8'));
+const indexCss = readFileSync(join(SRC, 'index.css'), 'utf8');
+const PECAS = join(SRC, 'components', 'gestao');
+const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFileSync(join(PECAS, nome), 'utf8')]));
+
+// Arquivos de src/ que podem usar as peças. Tela nova da Gestão entra aqui com
+// a classe `gestao` na raiz. Tela que o Stronilead também abre não entra.
+const TELAS_DO_VISUAL_NOVO = ['views/settings/cadastro/CadastroObrigatorioSection.jsx'];
+
+function blocos(seletor) {
+  const re = new RegExp(`(?:^|\\n)\\s*${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`, 'g');
+  return [...css.matchAll(re)].map((m) => m[1]);
+}
+const variaveis = (corpo) => Object.fromEntries([...corpo.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+const claro = variaveis(blocos('.gestao')[0]);
+const escuro = { ...claro, ...variaveis(blocos('.dark .gestao')[0]) };
+
+// --- contraste (WCAG 2.x) ----------------------------------------------------
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const luz = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const razao = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const mistura = (frente, fundo, a) => frente.map((v, i) => v * a + fundo[i] * (1 - a));
+
+const TEXTO = [
+  ['--foreground', '--background'], ['--foreground', '--muted'], ['--foreground', '--secondary'],
+  ['--card-foreground', '--card'], ['--popover-foreground', '--popover'],
+  ['--primary-foreground', '--primary'], ['--secondary-foreground', '--secondary'],
+  ['--accent-foreground', '--accent'], ['--destructive-foreground', '--destructive'],
+  ['--muted-foreground', '--background'], ['--muted-foreground', '--muted'],
+  ['--muted-foreground', '--card'], ['--muted-foreground', '--popover'], ['--muted-foreground', '--secondary'],
+  ['--destructive', '--background'], ['--destructive', '--card'],
+  ['--marca-texto', '--background'], ['--marca-texto', '--card'], ['--marca-texto', '--muted'],
+];
+
+describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tema) => {
+  const cor = (nome) => rgb(tema[nome]);
+
+  it.each(TEXTO)('%s sobre %s dá 4,5:1 ou mais', (texto, fundo) => {
+    expect(razao(cor(texto), cor(fundo))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('o texto de exemplo do campo se lê no fundo do campo (bg-input/50)', () => {
+    const campo = mistura(cor('--input'), cor('--background'), 0.5);
+    expect(razao(cor('--muted-foreground'), campo)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('o vermelho se lê no fundo do botão e do selo de perigo', () => {
+    const [fundo, passando] = tema === claro ? [0.1, 0.2] : [0.2, 0.3];
+    for (const a of [fundo, passando]) {
+      expect(razao(cor('--destructive'), mistura(cor('--destructive'), cor('--background'), a)), `${a}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('o anel do foco e o laranja da marca dão 3:1 nos fundos da tela', () => {
+    for (const fundo of ['--background', '--card', '--popover', '--muted', '--secondary']) {
+      expect(razao(cor('--ring'), cor(fundo)), fundo).toBeGreaterThanOrEqual(3);
+      expect(razao(cor('--marca'), cor(fundo)), fundo).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe('o tema fica preso à classe gestao', () => {
+  it('o app.css traz o index.css e depois o tema, e é a folha do app', () => {
+    const linhas = semComentario(readFileSync(join(SRC, 'app.css'), 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean);
+    expect(linhas).toEqual(['@import "./index.css";', '@import "./gestao.css";']);
+    expect(readFileSync(join(SRC, 'main.jsx'), 'utf8')).toContain("import './app.css'");
+  });
+
+  // O programa da catraca lê o index.css, e mudança nele na main publica versão
+  // nova nos computadores da recepção (catraca-instalador.yml).
+  it('o index.css não traz o tema', () => {
+    expect(indexCss).not.toContain('gestao');
+  });
+
+  it('toda regra do arquivo começa pela classe; do tema do Tailwind, só o laranja da marca', () => {
+    const seletores = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim());
+    for (const s of seletores.filter((x) => !x.startsWith('@'))) {
+      expect(s).toMatch(/^(\.gestao|\.dark \.gestao|:where\(\.gestao(, \.gestao \*(::before|::after)?)*\))$/);
+    }
+    expect(seletores.filter((s) => s.startsWith('@'))).toEqual(['@theme inline', '@layer base']);
+    expect(Object.keys(variaveis(blocos('@theme inline')[0]))).toEqual(['--color-marca', '--color-marca-texto']);
+  });
+
+  it('o escuro troca toda cor do claro', () => {
+    const cores = Object.keys(claro).filter((k) => claro[k].startsWith('#'));
+    expect(Object.keys(variaveis(blocos('.dark .gestao')[0])).sort()).toEqual(cores.sort());
+  });
+
+  it('a letra mora numa variável só, e a do aparelho vem antes da Inter', () => {
+    expect(claro['--font-sans']).toBe('var(--gestao-letra)');
+    expect(claro['--font-display']).toBe('var(--gestao-letra)');
+    expect(claro['--gestao-letra']).toMatch(/^-apple-system, BlinkMacSystemFont, 'Inter',/);
+    expect(Object.values(pecas).join('')).not.toMatch(/font-(sans|display|mono)\b|font-\[/);
+  });
+});
+
+describe('as peças', () => {
+  const strings = (fonte) => [...fonte.matchAll(/"([^"\n]*)"/g)].map((m) => m[1]);
+
+  it('o que abre no body leva a classe gestao', () => {
+    const partes = [];
+    for (const [nome, fonte] of Object.entries(pecas)) {
+      if (!fonte.includes('.Portal')) continue;
+      const re = /<\w+Primitive\.(Content|SubContent|Overlay)\b[\s\S]*?className=\{cn\(\s*"([^"]*)"/g;
+      for (const m of fonte.matchAll(re)) {
+        partes.push(`${nome} ${m[1]}`);
+        expect(m[2].split(' '), `${nome} ${m[1]}`).toContain('gestao');
+      }
+    }
+    expect(partes.sort()).toEqual([
+      'dialog.jsx Content', 'dialog.jsx Overlay', 'dropdown-menu.jsx Content', 'dropdown-menu.jsx SubContent',
+      'popover.jsx Content', 'select.jsx Content', 'sheet.jsx Content', 'sheet.jsx Overlay', 'tooltip.jsx Content',
+    ]);
+  });
+
+  it('nenhum texto abaixo de 13 px, nenhuma cor solta e o anel do foco do app', () => {
+    for (const [nome, fonte] of Object.entries(pecas)) {
+      for (const classe of strings(fonte).join(' ').split(/\s+/)) {
+        const px = /text-\[([\d.]+)px\]$/.exec(classe);
+        if (px) expect(Number(px[1]), `${nome} ${classe}`).toBeGreaterThanOrEqual(13);
+        expect(classe, nome).not.toMatch(/(^|:)text-xs(\/|$)/);
+        expect(classe, nome).not.toMatch(/#[0-9a-f]{3,8}|(bg|text|border|ring)-(gray|slate|zinc|neutral|stone|brand|ink|paper)-/i);
+        expect(classe, nome).not.toMatch(/focus-visible\]?:ring-(\d|\[|ring|destructive)/);
+      }
+    }
+  });
+
+  it('não sobra nada do registro do shadcn', () => {
+    // O `data-open:` e os outros atalhos do registro não existem aqui: sem a
+    // tradução, a classe não gera CSS nenhum e a peça perde o estado calada.
+    for (const [nome, fonte] of Object.entries(pecas)) {
+      expect(fonte, nome).not.toMatch(/\bcn-[a-z]|IconPlaceholder|React\.ComponentProps|>Close</);
+      expect(fonte, nome).not.toMatch(/data-(open|closed|checked|unchecked|active|disabled|placeholder|horizontal|vertical|inset)[:/]/);
+    }
+  });
+});
+
+describe('quem usa as peças', () => {
+  const arquivos = (pasta) => readdirSync(pasta).flatMap((nome) => {
+    const caminho = join(pasta, nome);
+    if (statSync(caminho).isDirectory()) return nome === '__tests__' ? [] : arquivos(caminho);
+    return /\.jsx?$/.test(nome) ? [caminho] : [];
+  });
+
+  it('só as telas da lista importam, e cada uma leva a classe', () => {
+    const usam = arquivos(SRC)
+      .filter((c) => !c.startsWith(PECAS) && /components\/gestao\//.test(readFileSync(c, 'utf8')))
+      .map((c) => relative(SRC, c).replaceAll('\\', '/'));
+    expect(usam.sort()).toEqual([...TELAS_DO_VISUAL_NOVO].sort());
+    for (const tela of usam) expect(readFileSync(join(SRC, tela), 'utf8'), tela).toMatch(/["'`\s]gestao["'`\s]/);
+  });
+});
