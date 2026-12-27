@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { riscoNaLista } from '../riscoNaLista.js';
+import { catracaParada, riscoNaLista } from '../riscoNaLista.js';
 import { somarDias } from '../faltosos/dias.js';
 
 const HOJE = '2026-12-27';
@@ -29,5 +29,22 @@ describe('riscoNaLista', () => {
     for (const st of ['trancado', 'vencido', 'cancelado', 'agendado', 'sem_contrato']) {
       expect(riscoNaLista(lead([ha(20)], { risco: ALTO }), st, HOJE), st).toBeNull();
     }
+  });
+
+  // Revisão de 27/12/2026: o motivo do aluno novo é gravado só quando o risco
+  // muda, então o "há 14 dias" ficava velho nesta tela.
+  it('o motivo do aluno novo anda com o dia, e diz quando foi medido', () => {
+    const novo = { nivel: 'alto', tipo: 'novo', motivo: 'Matriculou há 14 dias e não veio.', calculadoEm: ha(6), semanas: [0, 0, 0, 0, 0, 0] };
+    const r = riscoNaLista({ clienteSince: new Date(`${ha(20)}T12:00:00-03:00`), risco: novo }, 'ativo', HOJE);
+    expect(r.motivo).toBe('Matriculou há 20 dias e não veio. Medido em 21/12.');
+  });
+});
+
+describe('catracaParada', () => {
+  it('avisa com a última conta há mais de 2 dias, e nunca antes disso nem sem conta nenhuma', () => {
+    expect(catracaParada({ ultimaContaCatraca: ha(3) }, HOJE)).toContain('Última conta em 24/12.');
+    expect(catracaParada({ ultimaContaCatraca: ha(2) }, HOJE)).toBeNull();
+    expect(catracaParada({ ultimaContaCatraca: null }, HOJE)).toBeNull();
+    expect(catracaParada(undefined, HOJE)).toBeNull();
   });
 });

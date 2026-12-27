@@ -215,7 +215,7 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
     else if (e.key === 'Escape') { setQuery(''); setOpen(false); setMobileOpen(false); }
   };
 
-  const inputCls = gestao ? 'h-9 w-full rounded-full border border-transparent bg-muted pr-10 pl-10 text-[14px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:anel-foco motion-reduce:transition-none max-sm:text-[16px]' : 'w-full h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200 dark:border-white/[0.08] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-[13px] pl-9 pr-16 placeholder:text-slate-400 transition';
+  const inputCls = gestao ? 'h-9 pointer-coarse:h-11 w-full rounded-full border border-transparent bg-muted pr-10 pl-10 text-[14px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:anel-foco motion-reduce:transition-none max-sm:text-[16px]' : 'w-full h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200 dark:border-white/[0.08] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-[13px] pl-9 pr-16 placeholder:text-slate-400 transition';
 
   const renderInput = (ref, isMobile) => (
     <div className="relative w-full">
@@ -236,7 +236,7 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
       />
       {isMobile ? (
         <button onClick={() => { setMobileOpen(false); setQuery(''); }} aria-label="Fechar busca"
-          className={cn('absolute right-2 top-1/2 -translate-y-1/2 p-1', gestao ? 'rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:anel-foco' : 'text-slate-400 hover:text-slate-600 dark:hover:text-white')}>
+          className={cn('absolute top-1/2 -translate-y-1/2', gestao ? 'right-0 grid size-9 place-items-center rounded-full pointer-coarse:size-11 text-muted-foreground outline-none hover:text-foreground focus-visible:anel-foco' : 'right-2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white')}>
           <X className="w-4 h-4" />
         </button>
       ) : !gestao && (
@@ -263,7 +263,7 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
           {onAddLead && (
             <button onClick={() => { onAddLead(); setQuery(''); setOpen(false); setMobileOpen(false); }}
               className={gestao
-                ? 'mt-3 inline-flex h-9 items-center gap-1.5 rounded-2xl bg-secondary px-4 text-[14px] font-medium text-secondary-foreground outline-none hover:opacity-80 focus-visible:anel-foco'
+                ? 'mt-3 inline-flex h-9 pointer-coarse:h-11 items-center gap-1.5 rounded-2xl bg-secondary px-4 text-[14px] font-medium text-secondary-foreground outline-none hover:opacity-80 focus-visible:anel-foco'
                 : 'mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-600 dark:text-brand-400 hover:opacity-80'}>
               <UserPlus className="w-3.5 h-3.5" /> Cadastrar novo lead
             </button>

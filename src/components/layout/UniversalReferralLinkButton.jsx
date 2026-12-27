@@ -66,7 +66,7 @@ function UniversalReferralLinkButton({ appUser, db }) {
         onClick={clicar}
         title="Link de indicação universal: copia o link para mandar ao aluno"
         className={gestao
-          ? 'inline-flex h-9 items-center gap-1.5 rounded-2xl px-3 text-[14px] font-medium whitespace-nowrap outline-none transition-colors hover:bg-muted focus-visible:anel-foco motion-reduce:transition-none'
+          ? 'inline-flex h-9 pointer-coarse:h-11 items-center gap-1.5 rounded-2xl px-3 text-[14px] font-medium whitespace-nowrap outline-none transition-colors hover:bg-muted focus-visible:anel-foco motion-reduce:transition-none'
           : 'rounded-md text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap focus-visible:anel-foco'}
       >
         {gestao ? (

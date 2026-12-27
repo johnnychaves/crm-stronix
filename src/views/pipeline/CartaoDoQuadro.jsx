@@ -34,7 +34,7 @@ function OpcoesDoCartao({ lead, etapas, saida, podeMover, onMover, onFechouMenu 
           size="icon-sm"
           variant="ghost"
           aria-label={`Opções de ${lead.name}`}
-          className="absolute top-2 right-2 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-foreground/10 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+          className="absolute top-2 right-2 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-foreground/10 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
         >
           <Ellipsis />
         </Button>
