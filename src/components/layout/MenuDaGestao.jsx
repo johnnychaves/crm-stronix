@@ -22,7 +22,7 @@ const Icone = ({ aceso, children }) => (
 
 export function ItemDaGestao({ icon, label, active, badge, href, onNavigate, onClick, novo }) {
   const linha = (
-    <Linha href={href} onNavigate={onNavigate} onClick={onClick} active={active} className="h-9 gap-3 px-3">
+    <Linha href={href} onNavigate={onNavigate} onClick={onClick} active={active} className="h-9 gap-3 px-3 pointer-coarse:h-11">
       <Icone aceso={active}>{icon}</Icone>
       <span className={cn('min-w-0 truncate', novo && 'pr-14')}>{label}</span>
       {badge != null && <span className={cn(NUMERO, novo && 'mr-14')}>{badge}</span>}
@@ -36,7 +36,7 @@ export function ItemDaGestao({ icon, label, active, badge, href, onNavigate, onC
 export function GrupoDaGestao({ icon, label, active, open, onToggle, children }) {
   return (
     <div>
-      <button type="button" onClick={onToggle} aria-expanded={!!open} className={cn(LINHA, 'h-9 gap-3 px-3', active && 'font-semibold')}>
+      <button type="button" onClick={onToggle} aria-expanded={!!open} className={cn(LINHA, 'h-9 gap-3 px-3 pointer-coarse:h-11', active && 'font-semibold')}>
         <Icone aceso={active}>{icon}</Icone>
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <ChevronRight aria-hidden="true" className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-90')} />
@@ -51,7 +51,7 @@ export function GrupoDaGestao({ icon, label, active, open, onToggle, children })
 
 export function SubItemDaGestao({ label, active, badge, badgeTexto, href, onNavigate, onClick }) {
   return (
-    <Linha href={href} onNavigate={onNavigate} onClick={onClick} active={active} className={cn('h-8 gap-2 pr-3 pl-[42px]', !active && 'text-muted-foreground')}>
+    <Linha href={href} onNavigate={onNavigate} onClick={onClick} active={active} className={cn('h-8 gap-2 pr-3 pl-[42px] pointer-coarse:h-11', !active && 'text-muted-foreground')}>
       <span className="min-w-0 truncate">{label}</span>
       {badge > 0 && <span className={NUMERO}>{badge}{badgeTexto && <span className="sr-only"> {badgeTexto}</span>}</span>}
     </Linha>

@@ -15,6 +15,7 @@ vi.mock('../firebase.js', () => ({ appId: 'acad', LEADS_PATH: 'leads', INTERACTI
 vi.mock('../../hooks/usePagedLeads.js', () => ({ usePagedLeads: () => ({ items: s.items, loading: s.loading, hasMore: false, loadMore: () => {} }) }));
 
 const { LeadProfileContext } = await import('../../contexts/LeadProfileContext.jsx');
+const { GeneralConfigContext } = await import('../../contexts/GeneralConfigContext.jsx');
 const { ClientesGestao } = await import('../../views/clientes/ClientesGestao.jsx');
 
 const PERFIL = { openProfile: () => {}, leadHref: (id) => `/acad/ficha/${id}`, from: 'clientes' };
@@ -37,11 +38,12 @@ const LISTA = () => [
 ];
 
 let root = null;
-async function montar({ appUser = GESTOR, url = '/acad/clientes' } = {}) {
+async function montar({ appUser = GESTOR, url = '/acad/clientes', faltosos = null } = {}) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [url] },
-      h(LeadProfileContext.Provider, { value: PERFIL }, h(ClientesGestao, { appUser, usersList: [GESTOR, PROFESSOR], db: {} }))));
+      h(GeneralConfigContext.Provider, { value: { contractThresholdDays: 30, faltosos } },
+        h(LeadProfileContext.Provider, { value: PERFIL }, h(ClientesGestao, { appUser, usersList: [GESTOR, PROFESSOR], db: {} })))));
   });
 }
 afterEach(async () => {
@@ -86,6 +88,37 @@ describe('Clientes da Gestão', () => {
     expect(texto()).toContain('1 de 4 clientes.');
     await clicar(botao(/^Limpar filtros$/));
     expect(nomes()).toHaveLength(5);
+  });
+
+  // Revisão de 27/12/2026: os dois botões somem com o clique, e o foco caía no body.
+  it('Limpar filtros e Mostrar mais não perdem o foco', async () => {
+    s.items = Array.from({ length: 60 }, (_, i) => cliente(`c${i}`, `Aluno ${i}`, 40 + i));
+    await montar({ url: '/acad/clientes?sit=ativo' });
+    const limpar = botao(/^Limpar filtros$/);
+    expect(limpar.closest('[aria-live]')).toBeNull();
+    limpar.focus();
+    await clicar(limpar);
+    expect(document.activeElement.tagName).toBe('H1');
+    const antes = linhas().length;
+    await clicar(botao(/^Mostrar mais/));
+    expect(document.activeElement).toBe(linhas()[antes]);
+  });
+
+  it('o motivo do risco também é lido, e não só a dica do mouse', async () => {
+    s.items = LISTA();
+    await montar();
+    const lido = [...linhas().find((a) => a.textContent.includes('Ana Alta')).querySelectorAll('.sr-only')].map((e) => e.textContent).join();
+    expect(lido).toContain('Vinha 3 e veio 1.');
+  });
+
+  // Sem passagem chegando, todo mundo passaria de 7 dias e ficaria em vermelho.
+  it('com a catraca parada o risco some, com o filtro dele, e a tela diz por quê', async () => {
+    s.items = LISTA();
+    await montar({ url: '/acad/clientes?risco=sem_vir', faltosos: { ultimaContaCatraca: somarDias(hoje, -5), pronta: true } });
+    expect(nomes()).toHaveLength(5);
+    expect(texto()).toContain('a leitura da catraca parou');
+    expect(texto()).not.toContain('Sem vir');
+    expect(document.body.innerHTML).not.toContain('text-grave-texto');
   });
 
   it('o convite para matricular é de quem matricula', async () => {
