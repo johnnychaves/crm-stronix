@@ -19,6 +19,7 @@ import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { fmtNum } from '../../lib/format.js';
 import { ReportPrintContext } from '../../lib/relatorios/leads/impressao.js';
+import { NOME_DO_PRODUTO, PRODUTOS } from '../../lib/produto.js';
 import { SurgeMark } from '../../components/brand/SurgeMark.jsx';
 
 // Texto de CSS entre aspas: tudo que não é letra, número ou pontuação simples
@@ -62,7 +63,7 @@ export function ReportPrint({ heading, total, noun, columns, rows }) {
       <style>{pageCss(sheet.generated)}</style>
       <div className="ri-topo">
         <span className="ri-academia">{sheet.academy}</span>
-        <span className="ri-marca"><SurgeMark size={14} />Stronilead</span>
+        <span className="ri-marca">{sheet.gestao ? NOME_DO_PRODUTO[PRODUTOS.GESTAO] : <><SurgeMark size={14} />Stronilead</>}</span>
       </div>
       <h1 className="ri-titulo">{heading.title}</h1>
       <p className="ri-pergunta">{heading.question}</p>

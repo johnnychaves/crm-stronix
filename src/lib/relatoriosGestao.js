@@ -96,7 +96,7 @@ const NOME = Object.freeze({ key: 'nome', label: 'Nome', w: 'minmax(0,1.5fr)', c
 const texto = (key, label, campo, w = 'minmax(0,1fr)', printWeight) => ({ key, label, w, printWeight, celula: (r) => (r[campo] ? { texto: r[campo] } : fraco('Não tem')) });
 const pessoa = (key, label, campo, { curto }) => ({ key, label, w: '112px', celula: (r) => ({ texto: curto(r[campo]) }) });
 const consultor = (aux) => pessoa('consultor', 'Consultor', 'owner', aux);
-const PLANO = texto('plano', 'Plano', 'plan', 'minmax(0,1.2fr)');
+const PLANO = texto('plano', 'Plano', 'plan', 'minmax(0,1.2fr)', 1.5);
 const dia = (key, label, campo, w, { ano }) => ({ key, label, w, celula: (r) => (r[campo] ? { texto: fmtScreenDate(r[campo], ano) } : fraco('Sem data')) });
 const valor = (key, label, w, celula, printWeight) => ({ key, label, w, celula, direita: true, printWeight });
 
@@ -157,7 +157,7 @@ export const RELATORIOS_DA_GESTAO = Object.freeze({
     sub: (l, { curto }) => `${l.source} · ${curto(l.owner)}`,
     lado: (l) => situacaoDoLead(l.situation),
     colunas: (aux) => [
-      NOME, texto('origem', 'Origem', 'source'), texto('etapa', 'Etapa', 'stage'),
+      NOME, texto('origem', 'Origem', 'source', 'minmax(0,1fr)', 1.25), texto('etapa', 'Etapa', 'stage'),
       { key: 'cadastro', label: 'Chegou em', w: '120px', printWeight: 1, celula: (l) => ({ texto: `${fmtScreenDate(l.createdAt, aux.ano)}, ${hora(l.createdAt)}` }) },
       consultor(aux), { key: 'situacao', label: 'Hoje', w: '112px', celula: (l) => situacaoDoLead(l.situation) },
     ],
@@ -180,7 +180,7 @@ export const RELATORIOS_DA_GESTAO = Object.freeze({
     sub: (l) => `${l.source} · 1º contato: ${minuscula(primeiroContato(l))}`,
     lado: (l) => situacaoDoLead(DESFECHO_DO_LEAD[l.outcome]),
     colunas: (aux) => [
-      NOME, texto('origem', 'Origem', 'source'),
+      NOME, texto('origem', 'Origem', 'source', 'minmax(0,1fr)', 1.25),
       { key: 'contato', label: '1º contato em', w: '124px', printWeight: 1, celula: (l) => (l.firstContactMin == null ? fraco('Sem contato') : { texto: primeiroContato(l) }) },
       { key: 'chegou', label: 'Chegou até', w: '120px', celula: (l) => ({ texto: chegouAte(l) }) },
       consultor(aux), { key: 'desfecho', label: 'Hoje', w: '112px', printWeight: 1.1, celula: (l) => situacaoDoLead(DESFECHO_DO_LEAD[l.outcome]) },
@@ -207,8 +207,8 @@ export const RELATORIOS_DA_GESTAO = Object.freeze({
     sub: (l, { ano }) => `${oQue(l)} · ${fmtScreenDate(l.at, ano)}, ${hora(l.at)}`,
     lado: desfechoDaVisita,
     colunas: (aux) => [
-      NOME, { key: 'tipo', label: 'O quê', w: 'minmax(0,1.2fr)', printWeight: 1.4, celula: (l) => ({ texto: oQue(l) }) },
-      { key: 'diaHora', label: 'Dia e hora', w: '164px', printWeight: 1.2, celula: (l) => ({ texto: `${SEMANA[l.at.getDay()]}, ${fmtScreenDate(l.at, aux.ano)} às ${hora(l.at)}` }) },
+      NOME, { key: 'tipo', label: 'O quê', w: 'minmax(0,1.2fr)', printWeight: 1.8, celula: (l) => ({ texto: oQue(l) }) },
+      { key: 'diaHora', label: 'Dia e hora', w: '164px', printWeight: 1.5, celula: (l) => ({ texto: `${SEMANA[l.at.getDay()]}, ${fmtScreenDate(l.at, aux.ano)} às ${hora(l.at)}` }) },
       { key: 'professor', label: 'Professor', w: '112px', celula: (l) => (l.professor ? { texto: aux.curto(l.professor) } : fraco('Não tem')) },
       consultor(aux), { key: 'desfecho', label: 'Desfecho', w: '128px', printWeight: 1.1, celula: desfechoDaVisita },
     ],
@@ -366,10 +366,11 @@ export const RELATORIOS_DA_GESTAO = Object.freeze({
     lado: (l) => (l.atraso ? { texto: reais(l.atraso), forte: true } : { texto: '' }),
     colunas: (aux, r) => [
       NOME,
-      { key: 'motivo', label: 'Motivo', w: 'minmax(0,1.9fr)', printWeight: 2.6, celula: (l) => ({ texto: motivoDoBloqueio(l), segunda: [tempoDoBloqueio(l), ...l.detalhes].join('. ') }) },
+      { key: 'motivo', label: 'Motivo', w: 'minmax(0,1.9fr)', printWeight: 2.6, papel: (l) => `${motivoDoBloqueio(l)}, ${minuscula(tempoDoBloqueio(l))}`, celula: (l) => ({ texto: motivoDoBloqueio(l), segunda: [tempoDoBloqueio(l), ...l.detalhes].join('. ') }) },
       ...(r.atraso == null ? [] : [valor('atraso', 'Em atraso', '96px', (l) => (l.atraso ? { texto: reais(l.atraso), forte: true } : fraco('Nada')))]),
       {
-        key: 'ultima', label: 'Última entrada', w: '120px',
+        key: 'ultima', label: 'Última entrada', w: '120px', printWeight: 1.35,
+        papel: (l) => (!l.ultima ? 'Nenhuma' : `${l.hoje ? 'Hoje' : fmtScreenDate(l.ultima, aux.ano)}${l.entrou ? ', bloqueado' : ''}`),
         celula: (l) => (!l.ultima ? fraco('Nenhuma') : { texto: l.hoje ? 'Hoje' : fmtScreenDate(l.ultima, aux.ano), ...(l.entrou ? { segunda: 'Já bloqueado', tomDaSegunda: 'grave' } : {}) }),
       },
       consultor(aux),
@@ -545,7 +546,7 @@ export function diasDoGrafico(days, period) {
   }
 }
 
-/** A coluna como o papel a imprime: só o texto. */
-export const colunaDoPapel = ({ key, label, printWeight, celula }) => ({
-  key, label, printWeight, render: (r) => { const c = celula(r); return c.segunda ? `${c.texto}. ${c.segunda}` : c.texto; },
+/** A coluna como o papel a imprime: só o texto, ou o `papel` da coluna, que cabe numa linha. */
+export const colunaDoPapel = ({ key, label, printWeight, celula, papel }) => ({
+  key, label, printWeight, render: (r) => (papel ? papel(r) : celula(r).texto),
 });

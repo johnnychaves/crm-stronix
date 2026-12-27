@@ -16,7 +16,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 Element.prototype.scrollIntoView ??= function scrollIntoView() {};
 
-const m = vi.hoisted(() => ({ pedidos: [], leads: [], falha: false, meses: null, download: vi.fn(), docs: {}, lidos: [], crm: null }));
+const m = vi.hoisted(() => ({ pedidos: [], leads: [], falha: false, meses: null, download: vi.fn(), docs: {}, lidos: [], filtros: [], crm: null }));
 vi.mock('../firebase.js', () => ({
   appId: 'acad', LEADS_PATH: 'leads', INTERACTIONS_PATH: 'inter', FALTOSOS_PATH: 'faltosos', ASSINATURAS_PATH: 'assinaturas', TITULOS_PATH: 'titulos', db: {}, auth: {}, storage: {},
 }));
@@ -25,7 +25,7 @@ vi.mock('../../hooks/useCrmSources.js', () => {
   return { useCrmSources: (args) => { m.meses = args.monthKeys; return m.crm ?? vazio; } };
 });
 vi.mock('firebase/firestore', async (original) => ({
-  ...(await original()), query: (...a) => a, where: (campo, op, ids) => ids, documentId: () => 'id',
+  ...(await original()), query: (...a) => a, where: (campo, op, ids) => { m.filtros.push([campo, op, ids]); return ids; }, documentId: () => 'id',
   collection: (...p) => p.at(-1),
   doc: (_db, ...p) => p.join('/'),
   // As leituras ao vivo do retrato: m.docs guarda o que cada coleção devolve.
@@ -114,7 +114,7 @@ async function desmontar() {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(NOW);
-  Object.assign(m, { pedidos: [], leads: LEADS, falha: false, meses: null, docs: {}, lidos: [], crm: null });
+  Object.assign(m, { pedidos: [], leads: LEADS, falha: false, meses: null, docs: {}, lidos: [], filtros: [], crm: null });
   m.download.mockClear();
   leadsPorIdDaSessao.clear();
 });
@@ -248,7 +248,8 @@ describe('a planilha e a impressão, só na lista', () => {
       expect(folha.querySelector('h1').textContent).toBe('Saídas');
       expect([...folha.querySelectorAll('tbody tr')].map((tr) => tr.cells[0].textContent)).toEqual(['Pessoa saiu']);
       expect(folha.textContent).toContain('Lista filtrada por');
-      expect(folha.textContent).not.toMatch(/WhatsApp|CPF/);
+      expect(folha.textContent).not.toMatch(/WhatsApp|CPF|Stronilead/);
+      expect(folha.querySelector('.ri-marca').textContent).toBe('STRONIX Gestão');
     });
     await montar('/saidas?recorte=situacao%3Acancelaram');
     await abrirMenu(botao('Exportar'));
@@ -445,6 +446,17 @@ describe('Financeiro', () => {
     expect(link('Clientes')).toBeDefined();
     expect(titulo()).toBe('Relatórios de Leads');
     expect(m.lidos).not.toContain('titulos');
+  });
+
+  it('com "Só os dele", as três leituras levam o dono, e as telas dizem que são só as dele', async () => {
+    const acesso = { atende: true, permissoes: ['tela.relatorios', 'tela.financeiro'], alcance: { financeiro: 'meu' } };
+    m.docs = { titulos: [paga('p1', 'ativa', '2026-12-05')] };
+    await montar('/financeiro', { appUser: { ...SEM_FINANCEIRO, acesso } });
+    expect(m.lidos.filter((n) => n === 'titulos')).toHaveLength(3);
+    expect(m.filtros.filter(([campo]) => campo === 'donoAuthUid')).toEqual(Array(3).fill(['donoAuthUid', '==', 'd1']));
+    await clicar(link('Recebimentos'));
+    expect(texto()).toContain('Aqui estão só as parcelas dos seus clientes.');
+    expect(botao('Exportar')).toBeUndefined();
   });
 
   it('Recebimentos: o total, e a forma abre os pagamentos dela', async () => {

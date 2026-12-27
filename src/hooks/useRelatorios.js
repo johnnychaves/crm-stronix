@@ -21,6 +21,7 @@ import { flushSync } from 'react-dom';
 import { useLocation } from 'react-router';
 import { ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { hojeEmBrasilia } from '../lib/faltosos/dias.js';
+import { ehGestao } from '../lib/produto.js';
 import { useScreenParams } from './useScreenParams.js';
 import { useCrmSources } from './useCrmSources.js';
 import { screenParamsQuery } from '../lib/screenParams.js';
@@ -386,6 +387,7 @@ export function useSaidaDoRelatorio({ dados, secao, shown, veiled, appUser, tena
       academy: tenantName,
       author: appUser?.name || '',
       at: printAt,
+      gestao: ehGestao(appUser?.tenantModules),
     })
     : null;
   return { canExport, exportable, doExport, doPrint, printSheet };
