@@ -5,7 +5,8 @@
 // leitura da catraca não há cor: a tela não diz que está tudo bem sem saber.
 // Puro (riscoNaLista.test.js).
 import { CONTRACT_STATUS } from './contracts.js';
-import { diaValido, somarDias } from './faltosos/dias.js';
+import { dataCurta, diasEntre, diaValido, somarDias } from './faltosos/dias.js';
+import { medidoTexto, motivoNaTela } from './faltosos/risco.js';
 import { resumoDaPresenca } from './presencaResumo.js';
 
 // A partir do oitavo dia, como no relatório Sem vir.
@@ -13,6 +14,16 @@ export const DIAS_SEM_VIR = 7;
 
 // Os ids vão no endereço (`risco`, em screenParams.js).
 export const NOME_DO_RISCO = Object.freeze({ sem_vir: 'Sem vir', alto: 'Alto', medio: 'Médio', baixo: 'Baixo' });
+
+// A conta da catraca parada: sem passagem nenhuma chegando, os dias sem vir
+// sobem para todo mundo e a lista inteira ficaria vermelha. O servidor para de
+// contar quando a catraca fica 2 dias sem sinal (_faltososDiario.js); aqui, com a
+// última conta há mais de 2 dias, sai a frase que explica por que não há risco.
+export function catracaParada(faltosos, hojeDia) {
+  const ultima = faltosos?.ultimaContaCatraca;
+  if (!ultima || !(diasEntre(ultima, hojeDia) > 2)) return null;
+  return `O risco não aparece porque a leitura da catraca parou. Última conta em ${dataCurta(ultima, hojeDia)}.`;
+}
 
 // As mesmas 6 semanas da conta diária: 7 dias cada, da mais antiga à atual, que
 // termina ontem.
@@ -40,7 +51,9 @@ export function riscoNaLista(lead, situacao, hojeDia) {
   }
   if (gravado) {
     const detalhe = gravado.tipo === 'novo' ? 'Aluno novo' : gravado.queda > 0 ? `Caiu ${gravado.queda}%` : null;
-    return { ...monta(gravado.nivel, detalhe, gravado.motivo || ''), ...(gravado.semanas?.length === 6 && { semanas: gravado.semanas }) };
+    const medido = medidoTexto(gravado.calculadoEm, hojeDia);
+    const motivo = [motivoNaTela(gravado, lead.clienteSince, hojeDia), medido && `${medido}.`].filter(Boolean).join(' ');
+    return { ...monta(gravado.nivel, detalhe, motivo), ...(gravado.semanas?.length === 6 && { semanas: gravado.semanas }) };
   }
   if (!presenca) return null;
   return monta('baixo', null, `Veio ${vezes(presenca.vezes30)} nos últimos 30 dias.`);

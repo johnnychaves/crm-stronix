@@ -66,6 +66,7 @@ import { useClientsWithContactToday } from './hooks/useClientsWithContactToday.j
 import { useDayAgenda } from './hooks/useDayAgenda.js';
 import { useFreepassAdvance } from './hooks/useFreepassAdvance.js';
 import { useRouteScroll } from './hooks/useRouteScroll.js';
+import { useGavetaDoMenu } from './hooks/useGavetaDoMenu.js';
 import { useActivityGate } from './hooks/useActivityGate.js';
 import { useReloadOnUpdate } from './hooks/useReloadOnUpdate.js';
 import { getDefaultFunnel, commitOpsInChunks, ALL_FUNNELS_ID, isAllFunnels } from './lib/funnels.js';
@@ -352,7 +353,10 @@ function AppInner() {
   // onde ele abriu não o reabre.
   const [drawerKey, setDrawerKey] = useState(null);
   const isMobileMenuOpen = drawerKey !== null && drawerKey === location.key;
-  const closeDrawer = () => setDrawerKey(null);
+  const closeDrawer = useCallback(() => setDrawerKey(null), []);
+  // Na Gestão a gaveta prende o foco: o resto da tela fica inert com ela aberta.
+  const gavetaDoMenu = isMobileMenuOpen && ehGestao(appUser?.tenantModules);
+  const { menuRef, abrirRef: abrirMenuRef, fecharRef: fecharMenuRef } = useGavetaDoMenu(gavetaDoMenu, closeDrawer);
   // Accordion "Leads" no menu lateral (Todos os leads / Aulas / Visitas).
   const [leadsMenuOpen, setLeadsMenuOpen] = useState(false);
   // Accordion "Visão geral" (Operacional / Gerencial) — split do dashboard.
@@ -1915,12 +1919,12 @@ useEffect(() => {
 
       {/* Desktop: trilho recolhido (só ícones) que expande por cima do
           conteúdo no hover ou foco de teclado. Mobile: drawer como antes. */}
-      <aside className={gestao ? colunaDoMenu(isMobileMenuOpen) : `group/sidebar fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-ink-900 border-r border-border flex flex-col overflow-hidden transition-[transform,width,box-shadow] duration-300 ease-in-out transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 md:w-18 md:hover:w-64 md:has-[:focus-visible]:w-64 md:hover:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)] md:has-[:focus-visible]:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)]`}>
+      <aside ref={menuRef} className={gestao ? colunaDoMenu(isMobileMenuOpen) : `group/sidebar fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-ink-900 border-r border-border flex flex-col overflow-hidden transition-[transform,width,box-shadow] duration-300 ease-in-out transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 md:w-18 md:hover:w-64 md:has-[:focus-visible]:w-64 md:hover:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)] md:has-[:focus-visible]:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)]`}>
         {/* Marca */}
         {gestao ? (
           <div className="flex h-16 shrink-0 items-center justify-between pr-3 pl-6">
             <span className="text-[16px] font-semibold tracking-tight">{NOME_DO_PRODUTO[PRODUTOS.GESTAO]}</span>
-            <button type="button" aria-label="Fechar o menu" className={`${BOTAO_DO_TOPO} lg:hidden`} onClick={closeDrawer}><X className="size-5" strokeWidth={1.7} /></button>
+            <button ref={fecharMenuRef} type="button" aria-label="Fechar o menu" className={`${BOTAO_DO_TOPO} lg:hidden`} onClick={closeDrawer}><X className="size-5" strokeWidth={1.7} /></button>
           </div>
         ) : (
         <div className="h-16 px-5 flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
@@ -2171,7 +2175,7 @@ useEffect(() => {
           sem empurrá-lo). */}
       <div aria-hidden="true" className={gestao ? 'hidden w-[232px] shrink-0 lg:block' : 'hidden md:block w-18 shrink-0'} />
 
-      <main className="flex-1 flex flex-col min-w-0 relative">
+      <main inert={gavetaDoMenu} className="flex-1 flex flex-col min-w-0 relative">
         {(impersonation || appUser.impersonating) && (
           <ImpersonationBanner
             viewing={impersonation?.viewing || { id: appUser.impersonatedTenant, name: appUser.impersonatedTenant }}
@@ -2186,7 +2190,7 @@ useEffect(() => {
             : 'h-16 border-b border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 backdrop-blur-md flex items-center justify-between px-4 md:px-8'}>
           <div className={`flex items-center min-w-0 ${telaNova ? 'lg:hidden' : ''}`}>
             {gestao ? (
-              <button type="button" aria-label="Abrir o menu" className={`${BOTAO_DO_TOPO} mr-1 -ml-2 lg:hidden`} onClick={() => setDrawerKey(location.key)}><Menu className="size-5" strokeWidth={1.7} /></button>
+              <button ref={abrirMenuRef} type="button" aria-label="Abrir o menu" className={`${BOTAO_DO_TOPO} mr-1 -ml-2 lg:hidden`} onClick={() => setDrawerKey(location.key)}><Menu className="size-5" strokeWidth={1.7} /></button>
             ) : (
               <button className="md:hidden mr-4 text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white dark:text-white p-1" onClick={() => setDrawerKey(location.key)}><Menu className="w-6 h-6" /></button>
             )}

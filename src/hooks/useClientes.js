@@ -16,7 +16,7 @@ import { clientsAllQuerySpec } from '../lib/leadQueries.js';
 import { LIST_PAGE_SIZE } from '../lib/leadStatus.js';
 import { isClientLead } from '../lib/leads.js';
 import { MODULES, hasModule } from '../lib/modules.js';
-import { riscoNaLista } from '../lib/riscoNaLista.js';
+import { catracaParada, riscoNaLista } from '../lib/riscoNaLista.js';
 import { SEM_CONTRATO } from '../lib/screenParams.js';
 
 // Status "vivo" do CLIENTE a partir do resumo denormalizado no lead. Legados
@@ -41,7 +41,7 @@ export const STATUS_OPTIONS = [
 ];
 
 export function useClientes({ appUser, usersList, db }) {
-  const { contractThresholdDays } = useGeneralConfig();
+  const { contractThresholdDays, faltosos } = useGeneralConfig();
   // Responsável por cliente é quem vende. O professor não é dono de lead
   // (isSeller, em src/lib/acesso.js), então fica fora do filtro e do endereço.
   const sellers = useMemo(() => (usersList || []).filter(isSeller), [usersList]);
@@ -50,8 +50,11 @@ export function useClientes({ appUser, usersList, db }) {
   // a equipe, como o do gestor (decisão do Johnny, 07/10/2026), então o link
   // com responsável abre igual para quem receber. O filtro de plano fica fora
   // desta entrega, porque o dado guarda o nome do plano e não o id.
-  // O risco de abandono (coluna e filtro) é da Gestão.
-  const riscoOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  // O risco de abandono (coluna e filtro) é da Gestão. Com a catraca parada ele
+  // some inteiro, e a tela diz por quê.
+  const naGestao = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  const avisoDaCatraca = naGestao ? catracaParada(faltosos, hojeEmBrasilia()) : null;
+  const riscoOn = naGestao && !avisoDaCatraca;
   const paramsCtx = useMemo(() => ({
     users: sellers, situacoes: STATUS_OPTIONS, podeResp: true, respPadrao: [], riscoOn,
   }), [sellers, riscoOn]);
@@ -134,7 +137,7 @@ export function useClientes({ appUser, usersList, db }) {
   const hasPillFilters = consultantFilters.length + planSel.length + riscoFilters.length > 0;
 
   return {
-    sellers, riscoOn, planItems, planSel, setPlanFilters, setParams,
+    sellers, riscoOn, avisoDaCatraca, planItems, planSel, setPlanFilters, setParams,
     statusFilters, consultantFilters, riscoFilters, toggleStatus, limparFiltros,
     hasPillFilters, hasActiveFilters: hasPillFilters || statusFilters.length > 0,
     now, base, counts, total: baseQueConta.length, filtered, visible,

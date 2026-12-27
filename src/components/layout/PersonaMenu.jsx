@@ -34,12 +34,12 @@ function PersonaMenu({ appUser, isAdmin, profileHref, billingHref, onLogout, onH
       <DropdownMenuTrigger asChild>
         <button
           aria-label="Sua conta"
-          className={cn('rounded-full transition active:scale-95 outline-none focus-visible:anel-foco focus-visible:ring-offset-2', gestao ? 'focus-visible:ring-offset-background' : 'focus-visible:ring-offset-white dark:focus-visible:ring-offset-neutral-900')}
+          className={cn('rounded-full transition active:scale-95 outline-none focus-visible:anel-foco focus-visible:ring-offset-2', gestao ? 'grid place-items-center pointer-coarse:size-11 focus-visible:ring-offset-background' : 'focus-visible:ring-offset-white dark:focus-visible:ring-offset-neutral-900')}
         >
           {gestao ? <Iniciais name={appUser?.name} /> : <Avatar name={appUser?.name} size={36} />}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className={gestao ? 'gestao w-64 rounded-2xl border-border p-1.5 shadow-lg [&_[role=menuitem]]:h-9 [&_[role=menuitem]]:rounded-xl [&_[role=menuitem]]:text-[14px]' : 'w-64 rounded-xl'}>
+      <DropdownMenuContent align="end" sideOffset={8} className={gestao ? 'gestao w-64 rounded-2xl border-border p-1.5 shadow-lg [&_[role=menuitem]]:h-9 pointer-coarse:[&_[role=menuitem]]:h-11 [&_[role=menuitem]]:rounded-xl [&_[role=menuitem]]:text-[14px]' : 'w-64 rounded-xl'}>
         <div className="flex items-center gap-2.5 px-2 py-2">
           {gestao ? <Iniciais name={appUser?.name} /> : <Avatar name={appUser?.name} size={38} />}
           <div className="min-w-0">
