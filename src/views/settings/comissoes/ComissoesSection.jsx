@@ -190,7 +190,7 @@ const GRUPOS = [
   [TIPOS_REGRA.EQUIPE, 'Prêmio da equipe', 'Um valor dividido quando a academia bate o nível'],
 ];
 
-export function ComissoesSection({ db, appUser, planos, usersList, listenersActive = true, academy = '' }) {
+export function ComissoesSection({ db, appUser, planos, usersList, listenersActive = true, academy = '', contratosEstado = 'pronto' }) {
   const toast = useToast();
   const { config, regras, erro } = useComissoes({ db, active: listenersActive });
   const agora = useMinuteClock();
@@ -222,8 +222,8 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
   // O "Como fica" da gaveta: as metas do mês medidas e a conta da regra sozinha
   // no mês aberto (null enquanto as leituras chegam).
   const medidas = useMemo(
-    () => (gaveta && metas != null && titulos != null ? medirMetas({ metas, mes, agora, contratos: normalizados, titulos, fit: titulos, niveis }) : null),
-    [gaveta, metas, titulos, mes, agora, normalizados, niveis]
+    () => (gaveta && contratosEstado === 'pronto' && metas != null && titulos != null ? medirMetas({ metas, mes, agora, contratos: normalizados, titulos, fit: titulos, niveis }) : null),
+    [gaveta, contratosEstado, metas, titulos, mes, agora, normalizados, niveis]
   );
   const noMes = useCallback(
     (regra) => (medidas && config ? regraNoMes({ regra, config, contratos: normalizados, titulos, medidas, mes, agora, planos, nomes }) : null),
@@ -332,6 +332,7 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
 
         <TabsContent value="mes">
           <ComissoesMes
+            contratosEstado={contratosEstado}
             db={db}
             appUser={appUser}
             academy={academy}

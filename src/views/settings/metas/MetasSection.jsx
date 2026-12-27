@@ -42,7 +42,7 @@ import { NiveisDialog } from './NiveisDialog.jsx';
 const SETA = 'grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:anel-foco disabled:opacity-40 disabled:hover:bg-transparent';
 
 // `agora` só para teste.
-export function MetasSection({ db, appUser, planos, usersList, listenersActive = true, agora = null }) {
+export function MetasSection({ db, appUser, planos, usersList, listenersActive = true, agora = null, contratosEstado = 'pronto' }) {
   const relogio = useMinuteClock();
   const instante = agora || relogio;
   const atual = monthKeyOf(instante);
@@ -78,7 +78,10 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
     () => (metas ? medirMetas({ metas, mes, agora: instante, contratos: normalizados, titulos: titulos || [], fit, niveis }) : null),
     [metas, mes, instante, normalizados, titulos, fit, niveis]
   );
-  const carregando = medidas == null || (precisaTitulos && titulos == null) || (precisaFit && fit == null);
+  // Sem os contratos lidos, toda meta apareceria zerada.
+  const semContratos = Boolean(metas?.length) && contratosEstado !== 'pronto';
+  const falhou = doMes.erro || (semContratos && contratosEstado === 'erro');
+  const carregando = semContratos || medidas == null || (precisaTitulos && titulos == null) || (precisaFit && fit == null);
   const escolhida = medidas?.find((m) => m.id === filtros.metaEscolhida) || medidas?.[0] || null;
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive });
   const premios = useMemo(() => {
@@ -131,9 +134,9 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
         </SettingsBtn>
       </SettingsSectionHeader>
 
-      {doMes.erro || carregando || medidas.length === 0 ? (
+      {falhou || carregando || medidas.length === 0 ? (
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
-          {doMes.erro ? (
+          {falhou ? (
             <EmptyState>Não deu para ler as metas. Recarregue a página.</EmptyState>
           ) : carregando ? (
             <EmptyState>Carregando as metas…</EmptyState>

@@ -63,7 +63,7 @@ import { leadFunnelsOf } from '../../lib/crm/scope.js';
 function SettingsView({
   section, onSection, db, statuses, sources, usersList, appUser, tags, lossReasons,
   dores, funnels, modalities, planos, trialClassOptions, freepassTypes, adicionais, units, metaWeekdays,
-  trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba, tenantName = '', modeloContratoId = null
+  trilhaId, trilhaAba, onCarreiraAba, listenersActive, pessoaId, pessoaAba, tenantName = '', contratosEstado = 'pronto', modeloContratoId = null
 }) {
   // Fonte de leads das Configurações (G1-flip): TODOS os buckets por query
   // própria em vez do prop global (que virou só 'ativo' no flip). As seções
@@ -234,10 +234,10 @@ function SettingsView({
           />
         )}
         {secao === 'metas' && (
-          <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} />
+          <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} contratosEstado={contratosEstado} />
         )}
         {secao === 'comissoes' && (
-          <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} academy={tenantName} />
+          <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={listenersActive !== false} academy={tenantName} contratosEstado={contratosEstado} />
         )}
         {secao === 'financeiro' && <FinanceiroSection db={db} appUser={appUser} notaFiscalHref={hrefFor(tenantSlug, 'loja', { sub: 'notaFiscal' })} bloqueadosHref={can(appUser, ACTIONS.TELA_RELATORIOS) ? hrefFor(tenantSlug, 'relatorios', { sub: 'bloqueados' }) : null} />}
         {secao === 'modalidades' && (
