@@ -10,7 +10,7 @@ import { collection, doc, getDocs, runTransaction, serverTimestamp } from 'fireb
 import { STATUS_CONTA, estaAberta } from '../contasPagar/contas.js';
 import { contaDaComissao, idsDaPessoa, motivoDoReabrir, planoDasContas, problemaDoVencimento } from '../contasPagar/comissao.js';
 import { appId, COMISSAO_FECHAMENTOS_PATH, CONTAS_PAGAR_PATH } from '../firebase.js';
-import { STATUS_FECHAMENTO, chavesDoPremioQueFaltam, fechamentoParaGravar, pessoaParaGravar, pessoasDoFechamento } from './fechamento.js';
+import { STATUS_FECHAMENTO, chavesDoPremioQueFaltam, fechamentoParaGravar, pessoaFechada, pessoaParaGravar, pessoasDoFechamento } from './fechamento.js';
 
 const mesRef = (db, mes) => doc(db, 'artifacts', appId, 'public', 'data', COMISSAO_FECHAMENTOS_PATH, mes);
 const pessoasCol = (db, mes) => collection(db, 'artifacts', appId, 'public', 'data', COMISSAO_FECHAMENTOS_PATH, mes, 'pessoas');
@@ -46,7 +46,7 @@ function gravarContas(tx, db, plano, { mes, vencimento, appUser, quando }) {
 // shortcut: a transação aceita até 500 gravações; com as contas são duas por pessoa; acima de 249, dividir em lotes.
 export async function fecharMes({ db, mes, resultado, regras, config, vendedores, usersList, appUser, contas = null }) {
   if (contas) conferirVencimento(contas.vencimento, mes);
-  const existentes = (await getDocs(pessoasCol(db, mes))).docs.map((d) => d.id);
+  const existentes = (await getDocs(pessoasCol(db, mes))).docs.map((d) => pessoaFechada(d.id, d.data()));
   const pessoas = pessoasDoFechamento({ resultado, vendedores, existentes, usersList });
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(mesRef(db, mes));

@@ -90,7 +90,7 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   const soDele = Boolean(donoFiltro(appUser, 'financeiro'));
   const receitaOculta = soDele && (todasAsMetas || []).some((m) => m.tipo === 'receita');
   const metas = useMemo(() => (todasAsMetas && soDele ? todasAsMetas.filter((m) => m.tipo !== 'receita') : todasAsMetas), [todasAsMetas, soDele]);
-  const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: listenersActive && !prof });
+  const { niveis, carregado: niveisCarregados, erro: erroNiveis } = useNiveisDaAcademia({ db, active: listenersActive && !prof });
   // A prévia da comissão do consultor (spec 2026-11-29-comissoes, seção 3).
   const consultor = papel === 'consultor';
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive && consultor });
@@ -234,12 +234,12 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   // A academia sem regra não mostra a prévia, e ela espera as regras, os
   // documentos dos descontos e, no recebimento, os títulos pagos.
   const comissao = useMemo(() => {
-    if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || anteriores == null || !medidas || (precisaTitulos && titulos == null) || (noRecebimento && estornados == null)) return null;
+    if (!consultor || !cfgComissao || !regrasComissao?.length || !niveisCarregados || erroNiveis || anteriores == null || !medidas || (precisaTitulos && titulos == null) || (noRecebimento && estornados == null)) return null;
     // Os nomes desempatam o centavo do prêmio da equipe, como na tabela do gestor.
     const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
     const conta = calcularComissoes({ regras: regrasComissao, config: cfgComissao, contratos: normalizados, titulos: titulos || [], estornados: estornados || [], medidas, anteriores, mes, agora: instante, planos, nomes });
     return comissaoDaPessoa(conta, appUser?.id);
-  }, [consultor, cfgComissao, regrasComissao, niveisCarregados, anteriores, precisaTitulos, titulos, noRecebimento, estornados, normalizados, medidas, mes, instante, appUser?.id, planos, usersList]);
+  }, [consultor, cfgComissao, regrasComissao, niveisCarregados, erroNiveis, anteriores, precisaTitulos, titulos, noRecebimento, estornados, normalizados, medidas, mes, instante, appUser?.id, planos, usersList]);
 
   const pendentes = (estados || []).filter(ehPendente).length;
   const aulas = (aulasHoje || []).length;

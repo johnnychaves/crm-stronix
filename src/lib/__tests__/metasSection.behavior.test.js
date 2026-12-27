@@ -41,14 +41,14 @@ const usersList = [
 const fat = { id: 'm1', tipo: 'faturamento', alvo: 6000000, divisao: [{ userId: 'a', alvo: 3000000 }, { userId: 'b', alvo: 3000000 }] };
 
 let root = null;
-async function montar(busca = '') {
+async function montar(busca = '', props = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [`/acad/configuracoes/metas${busca}`] },
       h(ToastContext.Provider, { value: toast },
-        h(MetasSection, { db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin' }, planos, usersList, agora: AGORA }))));
+        h(MetasSection, { db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin' }, planos, usersList, agora: AGORA, ...props }))));
   });
 }
 afterEach(async () => {
@@ -69,6 +69,18 @@ const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'va
 const digitar = async (input, texto) => { await act(async () => { setValor.call(input, texto); input.dispatchEvent(new Event('input', { bubbles: true })); }); };
 
 describe('Metas da academia', () => {
+  // Bug do code review de 26/12/2026: antes de os contratos chegarem, a meta
+  // aparecia com zero feito.
+  it('sem os contratos, a tela carrega ou avisa, e não mostra a meta zerada', async () => {
+    m.porMes['2026-10'] = [fat];
+    await montar('?mes=2026-10', { contratosEstado: 'carregando' });
+    expect(corpo()).toContain('Carregando as metas…');
+    await act(async () => { root.unmount(); });
+    await montar('?mes=2026-10', { contratosEstado: 'erro' });
+    expect(corpo()).toContain('Não deu para ler');
+    expect(corpo()).not.toContain('Carregando as metas…');
+  });
+
   it('o mês do endereço, as setas e a lista do mês', async () => {
     m.porMes['2026-10'] = [fat];
     await montar('?mes=2026-10');

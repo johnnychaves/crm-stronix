@@ -3,8 +3,8 @@
 // usa para os descontos e o do consultor no mês aberto da prévia. Sem `userId`,
 // lê todas as pessoas de cada mês (o gestor); com ele, só o documento da pessoa
 // (o consultor, que as regras deixam ler só o dele). Devolve a lista, null
-// enquanto algum mês carrega e [] sem mês nenhum. A leitura que falha conta
-// como mês sem documento.
+// enquanto algum mês carrega, [] sem mês nenhum e undefined quando a leitura de
+// algum mês falhou: sem os descontos dele, a conta sairia maior do que é.
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { appId, COMISSAO_FECHAMENTOS_PATH } from '../lib/firebase.js';
@@ -23,7 +23,7 @@ export function usePessoasFechadas({ db, meses, userId = null, active = true }) 
     const parar = lista.map((mes) => {
       const base = ['artifacts', appId, 'public', 'data', COMISSAO_FECHAMENTOS_PATH, mes, 'pessoas'];
       const marcar = (pessoas) => { porMes[mes] = pessoas; setEstado({ chave, porMes: { ...porMes } }); };
-      const falhou = (e) => { console.error('usePessoasFechadas', e); marcar([]); };
+      const falhou = (e) => { console.error('usePessoasFechadas', e); marcar(undefined); };
       return uid
         ? onSnapshot(doc(db, ...base, uid), (s) => marcar(s.exists() ? [pessoaFechada(s.id, s.data())] : []), falhou)
         : onSnapshot(collection(db, ...base), (s) => marcar(s.docs.map((d) => pessoaFechada(d.id, d.data()))), falhou);
@@ -34,6 +34,7 @@ export function usePessoasFechadas({ db, meses, userId = null, active = true }) 
   return useMemo(() => {
     if (!quantos) return NENHUMA;
     if (estado.chave !== chave || Object.keys(estado.porMes).length < quantos) return null;
-    return Object.values(estado.porMes).flat();
+    const lidos = Object.values(estado.porMes);
+    return lidos.includes(undefined) ? undefined : lidos.flat();
   }, [estado, chave, quantos]);
 }

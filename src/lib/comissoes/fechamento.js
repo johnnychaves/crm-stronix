@@ -62,13 +62,28 @@ export const chavesDoPremioQueFaltam = (data) => ({
 // Quem ganha documento ao fechar: quem teve comissão, quem vende e está ativo
 // (com zero) e quem já tinha documento de um fechamento anterior (zerado, se
 // saiu da conta). Assim o consultor sempre sabe se o mês está fechado.
+// `existentes` são os documentos de antes (pessoaFechada): guardam o nome e o
+// login de quem já não está na equipe.
 export function pessoasDoFechamento({ resultado, vendedores = [], existentes = [], usersList = [] }) {
   const pessoas = resultado?.pessoas || [];
-  const ids = [...new Set([...pessoas.map((p) => p.userId), ...vendedores.map((u) => u.id), ...existentes])].filter(Boolean);
+  const ids = [...new Set([...pessoas.map((p) => p.userId), ...vendedores.map((u) => u.id), ...existentes.map((p) => p.userId)])].filter(Boolean);
   return ids.map((id) => {
     const u = (usersList || []).find((x) => x.id === id);
-    return { pessoa: pessoas.find((p) => p.userId === id) || vazia(id), nome: u?.name || null, authUid: u?.authUid || null };
+    const antes = existentes.find((p) => p.userId === id);
+    return { pessoa: pessoas.find((p) => p.userId === id) || vazia(id), nome: u?.name || antes?.nome || null, authUid: u?.authUid || antes?.authUid || null };
   });
+}
+
+// A equipe com quem saiu: o nome e o login de quem vendeu e já não tem cadastro
+// vêm do contrato. Sem isso, a comissão dele fecharia sem dizer de quem é.
+export function equipeComQuemSaiu(usersList, contratos) {
+  const equipe = new Map((usersList || []).map((u) => [u.id, u]));
+  (contratos || []).forEach((c) => {
+    if (c?.consultantId && c.consultantName && !equipe.has(c.consultantId)) {
+      equipe.set(c.consultantId, { id: c.consultantId, name: c.consultantName, authUid: c.consultantAuthUid || null });
+    }
+  });
+  return [...equipe.values()];
 }
 
 // A leitura de volta.
@@ -77,6 +92,8 @@ export function pessoaFechada(id, data) {
     userId: data?.userId || id,
     mes: data?.mes || null,
     nome: data?.nome || null,
+    authUid: data?.authUid || null,
+    fechadoEm: getSafeDateOrNull(data?.fechadoEm),
     status: data?.status === STATUS_FECHAMENTO.FECHADO ? STATUS_FECHAMENTO.FECHADO : STATUS_FECHAMENTO.REABERTO,
     vendas: lista(data?.vendas),
     metas: lista(data?.metas),
@@ -150,7 +167,7 @@ export function fichaDoExtrato({ pessoa, mes, fechamento, academy, author, at })
     ],
     cutLine: null,
     listNote: `Fechado em ${dataCurta(fechamento?.fechadoEm)}${quem}`,
-    generated: `Gerado pelo Stronilead em ${dataCurta(at)} às ${hhmm(at)}${author ? ` por ${author}` : ''}`,
+    generated: `Gerado pelo STRONIX Gestão em ${dataCurta(at)} às ${hhmm(at)}${author ? ` por ${author}` : ''}`,
     academy: academy || '',
   };
 }

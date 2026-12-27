@@ -22,9 +22,9 @@ import { addMonthsToKey, monthText } from '../../../lib/operacional/month.js';
 import { normalizeContracts } from '../../../lib/operacional/base.js';
 import { vendedoresDaDivisao } from '../../../lib/metas/metas.js';
 import { janelaDoMes, medirMetas } from '../../../lib/metas/medir.js';
-import { calcularComissoes, mesesDosDescontos } from '../../../lib/comissoes/calcular.js';
+import { calcularComissoes, mesesDosDescontos, mesesFechadosDepois } from '../../../lib/comissoes/calcular.js';
 import { QUANDO, TIPOS_REGRA, TIPOS_VENDA } from '../../../lib/comissoes/regras.js';
-import { STATUS_FECHAMENTO, fichaDoExtrato, linhasDoExtrato } from '../../../lib/comissoes/fechamento.js';
+import { STATUS_FECHAMENTO, equipeComQuemSaiu, fichaDoExtrato, linhasDoExtrato } from '../../../lib/comissoes/fechamento.js';
 import { fecharMes, lancarContasDoMes, reabrirMes } from '../../../lib/comissoes/fechamentoWrites.js';
 import { planoDasContas, resumoDasContas } from '../../../lib/contasPagar/comissao.js';
 import { hojeEmBrasilia } from '../../../lib/financeiro/titulos.js';
@@ -69,7 +69,7 @@ const COLUNAS_DO_EXTRATO = [
 ];
 const vazia = (userId) => ({ userId, vendas: [], metas: [], premios: [], descontos: [], porVenda: 0, porMeta: 0, porPremio: 0, descontoTotal: 0, total: 0 });
 
-export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atual, onMes, agora, academy = '', listenersActive = true }) {
+export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atual, onMes, agora, academy = '', listenersActive = true, contratosEstado = 'pronto' }) {
   const toast = useToast();
   const { contratos, planos } = useGeneralConfig();
   const normalizados = useMemo(() => normalizeContracts(contratos), [contratos]);
@@ -77,10 +77,10 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   const fechamento = useFechamentoDoMes({ db, mes, active: listenersActive });
   const fechado = fechamento.fechamento?.status === STATUS_FECHAMENTO.FECHADO;
   const aoVivo = listenersActive && fechamento.carregado && !fechado;
-  const { metas } = useMetasDoMes({ db, mes, active: aoVivo });
+  const { metas, erro: erroMetas } = useMetasDoMes({ db, mes, active: aoVivo });
   // A conta espera os níveis da academia: sem eles, a regra de um nível acima da
   // Meta pagaria zero, e o fechamento congelaria isso.
-  const { niveis, carregado: niveisCarregados } = useNiveisDaAcademia({ db, active: aoVivo });
+  const { niveis, carregado: niveisCarregados, erro: erroNiveis } = useNiveisDaAcademia({ db, active: aoVivo });
   const precisaTitulos = config?.quando === QUANDO.RECEBIMENTO || (metas || []).some((m) => m.tipo === 'receita');
   const titulos = useTitulosPagosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: aoVivo && precisaTitulos });
   // O prêmio da equipe olha o total da academia, que soma o STRONIX Fit.
@@ -94,19 +94,30 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
     [config, normalizados, estornados, mes, agora]
   );
   const anteriores = usePessoasFechadas({ db, meses: mesesDeDesconto, active: aoVivo });
+  // Só o mês reaberto pode ter venda já descontada num mês fechado depois dele.
+  const reaberto = fechamento.fechamento?.status === STATUS_FECHAMENTO.REABERTO;
+  const mesesDepois = useMemo(() => (reaberto ? mesesFechadosDepois(mes, agora) : []), [reaberto, mes, agora]);
+  const posteriores = usePessoasFechadas({ db, meses: mesesDepois, active: aoVivo });
   const vendedores = useMemo(() => vendedoresDaDivisao(usersList), [usersList]);
+  const equipe = useMemo(() => equipeComQuemSaiu(usersList, normalizados), [usersList, normalizados]);
+
+  // O fechamento congela a conta: com uma leitura que falhou, ou que não traz as
+  // parcelas da academia inteira, ela sairia errada para sempre.
+  const naoLeu = Boolean(fechamento.erro) || (!fechado && (contratosEstado === 'erro' || Boolean(erroMetas) || Boolean(erroNiveis) || anteriores === undefined || posteriores === undefined));
+  const contaParcial = Boolean(donoFiltro(appUser, 'financeiro'))
+    && (precisaTitulos || ((metas || []).some((m) => m.tipo === 'faturamento') && (regras || []).some((r) => r.tipo === TIPOS_REGRA.EQUIPE)));
 
   const resultado = useMemo(() => {
-    if (!aoVivo || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || (precisaFit && fit == null) || (noRecebimento && estornados == null) || anteriores == null) return null;
+    if (!aoVivo || naoLeu || contratosEstado !== 'pronto' || !config || !regras || metas == null || !niveisCarregados || (precisaTitulos && titulos == null) || (precisaFit && fit == null) || (noRecebimento && estornados == null) || anteriores == null || posteriores == null) return null;
     const medidas = medirMetas({ metas, mes, agora, contratos: normalizados, titulos: titulos || [], fit, niveis });
-    const nomes = Object.fromEntries((usersList || []).map((u) => [u.id, u.name]));
-    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], estornados: estornados || [], medidas, anteriores, mes, agora, planos, nomes });
-  }, [aoVivo, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, precisaFit, fit, noRecebimento, estornados, anteriores, mes, agora, normalizados, planos, usersList]);
+    const nomes = Object.fromEntries(equipe.map((u) => [u.id, u.name]));
+    return calcularComissoes({ regras, config, contratos: normalizados, titulos: titulos || [], estornados: estornados || [], medidas, anteriores, posteriores, mes, agora, planos, nomes });
+  }, [aoVivo, naoLeu, contratosEstado, config, regras, metas, niveisCarregados, niveis, precisaTitulos, titulos, precisaFit, fit, noRecebimento, estornados, anteriores, posteriores, mes, agora, normalizados, planos, equipe]);
 
   // As linhas da tabela: no mês fechado, o que foi gravado; no aberto, a conta
   // de hoje, com quem vende e está ativo mesmo sem comissão.
   const linhas = useMemo(() => {
-    const nomeDe = (id, doc) => (usersList || []).find((u) => u.id === id)?.name || doc || 'Pessoa fora da equipe';
+    const nomeDe = (id, doc) => equipe.find((u) => u.id === id)?.name || doc || 'Pessoa fora da equipe';
     let base;
     if (fechado) {
       base = (fechamento.pessoas || []).map((p) => ({ ...p, nome: nomeDe(p.userId, p.nome) }));
@@ -117,7 +128,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
       return null;
     }
     return base.sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
-  }, [fechado, fechamento.pessoas, resultado, vendedores, usersList]);
+  }, [fechado, fechamento.pessoas, resultado, vendedores, equipe]);
 
   const soma = (campo) => (linhas || []).reduce((s, p) => s + (p[campo] || 0), 0);
   // A coluna do prêmio da equipe só aparece para quem tem regra de prêmio ou no
@@ -163,9 +174,9 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   };
   const lancadas = (n) => `${plural(n, 'conta lançada', 'contas lançadas')} em Contas a pagar.`;
   const fechar = async (contas) => {
-    if (!resultado || !janela.fechado) return false;
+    if (!resultado || !janela.fechado || contaParcial) return false;
     return gravar(async () => {
-      const feito = await fecharMes({ db, mes, resultado, regras, config, vendedores, usersList, appUser, contas });
+      const feito = await fecharMes({ db, mes, resultado, regras, config, vendedores, usersList: equipe, appUser, contas });
       const titulo = `${nomeMes[0].toUpperCase()}${nomeMes.slice(1)} fechado.`;
       return feito?.criar.length ? `${titulo} ${lancadas(feito.criar.length)}` : titulo;
     }, (e) => (e?.code === 'ja-fechado' ? 'Este mês já está fechado.' : 'Não foi possível fechar o mês.'));
@@ -237,7 +248,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
               Reabrir {nomeMes}
             </SettingsBtn>
           ) : (
-            <SettingsBtn kind="primary" size={36} icon={<Lock size={13} aria-hidden="true" />} onClick={() => setFechando(true)} disabled={ocupado || !resultado || !janela.fechado}>
+            <SettingsBtn kind="primary" size={36} icon={<Lock size={13} aria-hidden="true" />} onClick={() => setFechando(true)} disabled={ocupado || !resultado || !janela.fechado || contaParcial}>
               Fechar {nomeMes}
             </SettingsBtn>
           )}
@@ -260,7 +271,9 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
         )}
 
         <div className="overflow-x-auto overscroll-x-contain border-t border-border px-3 pb-2 pt-2">
-          {linhas == null ? (
+          {naoLeu ? (
+            <EmptyState>Não deu para ler tudo o que entra nesta conta. Recarregue a página.</EmptyState>
+          ) : linhas == null ? (
             <EmptyState>Fazendo a conta do mês…</EmptyState>
           ) : linhas.length === 0 ? (
             <EmptyState>Ninguém da equipe vende hoje.</EmptyState>
@@ -312,7 +325,10 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
               </tfoot>
             </table>
           )}
-          {!fechado && config?.quando !== QUANDO.RECEBIMENTO && config?.canceladaDepois !== 'manter' && (
+          {!fechado && contaParcial && (
+            <p className="px-2.5 pt-3 text-[12.5px] text-amber-800 dark:text-amber-300">O seu acesso ao Financeiro mostra só as suas parcelas, então esta conta não está completa. Quem vê o Financeiro inteiro precisa fechar o mês.</p>
+          )}
+          {!fechado && (noRecebimento || config?.canceladaDepois !== 'manter') && (
             <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">{noRecebimento ? 'Recebimento desfeito depois do fechamento do mês em que entrou vira desconto no mês em que foi desfeito.' : 'Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.'}</p>
           )}
         </div>

@@ -14,7 +14,7 @@ import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { regraLida } from '../comissoes/regras.js';
 
 const AGORA = new Date(2026, 11, 2, 10);
-const m = vi.hoisted(() => ({ fechamento: null, pessoas: [], anteriores: [], contas: [], erroDasContas: false }));
+const m = vi.hoisted(() => ({ fechamento: null, pessoas: [], anteriores: [], contas: [], erroDasContas: false, erroMetas: false, erroNiveis: false, erroDoMes: false, metas: [] }));
 const grava = vi.hoisted(() => ({ fecharMes: vi.fn(async () => {}), reabrirMes: vi.fn(async () => ({ canceladas: 0 })), lancarContasDoMes: vi.fn(async () => ({ criar: [{}] })) }));
 vi.mock('../comissoes/fechamentoWrites.js', () => grava);
 vi.mock('../comissoes/comissoesWrites.js', () => ({
@@ -27,13 +27,13 @@ vi.mock('../../hooks/useComissoes.js', () => ({
     erro: false,
   }),
 }));
-vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
-vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: [], erro: false }) }));
+vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: m.erroNiveis }) }));
+vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: m.metas, erro: m.erroMetas }) }));
 vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useTitulosEstornadosDoMes.js', () => ({ useTitulosEstornadosDoMes: () => [] }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => AGORA }));
-vi.mock('../../hooks/useFechamentoDoMes.js', () => ({ useFechamentoDoMes: () => ({ fechamento: m.fechamento, pessoas: m.pessoas, carregado: true }) }));
+vi.mock('../../hooks/useFechamentoDoMes.js', () => ({ useFechamentoDoMes: () => ({ fechamento: m.fechamento, pessoas: m.pessoas, carregado: !m.erroDoMes, erro: m.erroDoMes }) }));
 vi.mock('../../hooks/useContasPagar.js', () => ({ useContasDaComissao: ({ active }) => ({ contas: active && !m.erroDasContas ? m.contas : null, erro: m.erroDasContas }) }));
 vi.mock('../../hooks/usePessoasFechadas.js', () => ({ usePessoasFechadas: ({ meses }) => (meses.length ? m.anteriores : []) }));
 const { ComissoesSection } = await import('../../views/settings/comissoes/ComissoesSection.jsx');
@@ -53,17 +53,17 @@ const OUTUBRO = [{ mes: '2026-10', userId: 'ana', status: 'fechado', vendas: [{ 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
 
 let root = null;
-async function montar(url) {
+async function montar(url, { contratos: lista = contratos, ...props } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [url] }, h(GeneralConfigContext.Provider, { value: { contratos, planos: [] } },
-      h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin', tenantId: 'acad' }, planos: [], usersList, academy: 'STRONIX' })))));
+    root.render(h(MemoryRouter, { initialEntries: [url] }, h(GeneralConfigContext.Provider, { value: { contratos: lista, planos: [] } },
+      h(ToastContext.Provider, { value: toast }, h(ComissoesSection, { db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin', tenantId: 'acad' }, planos: [], usersList, academy: 'STRONIX', ...props })))));
   });
 }
 beforeEach(() => {
-  Object.assign(m, { fechamento: null, pessoas: [], anteriores: OUTUBRO, contas: [], erroDasContas: false });
+  Object.assign(m, { fechamento: null, pessoas: [], anteriores: OUTUBRO, contas: [], erroDasContas: false, erroMetas: false, erroNiveis: false, erroDoMes: false, metas: [] });
   window.print = vi.fn();
 });
 afterEach(async () => {
@@ -241,5 +241,48 @@ describe('a comissão em Contas a pagar', () => {
     await clicar(naJanela('Lançar'));
     expect(grava.lancarContasDoMes).toHaveBeenCalledWith(expect.objectContaining({ mes: '2026-11', vencimento: '2026-12-05' }));
     expect(toast.success).toHaveBeenCalledWith('1 conta lançada em Contas a pagar.');
+  });
+});
+
+// Bugs do code review de 26/12/2026: o fechamento congela a conta, e estas
+// leituras que faltavam (ou falhavam) davam uma conta menor, com o botão ligado.
+describe('a conta que não leu tudo não fecha', () => {
+  const URL_DO_MES = '/acad/configuracoes/comissoes?aba=mes&mes=2026-11';
+  const NAO_LEU = 'Não deu para ler tudo o que entra nesta conta. Recarregue a página.';
+
+  it('espera os contratos, e avisa quando a leitura deles falhou', async () => {
+    await montar(URL_DO_MES, { contratosEstado: 'carregando', contratos: [] });
+    expect(document.body.textContent).toContain('Fazendo a conta do mês…');
+    expect(botao('Fechar novembro').disabled).toBe(true);
+    await act(async () => { root.unmount(); });
+    await montar(URL_DO_MES, { contratosEstado: 'erro', contratos: [] });
+    expect(document.body.textContent).toContain(NAO_LEU);
+    expect(botao('Fechar novembro').disabled).toBe(true);
+  });
+
+  it.each([['as metas', { erroMetas: true }], ['os níveis', { erroNiveis: true }], ['os descontos', { anteriores: undefined }], ['o fechamento', { erroDoMes: true }]])('avisa quando não leu %s', async (_, estado) => {
+    Object.assign(m, estado);
+    await montar(URL_DO_MES);
+    expect(document.body.textContent).toContain(NAO_LEU);
+    expect(botao('Fechar novembro').disabled).toBe(true);
+  });
+
+  it('quem só lê as próprias parcelas não fecha a conta que precisa de todas', async () => {
+    m.metas = [{ id: 'm1', tipo: 'receita', alvo: 100000, divisao: [] }];
+    const perfil = { id: 'c1', name: 'Rui', role: 'consultant', tenantId: 'acad', authUid: 'uid-rui', acesso: { alcance: { financeiro: 'meu' }, permissoes: {} } };
+    await montar(URL_DO_MES, { appUser: perfil });
+    expect(document.body.textContent).toContain('esta conta não está completa');
+    expect(botao('Fechar novembro').disabled).toBe(true);
+  });
+});
+
+describe('quem saiu da equipe', () => {
+  it('aparece com o nome do contrato, e o fechamento leva o nome e o login', async () => {
+    const doZeca = contratos.map((c) => ({ ...c, consultantId: 'zeca', consultantName: 'Zeca Dias', consultantAuthUid: 'uid-zeca' }));
+    await montar('/acad/configuracoes/comissoes?aba=mes&mes=2026-11', { contratos: doZeca });
+    expect(linhas().some((l) => l[0] === 'Zeca Dias')).toBe(true);
+    await clicar(botao('Fechar novembro'));
+    await clicar(naJanela('Fechar novembro'));
+    expect(grava.fecharMes.mock.calls[0][0].usersList).toContainEqual({ id: 'zeca', name: 'Zeca Dias', authUid: 'uid-zeca' });
   });
 });

@@ -542,6 +542,25 @@ describe('o desconto do recebimento desfeito depois do fechamento (no recebiment
     expect(comissaoDaPessoa(nov({ estornados: [duas] }), 'ana').descontoTotal).toBe(1200);
   });
 
+  // Bug do code review de 26/12/2026: corrigir a forma de um recebimento já
+  // comissionado (Desfazer e receber de novo com a mesma data) tirava a comissão
+  // de quem vendeu, e o mês fechado nunca a pagava de volta.
+  it('o recebimento corrigido, com data no mesmo mês fechado, não desconta', () => {
+    const corrigida = { ...t9, recebimento: { valorCentavos: 24000, data: '2026-10-15' } };
+    expect(comissaoDaPessoa(nov({ titulos: [], estornados: [corrigida] }), 'ana').descontos).toEqual([]);
+  });
+
+  it('o Desfazer de antes do fechamento não desconta, e o de depois desconta', () => {
+    const aberta = { ...t9, status: 'aberto', recebimento: null };
+    const fechadoEm = (d) => outubro().map((p) => ({ ...p, fechadoEm: d }));
+    const conta10 = (d, t = aberta) => comissaoDaPessoa(nov({ titulos: [], estornados: [t], anteriores: fechadoEm(d) }), 'ana').descontoTotal;
+    expect(conta10(D(2026, 11, 11))).toBe(0);
+    expect(conta10(D(2026, 11, 5))).toBe(1200);
+    // Um antes e outro depois: vale o de depois.
+    const duas = { ...aberta, estornos: [estorno, { ...estorno, em: D(2026, 11, 15).toISOString() }] };
+    expect(conta10(D(2026, 11, 12), duas)).toBe(1200);
+  });
+
   it('os meses fechados que a conta precisa ler vêm dos recebimentos desfeitos', async () => {
     const { mesesDosDescontos } = await import('../comissoes/calcular.js');
     expect(mesesDosDescontos({ config: RECEBIMENTO, contratos: CONTRATOS, estornados: [t9], mes: '2026-11', agora: AGORA })).toEqual(['2026-10']);
@@ -553,5 +572,42 @@ describe('o desconto do recebimento desfeito depois do fechamento (no recebiment
     const ana = comissaoDaPessoa(nov(), 'ana');
     const linha = linhasDoExtrato(ana, (t) => t).find((l) => l.id === 'estorno:t9:2026-10');
     expect(linha).toMatchObject({ origem: 'Lucas', detalhe: 'Recebimento desfeito, recebido em outubro de 2026', regras: 'Desconto', valor: -1200 });
+  });
+});
+
+// Bug do code review de 26/12/2026: reabrir outubro depois de novembro já ter
+// fechado com o desconto tirava a venda de outubro e deixava o desconto em
+// novembro. A pessoa perdia a mesma comissão duas vezes.
+describe('o mês reaberto cuja venda já foi descontada num mês seguinte', () => {
+  const cancelada = normalizeContracts([
+    { id: 'kc', leadId: 'lc', leadName: 'Rafael', consultantId: 'ana', planId: 'start', planName: 'Clube+ Start', value: 1200, status: 'cancelado', cancelledAt: D(2026, 11, 10), createdAt: D(2026, 10, 15), startsAt: D(2026, 10, 15), endsAt: D(2027, 10, 15) },
+  ]);
+  const desconto = { chave: 'desconto:kc', userId: 'ana', contratoId: 'kc', leadId: 'lc', cliente: 'Rafael', plano: 'Clube+ Start', mesDaVenda: '2026-10', quando: D(2026, 11, 10).toISOString(), valor: 6000 };
+  const novembro = (status = 'fechado', descontos = [desconto]) => [{ mes: '2026-11', userId: 'ana', status, vendas: [], descontos }];
+  const out = (x = {}) => comissaoDaPessoa(calcularComissoes({ regras: [regra('toda', { percentual: 5 })], config: VENDA, contratos: cancelada, posteriores: novembro(), mes: '2026-10', agora: D(2026, 12, 20), ...x }), 'ana');
+
+  it('mantém a venda no mês dela, com o valor que foi descontado', () => {
+    expect(out().vendas).toMatchObject([{ chave: 'contrato:kc', cliente: 'Rafael', valor: 6000, regras: [{ nome: 'Já descontada em novembro de 2026' }] }]);
+    expect(out().total).toBe(6000);
+  });
+
+  it('com o mês seguinte também reaberto, ou o desconto de outro mês, a venda cancelada sai', () => {
+    expect(out({ posteriores: novembro('reaberto') }).vendas).toEqual([]);
+    expect(out({ posteriores: novembro('fechado', [{ ...desconto, mesDaVenda: '2026-09' }]) }).vendas).toEqual([]);
+  });
+
+  it('no recebimento vale o mesmo, e a parcela que ainda conta não entra duas vezes', () => {
+    const estorno = { ...desconto, chave: 'estorno:t9:2026-10', tipo: 'estorno', contratoId: 'k1', tituloId: 't9', valor: 1200 };
+    const posteriores = novembro('fechado', [estorno]);
+    const base = { config: RECEBIMENTO, contratos: CONTRATOS, posteriores };
+    expect(out(base).vendas.map((v) => [v.chave, v.valor])).toEqual([['titulo:t9', 1200]]);
+    const paga = { id: 't9', contratoId: 'k1', status: 'pago', recebimento: { valorCentavos: 24000, data: '2026-10-15' } };
+    expect(out({ ...base, titulos: [paga] }).vendas).toHaveLength(1);
+  });
+
+  it('os meses a ler são os fechados entre ele e o mês atual', async () => {
+    const { mesesFechadosDepois } = await import('../comissoes/calcular.js');
+    expect(mesesFechadosDepois('2026-10', D(2027, 1, 5))).toEqual(['2026-11', '2026-12']);
+    expect(mesesFechadosDepois('2026-11', D(2026, 12, 20))).toEqual([]);
   });
 });

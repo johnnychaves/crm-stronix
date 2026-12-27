@@ -39,7 +39,7 @@ import { comissaoDoContrato } from '../contratosRegras.js';
 import { indexContracts } from '../operacional/base.js';
 import { saleMoment, saleTypeOf } from '../gerencial/scope.js';
 import { janelaDoMes } from '../metas/medir.js';
-import { monthKeyOf } from '../operacional/month.js';
+import { addMonthsToKey, monthKeyOf, monthText } from '../operacional/month.js';
 import { hojeEmBrasilia } from '../financeiro/titulos.js';
 import { ehFit } from '../financeiro/fit.js';
 import { ehDinheiro, nomeDaMeta } from '../metas/metas.js';
@@ -308,10 +308,9 @@ const mesDaVenda = (c) => {
 };
 
 // No recebimento: os estornos feitos no mês (até agora no mês corrente) de um
-// recebimento com data num mês anterior, um por parcela e mês do recebimento.
+// recebimento com data num mês anterior.
 const ehRecebimento = (config) => config?.quando === QUANDO.RECEBIMENTO;
 function estornosDoMes(estornados, j) {
-  const vistos = new Set();
   const lista = [];
   for (const t of estornados || []) {
     for (const e of t.estornos || []) {
@@ -320,9 +319,7 @@ function estornosDoMes(estornados, j) {
       if (Number.isNaN(quando.getTime()) || typeof data !== 'string' || quando >= j.corte) continue;
       if (hojeEmBrasilia(quando).slice(0, 7) !== j.mes) continue;
       const mes = data.slice(0, 7);
-      if (mes >= j.mes || vistos.has(`${t.id}|${mes}`)) continue;
-      vistos.add(`${t.id}|${mes}`);
-      lista.push({ t, e, mes, quando });
+      if (mes < j.mes) lista.push({ t, mes, quando });
     }
   }
   return lista;
@@ -343,18 +340,28 @@ export function mesesDosDescontos({ config, contratos, estornados = [], mes, ago
 const congeladasDe = (anteriores) => {
   const congeladas = new Map();
   (anteriores || []).filter((p) => p.status === 'fechado').forEach((p) => {
-    (p.vendas || []).forEach((l) => congeladas.set(`${p.mes}|${l.chave}`, { userId: p.userId, valor: Number(l.valor) || 0 }));
+    (p.vendas || []).forEach((l) => congeladas.set(`${p.mes}|${l.chave}`, { userId: p.userId, valor: Number(l.valor) || 0, fechadoEm: p.fechadoEm || null }));
   });
   return congeladas;
 };
+
+// O desfeito que tira a comissão congelada. Fica de fora o de antes do
+// fechamento (a linha congelada já é do recebimento refeito) e o que foi
+// corrigido: a parcela está paga de novo com data no mesmo mês, e o dinheiro
+// daquele mês continua lá.
+const recebidaNoMes = (t, mes) => t.status === 'pago' && String(t.recebimento?.data || '').startsWith(`${mes}-`);
+const tiraDoFechado = ({ t, mes, quando }, f) => f.valor > 0 && !recebidaNoMes(t, mes) && !(f.fechadoEm && quando < f.fechadoEm);
 
 function linhasDeDesconto({ config, contratos, estornados, anteriores, j }) {
   if (ehRecebimento(config)) {
     const congeladas = congeladasDe(anteriores);
     const porId = new Map((contratos || []).map((c) => [c.id, c]));
+    // Um desconto por parcela e mês do recebimento.
+    const vistos = new Set();
     return estornosDoMes(estornados, j).map(({ t, mes, quando }) => {
       const f = congeladas.get(`${mes}|titulo:${t.id}`);
-      if (!f || f.valor <= 0) return null;
+      if (!f || !tiraDoFechado({ t, mes, quando }, f) || vistos.has(`${t.id}|${mes}`)) return null;
+      vistos.add(`${t.id}|${mes}`);
       const c = porId.get(t.contratoId) || null;
       return {
         chave: `estorno:${t.id}:${mes}`, tipo: 'estorno', userId: f.userId, contratoId: t.contratoId || null, tituloId: t.id,
@@ -376,9 +383,31 @@ function linhasDeDesconto({ config, contratos, estornados, anteriores, j }) {
   }).filter(Boolean);
 }
 
+// O mês reaberto cuja venda já foi descontada num mês seguinte, também fechado:
+// a venda sai da conta daqui (está cancelada ou desfeita), e o desconto congelado
+// lá continua. Sem devolver a linha, a pessoa perderia o valor duas vezes.
+// `posteriores` são os documentos dos meses fechados depois deste.
+export function mesesFechadosDepois(mes, agora = new Date()) {
+  const meses = [];
+  for (let m = addMonthsToKey(mes, 1); m < monthKeyOf(agora); m = addMonthsToKey(m, 1)) meses.push(m);
+  return meses;
+}
+function linhasJaDescontadas({ posteriores, vendas, mes }) {
+  const tem = new Set(vendas.map((l) => l.chave));
+  return (posteriores || []).filter((p) => p.status === 'fechado' && p.mes > mes).flatMap((p) => (p.descontos || [])
+    .filter((d) => d.mesDaVenda === mes && d.valor > 0)
+    .map((d) => ({
+      chave: d.tipo === 'estorno' ? `titulo:${d.tituloId}` : `contrato:${d.contratoId}`,
+      contratoId: d.contratoId || null, leadId: d.leadId || null, cliente: d.cliente || null, plano: d.plano || null,
+      tipoVenda: null, parcela: d.parcela || null, base: null, quando: d.quando, valor: d.valor, userId: p.userId,
+      regras: [{ nome: `Já descontada em ${monthText(p.mes, { capitalized: false })}`, valor: d.valor }],
+    })))
+    .filter((l) => !tem.has(l.chave) && tem.add(l.chave));
+}
+
 // `planos` dá o nome da meta de Vendas de um contrato na linha por meta, e
 // `nomes` ({ userId: nome }) desempata o centavo do prêmio da equipe.
-export function calcularComissoes({ regras, config, contratos, titulos = [], estornados = [], medidas = [], anteriores = [], mes, agora = new Date(), planos = [], nomes = {} }) {
+export function calcularComissoes({ regras, config, contratos, titulos = [], estornados = [], medidas = [], anteriores = [], posteriores = [], mes, agora = new Date(), planos = [], nomes = {} }) {
   const j = janelaDoMes(mes, agora);
   const lista = regras || [];
   const porPessoa = new Map();
@@ -388,11 +417,14 @@ export function calcularComissoes({ regras, config, contratos, titulos = [], est
   };
   if (!j.futuro) {
     const porId = new Map((contratos || []).map((c) => [c.id, c]));
-    linhasPorVenda({ regras: lista, config, contratos, titulos, j }).forEach((l) => {
-      const p = daPessoa(porId.get(l.contratoId).consultantId);
+    const daVenda = (userId, l) => {
+      const p = daPessoa(userId);
       p.vendas.push(l);
       p.porVenda += l.valor;
-    });
+    };
+    const vendas = linhasPorVenda({ regras: lista, config, contratos, titulos, j });
+    vendas.forEach((l) => daVenda(porId.get(l.contratoId).consultantId, l));
+    linhasJaDescontadas({ posteriores, vendas, mes: j.mes }).forEach(({ userId, ...l }) => daVenda(userId, l));
     linhasPorMeta({ regras: lista, medidas, config, planos }).forEach((l) => {
       const p = daPessoa(l.userId);
       p.metas.push(l);
