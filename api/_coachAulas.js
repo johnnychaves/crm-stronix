@@ -20,7 +20,7 @@ import { pessoaDaEquipe, quemDe } from './_coachMetaDados.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { avisoDePrazo, situacaoParaMarcar } from '../src/lib/agenda/aluno.js';
 import { quemSobe } from '../src/lib/agenda/fila.js';
-import { saldoDeReposicao } from '../src/lib/agenda/reposicao.js';
+import { ehDoFixo, saldoDeReposicao } from '../src/lib/agenda/reposicao.js';
 import { aulaFutura, segundaDe } from '../src/lib/agenda/semana.js';
 import { cancelarNoLido, marcarNoLido, valendo } from '../src/lib/agenda/reservas.js';
 import { FRASES_DA_AGENDA } from '../src/lib/agenda/errosDaAgenda.js';
@@ -265,6 +265,8 @@ async function reagendar(ctx) {
   const s = situacaoNoDestino({ semNova, nova, antiga: aula, leadId: aluno.id, noPrazo });
   if (!s.pode) return refusal(409, s.motivo.replaceAll('-', '_'), s.texto);
 
+  // Trocou de lugar na mesma semana: a aula nova continua sendo a do horário fixo.
+  const doFixo = s.marca.canceladaComo === 'reagendada' && ehDoFixo(aula.reservas.find((r) => valendo(r, aluno.id)));
   const { promover, falhou } = await promoverNa({ tenantId, sem, aula, sai: aluno.id });
   const gradeNova = semNova.grades.find((g) => g.id === nova.gradeId) ?? null;
   const subiu = await gravarNasAulas({
@@ -272,7 +274,7 @@ async function reagendar(ctx) {
     mudar: ([lidoAntigo, lidoNovo]) => {
       const entrou = marcarNoLido(lidoNovo, {
         aluno: { leadId: aluno.id, nome: String(aluno.name ?? '').trim() || null }, contractId: s.contrato?.id ?? null, agora, porUid: porId,
-        origem: s.origem ?? 'checkin', creditoUsado: s.creditoUsado ?? null, fora: foraDaAula(nova), marca: { via: 'coach', reagendadaDe: aula.chave },
+        origem: s.origem ?? 'checkin', creditoUsado: s.creditoUsado ?? null, fora: foraDaAula(nova), marca: { via: 'coach', reagendadaDe: aula.chave, ...(doFixo ? { doFixo: true } : {}) },
       });
       const saiu = cancelarNoLido(lidoAntigo, {
         leadId: aluno.id, noPrazo, agora, porUid: porId, promover, fora: foraDaAula(aula), prazos,

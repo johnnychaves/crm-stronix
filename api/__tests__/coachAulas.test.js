@@ -21,6 +21,8 @@ const { handleCoach } = await import('../_coach.js');
 const { generateCoachKey } = await import('../_coachKey.js');
 const { esquecerContratos } = await import('../_coachAgendaDados.js');
 
+const { creditoNascido } = await import('../../src/lib/agenda/reposicao.js');
+
 const ACAD = 'acad';
 const A = (nome, id) => `artifacts/${ACAD}/public/data/${nome}/${id}`;
 const { key: CHAVE, keyHash } = generateCoachKey();
@@ -175,6 +177,20 @@ describe('coach-semana-reagendar', () => {
     expect(linhas()).toEqual(['Aula reagendada: de quarta, 30/12 às 08:00 para sexta, 01/01 às 09:00, Pilates.']);
     // Continua com as duas da semana: a quarta não abre uma terceira.
     expect((await chamar('marcar', { chave: QUA8, leadId: 'ana' })).status).toBe(409);
+  });
+  // Regressão (code review de 27/12/2026): a aula do fixo reagendada virava avulsa, e
+  // cancelar depois não dava o crédito do horário fixo.
+  it('a aula do fixo reagendada na semana continua dando o crédito do fixo', async () => {
+    await chamar('reagendar', { chave: QUA8, para: SEX9, leadId: 'ana' });
+    expect(reservaDe(SEX9, 'ana').doFixo).toBe(true);
+    expect((await chamar('cancelar', { chave: SEX9, leadId: 'ana' }, DONO)).status).toBe(200);
+    expect(creditoNascido(reservaDe(SEX9, 'ana'))).toBe('fixo');
+    expect(creditoNascido(reservaDe(QUA8, 'ana'))).toBeNull();
+  });
+  it('a aula avulsa reagendada não vira do fixo', async () => {
+    aulaGravada(QUA8, [reserva('bia')]);
+    expect((await chamar('reagendar', { chave: QUA8, para: SEX9, leadId: 'bia' })).status).toBe(200);
+    expect(reservaDe(SEX9, 'bia').doFixo).toBeUndefined();
   });
   it('o destino lotado não tira o aluno da aula antiga', async () => {
     aulaGravada(SEX9, [reserva('bia'), reserva('caio')]);
