@@ -341,6 +341,7 @@ Aprovado pelo Johnny em 23/12/2026 (mesma página da Meta do professor): renova�
 - **O que o time fez** sai das interações com `timeSemana` (a segunda-feira), gravado pelo `doTime` nos contatos da coordenação e nos do professor feitos pelo Coach. Igualdade num campo só, sem índice. O contato de antes desta entrega e o registrado pela Meta do professor daqui não aparecem.
 - Na ficha: "Quer cancelar" em Mais ações (`QuerCancelarModal`; quem só dá aula marca pelo Registrar contato da Meta) e a pílula ao lado do estado. No sino, o "Querem cancelar" junta o lead e o faltoso (`juntarPedidos`).
 - As avaliações físicas da coordenação são só do Coach e não gravam na ficha daqui.
+- **A Linha do tempo do aluno no Coach** (Johnny, 27/12/2026) mostra o que a equipe registrou na ficha: o `coach-coordenacao-aluno` devolve `registros` (`registrosDoAluno`, em `api/_registrosDoAluno.js`, lista fechada `{ id, em, tipo, por, texto }`, dos 150 mais novos; `cortado` diz quando há mais). Entram anotação, ligação, WhatsApp, agendamento, contato do professor e da coordenação, troca de responsável, fase com observação e contrato. Nunca saem o Financeiro, o valor do contrato, o que o aluno escreveu, a mensagem automática nem a da IA. Quem pode ver o Coach decide: quem abre a ficha do aluno lá. O `contatos` fica até a web nova do Coach estar no ar.
 - Testes: `api/__tests__/coordenacao.test.js`, `coordenacao.test.js` e `querCancelar.behavior.test.js`.
 
 ## Risco de abandono
