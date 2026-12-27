@@ -35,6 +35,7 @@ vi.mock('../../hooks/useTitulosEstornadosDoMes.js', () => ({ useTitulosEstornado
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => AGORA }));
 // O fechamento tem teste próprio (comissoesFechamento.behavior.test.js): aqui o mês está aberto.
 vi.mock('../../hooks/useFechamentoDoMes.js', () => ({ useFechamentoDoMes: () => ({ fechamento: null, pessoas: [], carregado: true }) }));
+vi.mock('../../hooks/useContasPagar.js', () => ({ useContasDaComissao: () => ({ contas: null, erro: false }) }));
 vi.mock('../../hooks/usePessoasFechadas.js', () => ({ usePessoasFechadas: () => [] }));
 const { ComissoesSection } = await import('../../views/settings/comissoes/ComissoesSection.jsx');
 

@@ -31,6 +31,9 @@ export const useContasDoMes = ({ db, mes, active = true }) => useAoVivo(db, doMe
 export const useContasAbertas = ({ db, active = true }) => useAoVivo(db, [['status', '==', STATUS_CONTA.ABERTO]], active);
 export const useContasPagasNoDia = ({ db, dia, active = true }) => useAoVivo(db, dia ? [['pagamento.data', '==', dia]] : null, active);
 export const useContasPagasNoMes = ({ db, mes, active = true }) => useAoVivo(db, doMes('pagamento.data', mes), active);
+// As contas que o fechamento das comissões de um mês criou, pelo começo do id: a
+// competência pode ser mudada na conta, o id não.
+export const useContasDaComissao = ({ db, mes, active = true }) => useAoVivo(db, mes ? [['__name__', '>=', `com-${mes}-`], ['__name__', '<', `com-${mes}.`]] : null, active);
 
 const TODOS = [];
 export function useFornecedores({ db, active = true }) {

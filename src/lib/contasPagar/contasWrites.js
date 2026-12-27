@@ -10,6 +10,7 @@ import {
   camposDaConta, estaAberta, estaPaga, LIMITES_DA_CONTA, mesDoDia, pagamentoDoValor, parcelasDaConta, problemaDaConta,
   problemaDoPagamento, STATUS_CONTA,
 } from './contas.js';
+import { ehDaComissao } from './comissao.js';
 import { acharFornecedor, camposDoFornecedor } from './fornecedores.js';
 import { camposDoModelo, contaDoModelo, idDaRecorrente, mesesParaCriar } from './recorrentes.js';
 
@@ -106,7 +107,9 @@ export async function editarConta({ db, appUser, conta, rascunho: escrito, forne
   await runTransaction(db, async (tx) => {
     const [{ ref, agora }] = await relerContas(tx, db, [conta], estaAberta);
     // Com a lista por ler, o fornecedor só continua ligado se o nome é o mesmo.
-    const rascunho = fornecedores
+    // Mudar o dia de uma comissão não faz da pessoa da equipe um fornecedor.
+    const mesmaPessoa = ehDaComissao(agora) && escrito.fornecedorNome === (agora.fornecedorNome || '');
+    const rascunho = fornecedores && !mesmaPessoa
       ? comFornecedor({ db, appUser, rascunho: escrito, fornecedores, gravar: (r, dados) => tx.set(r, dados) })
       : { ...escrito, fornecedorId: escrito.fornecedorNome === (agora.fornecedorNome || '') ? agora.fornecedorId || null : null };
     tx.update(ref, { ...camposDaConta(rascunho), valorEstimado: agora.valorEstimado === true && escrito.estimado === true, atualizadoEm: serverTimestamp(), atualizadoPorId: appUser?.id ?? null });

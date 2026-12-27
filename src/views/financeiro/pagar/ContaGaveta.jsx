@@ -8,6 +8,7 @@ import { Campo } from '../../../components/financeiro/receberPartes.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { plural, diaValido } from '../../../lib/financeiro/telaFinanceiro.js';
+import { ehDaComissao } from '../../../lib/contasPagar/comissao.js';
 import { LIMITES_DA_CONTA, contaVazia, mesDoDia, mesPorExtenso, problemaDaConta, rascunhoDaConta, resumoDaConta, rotuloDaParcela } from '../../../lib/contasPagar/contas.js';
 import { mesMais, problemaDoModelo, rascunhoDoModelo, valeAPartirDe } from '../../../lib/contasPagar/recorrentes.js';
 import { editarConta, lancarConta } from '../../../lib/contasPagar/contasWrites.js';
@@ -45,6 +46,7 @@ function textoDoAlto(conta, modelo) {
   const parcela = rotuloDaParcela(conta);
   if (parcela) return `Parcela ${parcela}. As outras parcelas não mudam.`;
   if (conta.recorrenciaId) return 'Só a conta deste mês muda. Para mudar as próximas, abra Cadastros.';
+  if (ehDaComissao(conta)) return 'Veio do fechamento das comissões. Mudar aqui não muda o extrato da pessoa.';
   return 'Só a conta em aberto pode ser editada.';
 }
 const rascunhoInicial = ({ conta, modelo, vencimento, repete }) => {

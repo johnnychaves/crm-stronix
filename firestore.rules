@@ -1084,7 +1084,8 @@ service cloud.firestore {
     // do gestor de fábrica: ver, lançar e editar, pagar, e cancelar ou desfazer o
     // pagamento. A conta nasce em aberto e só muda por esses caminhos; ninguém
     // apaga. A que nasce de um modelo de todo mês tem o id do modelo e do mês, para
-    // nunca nascer duas vezes, e é a única que pode ter valor estimado. Os
+    // nunca nascer duas vezes, e é a única que pode ter valor estimado. A que vem
+    // do fechamento das comissões tem o id do mês, da pessoa e da volta. Os
     // anexos nascem vazios: o arquivo sobe com a conta já lançada, um por vez.
     match /artifacts/{appId}/public/data/stronix_contas_pagar/{contaId} {
       function daAcademia() {
@@ -1160,8 +1161,11 @@ service cloud.firestore {
       function origemOk(d) {
         return d.origem == 'manual'
           ? d.recorrenciaId == null && d.valorEstimado == false
-          : (d.origem == 'recorrencia' && texto(d.recorrenciaId, 40) && d.valorEstimado is bool && d.parcela == null
-            && contaId == 'rec-' + d.recorrenciaId + '-' + d.vencimento[0:7]);
+          : d.origem == 'comissao'
+            ? d.recorrenciaId == null && d.valorEstimado == false && d.parcela == null
+              && contaId.matches('com-' + d.competencia + '-.+-[0-9]+')
+            : (d.origem == 'recorrencia' && texto(d.recorrenciaId, 40) && d.valorEstimado is bool && d.parcela == null
+              && contaId == 'rec-' + d.recorrenciaId + '-' + d.vencimento[0:7]);
       }
       // O pagamento desfeito vai inteiro para o fim de `estornos`, com o motivo.
       function pagamentoDesfeito() {
