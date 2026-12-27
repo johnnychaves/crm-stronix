@@ -150,7 +150,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a ficha é a de antes.
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
-  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita, financeiro, dores, cadastro } = useGeneralConfig();
+  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita, financeiro } = useGeneralConfig();
   // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js):
   // valem para todas as academias (Johnny, 10/12/2026). Com algum horário
   // cadastrado, o Agendar aberto lê ao vivo os agendamentos dos próximos dias
@@ -1968,11 +1968,6 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
               lead={lead}
               db={db}
               request={cadastroRequest}
-              gestao={freepassOn}
-              obrigatorio={cadastro ? {
-                config: cadastro, quem: isClient ? 'cliente' : 'lead', hoje: hojeDia,
-                catalogos: { origem: sources, objetivo: dores, modalidade: modalities, professor: professores },
-              } : null}
               onSave={handleCadastroSave}
             />
           </TabsContent>

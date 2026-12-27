@@ -18,8 +18,6 @@ import { isExpiredFunnel } from './expiredFunnel.js';
 import { isUpgradeFunnel } from './upgradeFunnel.js';
 import { birthMonthDayOf } from './aniversario.js';
 
-const CHAVES_DO_ENDERECO = ['cep', 'street', 'number', 'complement', 'neighborhood', 'city', 'state'];
-
 // `form` tem o formato do estado do Novo lead: nascimento como o texto do
 // <input type="date">, e o responsável em guardianName, guardianPhone e
 // guardianRelation. Campo que não veio ganha o valor vazio do Novo lead.
@@ -31,7 +29,6 @@ export function buildNewLeadDoc(form = {}, { owner = null, referrer = null } = {
     birthDate = '', cpf = '', email = '', sexo = '', dor = '', modalidade = '',
     isMinor = false, guardianName = '', guardianPhone = '', guardianRelation = '', guardianLeadId = '',
   } = form;
-  const endereco = Object.fromEntries(CHAVES_DO_ENDERECO.map((k) => [k, String(form[k] ?? '').trim()]));
   return {
     name: String(name).trim(),
     whatsapp,
@@ -46,11 +43,6 @@ export function buildNewLeadDoc(form = {}, { owner = null, referrer = null } = {
     sexo: sexo || null,
     dor: (dor || '').trim() || null,
     modalidade: modalidade || null,
-    // Só com o Cadastro obrigatório da Gestão: sem resposta, o documento é o de
-    // sempre, igual ao que o Stronizap grava.
-    ...(form.melhorHorario ? { melhorHorario: form.melhorHorario } : {}),
-    ...(Object.values(endereco).some(Boolean) ? { address: endereco } : {}),
-    ...(isMinor && String(form.guardianCpf ?? '').trim() ? { guardianCpf: String(form.guardianCpf).trim() } : {}),
     // Vínculo de indicação no PRÓPRIO doc: a feature funciona mesmo se o
     // batch de eventos (commitReferralLink) falhar depois.
     referredById: referrer ? referrer.id : null,

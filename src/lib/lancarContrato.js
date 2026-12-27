@@ -17,12 +17,12 @@ const cents = (x) => Math.round(x * 100) / 100;
 
 // A renovação difere só no passo Início (as opções), não na lista de passos.
 // O "Contrato para assinar" (modelos de contrato, etapa 2) entra no fim, só
-// quando o plano escolhido tem modelo. Os "Dados do aluno" vêm logo depois do
-// plano, só quando falta algum campo do Cadastro obrigatório.
+// quando o plano escolhido tem modelo.
 // No plano com recorrência, a "Cobrança no cartão" toma o lugar das Parcelas.
-export function passosDe({ gestor, assinatura = false, recorrente = false, dados = false } = {}) {
+export function passosDe({ gestor, assinatura = false, recorrente = false } = {}) {
   const dinheiro = recorrente ? 'cobranca' : 'parcelas';
-  return ['plano', dados && 'dados', 'inicio', 'valor', gestor && 'responsavel', dinheiro, assinatura && 'assinatura'].filter(Boolean);
+  const base = gestor ? ['plano', 'inicio', 'valor', 'responsavel', dinheiro] : ['plano', 'inicio', 'valor', dinheiro];
+  return assinatura ? [...base, 'assinatura'] : base;
 }
 
 // Os mesmos três do modal de hoje: só planos ativos, contados nos contratos já gravados.

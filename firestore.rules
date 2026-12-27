@@ -1432,9 +1432,6 @@ service cloud.firestore {
         || (id == 'contasPagar' && pode(appId, ['pagar.categorias']))
         || (id == 'carreira' && pode(appId, ['carreira.equipe']))
         || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']))
-        // Cadastro obrigatório: o que a equipe precisa preencher no lead e no
-        // cliente (src/lib/cadastroObrigatorio.js).
-        || (id == 'cadastro' && pode(appId, ['cfg.crm']))
         // O Clube de recompensas: quem cuida dele muda os pontos, o Pix e os
         // prazos, mas ligar e desligar é só do gestor (o isAdmin, acima).
         || (id == 'clube' && resource != null && request.resource != null && pode(appId, ['clube.montar'])

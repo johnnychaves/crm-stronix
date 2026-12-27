@@ -7,6 +7,9 @@
 // recusado, e quem já está cadastrado continua como está: a ficha diz o que
 // falta. Não há chave geral (Johnny, 27/12/2026): quem decide é a marca de cada
 // campo, e o campo em que ninguém mexeu vale o que o cadastro sempre pediu.
+//
+// Por enquanto só a página de Configurações usa este arquivo. O Novo lead, a
+// matrícula e a ficha passam a ler as marcas na entrega seguinte.
 import { isCepComplete, isValidCpf } from './brazilLookups.js';
 import { hasPhone } from './guardian.js';
 

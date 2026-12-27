@@ -29,9 +29,6 @@ import { PassoLinha } from '../components/lancar/PassoLinha.jsx';
 import { PassoParcelas } from '../components/lancar/PassoParcelas.jsx';
 import { PassoCobranca } from '../components/lancar/PassoCobranca.jsx';
 import { PassoAssinatura } from '../components/lancar/PassoAssinatura.jsx';
-import { CamposObrigatorios } from '../components/cadastro/CamposObrigatorios.jsx';
-import { problemaDasPerguntas } from '../lib/cadastroObrigatorio.js';
-import { passoDosDados, patchDosDados, previaComDados } from '../lib/dadosDaMatricula.js';
 import { chamarAssinatura, usePreviaDaAssinatura } from '../hooks/useAssinatura.js';
 import {
   canaisPadrao, faltaDoPassoAssinatura, pedidosDoPasso, regraDeAssinatura, resumoDoPassoAssinatura, textoDoEnvio,
@@ -42,8 +39,7 @@ import { PassoValor } from '../components/lancar/PassoValor.jsx';
 import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 
 // A gaveta de lançar contrato (matrícula e renovação), do Stronix 2.0: abre pela
-// direita, em passos, no desenho do Novo lead: Plano, Dados do aluno (só com o que falta do
-// Cadastro obrigatório), Início, Valor, Responsável (só do
+// direita, em passos, no desenho do Novo lead: Plano, Início, Valor, Responsável (só do
 // gestor) e Parcelas. Quem a abre é o LancarContrato (src/modals/LancarContrato.jsx), que
 // escolhe entre ela e o ContractModal pelo módulo.
 //
@@ -51,8 +47,8 @@ import { ResumoRodape } from '../components/lancar/ResumoRodape.jsx';
 // no chamador: `lead`, `appUser`, `mode` ('matricula' ou 'renovacao'),
 // `currentContract`, `renewedFromId`, `onClose`, `db`, `usersList` e `onDone({ stale })`.
 // Plano e contratos vêm de useGeneralConfig.
-const TITULOS = { plano: 'Plano', dados: 'Dados do aluno', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas', cobranca: 'Cobrança no cartão', assinatura: 'Contrato para assinar' };
-const DICAS = { plano: 'Busque o plano do contrato.', dados: 'O que ainda falta no cadastro. Fica salvo na ficha.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.', cobranca: 'O aluno cadastra o cartão pelo celular dele. Ninguém digita o número aqui.', assinatura: 'O aluno recebe o link e assina pelo celular.' };
+const TITULOS = { plano: 'Plano', inicio: 'Início', valor: 'Valor e desconto', responsavel: 'Responsável pela venda', parcelas: 'Parcelas', cobranca: 'Cobrança no cartão', assinatura: 'Contrato para assinar' };
+const DICAS = { plano: 'Busque o plano do contrato.', inicio: 'Quando o contrato começa a valer.', valor: 'Confira o valor e, se foi combinado, dê um desconto.', responsavel: 'A venda conta na meta de quem é responsável. O lead não muda de dono.', parcelas: 'Divida o valor em títulos. O recebimento é a tela seguinte.', cobranca: 'O aluno cadastra o cartão pelo celular dele. Ninguém digita o número aqui.', assinatura: 'O aluno recebe o link e assina pelo celular.' };
 const FRASE_CURTA_INICIO = 'Veja o aviso da vigência.'; // a do confirmBlockOf
 const DATAS_VAZIAS = { chave: '', datas: {} };
 
@@ -64,7 +60,6 @@ const DATAS_VAZIAS = { chave: '', datas: {} };
 // plano (o `tirados` do ContractModal).
 const ESTADO_INICIAL = {
   planoId: '',
-  dados: {}, // o respondido no passo Dados do aluno, por cima do cadastro gravado
   inicioModo: null, // null = o padrão (emendar, se houver o que emendar; senão hoje)
   inicioData: null, // null = o padrão do campo "Outra data"
   descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null, adicionais: {},
@@ -92,7 +87,7 @@ function LancarContratoGaveta({
   usersList = [], onClose, onDone,
 }) {
   const toast = useToast();
-  const { planos: livePlanos, contratos: liveContratos, modalities, adicionais: catalogo, cadastro, professores, sources, dores } = useGeneralConfig();
+  const { planos: livePlanos, contratos: liveContratos, modalities, adicionais: catalogo } = useGeneralConfig();
   // O que vem de fora, congelado ao gravar, como no ContractModal: a escrita local chega às
   // listas antes do servidor confirmar, e o lead e os contratos de fora já mostrariam o
   // contrato novo (e "Este contrato já foi renovado") ao lado do "Gravando…". Se a gravação
@@ -108,7 +103,7 @@ function LancarContratoGaveta({
   const gestor = can(appUser, ACTIONS.CONTRATO_RESPONSAVEL); // quem escolhe o responsável pela venda
   const [est, setEst] = useState(ESTADO_INICIAL);
   const set = (patch) => setEst((e) => ({ ...e, ...patch }));
-  const [passoAberto, setAberto] = useState('plano');
+  const [aberto, setAberto] = useState('plano');
   const [feitos, setFeitos] = useState({});
   const [askDiscard, setAskDiscard] = useState(false);
 
@@ -124,14 +119,9 @@ function LancarContratoGaveta({
   const recorrente = Boolean(regraRec);
   // O contrato para assinar: o passo existe quando o plano tem modelo.
   const temModelo = Boolean(regraDeAssinatura(plano).modeloId);
-  const hojeIso = toDateInputValue(new Date());
-  // O que falta do Cadastro obrigatório, com o que já foi respondido aqui.
-  const dados = passoDosDados({ config: cadastro, lead, plano, modalities, professores, sources, dores, respostas: est.dados, hoje: hojeIso });
-  const passos = passosDe({ gestor, assinatura: temModelo, recorrente, dados: dados.ids.length > 0 }); // o `responsavel` só existe para o gestor
+  const passos = passosDe({ gestor, assinatura: temModelo, recorrente }); // o `responsavel` só existe para o gestor
   const ultimoPasso = passos[passos.length - 1];
-  // O passo aberto pode sumir (alguém completou o cadastro em outra aba): vale o próximo por fazer.
-  const aberto = passoAberto === null || passos.includes(passoAberto) ? passoAberto : passos.find((p) => !feitos[p]) ?? null;
-  const previa = previaComDados(usePreviaDaAssinatura({ leadId: lead?.id, planoId: plano?.id, ativo: temModelo }), dados.ids, dados.form);
+  const previa = usePreviaDaAssinatura({ leadId: lead?.id, planoId: plano?.id, ativo: temModelo });
   const canaisAssin = est.assinatura.canais ?? canaisPadrao(previa);
   const mandarAssin = temModelo && est.assinatura.mandar;
   const mudarAssinatura = (patch) => setEst((e) => ({ ...e, assinatura: { ...e.assinatura, ...patch } }));
@@ -161,8 +151,6 @@ function LancarContratoGaveta({
   const escolherPlano = (planoId) => {
     if (planoId === est.planoId) return;
     const novo = ativos.find((p) => p.id === planoId) || null;
-    // A modalidade e o professor seguem o plano: o passo dos dados se confere de novo.
-    setFeitos((f) => ({ ...f, dados: false }));
     setEst((e) => limpaDatas({
       ...e, planoId, descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null,
       assinatura: { ...e.assinatura, canais: null },
@@ -220,11 +208,10 @@ function LancarContratoGaveta({
     pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
     payDesligado: recorrente && !payLigado(appUser),
   };
-  const faltaDe = (passo) => {
-    if (passo === 'dados') return problemaDasPerguntas(cadastro, 'cliente', dados.ids, dados.form, hojeIso)?.problema || null;
-    if (passo === 'assinatura') return faltaDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados, hoje: hojeIso });
-    return faltaParaContinuar({ passo, estado: estadoFalta });
-  };
+  const hojeIso = toDateInputValue(agora);
+  const faltaDe = (passo) => (passo === 'assinatura'
+    ? faltaDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados, hoje: hojeIso })
+    : faltaParaContinuar({ passo, estado: estadoFalta }));
   const falta = aberto ? faltaDe(aberto) : null;
   // O que impede de gravar, em qualquer passo (a pessoa pode ter voltado e deixado algo errado).
   const problemaParaGravar = passos.map(faltaDe).find(Boolean) || null;
@@ -239,7 +226,6 @@ function LancarContratoGaveta({
   };
   const resumoDe = (id) => {
     if (id === 'plano') return [plano?.name, ...valores.linhas.map((l) => l.nome)].join(' + ');
-    if (id === 'dados') return 'Completos';
     if (id === 'inicio') return fmtDate(inicio.startsAt);
     if (id === 'assinatura') return resumoDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados });
     if (id === 'parcelas' || id === 'cobranca') return resumoDasParcelas({ jeito, parcelas: parc.parcelas });
@@ -263,7 +249,7 @@ function LancarContratoGaveta({
   // ---- fechar: com plano escolhido pede confirmação ----
   const lastFocus = useRef(null);
   // Qualquer coisa escolhida conta: plano, desconto, adicional, parcelas ou responsável.
-  const dirty = Boolean(est.planoId || Object.keys(est.dados).length || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto || est.responsavelId);
+  const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto || est.responsavelId);
   const dismissDiscard = () => {
     setAskDiscard(false);
     // O foco volta para onde estava, senão ele se perde com o aviso que some.
@@ -344,7 +330,6 @@ function LancarContratoGaveta({
       titulos,
       responsavel: venda.responsavel,
       troca: venda.troca,
-      leadExtra: patchDosDados({ config: cadastro, lead, ids: dados.ids, form: dados.form, professores, modalidadeDoPlano: dados.modalidadeDoPlano }),
     }).then((gravado) => { void mandarDepois(gravado); return gravado; }), {
       receber,
       pedirCartao: recorrente,
@@ -369,7 +354,7 @@ function LancarContratoGaveta({
   const headerSub = isRenewal && lead?.currentContractId
     ? `Contrato atual: ${lead?.currentPlanName || 'Contrato'}${inicio.refEnd ? `, ${inicio.refDaysLeft != null && inicio.refDaysLeft < 0 ? 'venceu' : 'vence'} em ${fmtDate(inicio.refEnd)}` : ''}`
     : null;
-  const textoRodape = g.enviando ? 'Gravando…' : bloqueio || (aberto === ultimoPasso ? problemaParaGravar || 'Pronto para lançar.' : 'Continue para o próximo passo.');
+  const textoRodape = g.enviando ? 'Gravando…' : bloqueio || (aberto === ultimoPasso ? 'Pronto para lançar.' : 'Continue para o próximo passo.');
   // O que o leitor de tela ouve: a faixa do Início e, se for outra frase, o rodapé. Uma região só.
   // O aviso da ordem das datas tem a região viva dele, no passo: não repete aqui.
   const ordemJaDita = aberto === 'parcelas' && parc.problema === PROBLEMA_ORDEM;
@@ -464,15 +449,6 @@ function LancarContratoGaveta({
                       )}
                     />
                   )}
-                  {id === 'dados' && (
-                    <CamposObrigatorios
-                      ids={dados.ids}
-                      form={dados.form}
-                      onChange={(patch) => setEst((e) => ({ ...e, dados: { ...e.dados, ...patch } }))}
-                      hoje={hojeIso}
-                      catalogos={dados.catalogos}
-                    />
-                  )}
                   {id === 'inicio' && (
                     <PassoInicio
                       inicio={inicio}
@@ -550,7 +526,7 @@ function LancarContratoGaveta({
             porMes={valorPorMes({ total, meses: valores.meses })}
             semPlano={!plano}
             texto={textoRodape}
-            tom={bloqueio || (aberto === ultimoPasso && problemaParaGravar) ? 'falta' : 'ok'}
+            tom={bloqueio ? 'falta' : 'ok'}
             erro={g.erroEm !== null && g.erroEm === formKey ? 'Não foi possível salvar. Tente novamente.' : ''}
           />
         </div>

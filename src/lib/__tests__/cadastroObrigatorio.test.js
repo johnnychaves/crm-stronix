@@ -53,7 +53,9 @@ describe('a configuração', () => {
 
   it('toda chave existe no formulário do cadastro', () => {
     const form = readClientRegistration({});
-    for (const c of CAMPOS_DO_CADASTRO) expect(form, c.id).toHaveProperty(c.chave);
+    // O melhor horário e os dias por semana entram no formulário com a ficha.
+    const depois = ['horario', 'dias'];
+    for (const c of CAMPOS_DO_CADASTRO.filter((x) => !depois.includes(x.id))) expect(form, c.id).toHaveProperty(c.chave);
   });
 });
 
