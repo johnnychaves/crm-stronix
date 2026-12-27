@@ -5,7 +5,7 @@
 // src/lib/crm/ (metricsOf); aqui é só estado, carga e orquestração, no molde
 // do DashboardOperacionalView.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { TooltipProvider } from '../../components/ui/tooltip.jsx';
 import { useCrmSources } from '../../hooks/useCrmSources.js';
@@ -20,6 +20,8 @@ import { CrmToolbar } from './CrmToolbar.jsx';
 import { CrmDashboard } from './CrmDashboard.jsx';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { isSeller } from '../../lib/acesso.js';
+import { nomeDoMotivoDe } from '../../lib/motivos.js';
+import { CascaDaGestao } from '../../components/layout/cascaDaGestao.js';
 
 // Aviso sob a barra, quando algum mês não carregou (mesmo do Operacional).
 function Notice({ children }) {
@@ -37,6 +39,7 @@ function Notice({ children }) {
 const NO_SERIES = {};
 
 export function DashboardCrmView({ usersList, liveLeads, interactions, db, listenersActive = true, funnels, statuses }) {
+  const nomeDoMotivo = nomeDoMotivoDe(useContext(CascaDaGestao));
   // Relógio da tela: vira o minuto (mês em andamento, pró-rata, carteira de agora).
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -67,10 +70,10 @@ export function DashboardCrmView({ usersList, liveLeads, interactions, db, liste
   const sources = useCrmSources({ db, enabled: listenersActive, now, monthKeys, liveInteractions: interactions, liveLeads });
 
   const ctx = useMemo(() => ({
-    now, users, funnels: funnels || [], statuses: statuses || [], liveLeads,
+    now, users, funnels: funnels || [], statuses: statuses || [], liveLeads, nomeDoMotivo,
     leadsById: sources.leadsById,
     months: sources.months
-  }), [now, users, funnels, statuses, liveLeads, sources.leadsById, sources.months]);
+  }), [now, users, funnels, statuses, liveLeads, nomeDoMotivo, sources.leadsById, sources.months]);
 
   const curLoaded = useMemo(() => metricsOf(ctx, { monthKey, userId, funnelId }), [ctx, monthKey, userId, funnelId]);
   const cmpLoaded = useMemo(

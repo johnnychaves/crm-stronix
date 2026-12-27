@@ -23,6 +23,7 @@ import { ComissoesSection } from './comissoes/ComissoesSection.jsx';
 import { FinanceiroSection } from './financeiro/FinanceiroSection.jsx';
 import { FunnelsSection } from './FunnelsSection.jsx';
 import { CatalogsSection } from './CatalogsSection.jsx';
+import { MotivosFixos } from './MotivosFixos.jsx';
 import { ImportClientsSection } from './ImportClientsSection.jsx';
 import { ZapIntegrationSection } from './ZapIntegrationSection.jsx';
 import { ZapLojaSection } from './ZapLojaSection.jsx';
@@ -88,10 +89,12 @@ function SettingsView({
   // apagado assim que a seção o usa, e não tem o que fazer num link.
   const [focus, setFocus] = useState(null);
 
+  // Na Gestão os motivos são fixos (src/lib/motivos.js): não há o que cadastrar.
+  const motivosFixos = temStronix2(appUser?.tenantModules);
   const setup = useMemo(() => buildSetupState({
-    funnels, statuses, sources, modalities, planos, lossReasons,
+    funnels, statuses, sources, modalities, planos, lossReasons, motivosFixos,
     metaWeekdays, slaOverdueDays, usersList,
-  }), [funnels, statuses, sources, modalities, planos, lossReasons, metaWeekdays, slaOverdueDays, usersList]);
+  }), [funnels, statuses, sources, modalities, planos, lossReasons, motivosFixos, metaWeekdays, slaOverdueDays, usersList]);
 
   // Atalhos da Visão geral: trocam a seção e, quando dá, apontam o item citado.
   const goTo = useCallback((next, focusId = null) => {
@@ -261,7 +264,8 @@ function SettingsView({
             focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads}
           />
         )}
-        {['tags', 'sources', 'loss', 'dores'].includes(secao) && (
+        {secao === 'loss' && motivosFixos && <MotivosFixos />}
+        {['tags', 'sources', 'loss', 'dores'].includes(secao) && !(secao === 'loss' && motivosFixos) && (
           <CatalogsSection
             // A key faz cada catálogo começar sem a linha de criação de outro.
             key={secao} only={secao}

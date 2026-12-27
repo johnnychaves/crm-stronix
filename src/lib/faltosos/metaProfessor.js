@@ -21,7 +21,7 @@ export const RESULTADOS = Object.freeze([
 // Johnny). O faltoso é para trazer de volta; o em risco, para entender o que
 // mudou. `volta`: em quantos dias o aluno volta para a lista se continuar
 // faltando ou em risco (planoDiario.js); `pedeDia`: volta no dia seguinte ao
-// combinado; `causa` e `motivo`: a lista obrigatória de cada um.
+// combinado; `causa` e `motivo`: o que é obrigatório em cada um.
 export const RESULTADOS_DO_COACH = Object.freeze({
   falta: Object.freeze([
     { id: 'marcou_volta', label: 'Marcou a volta', pedeDia: true },
@@ -38,12 +38,10 @@ export const RESULTADOS_DO_COACH = Object.freeze({
     { id: 'quer_cancelar', label: 'Quer cancelar', pedeMotivo: true },
   ]),
 });
-export const CAUSAS_DO_RISCO = Object.freeze({
-  rotina: 'Rotina corrida', treino_puxado: 'Treino longo ou puxado', enjoou: 'Enjoou do treino', dor: 'Dor ou lesão', viagem: 'Viagem ou fase', outro: 'Outro',
-});
-export const MOTIVOS_DE_CANCELAR = Object.freeze({
-  financeiro: 'Financeiro', tempo: 'Falta de tempo', longe: 'Ficou longe', insatisfacao: 'Insatisfação', saude: 'Saúde ou lesão', outra_academia: 'Outra academia', outro: 'Outro',
-});
+// Quando houve conversa, o contato pergunta o motivo da lista única
+// (motivos.js): por que parou de vir ou, no "Quer cancelar", por que quer sair.
+export const momentoDoContato = (resultado) => (!resultado || resultado === 'nao_respondeu'
+  ? null : resultado === 'quer_cancelar' ? 'cancelar' : 'falta');
 
 const TODOS_OS_RESULTADOS = [...RESULTADOS, ...RESULTADOS_DO_COACH.falta, ...RESULTADOS_DO_COACH.risco];
 export const resultadoTexto = (id) => TODOS_OS_RESULTADOS.find((r) => r.id === id)?.label || '';

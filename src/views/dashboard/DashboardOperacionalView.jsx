@@ -20,6 +20,8 @@ import { OperacionalToolbar } from './OperacionalToolbar.jsx';
 import { OperacionalDashboard } from './OperacionalDashboard.jsx';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { isSeller } from '../../lib/acesso.js';
+import { ehGestao } from '../../lib/produto.js';
+import { nomeDoMotivoDe } from '../../lib/motivos.js';
 
 // Padrões fora do componente: um array novo a cada render mudaria os memos.
 const DEFAULT_WEEKDAYS = [1, 2, 3, 4, 5];
@@ -100,11 +102,12 @@ function DashboardOperacionalView({ appUser, usersList, liveLeads, interactions,
   // dela responde, ninguém tem, e a meta aparece como indisponível.
   const historyOwnerOnly = sources.historyScope === 'own' ? (appUser?.id ?? '') : null;
   const historyUnavailable = Boolean(sources.historyFailed);
+  const nomeDoMotivo = nomeDoMotivoDe(ehGestao(appUser?.tenantModules));
   const ctx = useMemo(() => ({
-    now, users, contracts, liveLeads, config, historyOwnerOnly, historyUnavailable,
+    now, users, contracts, liveLeads, config, historyOwnerOnly, historyUnavailable, nomeDoMotivo,
     leadsById: sources.leadsById,
     months: sources.months
-  }), [now, users, contracts, liveLeads, config, historyOwnerOnly, historyUnavailable, sources.leadsById, sources.months]);
+  }), [now, users, contracts, liveLeads, config, historyOwnerOnly, historyUnavailable, nomeDoMotivo, sources.leadsById, sources.months]);
 
   const curLoaded = useMemo(() => metricsOf(ctx, { monthKey, userId }), [ctx, monthKey, userId]);
   const cmpLoaded = useMemo(

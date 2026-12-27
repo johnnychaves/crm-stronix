@@ -8,7 +8,6 @@ import { LancarDoQuadro } from '../../components/pipeline/LancarDoQuadro.jsx';
 import { useKanbanBoard } from '../../hooks/useKanbanBoard.js';
 import { useLatestRef } from '../../hooks/useLatestRef.js';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
-import { CONTRACT_CANCEL_REASONS } from '../../lib/contracts.js';
 import { columnHeadingId, defaultRespFilterFor, isOverdueLead, opcoesId } from '../../lib/kanban.js';
 import { fraseDoQuadro, SAIDAS, vencendoEm30 } from '../../lib/pipelineCartao.js';
 import { ColunaDoQuadro } from './ColunaDoQuadro.jsx';
@@ -21,10 +20,8 @@ import { TrocaFunil } from './TrocaFunil.jsx';
 const mascara = ({ left, right }) =>
   `linear-gradient(90deg,${left ? 'transparent,#000 40px' : '#000,#000'},${right ? '#000 calc(100% - 56px),transparent' : '#000,#000'})`;
 
-const SEM_MOTIVO = [{ name: 'Sem motivo configurado' }];
-
 export function PipelineGestao({
-  leads, interactions, appUser, statuses, usersList, lossReasons, db, funnels, selectedFunnelId, setSelectedFunnelId,
+  leads, interactions, appUser, statuses, usersList, db, funnels, selectedFunnelId, setSelectedFunnelId,
 }) {
   const board = useKanbanBoard({
     leads, interactions, appUser, statuses, usersList, db, funnels, selectedFunnelId, setSelectedFunnelId, perguntaMotivo: true,
@@ -63,10 +60,6 @@ export function PipelineGestao({
     e.preventDefault();
     if (escolha.destino) document.getElementById(columnHeadingId(escolha.destino))?.focus();
   }, [moveFocusRef]);
-
-  const motivos = perdendo?._renewalCard || perdendo?._expiredCard
-    ? CONTRACT_CANCEL_REASONS
-    : (lossReasons?.length ? lossReasons : SEM_MOTIVO).map((r) => r.name);
 
   const colunas = {
     agoraMs: agora.getTime(), interactionIndex, funilDeClientes: isClientFunnelView, etapas, saida, maior,
@@ -200,7 +193,7 @@ export function PipelineGestao({
           key={perdendo.id}
           nome={perdendo.name}
           saida={saida}
-          motivos={motivos}
+          momento={perdendo._renewalCard || perdendo._expiredCard ? 'renovar' : 'lead'}
           onFecha={() => setLossModalLeadId(null)}
           onConfirma={confirmKanbanLoss}
           onCloseAutoFocus={(e) => {

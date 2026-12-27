@@ -2400,7 +2400,7 @@ useEffect(() => {
               {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {/* As mesmas regras (useKanbanBoard), dois desenhos: o da Gestão é o visual novo. */}
-              {activeTab === 'kanban' && gestao && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'kanban' && gestao && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
               {activeTab === 'kanban' && !gestao && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
               {activeTab === 'clientes' && gestao && <ClientesGestao appUser={appUser} usersList={usersList} db={db} />}
               {activeTab === 'clientes' && !gestao && <ClientsView appUser={appUser} usersList={usersList} db={db} />}

@@ -144,15 +144,17 @@ const LINK = 'justify-self-start rounded-md text-[13px] font-semibold text-brand
 // o pop-up nascer curto. Abrir pelo clique leva o foco ao campo. Quem chega com
 // texto (o desfecho foi trocado e voltou) já vê o campo aberto, para nada ser
 // gravado sem estar na tela.
-export function NoteToggle({ placeholder, value, onChange }) {
+// `pede`: a observação virou obrigatória (o motivo "Outro"), então o campo abre
+// sozinho e o rótulo diz o que escrever.
+export function NoteToggle({ placeholder, value, onChange, pede = '' }) {
   const [open, setOpen] = useState(() => (value ? 'kept' : ''));
   const id = useId();
-  if (!open) {
+  if (!open && !pede) {
     return <button type="button" className={LINK} onClick={() => setOpen('clicked')}>+ Adicionar observação</button>;
   }
   return (
     <div>
-      <PopupLabel htmlFor={id}>Observação <span className="font-medium text-muted-foreground">(opcional)</span></PopupLabel>
+      <PopupLabel htmlFor={id}>{pede || <>Observação <span className="font-medium text-muted-foreground">(opcional)</span></>}</PopupLabel>
       <textarea
         id={id}
         autoFocus={open === 'clicked'}

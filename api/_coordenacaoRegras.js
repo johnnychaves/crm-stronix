@@ -4,7 +4,8 @@
 import { diaEmBrasilia, diaValido, diasEntre, somarDias } from '../src/lib/faltosos/dias.js';
 import { COORDENACAO_TYPE } from '../src/lib/leads.js';
 import { isContactInteraction } from '../src/lib/crm/contact.js';
-import { MOTIVOS_DE_CANCELAR, CAUSAS_DO_RISCO, resultadoTexto } from '../src/lib/faltosos/metaProfessor.js';
+import { resultadoTexto } from '../src/lib/faltosos/metaProfessor.js';
+import { motivoTexto } from '../src/lib/motivos.js';
 import {
   AREAS, canalValido, chamarHoje, chaveDoPedido, chaveDoVencimento, contatoDoVencimento, motivoValido, passouDoPrazo,
   pedidoDe, prazoDaConversa, resultadoDaArea, semanaDoTime, situacaoDoPedido, temContratoValendo, vencimentoDe,
@@ -71,7 +72,7 @@ function pessoaNaLista(lead, hojeDia, agora) {
 }
 
 const pedidoPara = (p, situacao, hojeDia) => ({
-  motivo: MOTIVOS_DE_CANCELAR[p.motivo] ?? null, observacao: p.observacao || null, abertoDia: p.abertoDia, prazo: prazoDaConversa(p.abertoDia),
+  motivo: motivoTexto(p.motivo) || null, observacao: p.observacao || null, abertoDia: p.abertoDia, prazo: prazoDaConversa(p.abertoDia),
   passouDoPrazo: passouDoPrazo(p, situacao, hojeDia), origem: p.origem ?? null, por: p.porNome ?? null, tentativas: p.tentativas || 0,
   estado: p.estado, voltaEm: p.voltaEm ?? null, confereEm: p.confereEm ?? null, sumiuDeNovo: p.estado === 'ficou' && situacao === 'conversar',
   gestor: p.gestor ? {
@@ -89,7 +90,7 @@ export function linhaDoTime(i) {
     id: i.id, em: iso(i.createdAt), dia: i.timeDia ?? null, por: texto(i.consultantName, 80) || 'Equipe', professorId: i.actorProfessorId ?? null,
     leadId: i.leadId, nome: texto(i.leadName, 120) || 'Aluno', tarefa, marco: i.marco ?? null, canal: i.canal ?? null, codigo: i.resultado ?? null,
     resultado: (daCoordenacao ? i.resultadoTexto : resultadoTexto(i.resultado)) || null,
-    detalhe: MOTIVOS_DE_CANCELAR[i.motivo] || CAUSAS_DO_RISCO[i.causa] || null, combinado: i.dia ?? null, observacao: i.observacao || null,
+    detalhe: motivoTexto(i.motivo || i.causa) || null, combinado: i.dia ?? null, observacao: i.observacao || null,
   };
 }
 export const montarTime = (linhas) => linhas.map(linhaDoTime).sort((a, b) => String(b.em).localeCompare(String(a.em)));

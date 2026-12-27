@@ -25,10 +25,10 @@ async function comEstadoAtual(db, estado, gravar) {
   });
 }
 
-export function registrarContatoDeFalta(db, { lead, estado, quem, canal, resultado, observacao }) {
+export function registrarContatoDeFalta(db, { lead, estado, quem, canal, resultado, motivo, observacao }) {
   const interacaoRef = doc(col(db, INTERACTIONS_PATH));
   return comEstadoAtual(db, estado, (tx, ref, atual) => {
-    const { interacao, estadoPatch } = montarContato({ lead, estado: atual, quem, canal, resultado, observacao, agora: serverTimestamp() });
+    const { interacao, estadoPatch } = montarContato({ lead, estado: atual, quem, canal, resultado, motivo, observacao, agora: serverTimestamp() });
     tx.set(interacaoRef, interacao);
     tx.update(ref, estadoPatch);
   });

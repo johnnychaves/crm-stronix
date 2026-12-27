@@ -30,6 +30,7 @@ import { useLocation } from 'react-router';
 import { cn } from '../../lib/utils.js';
 import { ACTIONS, can, donoFiltro, isSeller } from '../../lib/acesso.js';
 import { MODULES, hasModule } from '../../lib/modules.js';
+import { nomeDoMotivoDe } from '../../lib/motivos.js';
 import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { useCrmSources } from '../../hooks/useCrmSources.js';
@@ -153,6 +154,7 @@ export function RelatoriosView({
   const planosDaBarra = useMemo(() => emOrdem(planos), [planos]);
   const profsDaBarra = useMemo(() => emOrdem(professores), [professores]);
   const gestao = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  const nomeDoMotivo = nomeDoMotivoDe(gestao);
   // O grupo Financeiro e a parcela em atraso são de quem abre a tela Financeiro.
   const veParcelas = can(appUser, ACTIONS.TELA_FINANCEIRO);
   const secao = relatoriosSection(section, gestao, veParcelas);
@@ -261,17 +263,17 @@ export function RelatoriosView({
 
   const leadsCtx = useMemo(
     () => ({
-      now, users, funnels: funnels || [], sources: sources || [], months: src.months, leadsById: src.leadsById, liveLeads, interactions,
+      now, users, funnels: funnels || [], sources: sources || [], months: src.months, leadsById: src.leadsById, liveLeads, interactions, nomeDoMotivo,
     }),
-    [now, users, funnels, sources, src.months, src.leadsById, liveLeads, interactions]
+    [now, users, funnels, sources, src.months, src.leadsById, liveLeads, interactions, nomeDoMotivo]
   );
   const contratosCtx = useMemo(
     () => ({
-      now, users, planos: planos || [], professores: professores || [], graceDays: renewalGraceDays, contracts, leadsById: leadsDosContratos.byId,
+      now, users, planos: planos || [], professores: professores || [], graceDays: renewalGraceDays, contracts, leadsById: leadsDosContratos.byId, nomeDoMotivo,
       ...doRetrato,
       ...financeiroCtx,
     }),
-    [doRetrato, financeiroCtx, now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId]
+    [doRetrato, financeiroCtx, now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId, nomeDoMotivo]
   );
   const ctx = dosContratos ? contratosCtx : leadsCtx;
   const funnelId = funnel === 'all' ? null : funnel;
