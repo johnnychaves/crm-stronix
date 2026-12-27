@@ -56,7 +56,7 @@ const codigo = (file) => stripComments(readFileSync(file, 'utf8'));
 // ficha, do Contexto comercial da ficha e de Metas & ritmo também passam pelo
 // isSeller. Tela nova com lista de pessoas entra aqui.
 const LISTAS_DE_QUEM_VENDE = [
-  'views/KanbanView.jsx',
+  'hooks/useKanbanBoard.js',
   'views/LeadsView.jsx',
   'views/AppointmentTrackingView.jsx',
   'views/dashboard/DashboardOperacionalView.jsx',

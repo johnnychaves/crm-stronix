@@ -23,7 +23,8 @@ Escolhido pelo Johnny em 27/12/2026, vale só para a Gestão. O Stronilead conti
 |---|---|
 | Letra | A do aparelho: San Francisco no Mac, iPhone e iPad, Inter no resto. Uma variável só, `--gestao-letra` |
 | Tamanhos | Só o título do topo é grande, até 40 px. O resto fica entre 13 e 20 px |
-| Cores | Grafite, branco e preto. Vermelho só para erro e exclusão |
+| Cores | Grafite, branco e preto. Vermelho também para erro e exclusão |
+| Gravidade | Vermelho é grave, amarelo pede atenção, verde está bem: `grave`, `atencao` e `tranquilo` pintam ponto e barra, e as `-texto` escrevem. Sem leitura, sem cor. A cor nunca vai sozinha |
 | Laranja da marca | `bg-marca` (`#EA5636`) pinta. Texto pequeno usa `text-marca-texto`, que tem contraste |
 | Botão principal | Grafite, um por tela |
 | Ligar e desligar a função da tela | No topo, à direita, nunca no meio |
@@ -34,7 +35,7 @@ Escolhido pelo Johnny em 27/12/2026, vale só para a Gestão. O Stronilead conti
 - **Chave principal da tela** em laranja: `<Switch className="data-[state=checked]:border-marca data-[state=checked]:bg-marca" />`. As outras ficam em grafite.
 - **Botão que ainda não pode gravar** usa `aria-disabled` e diz o que falta. A peça já o desenha apagado; o clique quem segura é a tela.
 - **Para usar numa tela:** `gestao` e `bg-background` na raiz, e o arquivo na lista `TELAS_DO_VISUAL_NOVO` do `visualDaGestao.test.js`, que também confere contraste, letra e cor solta nas peças.
-- **As telas atuais** mudam por grupo, começando por Clientes, cada uma com o desenho aprovado antes. Trocar só as cores não basta: a maior parte das telas tem cor e caixa escritas à mão.
+- **As telas atuais** mudam todas de uma vez, no PR 553 (Johnny, 27/12/2026), cada uma com o desenho aprovado antes. Pronta: Pipeline (`src/views/pipeline/`). Trocar só as cores não basta: a maior parte das telas tem cor e caixa escritas à mão.
 
 ## Componentes
 

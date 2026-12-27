@@ -123,6 +123,8 @@ import { DashboardOperacionalView } from './views/dashboard/DashboardOperacional
 import { DashboardCrmView } from './views/dashboard/DashboardCrmView.jsx';
 import { DashboardGerencialView } from './views/dashboard/DashboardGerencialView.jsx';
 import { KanbanView } from './views/KanbanView.jsx';
+import { ehGestao } from './lib/produto.js';
+import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
 import { LeadsView } from './views/LeadsView.jsx';
 import { ClientsView } from './views/ClientsView.jsx';
@@ -2358,7 +2360,9 @@ useEffect(() => {
                   vendas do mês, para a origem. */}
               {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
-              {activeTab === 'kanban' && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {/* As mesmas regras (useKanbanBoard), dois desenhos: o da Gestão é o visual novo. */}
+              {activeTab === 'kanban' && ehGestao(appUser?.tenantModules) && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'kanban' && !ehGestao(appUser?.tenantModules) && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
               {activeTab === 'clientes' && <ClientsView appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} />}
               {/* Financeiro (spec 2026-12-01): a aba vem do endereço (sub), e
                   trocar de aba leva a query (o Consultor continua escolhido).

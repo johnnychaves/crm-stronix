@@ -21,7 +21,13 @@ const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFil
 
 // Arquivos de src/ que podem usar as peças. Tela nova da Gestão entra aqui com
 // a classe `gestao` na raiz. Tela que o Stronilead também abre não entra.
-const TELAS_DO_VISUAL_NOVO = ['views/settings/cadastro/CadastroObrigatorioSection.jsx'];
+const TELAS_DO_VISUAL_NOVO = [
+  'views/settings/cadastro/CadastroObrigatorioSection.jsx',
+  'views/pipeline/PipelineGestao.jsx',
+];
+// As partes de uma tela da lista, que só abrem dentro dela.
+const PARTES_DAS_TELAS = ['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil']
+  .map((nome) => `views/pipeline/${nome}.jsx`);
 
 function blocos(seletor) {
   const re = new RegExp(`(?:^|\\n)\\s*${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`, 'g');
@@ -47,6 +53,8 @@ const TEXTO = [
   ['--muted-foreground', '--card'], ['--muted-foreground', '--popover'], ['--muted-foreground', '--secondary'],
   ['--destructive', '--background'], ['--destructive', '--card'],
   ['--marca-texto', '--background'], ['--marca-texto', '--card'], ['--marca-texto', '--muted'],
+  ...['--grave-texto', '--atencao-texto', '--tranquilo-texto']
+    .flatMap((c) => ['--background', '--card', '--muted', '--secondary'].map((fundo) => [c, fundo])),
 ];
 
 describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tema) => {
@@ -89,13 +97,14 @@ describe('o tema fica preso à classe gestao', () => {
     expect(indexCss).not.toContain('gestao');
   });
 
-  it('toda regra do arquivo começa pela classe; do tema do Tailwind, só o laranja da marca', () => {
+  it('toda regra do arquivo começa pela classe; do tema do Tailwind, só a marca e a gravidade', () => {
     const seletores = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim());
     for (const s of seletores.filter((x) => !x.startsWith('@'))) {
       expect(s).toMatch(/^(\.gestao|\.dark \.gestao|:where\(\.gestao(, \.gestao \*(::before|::after)?)*\))$/);
     }
     expect(seletores.filter((s) => s.startsWith('@'))).toEqual(['@theme inline', '@layer base']);
-    expect(Object.keys(variaveis(blocos('@theme inline')[0]))).toEqual(['--color-marca', '--color-marca-texto']);
+    expect(Object.keys(variaveis(blocos('@theme inline')[0]))).toEqual(
+      ['marca', 'grave', 'atencao', 'tranquilo'].flatMap((c) => [`--color-${c}`, `--color-${c}-texto`]));
   });
 
   it('o escuro troca toda cor do claro', () => {
@@ -163,7 +172,7 @@ describe('quem usa as peças', () => {
     const usam = arquivos(SRC)
       .filter((c) => !c.startsWith(PECAS) && /components\/gestao\//.test(readFileSync(c, 'utf8')))
       .map((c) => relative(SRC, c).replaceAll('\\', '/'));
-    expect(usam.sort()).toEqual([...TELAS_DO_VISUAL_NOVO].sort());
-    for (const tela of usam) expect(readFileSync(join(SRC, tela), 'utf8'), tela).toMatch(/["'`\s]gestao["'`\s]/);
+    expect(usam.sort()).toEqual([...TELAS_DO_VISUAL_NOVO, ...PARTES_DAS_TELAS].filter((c) => usam.includes(c)).sort());
+    for (const tela of TELAS_DO_VISUAL_NOVO) expect(readFileSync(join(SRC, tela), 'utf8'), tela).toMatch(/["'`\s]gestao["'`\s]/);
   });
 });

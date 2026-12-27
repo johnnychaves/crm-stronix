@@ -157,7 +157,8 @@ describe('os chamadores do LancarContrato só fecham o modal quando o onDone nã
   });
 
   it('o Kanban fecha só se não for atrasado, e recarrega o quadro de qualquer jeito, pelas funções de agora', () => {
-    const fonte = ler('../../views/KanbanView.jsx');
+    // A venda do quadro mora num componente só, que as duas telas do Pipeline desenham.
+    const fonte = ler('../../components/pipeline/LancarDoQuadro.jsx');
     const { resto } = exigeFecharSoSeNaoAtrasado(corpoDoOnDone(fonte), 'setMatriculaLead(null)', { soFechamento: true });
     // O que a gravação muda no quadro continua acontecendo com `stale`: nada disso fica dentro de um `if (!stale)`.
     // As recargas vêm do ref, não do closure: o `onDone` é o da renderização em que a pessoa clicou em
@@ -169,7 +170,7 @@ describe('os chamadores do LancarContrato só fecham o modal quando o onDone nã
     }
     expect(resto).not.toMatch(/(^|[^.\w])(refreshLost|renewalReload|upgradeReload|wonReload)\(/);
     // O ref guarda as quatro funções da última renderização.
-    expect(semComentarios(fonte)).toContain('const reloadsRef = useLatestRef({ refreshLost, renewalReload, upgradeReload, wonReload });');
+    expect(semComentarios(ler('../../hooks/useKanbanBoard.js'))).toContain('const reloadsRef = useLatestRef({ refreshLost, renewalReload, upgradeReload, wonReload });');
     // O que decide cada recarga vem do lead da abertura do modal (o closure), não do estado de agora.
     const { comStrings } = corpoDoOnDone(fonte);
     expect(comStrings).toContain("const wasPerda = matriculaLead?.status === 'Perda';");
@@ -185,7 +186,7 @@ describe('os chamadores do LancarContrato só fecham o modal quando o onDone nã
     // O `lostReload` só pode rodar dentro do `refreshLost`. Fica fora do alcance de uma varredura de
     // texto ler o ref ANTES do `await` (`const r = reloadsRef.current; await ...; r.refreshLost()`),
     // que também devolve o closure velho: leia `reloadsRef.current` depois da gravação.
-    const limpo = semStrings(semComentarios(ler('../../views/KanbanView.jsx')));
+    const limpo = semStrings(semComentarios(ler('../../hooks/useKanbanBoard.js')));
     const soltas = limpo.match(/(^|[^.\w])(refreshLost|renewalReload|upgradeReload|wonReload)\(/g) || [];
     expect(soltas).toEqual([]);
     const semORef = limpo.replace('const reloadsRef = useLatestRef({ refreshLost, renewalReload, upgradeReload, wonReload });', '');
@@ -205,10 +206,10 @@ describe('os chamadores usam o componente que escolhe entre a gaveta e o modal',
   it.each([
     ['a ficha', '../../views/LeadProfileView.jsx'],
     ['a Meta Diária', '../../views/DailyGoalView.jsx'],
-    ['o Kanban', '../../views/KanbanView.jsx'],
+    ['o Kanban', '../../components/pipeline/LancarDoQuadro.jsx'],
   ])('%s', (_nome, arquivo) => {
     const fonte = semComentarios(ler(arquivo));
-    expect(fonte).toContain("import { LancarContrato } from '../modals/LancarContrato.jsx';");
+    expect(fonte).toMatch(/import \{ LancarContrato \} from '(\.\.\/)+modals\/LancarContrato\.jsx';/);
     expect((fonte.match(/<LancarContrato[\s>]/g) || []).length).toBe(1);
     expect(fonte).not.toMatch(/<ContractModal[\s>]|<LancarContratoGaveta[\s>]/);
     expect(fonte).not.toMatch(/import \{ ContractModal \}/);

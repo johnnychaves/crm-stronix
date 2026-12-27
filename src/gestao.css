@@ -1,6 +1,6 @@
 /* ============================================================================
-   Visual da STRONIX Gestão: grafite, branco e preto, com o laranja da marca
-   como única cor, e a letra do próprio aparelho.
+   Visual da STRONIX Gestão: grafite, branco e preto, o laranja da marca e a
+   letra do próprio aparelho. Vermelho, amarelo e verde só dizem a gravidade.
 
    Só vale dentro de um elemento com a classe `gestao`: a tela nova da Gestão
    leva a classe na raiz, e o que abre no body (janela, gaveta, menu, lista,
@@ -51,6 +51,15 @@
      contraste para texto pequeno no branco). */
   --marca: #ea5636;
   --marca-texto: #b93a1d;
+
+  /* Gravidade (Johnny, 27/12/2026): vermelho é grave, amarelo pede atenção e
+     verde está bem. A cor pinta ponto e barra; a -texto escreve. */
+  --grave: #ff3b30;
+  --grave-texto: #c4231a;
+  --atencao: #ffcc00;
+  --atencao-texto: #806100;
+  --tranquilo: #34c759;
+  --tranquilo-texto: #1d7a38;
 }
 
 .dark .gestao {
@@ -75,11 +84,23 @@
   --ring: #ff6b4a;
   --marca: #ff6b4a;
   --marca-texto: #ff8468;
+  --grave: #ff453a;
+  --grave-texto: #ff6961;
+  --atencao: #ffd60a;
+  --atencao-texto: #ffd60a;
+  --tranquilo: #30d158;
+  --tranquilo-texto: #30d158;
 }
 
 @theme inline {
   --color-marca: var(--marca);
   --color-marca-texto: var(--marca-texto);
+  --color-grave: var(--grave);
+  --color-grave-texto: var(--grave-texto);
+  --color-atencao: var(--atencao);
+  --color-atencao-texto: var(--atencao-texto);
+  --color-tranquilo: var(--tranquilo);
+  --color-tranquilo-texto: var(--tranquilo-texto);
 }
 
 @layer base {

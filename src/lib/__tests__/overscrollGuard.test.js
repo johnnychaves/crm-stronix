@@ -44,8 +44,10 @@ describe('rolagem lateral segura o gesto de voltar do navegador', () => {
   });
 
   it('a varredura enxerga o board do Pipeline (não está cega)', () => {
-    const text = readFileSync(join(SRC, 'views/KanbanView.jsx'), 'utf8');
-    expect([...text.matchAll(SCROLL_X_RE)].length).toBeGreaterThan(0);
+    for (const tela of ['views/KanbanView.jsx', 'views/pipeline/PipelineGestao.jsx']) {
+      const text = readFileSync(join(SRC, tela), 'utf8');
+      expect([...text.matchAll(SCROLL_X_RE)].length, tela).toBeGreaterThan(0);
+    }
   });
 });
 
