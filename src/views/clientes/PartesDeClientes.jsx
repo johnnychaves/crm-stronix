@@ -79,12 +79,14 @@ function Situacao({ situacao }) {
   );
 }
 
+// O motivo por extenso: na dica do mouse e no nome lido.
+const motivoDoRisco = (risco) => `${risco.motivo} Dias com treino por semana: ${risco.semanas.join(', ')}.`.trim();
+
 // As 6 semanas em barrinhas, com as 2 últimas em destaque, e o que aconteceu.
 function Risco({ risco }) {
   const maior = Math.max(1, ...risco.semanas);
-  const dica = `${risco.motivo} Dias com treino por semana: ${risco.semanas.join(', ')}.`.trim();
   return (
-    <span className="flex items-center gap-2.5" title={dica}>
+    <span className="flex items-center gap-2.5" title={motivoDoRisco(risco)}>
       <span aria-hidden="true" className="flex h-5 shrink-0 items-end gap-[3px]">
         {risco.semanas.map((v, i) => (
           <i key={i} className={cn('w-[5px] rounded-full', PONTO_DO_RISCO[risco.id], i < 4 && 'opacity-45')} style={{ height: Math.max(5, Math.round((v / maior) * 20)) }} />
@@ -93,6 +95,7 @@ function Risco({ risco }) {
       <span className="min-w-0 leading-tight">
         <span className={cn('block truncate text-[13.5px] font-semibold', TEXTO_DO_RISCO[risco.id])}>{risco.nome}</span>
         {risco.detalhe && <span className="block truncate text-[13px] text-muted-foreground">{risco.detalhe}</span>}
+        <span className="sr-only"> {motivoDoRisco(risco)}</span>
       </span>
     </span>
   );
@@ -140,7 +143,7 @@ export function LinhaDoCliente({ c, st, risco, now, riscoOn }) {
       <span className="@max-4xl:text-right">
         <Situacao situacao={st} />
         {vigencia && <span className="block pt-0.5 text-[13px] text-muted-foreground @4xl:hidden">{maiuscula(vigencia.text)}</span>}
-        {risco && <span className={cn('block text-[13px] font-medium @4xl:hidden', TEXTO_DO_RISCO[risco.id])}>{risco.id === 'sem_vir' ? `Sem vir ${risco.detalhe}` : `Risco ${risco.nome.toLowerCase()}`}</span>}
+        {risco && <span className={cn('block text-[13px] font-medium @4xl:hidden', TEXTO_DO_RISCO[risco.id])}>{risco.id === 'sem_vir' ? `Sem vir ${risco.detalhe}` : `Risco ${risco.nome.toLowerCase()}`}<span className="sr-only">. {motivoDoRisco(risco)}</span></span>}
       </span>
       <span className="min-w-0 leading-snug @max-4xl:hidden">
         {vigencia ? (

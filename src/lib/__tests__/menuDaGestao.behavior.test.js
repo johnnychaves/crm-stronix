@@ -4,11 +4,12 @@
 // item valem nos dois produtos, e o Stronilead continua com o menu dele. Na
 // Gestão, o grupo fechado também sai do Tab.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createElement as h, act } from 'react';
+import { createElement as h, act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { SCREENS } from '../routes.js';
 import { CascaDaGestao, colunaDoMenu, telaComVisualNovo } from '../../components/layout/cascaDaGestao.js';
+import { useGavetaDoMenu } from '../../hooks/useGavetaDoMenu.js';
 import { SidebarGroup, SidebarItem, SidebarSubItem } from '../../components/layout/Sidebar.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -74,5 +75,52 @@ describe('a casca', () => {
       expect(SCREENS[tela], tela).toBeTruthy();
     }
     expect(telaComVisualNovo('financeiro')).toBe(false);
+  });
+});
+
+// Revisão de 27/12/2026: a gaveta do celular abria com o foco atrás dela, sem Esc.
+describe('a gaveta do menu no celular', () => {
+  function Gaveta() {
+    const [aberta, setAberta] = useState(false);
+    const [fechar] = useState(() => () => setAberta(false));
+    const { menuRef, abrirRef, fecharRef } = useGavetaDoMenu(aberta, fechar);
+    return h('div', null,
+      h('aside', { ref: menuRef }, h('button', { ref: fecharRef, id: 'fechar', onClick: fechar })),
+      h('main', { inert: aberta }, h('button', { ref: abrirRef, id: 'abrir', onClick: () => setAberta(true) })));
+  }
+  let larga;
+  function abre() {
+    larga = Object.assign(new EventTarget(), { matches: false });
+    window.matchMedia = () => larga;
+    monta(true, h(Gaveta, { key: 1 }));
+    act(() => caixa.querySelector('#abrir').click());
+  }
+  const main = () => caixa.querySelector('main');
+  const esc = (prevenido) => act(() => {
+    const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    if (prevenido) e.preventDefault();
+    document.activeElement.dispatchEvent(e);
+  });
+
+  it('o foco entra ao abrir, o fundo fica inert, e Esc devolve o foco ao botão', () => {
+    abre();
+    expect(document.activeElement.id).toBe('fechar');
+    expect(main().hasAttribute('inert')).toBe(true);
+    esc();
+    expect(main().hasAttribute('inert')).toBe(false);
+    expect(document.activeElement.id).toBe('abrir');
+  });
+
+  it('o Esc de uma janela aberta de dentro do menu não fecha a gaveta', () => {
+    abre();
+    esc(true);
+    expect(main().hasAttribute('inert')).toBe(true);
+  });
+
+  it('girou o tablet e o menu virou coluna: a tela volta a responder', () => {
+    abre();
+    larga.matches = true;
+    act(() => larga.dispatchEvent(new Event('change')));
+    expect(main().hasAttribute('inert')).toBe(false);
   });
 });
