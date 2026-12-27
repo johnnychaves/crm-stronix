@@ -66,7 +66,7 @@ function Divisao({ divisoes, escolhida, onEscolher, hrefDe }) {
     <section aria-label={`Por ${d.nome.toLowerCase()}`}>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={`Ver por ${d.nome.toLowerCase()}. Trocar`} className={cn('-mx-3 flex h-9 items-center gap-1.5 rounded-full px-3 hover:bg-muted', TITULO, FOCO)}>
+          <button type="button" aria-label={`Ver por ${d.nome.toLowerCase()}. Trocar`} className={cn('-mx-3 flex h-9 items-center gap-1.5 pointer-coarse:h-11 rounded-full px-3 hover:bg-muted', TITULO, FOCO)}>
             {d.nome}<ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
           </button>
         </DropdownMenuTrigger>
@@ -83,7 +83,7 @@ function Divisao({ divisoes, escolhida, onEscolher, hrefDe }) {
         ? <p className="mt-3 text-[15px] text-muted-foreground">Nada para mostrar aqui.</p>
         : <div className="-mx-3 mt-1.5">{(tudo ? d.linhas : d.linhas.slice(0, LINHAS)).map((l) => <Barra key={l.key ?? 'todos'} l={l} to={hrefDe(l.key)} />)}</div>}
       {d.linhas.length > LINHAS && (
-        <button type="button" onClick={() => mostrarInteira(tudo ? null : d.id)} className={cn('mt-1 h-9', TEXTO_LINK, FOCO)}>
+        <button type="button" onClick={() => mostrarInteira(tudo ? null : d.id)} className={cn('mt-1 h-9 pointer-coarse:h-11', TEXTO_LINK, FOCO)}>
           {tudo ? 'Mostrar menos' : `Mostrar os ${d.linhas.length}`}
         </button>
       )}
@@ -94,9 +94,9 @@ function Divisao({ divisoes, escolhida, onEscolher, hrefDe }) {
 function Pessoas({ conf, linhas, aux, todosHref }) {
   return (
     <section aria-label={conf.dois}>
-      <div className="flex h-9 items-center justify-between gap-3">
+      <div className="flex min-h-9 items-center justify-between gap-3">
         <h2 className={TITULO}>{`${fmtNum(linhas.length)} ${linhas.length === 1 ? conf.um : conf.dois}`}</h2>
-        {linhas.length > 0 && <AppLink to={todosHref} className={cn('flex h-9 items-center px-1', TEXTO_LINK, FOCO)}>Ver todos</AppLink>}
+        {linhas.length > 0 && <AppLink to={todosHref} className={cn('flex h-9 items-center px-1 pointer-coarse:h-11', TEXTO_LINK, FOCO)}>Ver todos</AppLink>}
       </div>
       {linhas.length === 0 ? <p className="mt-3 text-[15px] text-muted-foreground">Ninguém com esses filtros.</p> : (
         <div className="-mx-3 mt-1.5">

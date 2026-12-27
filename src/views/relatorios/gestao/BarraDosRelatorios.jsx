@@ -19,7 +19,7 @@ import { relatoriosGroups } from '../../../lib/relatoriosRail.js';
 import { DIAS_PARADOS, DIAS_PARADOS_PADRAO } from '../../../lib/screenParams.js';
 import { FOCO } from './estilos.js';
 
-const OPCAO = cn('flex min-h-9 w-full items-center justify-between gap-3 rounded-xl px-2.5 text-left text-[14px] hover:bg-accent', FOCO);
+const OPCAO = cn('flex min-h-9 w-full items-center pointer-coarse:min-h-11 justify-between gap-3 rounded-xl px-2.5 text-left text-[14px] hover:bg-accent', FOCO);
 
 function Opcao({ escolhida, onClick, children }) {
   return (
@@ -82,11 +82,11 @@ function Periodo({ controle, ano }) {
     </Button>
   );
   return (
-    <div role="group" aria-label="Período" className="flex h-9 items-center rounded-full bg-secondary">
+    <div role="group" aria-label="Período" className="flex h-9 items-center rounded-full bg-secondary pointer-coarse:h-11">
       {noMes && seta('Mês anterior', ChevronLeft, controle.onPrev, controle.canPrev)}
       <Popover open={aberto} onOpenChange={(v) => { abrir(v); pedirDatas(period.kind === 'intervalo'); }}>
         <PopoverTrigger asChild>
-          <button type="button" className={cn('h-9 min-w-[92px] rounded-full text-[14px] font-medium', noMes ? 'px-1.5' : 'px-4', FOCO)}>{nomeDoPeriodo(period, ano)}</button>
+          <button type="button" className={cn('h-9 min-w-[92px] rounded-full text-[14px] font-medium pointer-coarse:h-11', noMes ? 'px-1.5' : 'px-4', FOCO)}>{nomeDoPeriodo(period, ano)}</button>
         </PopoverTrigger>
         <PopoverContent align="center" aria-label="Escolher o período" className="max-h-[min(70dvh,var(--radix-popover-content-available-height))] w-[272px] gap-0 divide-y overflow-y-auto overscroll-y-contain p-0">
           <div className="p-1.5">
@@ -215,7 +215,7 @@ export function BarraDosRelatorios({ dados, grupo, secao, comPeriodo, ano }) {
           <AppLink
             key={g.id} to={dados.hrefOf(g.id)} aria-current={g.id === grupo ? 'page' : undefined}
             className={cn(
-              'flex h-8 items-center rounded-full px-4 text-[14px] transition-colors motion-reduce:transition-none', FOCO,
+              'flex h-8 items-center rounded-full px-4 text-[14px] transition-colors pointer-coarse:h-[38px] motion-reduce:transition-none', FOCO,
               g.id === grupo ? 'bg-background font-semibold shadow-sm dark:bg-foreground/15' : 'text-muted-foreground hover:text-foreground',
             )}
           >

@@ -26,7 +26,7 @@ export const Seta = () => <ChevronRight className="size-4 shrink-0 text-muted-fo
 
 export function Voltar({ to, children }) {
   return (
-    <AppLink to={to} className={cn('-ml-2 inline-flex h-9 items-center gap-0.5 rounded-full pr-3 pl-1 text-[15px] text-muted-foreground hover:bg-muted hover:text-foreground', FOCO)}>
+    <AppLink to={to} className={cn('-ml-2 inline-flex h-9 items-center gap-0.5 pointer-coarse:h-11 rounded-full pr-3 pl-1 text-[15px] text-muted-foreground hover:bg-muted hover:text-foreground', FOCO)}>
       <ChevronLeft className="size-5" aria-hidden="true" />
       <span className="sr-only">Voltar para </span>{children}
     </AppLink>
