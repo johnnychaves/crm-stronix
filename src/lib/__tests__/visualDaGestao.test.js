@@ -77,10 +77,16 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
 });
 
 describe('o tema fica preso à classe gestao', () => {
-  it('o index.css traz o gestao.css junto dos imports, antes de qualquer regra', () => {
-    const linhas = semComentario(indexCss).split('\n').map((l) => l.trim()).filter(Boolean);
-    const imports = linhas.findIndex((l) => !l.startsWith('@import'));
-    expect(linhas.slice(0, imports)).toContain('@import "./gestao.css";');
+  it('o app.css traz o index.css e depois o tema, e é a folha do app', () => {
+    const linhas = semComentario(readFileSync(join(SRC, 'app.css'), 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean);
+    expect(linhas).toEqual(['@import "./index.css";', '@import "./gestao.css";']);
+    expect(readFileSync(join(SRC, 'main.jsx'), 'utf8')).toContain("import './app.css'");
+  });
+
+  // O programa da catraca lê o index.css, e mudança nele na main publica versão
+  // nova nos computadores da recepção (catraca-instalador.yml).
+  it('o index.css não traz o tema', () => {
+    expect(indexCss).not.toContain('gestao');
   });
 
   it('toda regra do arquivo começa pela classe; do tema do Tailwind, só o laranja da marca', () => {
