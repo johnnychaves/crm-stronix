@@ -45,7 +45,7 @@ export async function lerCoordenacao(tenantId, { semana, hojeDia, agora, comResu
   return { leads, estados: docs(es), geral, linhas, coorte: comResumo ? await lerCoorte(tenantId, leads, geral, hojeDia, agora) : null };
 }
 
-export const lerContatosDoAluno = async (tenantId, leadId) => docs(await col(tenantId, PATHS.INTERACOES).where('leadId', '==', leadId).orderBy('createdAt', 'desc').limit(40).get());
+export const lerInteracoesDoAluno = async (tenantId, leadId, limite) => docs(await col(tenantId, PATHS.INTERACOES).where('leadId', '==', leadId).orderBy('createdAt', 'desc').limit(limite).get());
 
 const interacaoDe = ({ lead, pessoa, hojeDia, area, canal = null, resultado, resultadoTexto, observacao = '', motivo = null, texto, via = 'coach' }) => {
   const quem = quemDe(pessoa);

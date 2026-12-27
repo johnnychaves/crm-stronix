@@ -228,4 +228,37 @@ describe('gestor', () => {
     expect((await pedir('coach-coordenacao-time', { semana: '2027-02-01' })).status).toBe(400);
     expect((await pedir('coach-coordenacao-aluno', { leadId: 'l1' })).corpo.contatos).toMatchObject([{ por: 'Renata', texto: 'Renovação, WhatsApp: está pensando.' }]);
   });
+
+  it('o que a equipe registrou na ficha vai para a linha do tempo do Coach, sem dinheiro nem mensagem do aluno', async () => {
+    const semear = (id, hora, extra) => ctx.banco.semear(`${DATA}/stronix_interactions/${id}`, { leadId: 'l1', consultantName: 'Caio Consultor', createdAt: dia('2026-12-22', hora), ...extra });
+    semear('nota', '09:00', { type: 'note', text: 'Prefere treinar cedo.' });
+    semear('zap', '09:10', { type: 'note', text: '📲 Mensagem WhatsApp enviada: Oi, Bia, tudo certo?' });
+    semear('lig', '09:20', { type: 'note', text: '📞 Ligação: pediu para falar amanhã.' });
+    semear('dono', '09:30', { type: 'status_change', text: 'Responsável alterado de [Ana] para [Caio].' });
+    semear('motivo', '09:40', { type: 'note', text: 'Motivo do reagendamento: estava viajando.', batchSeq: 0 });
+    semear('motivo-marca', '09:40', { type: 'daily_goal_done', text: '✅ Contato — Meta Diária concluída (contato feito).', batchSeq: 1 });
+    semear('marca', '09:50', { type: 'daily_goal_done', text: '✅ Contato — Meta Diária concluída (contato feito).' });
+    semear('contrato', '10:00', { type: 'status_change', text: 'Renovação registrada — Plano Anual (R$ 2.388,00). Vigência de 10/01/2027 a 10/01/2028.' });
+    semear('trancou', '10:05', { type: 'status_change', text: 'Contrato trancado a partir de 22/12/2026 — Plano Anual, motivo viagem.' });
+    semear('dinheiro', '10:10', { type: 'financeiro', text: 'Recebido R$ 199,00 no Pix.' });
+    semear('aluno', '10:20', { type: 'zap_signal', signal: 'lead_escreveu', text: 'Lead escreveu: estou sem dinheiro' });
+    semear('equipe', '10:30', { type: 'zap_signal', signal: 'pessoa_enviou', text: 'Resposta de Caio' });
+    semear('robo', '10:40', { type: 'zap_signal', signal: 'automacao_enviou', text: 'Feliz aniversário!' });
+    semear('sem-autor', '10:50', { type: 'note', text: 'Do sistema.', consultantName: '' });
+    const { registros, cortado } = (await pedir('coach-coordenacao-aluno', { leadId: 'l1' })).corpo;
+    expect(cortado).toBe(false);
+    expect(registros.map((r) => [r.id, r.tipo, r.texto])).toEqual([
+      ['equipe', 'WhatsApp', 'Conversou com o aluno pelo WhatsApp.'],
+      ['trancou', 'Contrato', 'Contrato trancado a partir de 22/12/2026 — Plano Anual, motivo viagem.'],
+      ['contrato', 'Contrato', 'Renovação, plano Anual.'],
+      ['marca', 'Contato', 'Fez o contato da Meta diária.'],
+      ['motivo', 'Anotação', 'Motivo do reagendamento: estava viajando.'],
+      ['dono', 'Responsável', 'Responsável alterado de Ana para Caio.'],
+      ['lig', 'Ligação', 'pediu para falar amanhã.'],
+      ['zap', 'WhatsApp', 'Oi, Bia, tudo certo?'],
+      ['nota', 'Anotação', 'Prefere treinar cedo.'],
+    ]);
+    expect(registros[0]).toEqual({ id: 'equipe', em: '2026-12-22T13:30:00.000Z', tipo: 'WhatsApp', por: 'Caio Consultor', texto: 'Conversou com o aluno pelo WhatsApp.' });
+    expect(JSON.stringify(registros)).not.toMatch(/R\$|sem dinheiro/);
+  });
 });

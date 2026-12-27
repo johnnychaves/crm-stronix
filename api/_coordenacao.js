@@ -4,7 +4,9 @@
 // - coach-coordenacao { resumo }: a lista da academia, a semana do time e, para
 //   o gestor, os quatro números;
 // - coach-coordenacao-time { semana }: outra semana do time;
-// - coach-coordenacao-aluno { leadId }: os últimos contatos com o aluno;
+// - coach-coordenacao-aluno { leadId }: o que a equipe registrou na ficha do
+//   aluno, para a Linha do tempo do Coach ("contatos" segue até a web nova do
+//   Coach estar no ar);
 // - coach-coordenacao-contato, -marcar e -decidir: as gravações.
 // E, da equipe logada na Gestão (ID token), cancelamento-marcar: o "Quer
 // cancelar" da ficha. Quem vê o quê o Coach confere; na gravação o papel é relido.
@@ -22,7 +24,8 @@ import { pessoaDaEquipe } from './_coachMetaDados.js';
 import {
   contatosDoAluno, COORDENACAO_MENSAGENS as M, lerContatoDaCoordenacao, lerDecisao, lerMarcar, lerSemana, montarCoordenacao, montarTime,
 } from './_coordenacaoRegras.js';
-import { gravarContatoDaCoordenacao, gravarDecisao, lerContatosDoAluno, lerCoordenacao, lerTime, marcarPedido } from './_coordenacaoDados.js';
+import { registrosDoAluno, REGISTROS_LIDOS } from './_registrosDoAluno.js';
+import { gravarContatoDaCoordenacao, gravarDecisao, lerInteracoesDoAluno, lerCoordenacao, lerTime, marcarPedido } from './_coordenacaoDados.js';
 
 const HORA = 60 * 60 * 1000;
 export const COORDENACAO_LEITURA_LIMITE = Object.freeze({ limit: 600, windowMs: HORA });
@@ -43,7 +46,8 @@ async function ler(acao, corpo, tenantId, tenant, agora) {
   const hojeDia = hojeDe(agora);
   if (acao === 'coach-coordenacao-aluno') {
     if (!idValido(corpo?.leadId)) return null;
-    return { contatos: contatosDoAluno(await lerContatosDoAluno(tenantId, corpo.leadId)) };
+    const interacoes = await lerInteracoesDoAluno(tenantId, corpo.leadId, REGISTROS_LIDOS);
+    return { contatos: contatosDoAluno(interacoes), registros: registrosDoAluno(interacoes), cortado: interacoes.length === REGISTROS_LIDOS };
   }
   const semana = lerSemana(corpo, hojeDia);
   if (!semana) return null;
