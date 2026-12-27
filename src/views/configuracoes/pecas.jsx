@@ -76,11 +76,11 @@ export function Bloco({ nome, ajuda, acao, children, apagado = false, className 
     <section className={cn('mt-9 first:mt-7', className)} aria-label={typeof nome === 'string' ? nome : undefined}>
       {(nome || acao) && (
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {nome ? <h2 className="text-[17px] font-semibold tracking-[-.01em]">{nome}</h2> : <span />}
+          {nome ? <h2 className="text-[17px] font-semibold tracking-[-.01em]">{nome}</h2> : <p className="min-w-0 flex-1 basis-60 text-[14px] leading-snug text-muted-foreground">{ajuda}</p>}
           {acao}
         </div>
       )}
-      {ajuda && <p className="max-w-[62ch] text-[14px] leading-snug text-muted-foreground">{ajuda}</p>}
+      {ajuda && (nome || !acao) && <p className="max-w-[62ch] text-[14px] leading-snug text-muted-foreground">{ajuda}</p>}
       <div className={cn('mt-1.5', apagado && 'opacity-45')} inert={apagado}>{children}</div>
     </section>
   );

@@ -6,14 +6,10 @@ import { CarreiraSettingsSection } from '../settings/carreira/CarreiraSettingsSe
 import { PerfisSection } from '../settings/perfis/PerfisSection.jsx';
 import { TransferirCarteiraSection } from '../settings/transferir/TransferirCarteiraSection.jsx';
 import { ImportClientsSection } from '../settings/ImportClientsSection.jsx';
-import { SchedulingSection } from '../settings/SchedulingSection.jsx';
 import { ContratosSection } from '../settings/contratos/ContratosSection.jsx';
 import { ModelosContratoSection } from '../settings/modelosContrato/ModelosContratoSection.jsx';
 import { MetasSection } from '../settings/metas/MetasSection.jsx';
 import { ComissoesSection } from '../settings/comissoes/ComissoesSection.jsx';
-import { FinanceiroSection } from '../settings/financeiro/FinanceiroSection.jsx';
-import { FunnelsSection } from '../settings/FunnelsSection.jsx';
-import { CatalogsSection } from '../settings/CatalogsSection.jsx';
 import { CadastroObrigatorioSection } from '../settings/cadastro/CadastroObrigatorioSection.jsx';
 import { ZapIntegrationSection } from '../settings/ZapIntegrationSection.jsx';
 import { CatracaSection } from '../settings/CatracaSection.jsx';
@@ -25,6 +21,10 @@ import { DadosPagina } from './paginas/DadosPagina.jsx';
 import { MarcaPagina } from './paginas/MarcaPagina.jsx';
 import { RitmoPagina } from './paginas/RitmoPagina.jsx';
 import { RenovacaoPagina } from './paginas/RenovacaoPagina.jsx';
+import { CobrancaPagina } from './paginas/CobrancaPagina.jsx';
+import { FunisPagina } from './paginas/FunisPagina.jsx';
+import { ListasPagina } from './paginas/ListasPagina.jsx';
+import { ModalidadesPagina } from './paginas/ModalidadesPagina.jsx';
 import { FaltasPagina } from './paginas/FaltasPagina.jsx';
 import { ACTIONS, can } from '../../lib/acesso.js';
 import { payLigado } from '../../lib/pay/link.js';
@@ -40,18 +40,18 @@ export function ConteudoDaPagina({
   db, appUser, usersList, listenersActive, contratosEstado,
   pessoaId, pessoaAba, trilhaId, trilhaAba, onCarreiraAba, modeloContratoId,
   sources, statuses, tags, lossReasons, dores, funnels, modalities, planos,
-  trialClassOptions, freepassTypes, adicionais, units, metaWeekdays,
+  freepassTypes, adicionais, units, metaWeekdays,
 }) {
   const vivo = listenersActive !== false;
   if (LISTAS.includes(secao)) {
-    return <CatalogsSection key={secao} only={secao} db={db} tags={tags} sources={sources} planos={planos} lossReasons={lossReasons} dores={dores} modalities={modalities} leads={leads} onLeadsChanged={reloadLeads} />;
+    return <ListasPagina db={db} secao={secao} sources={sources} dores={dores} tags={tags} lossReasons={lossReasons} leads={leads} onLeadsChanged={reloadLeads} />;
   }
   switch (secao) {
     case 'profile': return <DadosPagina />;
     case 'logo': return <MarcaPagina />;
-    case 'modalidades': return <SchedulingSection title="Modalidades e unidades" hint="O que a academia oferece e onde." db={db} modalities={modalities} units={units} trialClassOptions={trialClassOptions} freepassOn leads={leads} onLeadsChanged={reloadLeads} />;
+    case 'modalidades': return <ModalidadesPagina db={db} modalities={modalities} units={units} leads={leads} onLeadsChanged={reloadLeads} gradeHref={can(appUser, ACTIONS.AGENDA_GRADE) ? hrefFor(tenantSlug, 'gradeHorarios') : null} />;
     case 'financeiro': return (
-      <FinanceiroSection
+      <CobrancaPagina
         db={db} appUser={appUser}
         notaFiscalHref={hrefFor(tenantSlug, 'loja', { sub: 'notaFiscal' })}
         bloqueadosHref={can(appUser, ACTIONS.TELA_RELATORIOS) ? hrefFor(tenantSlug, 'relatorios', { sub: 'bloqueados' }) : null}
@@ -65,7 +65,7 @@ export function ConteudoDaPagina({
     case 'modelosContrato': return <ModelosContratoSection db={db} appUser={appUser} tenantSlug={tenantSlug} modeloContratoId={modeloContratoId} planos={planos} modalities={modalities} tenantName={tenantName} listenersActive={listenersActive} />;
     case 'metas': return <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={vivo} contratosEstado={contratosEstado} />;
     case 'comissoes': return <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={vivo} contratosEstado={contratosEstado} academy={tenantName} />;
-    case 'funnels': return <FunnelsSection db={db} funnels={funnels} statuses={statuses} leads={leads} focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads} />;
+    case 'funnels': return <FunisPagina db={db} funnels={funnels} statuses={statuses} leads={leads} onLeadsChanged={reloadLeads} />;
     case 'cadastro': return <CadastroObrigatorioSection db={db} appUser={appUser} />;
     case 'pace': return <RitmoPagina db={db} usersList={usersList} metaWeekdays={metaWeekdays} />;
     case 'renovacao': return <RenovacaoPagina db={db} usersList={usersList} metaWeekdays={metaWeekdays} />;
