@@ -68,6 +68,7 @@ function quandoCancelou(r) {
   const quando = quandoFoi(r.canceladaEm);
   if (r.canceladaComo === 'trancado') return `${quando ? `Saiu em ${quando}` : 'Saiu'}: contrato trancado.`;
   if (r.canceladaComo === 'sem-contrato' || r.canceladaComo === 'contrato') return `${quando ? `Saiu em ${quando}` : 'Saiu'}: sem contrato.`;
+  if (r.canceladaComo === 'reagendada') return `${quando ? `Reagendou em ${quando}` : 'Reagendou'} para outro horário.`;
   return `${quando ? `Cancelou em ${quando}` : 'Cancelou'}, ${r.canceladaNoPrazo === false ? 'fora do prazo' : 'no prazo'}.`;
 }
 

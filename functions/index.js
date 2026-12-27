@@ -3,7 +3,8 @@
 // ligado, quando muda algo que o Coach mostra (aviso.js), manda à função
 // ponte-stronilead do Coach só { acao: 'aluno-mudou', tenant, leadId }. O Coach
 // busca o aluno pelo coach-aluno (api/_coach.js) e grava. Nenhum dado do aluno
-// sai por aqui, nem vai ao log.
+// sai por aqui, nem vai ao log. Quando a agenda muda (aulas, fixos, grade e
+// experimentais), o aviso é { acao: 'agenda-mudou', tenant }.
 //
 // Publicar (do computador do Johnny, com o OK dele): firebase deploy --only functions
 // Segredos (Secret Manager, os mesmos valores da Vercel):
@@ -16,7 +17,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { logger } from 'firebase-functions';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
-import { coachLigado, deveTentarDeNovo, mudouParaOCoach } from './aviso.js';
+import { COLECOES_DA_AGENDA, coachLigado, deveTentarDeNovo, mudouAAgenda, mudouParaOCoach } from './aviso.js';
 
 initializeApp();
 const COACH_PONTE_URL = defineSecret('COACH_PONTE_URL');
@@ -38,14 +39,14 @@ async function academiaComCoach(tenantId) {
   return ligado;
 }
 
-async function avisar(tenant, leadId) {
+async function avisar(corpo) {
   const controle = new AbortController();
   const timer = setTimeout(() => controle.abort(), TEMPO_MS);
   try {
     const r = await fetch(COACH_PONTE_URL.value(), {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-ponte-segredo': COACH_PONTE_SEGREDO.value() },
-      body: JSON.stringify({ acao: 'aluno-mudou', tenant, leadId }),
+      body: JSON.stringify(corpo),
       signal: controle.signal,
     });
     return r.status;
@@ -71,8 +72,34 @@ export const avisarCoach = onDocumentWritten({
   const { tenant, leadId } = event.params;
   if (!(await academiaComCoach(tenant))) return;
 
-  const status = await avisar(tenant, leadId);
+  const status = await avisar({ acao: 'aluno-mudou', tenant, leadId });
   // Lança para o Firebase tentar de novo. Só a academia e o status vão ao log.
   if (deveTentarDeNovo(status)) throw new Error(`Coach não recebeu o aviso (${status})`);
   if (status >= 400) logger.warn('Coach recusou o aviso', { tenant, status });
 });
+
+// A agenda mudou (Johnny, 27/12/2026: o professor vê a troca na hora). Só a
+// academia vai no aviso: o Coach avisa as telas abertas, e cada uma pergunta de
+// novo pela coach-semana. Sem retry, porque um aviso atrasado não serve para
+// nada e a tela confere sozinha a cada minuto.
+const vigiaDaAgenda = (colecao) => onDocumentWritten({
+  document: `artifacts/{tenant}/public/data/${colecao}/{id}`,
+  region: REGIAO,
+  secrets: [COACH_PONTE_URL, COACH_PONTE_SEGREDO],
+  maxInstances: 5,
+  timeoutSeconds: 30,
+  memory: '256MiB',
+}, async (event) => {
+  const antes = event.data?.before?.exists ? event.data.before.data() : null;
+  const depois = event.data?.after?.exists ? event.data.after.data() : null;
+  if (!mudouAAgenda(antes, depois)) return;
+  const { tenant } = event.params;
+  if (!(await academiaComCoach(tenant))) return;
+  const status = await avisar({ acao: 'agenda-mudou', tenant });
+  if (status === 0 || status >= 400) logger.warn('Coach não recebeu o aviso da agenda', { tenant, status });
+});
+
+export const avisarAulas = vigiaDaAgenda(COLECOES_DA_AGENDA.avisarAulas);
+export const avisarFixos = vigiaDaAgenda(COLECOES_DA_AGENDA.avisarFixos);
+export const avisarGrades = vigiaDaAgenda(COLECOES_DA_AGENDA.avisarGrades);
+export const avisarExperimentais = vigiaDaAgenda(COLECOES_DA_AGENDA.avisarExperimentais);
