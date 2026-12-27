@@ -7,6 +7,7 @@ import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { brl, ddmm, ddmmaaaa } from '../../../lib/financeiro/telaFinanceiro.js';
 import { SITUACOES, estaAberta, estaPaga, mesDoDia, mesPorExtenso, nomeDaCategoria, rotuloDaParcela, saiuDaConta, situacaoDaConta } from '../../../lib/contasPagar/contas.js';
+import { ehDaComissao, textoDaOrigem } from '../../../lib/contasPagar/comissao.js';
 import { ehRecorrente } from '../../../lib/contasPagar/recorrentes.js';
 import { BOTAO_PEQUENO } from '../estilos.js';
 import { Selo } from '../payPartes.jsx';
@@ -90,7 +91,8 @@ export function LinhaDaConta({ conta, hoje, categorias, comData = false, pode, m
   const paraPagar = estaAberta(conta);
   const quando = sit === 'atrasada' ? `Venceu ${ddmm(conta.vencimento)}` : sit === 'hoje' ? 'Vence hoje' : `Vence ${ddmm(conta.vencimento)}`;
   const parcela = rotuloDaParcela(conta);
-  const apoio = [conta.fornecedorNome, nomeDaCategoria(conta.categoriaId, categorias), parcela && `parcela ${parcela}`, ehRecorrente(conta) && 'todo mês'].filter(Boolean).join(' · ');
+  // A da comissão já diz o nome da pessoa na descrição; aqui vai o mês dela.
+  const apoio = [ehDaComissao(conta) ? textoDaOrigem(conta) : conta.fornecedorNome, nomeDaCategoria(conta.categoriaId, categorias), parcela && `parcela ${parcela}`, ehRecorrente(conta) && 'todo mês'].filter(Boolean).join(' · ');
   return (
     <li className="border-t border-border first:border-t-0">
       <div className="flex items-start gap-3 px-5 py-3">

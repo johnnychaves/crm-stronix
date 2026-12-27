@@ -5,6 +5,7 @@ import { Check } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { brl } from '../../../lib/financeiro/telaFinanceiro.js';
 import { DIAS_DA_SEMANA, SITUACOES, diaPorExtenso, falaDoDia, mesPorExtenso, semanasDoMes, situacaoDaConta } from '../../../lib/contasPagar/contas.js';
+import { ehDaComissao } from '../../../lib/contasPagar/comissao.js';
 import { TOM_DO_SELO } from '../estilos.js';
 
 const PASSOS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -17,7 +18,8 @@ function ContaNoDia({ conta, hoje }) {
   return (
     <span className={cn('flex h-[21px] min-w-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] font-medium', TOM_DO_SELO[s.tom], s.tom === 'cinza' && 'line-through')}>
       {s.tom === 'verde' && <Check className="size-3 flex-none" />}
-      <span className="truncate">{conta.descricao}</span>
+      {/* Na comissão vai o nome da pessoa: "Comissão de…" cortado não diz de quem é. */}
+      <span className="truncate">{(ehDaComissao(conta) && conta.fornecedorNome) || conta.descricao}</span>
     </span>
   );
 }

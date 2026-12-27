@@ -9,10 +9,11 @@
 //     as metas medidas, os títulos pagos (no recebimento ou com meta de
 //     receita) e os documentos dos meses fechados que os descontos pedem.
 //   - Fechar <mês>: só depois que o mês acaba. Grava as linhas de cada pessoa,
-//     as regras e a configuração do momento (fecharMes).
+//     as regras e a configuração do momento (fecharMes) e, para quem pode, lança
+//     a comissão de cada um em Contas a pagar (ContasDaComissao.jsx).
 //   - Mês fechado: mostra o que foi gravado, com o Reabrir (com motivo) e o
 //     extrato em PDF de cada pessoa, pelo ReportPrint dos Relatórios.
-import { donoFiltro } from '../../../lib/acesso.js';
+import { ACTIONS, can, donoFiltro } from '../../../lib/acesso.js';
 import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, FileText, Lock, Unlock } from 'lucide-react';
@@ -24,7 +25,10 @@ import { janelaDoMes, medirMetas } from '../../../lib/metas/medir.js';
 import { calcularComissoes, mesesDosDescontos } from '../../../lib/comissoes/calcular.js';
 import { QUANDO, TIPOS_REGRA, TIPOS_VENDA } from '../../../lib/comissoes/regras.js';
 import { STATUS_FECHAMENTO, fichaDoExtrato, linhasDoExtrato } from '../../../lib/comissoes/fechamento.js';
-import { fecharMes, reabrirMes } from '../../../lib/comissoes/fechamentoWrites.js';
+import { fecharMes, lancarContasDoMes, reabrirMes } from '../../../lib/comissoes/fechamentoWrites.js';
+import { planoDasContas, resumoDasContas } from '../../../lib/contasPagar/comissao.js';
+import { hojeEmBrasilia } from '../../../lib/financeiro/titulos.js';
+import { plural } from '../../../lib/financeiro/telaFinanceiro.js';
 import { ReportPrintContext } from '../../../lib/relatorios/leads/impressao.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
@@ -35,8 +39,10 @@ import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
 import { useTitulosDoFit } from '../../../hooks/useTitulosDoFit.js';
 import { useTitulosEstornadosDoMes } from '../../../hooks/useTitulosEstornadosDoMes.js';
 import { useFechamentoDoMes } from '../../../hooks/useFechamentoDoMes.js';
+import { useContasDaComissao } from '../../../hooks/useContasPagar.js';
 import { usePessoasFechadas } from '../../../hooks/usePessoasFechadas.js';
 import { ReportPrint } from '../../relatorios/ReportPrint.jsx';
+import { FaixaDasContas, FecharMesDialog } from './ContasDaComissao.jsx';
 import { DialogField, EmptyState, FIELD_INPUT, FormDialog, SettingsBtn } from '../settingsBits.jsx';
 
 const SETA = 'grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:anel-foco disabled:opacity-40 disabled:hover:bg-transparent';
@@ -124,37 +130,62 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
   const estado = fechado ? 'fechado' : fechamento.fechamento?.status === STATUS_FECHAMENTO.REABERTO ? 'reaberto' : 'aberto';
   const [seloTexto, seloCor] = SELOS[estado];
 
+  // As contas a pagar deste mês (só para quem as vê), e o que falta lançar. O
+  // fechamento e o Lançar refazem a conta na gravação.
+  const veContas = can(appUser, ACTIONS.PAGAR_VER);
+  const podeLancar = veContas && can(appUser, ACTIONS.PAGAR_LANCAR);
+  const podeCancelarContas = veContas && can(appUser, ACTIONS.PAGAR_CANCELAR);
+  const hoje = hojeEmBrasilia(agora);
+  const volta = (fechamento.fechamento?.reaberturas || []).length;
+  const daComissao = useContasDaComissao({ db, mes, active: listenersActive && veContas && janela.fechado });
+  const plano = useMemo(
+    () => (linhas && daComissao.contas ? planoDasContas({ mes, volta, contas: daComissao.contas, pessoas: linhas }) : null),
+    [linhas, daComissao.contas, mes, volta]
+  );
+  const abertasDaComissao = daComissao.contas ? resumoDasContas(daComissao.contas) : null;
+
   const [ocupado, setOcupado] = useState(false);
-  const fechar = async () => {
-    if (ocupado || !resultado || !janela.fechado) return;
-    if (!window.confirm(`Fechar ${nomeMes}? Os valores ficam congelados, e mudar uma regra depois não muda este mês.`)) return;
+  const [fechando, setFechando] = useState(false);
+  // Uma gravação por vez. Devolve se deu certo, para a janela saber se fecha.
+  const gravar = async (fazer, falha) => {
+    if (ocupado) return false;
     setOcupado(true);
     try {
-      await fecharMes({ db, mes, resultado, regras, config, vendedores, usersList, appUser });
-      toast.success(`${nomeMes[0].toUpperCase()}${nomeMes.slice(1)} fechado.`);
+      toast.success(await fazer());
+      return true;
     } catch (e) {
       console.error(e);
-      toast.error(e?.code === 'ja-fechado' ? 'Este mês já está fechado.' : 'Não foi possível fechar o mês.');
+      toast.error(falha(e));
+      return false;
     } finally {
       setOcupado(false);
     }
   };
+  const lancadas = (n) => `${plural(n, 'conta lançada', 'contas lançadas')} em Contas a pagar.`;
+  const fechar = async (contas) => {
+    if (!resultado || !janela.fechado) return false;
+    return gravar(async () => {
+      const feito = await fecharMes({ db, mes, resultado, regras, config, vendedores, usersList, appUser, contas });
+      const titulo = `${nomeMes[0].toUpperCase()}${nomeMes.slice(1)} fechado.`;
+      return feito?.criar.length ? `${titulo} ${lancadas(feito.criar.length)}` : titulo;
+    }, (e) => (e?.code === 'ja-fechado' ? 'Este mês já está fechado.' : 'Não foi possível fechar o mês.'));
+  };
+  const lancar = (vencimento) => gravar(async () => {
+    const feito = await lancarContasDoMes({ db, mes, vencimento, appUser });
+    return feito.criar.length ? lancadas(feito.criar.length) : 'As contas deste mês já estavam lançadas.';
+  }, () => 'Não foi possível lançar as contas.');
 
   const [reabrindo, setReabrindo] = useState(false);
   const [motivo, setMotivo] = useState('');
   const reabrir = async () => {
-    if (ocupado || !motivo.trim()) return;
-    setOcupado(true);
-    try {
-      await reabrirMes({ db, mes, motivo, appUser });
-      toast.success('Mês reaberto.');
+    if (!motivo.trim()) return;
+    const foi = await gravar(async () => {
+      const feito = await reabrirMes({ db, mes, motivo, appUser, cancelarContas: podeCancelarContas });
+      return feito?.canceladas ? `Mês reaberto. ${plural(feito.canceladas, 'conta a pagar cancelada', 'contas a pagar canceladas')}.` : 'Mês reaberto.';
+    }, () => 'Não foi possível reabrir o mês.');
+    if (foi) {
       setReabrindo(false);
       setMotivo('');
-    } catch (e) {
-      console.error(e);
-      toast.error('Não foi possível reabrir o mês.');
-    } finally {
-      setOcupado(false);
     }
   };
 
@@ -206,11 +237,27 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
               Reabrir {nomeMes}
             </SettingsBtn>
           ) : (
-            <SettingsBtn kind="primary" size={36} icon={<Lock size={13} aria-hidden="true" />} onClick={fechar} disabled={ocupado || !resultado || !janela.fechado}>
+            <SettingsBtn kind="primary" size={36} icon={<Lock size={13} aria-hidden="true" />} onClick={() => setFechando(true)} disabled={ocupado || !resultado || !janela.fechado}>
               Fechar {nomeMes}
             </SettingsBtn>
           )}
         </div>
+
+        {fechado && veContas && (
+          <FaixaDasContas
+            tenantId={appUser?.tenantId}
+            nomeMes={nomeMes}
+            mes={mes}
+            hoje={hoje}
+            contas={daComissao.contas}
+            erro={daComissao.erro}
+            plano={plano}
+            podeLancar={podeLancar}
+            abreFinanceiro={can(appUser, ACTIONS.TELA_FINANCEIRO)}
+            ocupado={ocupado}
+            onLancar={lancar}
+          />
+        )}
 
         <div className="overflow-x-auto overscroll-x-contain border-t border-border px-3 pb-2 pt-2">
           {linhas == null ? (
@@ -271,6 +318,19 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
         </div>
       </section>
 
+      <FecharMesDialog
+        open={fechando}
+        onOpenChange={setFechando}
+        nomeMes={nomeMes}
+        mes={mes}
+        hoje={hoje}
+        plano={plano}
+        erro={daComissao.erro}
+        pode={podeLancar}
+        ocupado={ocupado}
+        onFechar={fechar}
+      />
+
       <FormDialog
         open={reabrindo}
         onOpenChange={(o) => { if (!o) { setReabrindo(false); setMotivo(''); } }}
@@ -284,6 +344,15 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
         <DialogField label="Motivo">
           <input className={FIELD_INPUT} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: venda lançada no mês errado" maxLength={300} autoComplete="off" />
         </DialogField>
+        {abertasDaComissao?.quantas > 0 && (
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            {abertasDaComissao.abertas > 0 && (podeCancelarContas
+              ? `${plural(abertasDaComissao.abertas, 'conta a pagar em aberto deste mês é cancelada', 'contas a pagar em aberto deste mês são canceladas')} junto. `
+              : 'As contas a pagar em aberto deste mês continuam lançadas. ')}
+            {abertasDaComissao.pagas > 0 && 'O que já foi pago fica. '}
+            Ao fechar de novo, só entra o que faltar.
+          </p>
+        )}
       </FormDialog>
 
       <ReportPrintContext.Provider value={ficha}>

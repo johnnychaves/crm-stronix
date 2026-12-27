@@ -331,6 +331,15 @@ describe('os fornecedores e as categorias', () => {
     expect(agora(outra)).toMatchObject({ fornecedorId: id, fornecedorNome: 'Imobiliária Sul' });
   });
 
+  it('mudar o dia de uma comissão não faz da pessoa da equipe um fornecedor', async () => {
+    const [c] = await lancar({ fornecedorNome: 'Ana Souza' });
+    m.store.set(c.id, { ...m.store.get(c.id), origem: 'comissao' });
+    m.gravou.length = 0;
+    await w.editarConta({ db, appUser, conta: agora(c), rascunho: rascunho({ fornecedorNome: 'Ana Souza', vencimento: '2026-12-15' }), fornecedores: [] });
+    expect(gravadas('fornecedores')).toEqual([]);
+    expect(agora(c)).toMatchObject({ vencimento: '2026-12-15', fornecedorNome: 'Ana Souza', fornecedorId: null });
+  });
+
   it('com a lista por ler, a conta fica só com o nome', async () => {
     const [c] = await lancar({ fornecedorNome: 'CEEE' });
     expect(gravadas('fornecedores')).toEqual([]);
