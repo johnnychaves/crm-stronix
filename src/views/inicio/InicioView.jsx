@@ -31,7 +31,7 @@ import { useTitulosEstornadosDoMes } from '../../hooks/useTitulosEstornadosDoMes
 import { useComissoes } from '../../hooks/useComissoes.js';
 import { calcularComissoes, comissaoDaPessoa, mesesDosDescontos } from '../../lib/comissoes/calcular.js';
 import { usePessoasFechadas } from '../../hooks/usePessoasFechadas.js';
-import { QUANDO } from '../../lib/comissoes/regras.js';
+import { usaRecebimento, usaVenda } from '../../lib/comissoes/regras.js';
 import { useClientesDoProfessor } from '../../hooks/useClientesDoProfessor.js';
 import { useFaltososDoProfessor } from '../../hooks/useFaltososDoProfessor.js';
 import { useAulasDeHojeDoProfessor } from '../../hooks/useAulasDeHojeDoProfessor.js';
@@ -95,7 +95,8 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   const consultor = papel === 'consultor';
   const { config: cfgComissao, regras: regrasComissao } = useComissoes({ db, active: listenersActive && consultor });
   const metaDeReceita = (metas || []).some((m) => m.tipo === 'receita');
-  const precisaTitulos = metaDeReceita || (consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO);
+  const noRecebimento = consultor && usaRecebimento(cfgComissao, mes);
+  const precisaTitulos = metaDeReceita || noRecebimento;
   // A comissão no recebimento é das parcelas da própria pessoa; a meta de
   // receita só é medida sem o filtro (quem tem "Só os dele" não a vê).
   const titulos = useTitulosPagosDoMes({ db, mes, dono: metaDeReceita ? null : donoFiltro(appUser, 'financeiro'), active: listenersActive && precisaTitulos });
@@ -223,7 +224,6 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   // em andamento nunca está fechado, porque só fecha o mês que acabou.
   // No recebimento, as parcelas da pessoa desfeitas no mês: as de um mês fechado
   // viram desconto.
-  const noRecebimento = consultor && cfgComissao?.quando === QUANDO.RECEBIMENTO;
   const estornados = useTitulosEstornadosDoMes({ db, mes, dono: donoFiltro(appUser, 'financeiro'), active: listenersActive && noRecebimento });
   const mesesDeDesconto = useMemo(
     () => (consultor && cfgComissao ? mesesDosDescontos({ config: cfgComissao, contratos: normalizados, estornados: estornados || [], mes, agora: instante }) : []),
@@ -284,7 +284,8 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
         <InicioComissao
           comissao={comissao}
           nomeMes={nomeMes}
-          recebimento={cfgComissao?.quando === QUANDO.RECEBIMENTO}
+          naVenda={usaVenda(cfgComissao, mes)}
+          recebimento={noRecebimento}
           semReceita={receitaOculta}
         />
       )}

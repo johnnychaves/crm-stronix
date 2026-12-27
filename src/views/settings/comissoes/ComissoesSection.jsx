@@ -24,7 +24,7 @@ import { normalizeContracts } from '../../../lib/operacional/base.js';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
 import {
-  CANCELADA, NIVEIS_META, QUANDO, TIPOS_REGRA, avisoDaRegraDeMeta, exemploDosNiveis, filtrosDaRegraTexto, sobreposicoes,
+  CANCELADA, NIVEIS_META, QUANDO, TIPOS_REGRA, avisoDaRegraDeMeta, exemploDosNiveis, filtrosDaRegraTexto, quandoAntesTexto, quandoDesde, sobreposicoes,
   valorDaRegraTexto,
 } from '../../../lib/comissoes/regras.js';
 import { gravarConfigComissoes, migrarComissaoDosContratos } from '../../../lib/comissoes/comissoesWrites.js';
@@ -75,17 +75,22 @@ function Resumo({ rotulo, children }) {
   );
 }
 
+// A cancelada depois do fechamento só importa enquanto houver venda que siga a
+// regra "Na venda": a de agora ou uma de antes da troca.
+const temNaVenda = (config) => config?.quando !== QUANDO.RECEBIMENTO || (config.quandoAntes || []).some((p) => p.quando === QUANDO.VENDA);
+
 // A faixa "Como a comissão conta": o que está valendo, numa linha, e o botão que
 // abre as três escolhas. O resumo de vários níveis só aparece com mais de um
 // nível na academia, porque com a Meta sozinha a escolha não muda nada.
 function ComoContaFaixa({ config, niveis, onAlterar }) {
   const naVenda = config?.quando !== QUANDO.RECEBIMENTO;
+  const desde = quandoDesde(config);
   const modo = config?.niveisMeta ?? NIVEIS_META.ALTO;
   return (
     <section aria-label="Como a comissão conta" className={cn(CARTAO, 'flex flex-wrap items-center gap-2.5 px-5 py-3.5')}>
       <h3 className="mr-1 font-display text-[14.5px] font-bold text-foreground">Como a comissão conta</h3>
-      <Resumo>{naVenda ? 'Na venda' : 'No recebimento'}</Resumo>
-      {naVenda && (
+      <Resumo>{`${naVenda ? 'Na venda' : 'No recebimento'}${desde ? ` desde ${desde}` : ''}`}</Resumo>
+      {temNaVenda(config) && (
         <Resumo rotulo="Cancelada depois:">{config?.canceladaDepois === CANCELADA.MANTER ? 'mantém' : 'desconta no mês seguinte'}</Resumo>
       )}
       {(niveis || []).length > 1 && <Resumo rotulo="Vários níveis:">{modo === NIVEIS_META.SOMA ? 'soma os níveis' : 'só o mais alto'}</Resumo>}
@@ -100,6 +105,7 @@ function ComoContaFaixa({ config, niveis, onAlterar }) {
 function ComoContaDialog({ config, niveis, onCampo, onClose }) {
   const naVenda = config?.quando !== QUANDO.RECEBIMENTO;
   const modo = config?.niveisMeta ?? NIVEIS_META.ALTO;
+  const antes = quandoAntesTexto(config);
   return (
     <Dialog open onOpenChange={(aberto) => { if (!aberto) onClose(); }}>
       <DialogContent
@@ -125,8 +131,14 @@ function ComoContaDialog({ config, niveis, onCampo, onClose }) {
                 ? 'A comissão nasce no mês da venda, pela data da venda. Cancelada antes do fechamento, sai sozinha.'
                 : 'A comissão nasce a cada parcela recebida, proporcional ao que entrou. O que não foi recebido não paga, e o cancelamento não gera desconto. O recebimento desfeito depois do fechamento vira desconto no mês em que foi desfeito.'}
             </p>
+            <p className={HINT}>A troca vale para as vendas de hoje em diante. As de antes terminam pela regra do dia em que foram feitas.</p>
+            {antes.length > 0 && (
+              <ul className="mt-3 space-y-1 rounded-xl bg-muted px-3.5 py-3 text-[12.5px] leading-snug text-slate-700 dark:text-slate-300">
+                {antes.map((t) => <li key={t}>{t}</li>)}
+              </ul>
+            )}
           </section>
-          {naVenda && (
+          {temNaVenda(config) && (
             <section className="border-b border-border py-4">
               <h3 className="mb-3 font-display text-[15px] font-bold text-foreground">Cancelada depois do fechamento</h3>
               <Segmento

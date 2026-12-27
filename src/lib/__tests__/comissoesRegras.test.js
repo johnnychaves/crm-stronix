@@ -8,8 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   avisoDaRegraDeMeta, baseInicial, configDeComissoes, exemploDosNiveis, formaDoPremioTexto, parteDaEquipeTexto, filtrosDaRegraTexto, metaDaLinhaTexto, ordenarRegras, problemaDaRegra,
-  rascunhoDaRegra, regraDaLinhaDeMetaTexto, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
-  valorDaRegraTexto,
+  quandoAntesTexto, quandoDaVenda, quandoDesde, rascunhoDaRegra, regraDaLinhaDeMetaTexto, regraLida, regraParaGravar, regrasDaMigracao, sobreposicoes, subtituloDaRegra,
+  trocarQuando, usaRecebimento, usaVenda, valorDaRegraTexto,
 } from '../comissoes/regras.js';
 
 const CHAVES = ['contratos', 'fixoCentavos', 'metaNivelId', 'metaPlanoId', 'metaTipo', 'nome', 'origemPlanoId', 'percentual', 'percentualBase', 'pessoas', 'rateio', 'tipo', 'tiposVenda'];
@@ -26,9 +26,56 @@ const lida = (id, x) => regraLida(id, x);
 
 describe('configuração', () => {
   it('sem documento é na venda, descontar, só o nível mais alto e não migrado; valor estranho volta ao padrão', () => {
-    expect(configDeComissoes(undefined)).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: false });
-    expect(configDeComissoes({ quando: 'x', canceladaDepois: 'y', niveisMeta: 'tudo', migrado: 'sim' })).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: false });
-    expect(configDeComissoes({ quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', migrado: true })).toEqual({ quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', migrado: true });
+    expect(configDeComissoes(undefined)).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: false, quandoAntes: [] });
+    expect(configDeComissoes({ quando: 'x', canceladaDepois: 'y', niveisMeta: 'tudo', migrado: 'sim' })).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', migrado: false, quandoAntes: [] });
+    expect(configDeComissoes({ quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', migrado: true })).toEqual({ quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', migrado: true, quandoAntes: [] });
+  });
+});
+
+// Bug do code review de 26/12/2026: trocar "Quando a venda conta" valia para
+// todas as vendas, e a venda já comissionada pagava de novo nas parcelas (ou as
+// parcelas que faltavam nunca pagavam). Decisão do Johnny: cada venda segue a
+// regra do dia dela.
+describe('a troca de "Quando a venda conta"', () => {
+  const trocada = configDeComissoes({ quando: 'recebimento', quandoAntes: [{ quando: 'venda', ate: '2026-11-10' }] });
+
+  it('a venda de antes segue a regra de antes, e a do dia da troca em diante, a nova', () => {
+    expect(quandoDaVenda(trocada, '2026-11-09')).toBe('venda');
+    expect(quandoDaVenda(trocada, '2026-11-10')).toBe('recebimento');
+    expect(quandoDaVenda(configDeComissoes(null), '2026-11-10')).toBe('venda');
+    const duas = configDeComissoes({ quando: 'venda', quandoAntes: [{ quando: 'recebimento', ate: '2026-12-01' }, { quando: 'venda', ate: '2026-11-10' }] });
+    expect(['2026-11-01', '2026-11-20', '2026-12-05'].map((d) => quandoDaVenda(duas, d))).toEqual(['venda', 'recebimento', 'venda']);
+  });
+
+  it('o que se grava: a escolha de antes com o dia da troca, e nada quando a escolha é a mesma', () => {
+    expect(trocarQuando(null, 'recebimento', '2026-11-10')).toEqual({ quando: 'recebimento', quandoAntes: [{ quando: 'venda', ate: '2026-11-10' }] });
+    expect(trocarQuando(null, 'venda', '2026-11-10')).toBeNull();
+    expect(trocarQuando(trocada, 'venda', '2026-12-01')).toEqual({ quando: 'venda', quandoAntes: [{ quando: 'venda', ate: '2026-11-10' }, { quando: 'recebimento', ate: '2026-12-01' }] });
+  });
+
+  it('voltar atrás no mesmo dia não deixa rastro', () => {
+    const ida = trocarQuando(null, 'recebimento', '2026-11-10');
+    expect(trocarQuando(ida, 'venda', '2026-11-10')).toEqual({ quando: 'venda', quandoAntes: [] });
+  });
+
+  it('o mês olha parcelas enquanto houver venda no recebimento, e contratos enquanto houver venda na venda', () => {
+    expect([usaVenda(trocada, '2026-10'), usaRecebimento(trocada, '2026-10')]).toEqual([true, false]);
+    expect([usaVenda(trocada, '2026-11'), usaRecebimento(trocada, '2026-11')]).toEqual([true, true]);
+    // A venda antiga ainda pode ser cancelada depois, então a parte dela continua.
+    expect([usaVenda(trocada, '2027-02'), usaRecebimento(trocada, '2027-02')]).toEqual([true, true]);
+    expect([usaVenda(null, '2026-11'), usaRecebimento(null, '2026-11')]).toEqual([true, false]);
+  });
+
+  it('linha estragada no documento é ignorada', () => {
+    expect(configDeComissoes({ quandoAntes: [null, { quando: 'x', ate: '2026-11-10' }, { quando: 'venda', ate: '2026-13-40' }, { quando: 'venda', ate: 10 }] }).quandoAntes).toEqual([]);
+    expect(configDeComissoes({ quandoAntes: 'x' }).quandoAntes).toEqual([]);
+  });
+
+  it('os textos da tela', () => {
+    expect(quandoDesde(configDeComissoes(null))).toBeNull();
+    expect(quandoDesde(trocada)).toBe('10/11/2026');
+    const duas = configDeComissoes({ quando: 'venda', quandoAntes: [{ quando: 'venda', ate: '2026-11-10' }, { quando: 'recebimento', ate: '2026-12-01' }] });
+    expect(quandoAntesTexto(duas)).toEqual(['Vendas de 10/11/2026 a 30/11/2026: no recebimento', 'Vendas até 09/11/2026: na venda']);
   });
 });
 

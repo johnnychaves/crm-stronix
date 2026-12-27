@@ -19,18 +19,18 @@ regrasDoTeste.push(
   regraLida('nova', { tipo: 'venda', nome: 'Matrícula nova', percentual: 5, tiposVenda: ['nova'] }),
   regraLida('meta', { tipo: 'meta', nome: 'Bateu o faturamento', metaTipo: 'faturamento', fixoCentavos: 35000 }),
 );
-const leitura = vi.hoisted(() => ({ metas: [] }));
+const leitura = vi.hoisted(() => ({ metas: [], titulos: [], config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true } }));
 vi.mock('../comissoes/comissoesWrites.js', () => ({
   salvarRegra: vi.fn(), excluirRegra: vi.fn(), gravarConfigComissoes: vi.fn(async () => {}), migrarComissaoDosContratos: vi.fn(async () => 0),
 }));
 const regrasDoTeste = vi.hoisted(() => []);
 vi.mock('../../hooks/useComissoes.js', () => ({
-  useComissoes: () => ({ config: { quando: 'venda', canceladaDepois: 'descontar', migrado: true }, regras: regrasDoTeste, erro: false }),
+  useComissoes: () => ({ config: leitura.config, regras: regrasDoTeste, erro: false }),
 }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({ useMetasDoMes: () => ({ metas: leitura.metas, erro: false }) }));
 vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
-vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
+vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => leitura.titulos }));
 vi.mock('../../hooks/useTitulosEstornadosDoMes.js', () => ({ useTitulosEstornadosDoMes: () => [] }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => AGORA }));
 // O fechamento tem teste próprio (comissoesFechamento.behavior.test.js): aqui o mês está aberto.
@@ -125,6 +125,30 @@ describe('aba do mês de Comissões', () => {
       ]);
     } finally {
       regrasDoTeste.pop();
+    }
+  });
+
+  it('no mês da troca de "Quando a venda conta", a venda de antes paga na venda e a de depois, por parcela', async () => {
+    const antes = leitura.config;
+    leitura.config = { ...antes, quando: 'recebimento', quandoAntes: [{ quando: 'venda', ate: '2026-11-05' }] };
+    leitura.titulos = [
+      { id: 't1', leadId: 'l1', contratoId: 'k1', rotulo: 'Parcela 1', valorCentavos: 10000, status: 'pago', recebimento: { valorCentavos: 10000, data: '2026-11-03' } },
+      { id: 't2', leadId: 'l2', contratoId: 'k2', rotulo: 'Parcela 1', valorCentavos: 10000, status: 'pago', recebimento: { valorCentavos: 10000, data: '2026-11-09' } },
+    ];
+    leitura.metas = [];
+    try {
+      await montar('/acad/configuracoes/comissoes?aba=mes');
+      // Ana vendeu dia 3, antes da troca: 5% de R$ 1.200, e a parcela dela não paga de novo.
+      // Bruno vendeu dia 9, depois: 5% da parcela de R$ 100.
+      expect(linhas().slice(0, 2)).toEqual([
+        ['Ana Souza', '1', 'R$ 60,00', '—', 'R$ 60,00'],
+        ['Bruno Lima', '1', 'R$ 5,00', '—', 'R$ 5,00'],
+      ]);
+      expect(document.body.textContent).toContain('Recebimento desfeito depois do fechamento');
+      expect(document.body.textContent).toContain('Venda cancelada depois do fechamento');
+    } finally {
+      leitura.config = antes;
+      leitura.titulos = [];
     }
   });
 

@@ -5,7 +5,8 @@
 // publica no console.
 import { collection, deleteDoc, doc, getDocs, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { appId, COMISSAO_REGRAS_PATH, CONFIG_COMISSOES_ID, CONFIG_PATH, PLANS_PATH } from '../firebase.js';
-import { regrasDaMigracao } from './regras.js';
+import { hojeEmBrasilia } from '../financeiro/titulos.js';
+import { regrasDaMigracao, trocarQuando } from './regras.js';
 
 const colecao = (db, path) => collection(db, 'artifacts', appId, 'public', 'data', path);
 const regraRef = (db, id) => doc(colecao(db, COMISSAO_REGRAS_PATH), id);
@@ -21,8 +22,17 @@ const CAMPOS_DA_CONFIG = Object.freeze({ quando: ['venda', 'recebimento'], cance
 
 export function gravarConfigComissoes({ db, campo, valor, appUser }) {
   if (!CAMPOS_DA_CONFIG[campo]?.includes(valor)) throw new Error(`Configuração de comissão inválida: ${campo}.`);
+  if (campo === 'quando') return gravarQuando({ db, valor, appUser });
   return setDoc(configRef(db), { [campo]: valor, ...carimbo(appUser) }, { merge: true });
 }
+
+// A troca de "Quando a venda conta" guarda até que dia valeu a escolha de antes, e
+// por isso lê a configuração de novo na transação.
+const gravarQuando = ({ db, valor, appUser }) => runTransaction(db, async (tx) => {
+  const cfg = await tx.get(configRef(db));
+  const troca = trocarQuando(cfg.exists() ? cfg.data() : null, valor, hojeEmBrasilia());
+  if (troca) tx.set(configRef(db), { ...troca, ...carimbo(appUser) }, { merge: true });
+});
 
 // A "Comissão por venda" dos contratos vira regra uma vez só, na primeira vez
 // que o gestor abre Comissões. As regras e a marca `migrado` vão na mesma

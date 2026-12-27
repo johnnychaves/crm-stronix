@@ -171,9 +171,17 @@ describe('regra de stronix_config/comissoes contra o que as Comissões gravam', 
       for (const k of Object.keys(w.data)) expect(lista(CONFIG, 'hasOnly'), k).toContain(k);
     }
     expect(m.store.get(C)).toMatchObject({ tenantId: 'acad', quando: 'recebimento', canceladaDepois: 'manter', niveisMeta: 'soma', atualizadoEm: 'SERVIDOR' });
+    // A escolha de antes fica guardada com o dia da troca.
+    expect(m.store.get(C).quandoAntes).toEqual([{ quando: 'venda', ate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+    // Escolher a mesma opção não grava nada, e voltar atrás no mesmo dia não deixa rastro.
+    const gravadas = m.writes.length;
+    await gravarConfigComissoes({ db: {}, campo: 'quando', valor: 'recebimento', appUser });
+    expect(m.writes).toHaveLength(gravadas);
+    await gravarConfigComissoes({ db: {}, campo: 'quando', valor: 'venda', appUser });
+    expect(m.store.get(C)).toMatchObject({ quando: 'venda', quandoAntes: [], canceladaDepois: 'manter' });
     expect(() => gravarConfigComissoes({ db: {}, campo: 'quando', valor: 'sempre', appUser })).toThrow();
     expect(() => gravarConfigComissoes({ db: {}, campo: 'niveisMeta', valor: 'tudo', appUser })).toThrow();
-    for (const trecho of ["request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']", "request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']", "request.resource.data.get('niveisMeta', 'alto') in ['alto', 'soma']", 'request.resource.data.atualizadoEm == request.time']) {
+    for (const trecho of ["request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']", "request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']", "request.resource.data.get('niveisMeta', 'alto') in ['alto', 'soma']", 'request.resource.data.atualizadoEm == request.time', "request.resource.data.get('quandoAntes', []) is list", "request.resource.data.get('quando', 'venda') == (resource == null ? 'venda' : resource.data.get('quando', 'venda'))", "|| request.resource.data.get('quandoAntes', []) != (resource == null ? [] : resource.data.get('quandoAntes', []))"]) {
       expect(CONFIG, trecho).toContain(trecho);
     }
   });
