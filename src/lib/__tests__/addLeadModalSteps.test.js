@@ -34,6 +34,7 @@ vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
   },
 }));
 const { addDoc } = await import('firebase/firestore');
+const { configDoCadastro } = await import('../cadastroObrigatorio.js');
 const { AddLeadModal } = await import('../../modals/AddLeadModal.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -69,7 +70,8 @@ let root = null;
 // não tem modalidade cadastrada e o passo nem existe.
 // `fontes` troca o catálogo de origens (lista vazia = academia sem origem), e
 // `onClose` é o dublê de quem fecha a gaveta.
-async function montar({ modalidades = null, fontes = null, onClose = () => {} } = {}) {
+// `cadastro` é o Cadastro obrigatório da academia.
+async function montar({ modalidades = null, fontes = null, onClose = () => {}, cadastro = null } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -79,7 +81,7 @@ async function montar({ modalidades = null, fontes = null, onClose = () => {} } 
   const modal = h(MemoryRouter, null,
     h(LeadProfileContext.Provider, { value: perfil },
       h(AddLeadModal, { ...props, ...(fontes ? { sources: fontes } : {}), onClose, onCreated: () => {} })));
-  const comConfig = modalidades ? h(GeneralConfigContext.Provider, { value: { modalities: modalidades } }, modal) : modal;
+  const comConfig = modalidades || cadastro ? h(GeneralConfigContext.Provider, { value: { modalities: modalidades || [], cadastro } }, modal) : modal;
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast }, comConfig));
   });
@@ -608,5 +610,57 @@ describe('Novo lead em etapas', () => {
     await clicar(botao('Continuar'));
     expect(anuncio()).toBe('Todos os passos feitos.');
     expect(gaveta().textContent).toContain('Rafael M. Moura');
+  });
+});
+
+// O Cadastro obrigatório das Configurações (só na STRONIX Gestão).
+describe('Novo lead com o Cadastro obrigatório ligado', () => {
+  const modalidades = [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Pilates' }];
+  const NADA = Object.fromEntries(['origem', 'objetivo', 'modalidade', 'horario', 'cpf', 'nascimento', 'sexo', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro'].map((k) => [k, false]));
+  const config = (lead) => configDoCadastro({ ligada: true, lead: { ...NADA, ...lead } });
+  const campo = (nome) => gaveta().querySelector(`input[name="${nome}"]`);
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('o que não é obrigatório dá para pular', async () => {
+    await montar({ modalidades, cadastro: config({}) });
+    await ateAOrigem();
+    await clicar(botao('Pular'));
+    await clicar(botao('Pular'));
+    await clicar(botao('Pular'));
+    await clicar(opcao('Novo'));
+    expect(botao('Cadastrar lead').disabled).toBe(false);
+  });
+
+  it('modalidade obrigatória não dá para pular, e o horário vira um passo', async () => {
+    await montar({ modalidades, cadastro: config({ origem: true, objetivo: true, modalidade: true, horario: true }) });
+    await ateAOrigem();
+    expect(botao('Pular')).toBeUndefined();
+    await clicar(opcao('Instagram'));
+    await clicar(opcao('Emagrecer'));
+    expect(botao('Pular')).toBeUndefined();
+    await clicar(opcao('Pilates'));
+    expect(anuncio()).toBe('Passo 6 de 7: Melhor horário.');
+    await clicar(opcao('Noite') || botao('Noite'));
+    await clicar(opcao('Novo'));
+    await clicar(botao('Cadastrar lead'));
+    expect(addDoc.mock.calls[0][1]).toMatchObject({ modalidade: 'Pilates', melhorHorario: 'noite' });
+  });
+
+  it('CPF e endereço viram o passo dos dados, e o CEP preenche a rua', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ logradouro: 'Rua Padre Chagas', bairro: 'Moinhos', localidade: 'Porto Alegre', uf: 'RS' }) })));
+    await montar({ cadastro: config({ origem: true, objetivo: true, cpf: true, cep: true, numero: true }) });
+    await ateAOrigem();
+    await clicar(opcao('Instagram'));
+    await clicar(opcao('Emagrecer'));
+    expect(botao('Continuar').disabled).toBe(true);
+    await digitar(campo('cpf'), '52998224725');
+    await digitar(campo('cep'), '90570080');
+    expect(campo('street').value).toBe('Rua Padre Chagas');
+    expect(botao('Continuar').disabled).toBe(true);
+    await digitar(campo('number'), '215');
+    await clicar(botao('Continuar'));
+    await clicar(opcao('Novo'));
+    await clicar(botao('Cadastrar lead'));
+    expect(addDoc.mock.calls[0][1]).toMatchObject({ cpf: '529.982.247-25', address: { cep: '90570-080', street: 'Rua Padre Chagas', number: '215', city: 'Porto Alegre', state: 'RS' } });
   });
 });

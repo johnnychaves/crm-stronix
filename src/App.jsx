@@ -150,6 +150,7 @@ import { PesquisasView } from './views/pesquisas/PesquisasView.jsx';
 import { CONFIG_PESQUISAS_ID, PESQUISAS_NOVO_ATE, pesquisasLigadas } from './lib/pesquisasLoja.js';
 import { ClubeView } from './views/clube/ClubeView.jsx';
 import { CLUBE_NOVO_ATE, CONFIG_CLUBE_ID, configDoClube } from './lib/clube/config.js';
+import { CONFIG_CADASTRO_ID, configDoCadastro } from './lib/cadastroObrigatorio.js';
 import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
@@ -482,6 +483,15 @@ function AppInner() {
       ? { ...configDoClube(clubeLido.data), pronta: true, erro: clubeLido.erro }
       : { ...configDoClube(null), pronta: false, erro: false }
   ), [clubeLido, faltososTenant]);
+  // O Cadastro obrigatório (src/lib/cadastroObrigatorio.js): o que a equipe
+  // precisa preencher no lead e no cliente. Só com o módulo; sem o documento,
+  // e enquanto ele não chega, nada além do de sempre é pedido.
+  const [cadastroLido, setCadastroLido] = useState({ tenant: null, data: null, erro: false });
+  const cadastro = useMemo(() => (
+    cadastroLido.tenant !== null && cadastroLido.tenant === faltososTenant
+      ? { ...configDoCadastro(cadastroLido.data), pronta: true, erro: cadastroLido.erro }
+      : { ...configDoCadastro(null), pronta: false, erro: false }
+  ), [cadastroLido, faltososTenant]);
   // Horários de aula experimental e de visita: moram na Grade de horários, nas
   // grades desse tipo (src/lib/agenda/horariosExp.js, horariosDasGrades). Valem
   // para todas as academias (Johnny, 10/12/2026), com ou sem o Stronix 2.0.
@@ -494,8 +504,8 @@ function AppInner() {
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube }),
-    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube]
+    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, sources, faltosos, financeiro, pesquisas, clube, cadastro }),
+    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, sources, faltosos, financeiro, pesquisas, clube, cadastro]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -1083,6 +1093,18 @@ useEffect(() => {
     );
   }
 
+  let unsubCadastro = () => {};
+  if (hasModule(appUser.tenantModules, MODULES.FALTOSOS)) {
+    unsubCadastro = onSnapshot(
+      doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_CADASTRO_ID),
+      (snap) => setCadastroLido({ tenant: configTenant, data: snap.exists() ? snap.data() : null, erro: false }),
+      (err) => {
+        console.error('onSnapshot cadastro falhou', err);
+        setCadastroLido({ tenant: configTenant, data: null, erro: true });
+      }
+    );
+  }
+
   let unsubUsers = () => {};
   if (isGestor(appUser)) {
     unsubUsers = onSnapshot(usersRef, (snapshot) => {
@@ -1119,6 +1141,7 @@ useEffect(() => {
     unsubFinanceiro();
     unsubPesquisas();
     unsubClube();
+    unsubCadastro();
     unsubUsers();
   };
 }, [firebaseUser, appUser, tenantBlock, listenersActive]);

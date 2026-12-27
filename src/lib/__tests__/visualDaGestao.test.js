@@ -21,7 +21,7 @@ const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFil
 
 // Arquivos de src/ que podem usar as peças. Tela nova da Gestão entra aqui com
 // a classe `gestao` na raiz. Tela que o Stronilead também abre não entra.
-const TELAS_DO_VISUAL_NOVO = [];
+const TELAS_DO_VISUAL_NOVO = ['views/settings/cadastro/CadastroObrigatorioSection.jsx'];
 
 function blocos(seletor) {
   const re = new RegExp(`(?:^|\\n)\\s*${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`, 'g');

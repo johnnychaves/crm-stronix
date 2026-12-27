@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { AlertTriangle, Baby, Briefcase, Calendar, IdCard, Mail, Phone, User, Users } from 'lucide-react';
 import { zapMatchKey } from '../../../../api/_zapPhone.js';
 import { isCepComplete, isCpfComplete, isValidCpf, lookupCep } from '../../../lib/brazilLookups.js';
+import { DIAS_SEMANA, HORARIOS } from '../../../lib/cadastroObrigatorio.js';
 import { MARITAL_STATUS_OPTIONS } from '../../../lib/clientRegistration.js';
 import { fromDateInputValue, toDateInputValue } from '../../../lib/dates.js';
 import { GUARDIAN_RELATIONSHIPS, adultSince } from '../../../lib/guardian.js';
@@ -16,7 +17,7 @@ import { StyledInput, StyledSelect } from '../../ui/Field.jsx';
 import { Switch } from '../../ui/switch.jsx';
 import { GuardianLinkCard, GuardianNameField } from '../GuardianLink.jsx';
 
-// Os formulários das quatro seções do Cadastro da ficha. Cada controle leva
+// Os formulários das seções do Cadastro da ficha. Cada controle leva
 // `name` com a chave do formulário: é por ele que a aba (CadastroTab) acha o
 // campo onde o cursor cai ao abrir a seção. O rótulo é em frase normal: o
 // `Field` antigo escreve em caixa alta. A grade quebra pelo espaço do cartão
@@ -289,11 +290,31 @@ function PersonalForm({ form, set }) {
   );
 }
 
+function RoutineForm({ form, set }) {
+  return (
+    <div className={GRID}>
+      <Fld label="Melhor horário" className="@xs:col-span-3">
+        <StyledSelect autoComplete="off" name="melhorHorario" value={form.melhorHorario} onChange={(e) => set('melhorHorario', e.target.value)}>
+          <option value="">Selecione…</option>
+          {HORARIOS.map((h) => <option key={h.id} value={h.id}>{h.nome}</option>)}
+        </StyledSelect>
+      </Fld>
+      <Fld label="Dias por semana" className="@xs:col-span-3">
+        <StyledSelect autoComplete="off" name="diasSemana" value={form.diasSemana} onChange={(e) => set('diasSemana', e.target.value)}>
+          <option value="">Selecione…</option>
+          {DIAS_SEMANA.map((n) => <option key={n} value={n}>{n}</option>)}
+        </StyledSelect>
+      </Fld>
+    </div>
+  );
+}
+
 export function SectionForm({ sectionId, form, setForm, lead, db }) {
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const setMany = (fields) => setForm((f) => ({ ...f, ...fields }));
   if (sectionId === 'identidade') return <IdentityForm form={form} set={set} setMany={setMany} lead={lead} db={db} />;
   if (sectionId === 'endereco') return <AddressForm form={form} set={set} setForm={setForm} />;
   if (sectionId === 'emergencia') return <EmergencyForm form={form} set={set} />;
+  if (sectionId === 'rotina') return <RoutineForm form={form} set={set} />;
   return <PersonalForm form={form} set={set} />;
 }
