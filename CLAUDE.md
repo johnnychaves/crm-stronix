@@ -1616,6 +1616,18 @@ Em Configurações → Perfil da academia, cartão "Identidade visual" (`src/vie
 - **Tela**: Salvar com `aria-disabled`, avisos em `role="status"` sempre montados, alvos de 44 px, prévia `aria-hidden`.
 - **Testes**: `gymBranding.test.js`, `gymLogo.test.js`, `asaasBranding.test.js` e `gymBrandingCard.behavior.test.js`.
 
+## Lista única de motivos
+
+Só na STRONIX Gestão. Aprovada pelo Johnny em 27/12/2026; protótipo: https://claude.ai/artifact/LxLLiVB6ocJCxNB2pMjeoF. O Stronilead continua com as listas dele (`CONTRACT_CANCEL_REASONS` e o catálogo Motivos de perda).
+
+- **A lista** são 13 motivos fixos em `src/lib/motivos.js` (`MOTIVOS`), puro, que a `api/` também lê. O id gravado nunca muda. Cada momento mostra só os que cabem (`MOMENTOS`: `falta`, `cancelar`, `renovar`, `contrato`, `lead`), nenhum vem marcado, e "Outro" pede uma frase (`faltaFrase`). Motivo novo ou janela nova que pergunte o porquê usa essa lista.
+- **Onde pergunta:** contato com o faltoso ou em risco (só quando houve conversa), Quer cancelar, coordenação, não vai renovar ou não volta, cancelar o contrato, encerrar o recorrente e lead perdido no Pipeline.
+- **O que se grava:** no contrato e no lead continua o nome escrito, como antes (`motivoTexto`). No contato de falta vai o id, na interação e nunca na tarefa: a regra `professorFaltosoOk` não aceita chave nova em `stronix_faltosos`.
+- **O passado não é regravado.** O motivo de antes é lido pela tabela `DE_ANTES` (`motivoDe`), e painéis, ficha e relatórios somam o antigo com o novo pelo `nomeDoMotivoDe(gestao)`. O que não tem par fica com o nome gravado.
+- **O Coach** manda o motivo pela ponte. O servidor aceita os ids de antes e os novos, e o contato de falta sem motivo vindo de lá continua passando.
+- Em Configurações, Motivos de perda da Gestão só mostra a lista (`MotivosFixos.jsx`), sem editar, e deixa de ser pendência.
+- Teste: `motivos.test.js`.
+
 ## Cliente de teste
 
 Um lead com `teste: true` serve para a equipe testar o sistema na academia de verdade sem mexer nos números (Johnny, 12/12/2026). Regra em `src/lib/clienteTeste.js`, pura e sem import (a `api/` lê).
