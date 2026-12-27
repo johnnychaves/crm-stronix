@@ -389,6 +389,7 @@ export function useSaidaDoRelatorio({ dados, secao, shown, veiled, appUser, tena
       academy: tenantName,
       author: appUser?.name || '',
       at: printAt,
+      gestao: ehGestao(appUser?.tenantModules),
     })
     : null;
   return { canExport, exportable, doExport, doPrint, printSheet };

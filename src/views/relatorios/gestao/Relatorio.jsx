@@ -40,7 +40,7 @@ function Barra({ l, to }) {
             {l.nome}{l.nota && <span className="text-[13px] text-muted-foreground"> {l.nota}</span>}
           </span>
           <span className="shrink-0 tabular-nums">
-            {l.antes && <span className="mr-2 text-[13px] text-muted-foreground">{l.antes}</span>}<span className="font-semibold">{l.valor}</span>
+            {l.antes && <><span className="mr-1.5 text-[13px] text-muted-foreground">{l.antes}</span>{' '}</>}<span className="font-semibold">{l.valor}</span>
           </span>
         </span>
         {l.barra != null && (

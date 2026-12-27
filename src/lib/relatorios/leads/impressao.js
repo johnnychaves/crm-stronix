@@ -6,6 +6,7 @@ import { createContext } from 'react';
 import { fmtNum } from '../../format.js';
 import { plural } from '../../crm/format.js';
 import { dayKeyOf, monthKeyOf, monthLabel } from '../../operacional/month.js';
+import { NOME_DO_PRODUTO, PRODUTOS } from '../../produto.js';
 import { CUT_PREFIX, fmtDate } from './base.js';
 
 // A ficha da impressão em curso, ou null fora dela.
@@ -69,8 +70,9 @@ const DEFAULT_NOUN = ['lead do período', 'leads do período'];
  * @param {string} p.academy O nome da academia ('' quando não há).
  * @param {string} p.author Quem imprime ('' quando não há nome).
  * @param {Date} p.at A hora do clique.
+ * @param {boolean} [p.gestao] A folha é da STRONIX Gestão, e não do Stronilead.
  */
-export function printSheetOf({ secao, report, period, listWindow = period, baseTotal, consultor, origem, funil, filtros = null, academy, author, at }) {
+export function printSheetOf({ secao, report, period, listWindow = period, baseTotal, consultor, origem, funil, filtros = null, academy, author, at, gestao = false }) {
   const fields = period
     ? [
       { label: 'Período', value: longRangeText(listWindow.start, listWindow.end), note: periodNote(period) },
@@ -98,6 +100,6 @@ export function printSheetOf({ secao, report, period, listWindow = period, baseT
   const listNote = report.cutLabel
     ? (prefix ? `Lista filtrada por ${prefix.toLowerCase()}` : `Lista filtrada: ${report.cutLabel}`)
     : LIST_NOTE[secao] ?? 'Lista completa, sem filtro';
-  const generated = `Gerado pelo Stronilead em ${atText(at)}${author ? ` por ${author}` : ''}`;
-  return { fields, cutLine, listNote, generated, academy };
+  const generated = `Gerado ${gestao ? `pela ${NOME_DO_PRODUTO[PRODUTOS.GESTAO]}` : 'pelo Stronilead'} em ${atText(at)}${author ? ` por ${author}` : ''}`;
+  return { fields, cutLine, listNote, generated, academy, gestao };
 }
