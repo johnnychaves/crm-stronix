@@ -11,12 +11,12 @@ import { ModelosContratoSection } from '../settings/modelosContrato/ModelosContr
 import { MetasSection } from '../settings/metas/MetasSection.jsx';
 import { ComissoesSection } from '../settings/comissoes/ComissoesSection.jsx';
 import { CadastroObrigatorioSection } from '../settings/cadastro/CadastroObrigatorioSection.jsx';
-import { ZapIntegrationSection } from '../settings/ZapIntegrationSection.jsx';
-import { CatracaSection } from '../settings/CatracaSection.jsx';
-import { CoachSection } from '../settings/CoachSection.jsx';
-import { TvSection } from '../settings/TvSection.jsx';
-import { PaySection } from '../settings/PaySection.jsx';
 import { PlanInvoicesTab } from '../settings/PlanInvoicesTab.jsx';
+import { CatracaPagina } from './paginas/CatracaPagina.jsx';
+import { CoachPagina } from './paginas/CoachPagina.jsx';
+import { PayPagina } from './paginas/PayPagina.jsx';
+import { StronizapPagina } from './paginas/StronizapPagina.jsx';
+import { TvPagina } from './paginas/TvPagina.jsx';
 import { DadosPagina } from './paginas/DadosPagina.jsx';
 import { MarcaPagina } from './paginas/MarcaPagina.jsx';
 import { RitmoPagina } from './paginas/RitmoPagina.jsx';
@@ -71,11 +71,11 @@ export function ConteudoDaPagina({
     case 'renovacao': return <RenovacaoPagina db={db} usersList={usersList} metaWeekdays={metaWeekdays} />;
     case 'faltas': return <FaltasPagina db={db} appUser={appUser} />;
     case 'import': return canImport ? <ImportClientsSection db={db} appUser={appUser} usersList={usersList} funnels={funnels} planos={planos} /> : null;
-    case 'zap': return <ZapIntegrationSection db={db} appUser={appUser} />;
-    case 'catraca': return <CatracaSection db={db} appUser={appUser} leads={leads} listenersActive={vivo} />;
-    case 'coach': return <CoachSection db={db} appUser={appUser} listenersActive={vivo} />;
-    case 'tv': return <TvSection db={db} appUser={appUser} listenersActive={vivo} />;
-    case 'pay': return <PaySection />;
+    case 'zap': return <StronizapPagina db={db} appUser={appUser} ativa={vivo} />;
+    case 'catraca': return <CatracaPagina db={db} appUser={appUser} leads={leads} ativa={vivo} />;
+    case 'coach': return <CoachPagina db={db} appUser={appUser} ativa={vivo} />;
+    case 'tv': return <TvPagina db={db} appUser={appUser} ativa={vivo} />;
+    case 'pay': return <PayPagina />;
     case 'billing': return <PlanInvoicesTab />;
     default: return null;
   }

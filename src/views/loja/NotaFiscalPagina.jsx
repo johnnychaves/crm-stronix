@@ -31,8 +31,7 @@ const lerTexto = (t) => String(t ?? '').trim();
 const lerDiasInteiros = (t) => (/^\d{1,2}$/.test(String(t ?? '').trim()) ? Number(String(t).trim()) : Number.NaN);
 const diasTexto = (n) => (Number.isInteger(n) ? String(n) : '');
 
-// Um campo de texto da nota. Como o CampoConfig do Financeiro, mas conferido
-// pelo problemaDaNota.
+// Um campo de texto da nota: grava ao sair dele, conferido pelo problemaDaNota.
 function CampoNota({ campo, rotulo, ajuda, vazio, valor, ler, texto, onSalvar, onErro, largo = false, inputMode = 'numeric', unidade }) {
   const id = useId();
   const ajudaId = useId();
