@@ -38,7 +38,7 @@ describe('Quer cancelar', () => {
   it('a recusa fica na janela', async () => {
     marcarQuerCancelar.mockRejectedValueOnce(new Error('Já tem uma conversa aberta com esse aluno.'));
     await abrir();
-    await clicar('Financeiro');
+    await clicar('Preço');
     await clicar('Avisar a coordenação');
     expect(onClose).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Já tem uma conversa aberta com esse aluno.');
