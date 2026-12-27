@@ -128,6 +128,7 @@ import { KanbanView } from './views/KanbanView.jsx';
 import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
 import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
 import { ClientesGestao } from './views/clientes/ClientesGestao.jsx';
+import { ConfiguracoesGestao } from './views/configuracoes/ConfiguracoesGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
 import { LeadsView } from './views/LeadsView.jsx';
 import { ClientsView } from './views/ClientsView.jsx';
@@ -293,7 +294,7 @@ function AppInner() {
   // `sub` é a seção das Configurações ou a aba da ficha, já com o padrão da
   // tela quando o endereço não traz segmento. Ela NÃO entra na screenKey: o
   // AppErrorBoundary e a rolagem não podem remontar a cada troca de seção.
-  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba, modeloContratoId } = screenState(shown, location.state, appUser);
+  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba, modeloContratoId, semSub } = screenState(shown, location.state, appUser);
   // As três abas da Visão geral. O grupo do menu fica aberto enquanto uma
   // delas está ativa; fora delas, vale o toggle do usuário.
   const isDashTab = resolvedTab === 'dashOperacional' || resolvedTab === 'dashCrm' || resolvedTab === 'dashGerencial';
@@ -1895,6 +1896,7 @@ useEffect(() => {
   // O menu e o topo da STRONIX Gestão têm o visual novo (Johnny, 27/12/2026); o
   // Stronilead fica como está. O conteúdo é o mesmo nos dois.
   const gestao = ehGestao(appUser?.tenantModules);
+  const Configuracoes = gestao ? ConfiguracoesGestao : SettingsView;
   const telaNova = gestao && !fichaOpen && telaComVisualNovo(activeTab);
   const tituloDoMenu = gestao
     ? 'px-3 pt-5 pb-1.5 text-[13px] text-muted-foreground'
@@ -2449,7 +2451,7 @@ useEffect(() => {
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
               {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} db={db} appUser={appUser} />}
-              {activeTab === 'settings' && podeConfigurar(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} contratosEstado={contratosEstado} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
+              {activeTab === 'settings' && podeConfigurar(appUser) && <Configuracoes semSub={semSub} section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} contratosEstado={contratosEstado} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView
                   db={db}

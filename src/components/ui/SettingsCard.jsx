@@ -1,4 +1,7 @@
+import { useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils.js';
+import { CascaDasConfiguracoes } from '../layout/cascaDaGestao.js';
 
 // Tinta do ícone no cabeçalho dos painéis (redesign das Configurações).
 const PANEL_ICON_TONES = {
@@ -12,21 +15,23 @@ const PANEL_ICON_TONES = {
 
 // Painel de seção do redesign: mesma casca do SettingsCard, na densidade do
 // mockup (raio 16px, ícone 34px, título 14.5px). Convive com o SettingsCard
-// legado — as telas que ainda não passaram pelo redesign seguem naquele.
+// legado — as telas que ainda não passaram pelo redesign seguem naquele. Nas
+// Configurações da STRONIX Gestão ele perde o cartão e o ícone: vira um bloco da
+// página, com o texto alinhado ao título dela (o -mx-5 desconta o px-5 de dentro).
 function SettingsPanel({ icon, iconTone = 'neutral', title, hint, action, children, padded = false, className = '', bodyClassName = '' }) {
   return (
-    <section className={cn('rounded-2xl border border-border bg-card shadow-card overflow-hidden', className)}>
+    <section className={cn('rounded-2xl border border-border bg-card shadow-card overflow-hidden gestao:rounded-none gestao:border-0 gestao:bg-transparent gestao:-mx-5', className)}>
       {(title || action) && (
         <header className="px-5 py-4 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             {icon && (
-              <span className={cn('size-[34px] rounded-[10px] grid place-items-center shrink-0', PANEL_ICON_TONES[iconTone] || PANEL_ICON_TONES.neutral)}>
+              <span className={cn('size-[34px] rounded-[10px] grid place-items-center shrink-0 gestao:hidden', PANEL_ICON_TONES[iconTone] || PANEL_ICON_TONES.neutral)}>
                 {icon}
               </span>
             )}
             <div className="min-w-0">
-              <h3 className="text-[14.5px] font-semibold leading-tight">{title}</h3>
-              {hint && <p className="text-[12px] text-muted-foreground leading-snug mt-1">{hint}</p>}
+              <h3 className="text-[14.5px] font-semibold leading-tight gestao:text-[17px] gestao:tracking-[-.01em]">{title}</h3>
+              {hint && <p className="text-[12px] text-muted-foreground leading-snug mt-1 gestao:mt-0.5 gestao:text-[14px]">{hint}</p>}
             </div>
           </div>
           {action && <div className="shrink-0 flex items-center gap-2">{action}</div>}
@@ -39,8 +44,11 @@ function SettingsPanel({ icon, iconTone = 'neutral', title, hint, action, childr
 
 // Cabeçalho da seção ativa: um cartão como o dos painéis (Pipeline, Clientes,
 // Relatórios), com título, linha de apoio embaixo e um slot à direita para as
-// ações da seção ou uma nota discreta.
+// ações da seção ou uma nota discreta. Dentro da casca das Configurações da
+// Gestão o título é da página, e só as ações saem daqui, para o lado dele.
 function SettingsSectionHeader({ title, hint, children }) {
+  const casca = useContext(CascaDasConfiguracoes);
+  if (casca) return casca.lugar && children ? createPortal(children, casca.lugar) : null;
   return (
     <div className="flex items-center justify-between gap-4 flex-wrap rounded-2xl border border-border bg-card px-6 py-[18px] shadow-card">
       {/* O texto encolhe (e a linha de apoio quebra) antes de as ações descerem para outra linha. */}

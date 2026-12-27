@@ -67,63 +67,75 @@ export const SETTINGS_RAIL_GROUPS = Object.freeze([
   },
 ]);
 
-// O trilho do Stronix 2.0 (spec 2026-11-28-contratos-e-configuracoes, mockup
-// A): aberto, sem a Visão geral e sem o Plano & faturas (que continua no menu
-// da conta), com o Administrativo e o CRM. O Plano de carreira só existe aqui,
-// porque também é do módulo. Os ids dos catálogos são as chaves de CATALOGS da
-// CatalogsSection. `novoAte` é o último dia do selo Novo (isNewFeatureOn).
+// A organização das Configurações da STRONIX Gestão (aprovada pelo Johnny em
+// 27/12/2026, desenho https://claude.ai/artifact/FGC2xzEaBJdbUNAw2Y66yG): cinco
+// grupos, um por vez na entrada. `frase` diz o que a página tem e `busca`, as
+// outras palavras por que ela é procurada. `abas` são as seções que uma página
+// só reúne (as Listas do cadastro), cada uma com o endereço dela. `novoAte` é o
+// último dia do selo Novo (isNewFeatureOn).
 export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
-  { id: 'academia', label: 'Academia', items: [{ id: 'profile', label: 'Perfil da academia', perm: null }] },
+  {
+    id: 'academia',
+    label: 'Academia',
+    items: [
+      { id: 'profile', label: 'Dados da academia', frase: 'Nome, CNPJ, endereço e contato', busca: 'perfil telefone responsável razão social', perm: null },
+      { id: 'logo', label: 'Logo e cor', frase: 'O que o aluno vê nos links e nos recibos', busca: 'identidade visual marca', perm: null },
+      { id: 'modalidades', label: 'Modalidades e unidades', frase: 'O que a academia oferece e onde', busca: 'pilates funcional musculação agenda local', perm: P.CFG_CONTRATOS },
+      { id: 'financeiro', label: 'Cobrança e taxas', frase: 'Multa, juros, bloqueio e maquininha', busca: 'financeiro inadimplência tolerância cartão nota fiscal parcela atrasada', perm: P.CFG_CONTRATOS },
+    ],
+  },
   {
     id: 'equipe',
     label: 'Equipe',
     items: [
-      { id: 'team', label: 'Equipe & acessos', perm: P.CFG_EQUIPE },
-      { id: 'carreira', label: 'Plano de carreira', perm: P.CARREIRA_EQUIPE },
-      { id: 'perfis', label: 'Perfis de acesso', novoAte: '2027-01-01', perm: null },
+      { id: 'team', label: 'Pessoas', frase: 'Cadastro e acesso de cada um', busca: 'equipe acessos login senha convite professor consultor', perm: P.CFG_EQUIPE },
+      { id: 'perfis', label: 'Perfis de acesso', frase: 'O que cada função vê e pode fazer', busca: 'permissões consultor professor recepção coordenação', novoAte: '2027-01-01', perm: null },
+      { id: 'carreira', label: 'Plano de carreira', frase: 'Níveis e metas para crescer', busca: 'trilhas júnior pleno sênior estagiário', perm: P.CARREIRA_EQUIPE },
+      { id: 'rotinas', label: 'Rotinas', frase: 'Tarefas do dia de cada consultor', busca: 'modelo tarefas', screen: 'rotinas', perm: P.ROTINAS_MONTAR },
+      { id: 'transfer', label: 'Transferir carteira', frase: 'Passar leads ou alunos para outra pessoa', busca: 'migrar trocar consultor professor', perm: null },
     ],
   },
   {
-    id: 'adm',
-    label: 'Administrativo',
+    id: 'vendas',
+    label: 'Vendas',
     items: [
-      { id: 'contratos', label: 'Contratos', novoAte: '2026-12-28', perm: P.CFG_CONTRATOS },
-      { id: 'modelosContrato', label: 'Modelos de contrato', novoAte: '2027-01-31', perm: P.CFG_CONTRATOS },
-      { id: 'modalidades', label: 'Modalidades e unidades', perm: P.CFG_CONTRATOS },
-      { id: 'metas', label: 'Metas da academia', perm: P.CFG_METAS },
-      { id: 'comissoes', label: 'Comissões', perm: P.CFG_METAS },
-      { id: 'financeiro', label: 'Financeiro', perm: P.CFG_CONTRATOS },
+      { id: 'contratos', label: 'Planos', frase: 'Planos, passes livres e adicionais', busca: 'contratos freepass preço parcelas trancamento recorrente', perm: P.CFG_CONTRATOS },
+      { id: 'modelosContrato', label: 'Contrato para assinar', frase: 'O texto que o aluno assina no celular', busca: 'modelos de contrato assinatura', novoAte: '2027-01-31', perm: P.CFG_CONTRATOS },
+      { id: 'metas', label: 'Metas', frase: 'O alvo do mês e a parte de cada um', busca: 'faturamento receita supermeta níveis', perm: P.CFG_METAS },
+      { id: 'comissoes', label: 'Comissões', frase: 'Quanto cada venda e meta paga', busca: 'prêmio pagamento vendedor', perm: P.CFG_METAS },
     ],
   },
   {
     id: 'crm',
-    label: 'CRM',
+    label: 'Leads e alunos',
     items: [
-      { id: 'funnels', label: 'Funis & etapas', perm: P.CFG_CRM },
+      { id: 'funnels', label: 'Funis e etapas', frase: 'O caminho do lead até a matrícula', busca: 'pipeline crm fases negociação', perm: P.CFG_CRM },
       // O que a equipe precisa preencher no lead e no cliente (Johnny, 27/12/2026).
       // Só do gestor: a regra do Firestore ainda não aceita `cfg.crm` neste documento.
-      { id: 'cadastro', label: 'Cadastro obrigatório', novoAte: '2027-01-31', perm: null },
-      { id: 'tags', label: 'Etiquetas', perm: P.CFG_CRM },
-      { id: 'sources', label: 'Origens', perm: P.CFG_CRM },
-      { id: 'loss', label: 'Motivos de perda', perm: P.CFG_CRM },
-      { id: 'dores', label: 'Dores', perm: P.CFG_CRM },
+      { id: 'cadastro', label: 'Cadastro obrigatório', frase: 'O que a equipe precisa preencher', busca: 'campos cpf nascimento', novoAte: '2027-01-31', perm: null },
+      {
+        id: 'sources',
+        label: 'Listas do cadastro',
+        frase: 'Origens, objetivos, etiquetas e motivos',
+        busca: 'catálogos dores motivos de perda tags',
+        abas: [['sources', 'Origens'], ['dores', 'Objetivos'], ['tags', 'Etiquetas'], ['loss', 'Motivos de perda']],
+        perm: P.CFG_CRM,
+      },
+      { id: 'pace', label: 'Ritmo do atendimento', frase: 'Dias de meta e quantos contatos por dia', busca: 'metas prospecção atraso crítico', perm: P.CFG_DIAADIA },
+      { id: 'renovacao', label: 'Renovação', frase: 'Quando chamar quem está vencendo', busca: 'marcos vencidos tolerância', perm: P.CFG_DIAADIA },
+      { id: 'faltas', label: 'Faltas e risco', frase: 'Quando o professor chama quem sumiu', busca: 'faltosos abandono frequência catraca next fit importar planilhas', perm: P.FALTOSOS_IMPORTAR },
+      { id: 'import', label: 'Importar clientes', frase: 'Trazer a planilha da academia', busca: 'excel', soAssumida: true, perm: P.CFG_MANUTENCAO },
     ],
   },
   {
-    id: 'dia',
-    label: 'Dia a dia',
+    id: 'conexoes',
+    label: 'Conexões',
     items: [
-      { id: 'pace', label: 'Metas & ritmo', perm: [P.CFG_DIAADIA, P.FALTOSOS_IMPORTAR] },
-      { id: 'rotinas', label: 'Rotinas', screen: 'rotinas', perm: P.ROTINAS_MONTAR },
-    ],
-  },
-  { id: 'conexoes', label: 'Conexões', items: [{ id: 'zap', label: 'Stronizap', perm: P.CFG_CONEXOES }, { id: 'catraca', label: 'Catraca', perm: P.CFG_CONEXOES }, { id: 'coach', label: 'STRONIX Coach', perm: P.CFG_CONEXOES }, { id: 'tv', label: 'STRONIX TV', perm: P.CFG_CONEXOES }, { id: 'pay', label: 'STRONIX Pay', perm: P.CFG_CONEXOES }] },
-  {
-    id: 'base',
-    label: 'Manutenção da base',
-    items: [
-      { id: 'transfer', label: 'Transferir carteira', perm: null },
-      { id: 'import', label: 'Importar clientes', soAssumida: true, perm: P.CFG_MANUTENCAO },
+      { id: 'zap', label: 'Stronizap', frase: 'WhatsApp e Instagram da equipe', busca: 'chave integração', perm: P.CFG_CONEXOES },
+      { id: 'catraca', label: 'Catraca', frase: 'Presença e avisos na recepção', busca: 'computador liberação foto', perm: P.CFG_CONEXOES },
+      { id: 'coach', label: 'STRONIX Coach', frase: 'Treino e app do aluno', busca: 'aplicativo', perm: P.CFG_CONEXOES },
+      { id: 'tv', label: 'STRONIX TV', frase: 'Telas de reconhecimento na academia', busca: 'televisão aniversário', perm: P.CFG_CONEXOES },
+      { id: 'pay', label: 'STRONIX Pay', frase: 'Link de pagamento e cartão todo mês', busca: 'stripe pix recorrente', perm: P.CFG_CONEXOES },
     ],
   },
 ]);
@@ -137,11 +149,14 @@ const FORA_DO_TRILHO_2 = Object.freeze(['billing']);
 // A academia tem o Stronix 2.0 (chave faltosos), que troca a tabela do trilho.
 export const temStronix2 = (modules) => hasModule(modules, MODULES.FALTOSOS);
 
+// As seções que um item abre: a dele ou, nas Listas do cadastro, uma por aba.
+export const secoesDoItem = (item) => (item.abas ? item.abas.map(([id]) => id) : [item.id]);
+
 // Os destinos que são seção desta tela, das duas tabelas e sem repetir, para o
 // teste de contrato com a tabela de endereços. Item de outra tela (`screen`)
 // fica de fora.
 export const SETTINGS_RAIL_IDS = Object.freeze([...new Set(
-  [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2].flatMap((g) => g.items.filter((i) => !i.screen).map((i) => i.id)),
+  [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2].flatMap((g) => g.items.filter((i) => !i.screen).flatMap(secoesDoItem)),
 )]);
 
 // A seção de quem abre /configuracoes sem seção. Sai da tabela de endereços
@@ -184,19 +199,28 @@ export function settingsSection(section, canImport, modules = [], appUser = null
   const pedida = dois ? (LEGADO_2[section] || section) : section;
   const gestor = !appUser || isGestor(appUser);
   if (dois && gestor && FORA_DO_TRILHO_2.includes(pedida)) return pedida;
-  const secoes = settingsRailGroups(canImport, modules, appUser).flatMap((g) => g.items.filter((it) => !it.screen).map((it) => it.id));
+  const secoes = settingsRailGroups(canImport, modules, appUser).flatMap((g) => g.items.filter((it) => !it.screen).flatMap(secoesDoItem));
   if (secoes.includes(pedida)) return pedida;
   // Quem não é gestor cai na primeira seção que pode abrir.
   return gestor || secoes.includes(SETTINGS_DEFAULT_SECTION) ? SETTINGS_DEFAULT_SECTION : (secoes[0] ?? SETTINGS_DEFAULT_SECTION);
 }
 
-// Busca do trilho aberto: pelo nome do item ou do grupo (o grupo achado traz
-// todos os itens), sem acento e sem caixa. Grupo sem item achado some.
+// O item da tabela que abre a seção: o dela ou o que a reúne numa aba.
+export const itemDaSecao = (groups, secao) => groups.flatMap((g) => g.items).find((it) => secoesDoItem(it).includes(secao)) ?? null;
+export const grupoDaSecao = (groups, secao) => groups.find((g) => g.items.some((it) => secoesDoItem(it).includes(secao))) ?? null;
+
+// Busca da entrada das Configurações da Gestão: olha o nome da página, a frase,
+// as abas e as outras palavras dela, sem acento e sem caixa. Todas as palavras
+// digitadas precisam aparecer. Nome achado vem antes de frase achada.
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
-export function filtrarTrilho(groups, termo) {
-  const t = semAcento(termo);
-  if (!t) return groups;
-  return groups
-    .map((g) => (semAcento(g.label).includes(t) ? g : { ...g, items: g.items.filter((it) => semAcento(it.label).includes(t)) }))
-    .filter((g) => g.items.length > 0);
+export function buscarConfiguracao(groups, termo) {
+  const palavras = semAcento(termo).split(/\s+/).filter(Boolean);
+  if (!palavras.length) return [];
+  const achados = groups.flatMap((g) => g.items.map((item) => {
+    const nome = semAcento(item.label);
+    const texto = semAcento([item.label, item.frase, item.busca, ...(item.abas ?? []).map(([, n]) => n)].join(' '));
+    if (!palavras.every((p) => texto.includes(p))) return null;
+    return { item, grupo: g, noNome: palavras.every((p) => nome.includes(p)) };
+  }).filter(Boolean));
+  return [...achados.filter((a) => a.noNome), ...achados.filter((a) => !a.noNome)];
 }

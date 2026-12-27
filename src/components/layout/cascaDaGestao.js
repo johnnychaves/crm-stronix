@@ -8,7 +8,7 @@ export const CascaDaGestao = createContext(false);
 
 // As telas que já têm o visual novo: elas trazem o próprio título, então o topo
 // não o repete, e o fundo em volta é o delas.
-const TELAS_NOVAS = ['kanban', 'clientes'];
+const TELAS_NOVAS = ['kanban', 'clientes', 'settings'];
 export const telaComVisualNovo = (tela) => TELAS_NOVAS.includes(tela);
 
 // Botão redondo do topo (ajuda, sino, lupa). No toque ele cresce para os 44 px.
@@ -21,3 +21,9 @@ export const CADASTRAR_NO_TOPO = 'inline-flex h-9 pointer-coarse:h-11 items-cent
 // mesmo instante, senão o foco não entraria.
 export const colunaDoMenu = (aberto) =>
   `gestao fixed inset-y-0 left-0 z-50 flex w-72 flex-col overflow-hidden bg-[#f9f9fb] duration-300 ease-out motion-reduce:transition-none lg:visible lg:w-[232px] lg:translate-x-0 lg:transition-none dark:bg-[#0d0d0e] ${aberto ? 'translate-x-0 transition-transform' : 'invisible -translate-x-full transition-[transform,visibility]'}`;
+
+// Dentro da casca das Configurações da Gestão (ConfiguracoesGestao.jsx) o título
+// da página é da casca, e as ações de cada seção vão para o lado dele. O valor é
+// `{ lugar }`, o elemento que recebe as ações (null enquanto ele não montou);
+// fora da casca é null, e a seção desenha o próprio cabeçalho.
+export const CascaDasConfiguracoes = createContext(null);

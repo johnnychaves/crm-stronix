@@ -292,18 +292,18 @@ function buildSetupState({
   };
 }
 
-// No trilho do Stronix 2.0 os catálogos e o Agendamento viraram itens próprios:
-// a pendência de catálogo conta no catálogo dela (focusId), a de Planos em
-// Contratos e a de Agendamento em Modalidades e unidades.
-const ITEM_2 = { plans: 'contratos' };
+// Nas Configurações da STRONIX Gestão a pendência de catálogo conta nas Listas do
+// cadastro (uma página só, id `sources`), a de Planos em Planos e a de
+// Agendamento em Modalidades e unidades.
+const ITEM_2 = { plans: 'contratos', loss: 'sources' };
 function sectionDois(p) {
   if (p.section === 'catalogs') return ITEM_2[p.focusId] || p.focusId;
   if (p.section === 'sched') return 'modalidades';
   return p.section;
 }
 
-// Os números do trilho: os da pendência de cada seção (ou de cada item, com
-// `dois`, o trilho do Stronix 2.0).
+// Os números do trilho: os da pendência de cada seção (ou de cada página, com
+// `dois`, as Configurações da STRONIX Gestão).
 function railCounts(setup, dois = false) {
   return dois
     ? setup.pendings.reduce((acc, p) => { const k = sectionDois(p); acc[k] = (acc[k] || 0) + p.count; return acc; }, {})
@@ -345,4 +345,31 @@ function railSummaries(setup, { teamSize = 0, funnelCount = 0, catalogTotal = 0 
   return out;
 }
 
-export { buildSetupState, railCounts, railSummaries, STEP_ORDER, STEP_LABELS };
+/**
+ * O que cada página diz à direita na entrada das Configurações da Gestão: o que
+ * falta resolver (`pede`) ou, sem nada a resolver, o que já existe nela. Página
+ * sem frase própria fica fora do resultado.
+ *
+ * @returns {Object<string, {texto: string, pede: boolean}>} por id de página
+ */
+function valoresDasPaginas(setup, { pessoas = 0, funis = 0, modalidades = 0, planos = 0 } = {}) {
+  const pend = (id) => setup.pendings.find((p) => p.id === id)?.count || 0;
+  const falta = (texto) => ({ texto, pede: true });
+  const tem = (texto) => ({ texto, pede: false });
+  const dias = setup.values.find((v) => v.id === 'metaDays')?.value;
+  const out = {
+    team: pend('access') ? falta(`${pend('access')} sem acesso`) : tem(plural(pessoas, 'pessoa', 'pessoas')),
+    pace: pend('prospect') ? falta(`${pend('prospect')} sem meta`) : dias && tem(dias.charAt(0).toUpperCase() + dias.slice(1)),
+    funnels: pend('funnel') ? falta('Nenhum funil') : pend('thin-funnels')
+      ? falta(plural(pend('thin-funnels'), 'funil incompleto', 'funis incompletos'))
+      : tem(plural(funis, 'funil', 'funis')),
+    modalidades: pend('modalities') ? falta('Nenhuma modalidade') : tem(plural(modalidades, 'modalidade', 'modalidades')),
+    contratos: pend('plans') ? falta('Nenhum plano') : tem(plural(planos, 'plano', 'planos')),
+  };
+  if (pend('sources') || pend('loss')) {
+    out.sources = falta(pend('sources') && pend('loss') ? 'Faltam origens e motivos' : pend('sources') ? 'Faltam as origens' : 'Faltam os motivos de perda');
+  }
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v));
+}
+
+export { buildSetupState, valoresDasPaginas, railCounts, railSummaries, STEP_ORDER, STEP_LABELS };

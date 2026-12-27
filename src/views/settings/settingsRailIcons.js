@@ -1,7 +1,7 @@
 import {
-  ArrowRightLeft, ArrowUpRight, Briefcase, Building2, CalendarClock, ClipboardCheck, CreditCard, DoorOpen, Dumbbell,
-  FileSignature, FileSpreadsheet, FileText, Frown, Gauge, HandCoins, Kanban, KeyRound, Library, ListChecks, Megaphone,
-  PlugZap, Tag, Target, TrendingUp, Trophy, Tv, Users, Wallet, Wrench, XCircle,
+  ArrowRightLeft, ArrowUpRight, Building2, CalendarClock, ClipboardCheck, CreditCard, DoorOpen, Dumbbell,
+  FileSignature, FileSpreadsheet, FileText, Gauge, HandCoins, Kanban, KeyRound, Library, ListChecks, Megaphone,
+  Palette, PlugZap, RefreshCw, ShoppingBag, Target, TrendingUp, Trophy, Tv, UserX, Users, Wallet, Wrench,
 } from 'lucide-react';
 
 // O ícone de cada destino do trilho das Configurações, pelo id do item, e o de
@@ -12,6 +12,9 @@ import {
 export const SETTINGS_ITEM_ICONS = Object.freeze({
   overview: Gauge,
   profile: Building2,
+  logo: Palette,
+  renovacao: RefreshCw,
+  faltas: UserX,
   billing: CreditCard,
   team: Users,
   carreira: TrendingUp,
@@ -29,10 +32,7 @@ export const SETTINGS_ITEM_ICONS = Object.freeze({
   comissoes: HandCoins,
   financeiro: Wallet,
   cadastro: ClipboardCheck,
-  tags: Tag,
   sources: Megaphone,
-  loss: XCircle,
-  dores: Frown,
   zap: PlugZap,
   catraca: DoorOpen,
   coach: Dumbbell,
@@ -48,7 +48,7 @@ export const SETTINGS_GROUP_ICONS = Object.freeze({
   equipe: Users,
   dia: Target,
   funil: Kanban,
-  adm: Briefcase,
+  vendas: ShoppingBag,
   crm: Kanban,
   conexoes: PlugZap,
   base: Wrench,

@@ -24,7 +24,7 @@ const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFil
 const TELAS_DO_VISUAL_NOVO = [
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   'views/pipeline/PipelineGestao.jsx',
-  'views/clientes/ClientesGestao.jsx',
+  'views/clientes/ClientesGestao.jsx', 'views/configuracoes/ConfiguracoesGestao.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [

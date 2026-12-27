@@ -78,6 +78,11 @@ export const SETTINGS_SECTIONS = Object.freeze({
   loss: 'perdas',
   dores: 'dores',
   profile: 'perfil-da-academia',
+  // Páginas da organização nova da Gestão (Johnny, 27/12/2026). O Stronilead
+  // não as tem, e lá o endereço cai na seção padrão (settingsSection).
+  logo: 'logo-e-cor',
+  renovacao: 'renovacao',
+  faltas: 'faltas-e-risco',
   billing: 'plano-e-faturas',
 });
 // A aba CRM saiu no desenho A2 (16/10/2026): o compositor e o contexto moram na

@@ -492,6 +492,14 @@ const perfilEscolhido = param(
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
 const abaComissoes = umDe('abaComissoes', ['mes']);
 
+// O grupo aberto na entrada das Configurações da Gestão: ausente é o primeiro
+// grupo que a pessoa abre (ctx.grupos, os da sessão).
+const grupoDasConfiguracoes = param(
+  'grupoDasConfiguracoes',
+  (raw, ctx) => ((ctx.grupos || []).slice(1).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.grupos || []).slice(1).includes(v) ? v : null),
+);
+
 // A aba da configuração da nota fiscal, na Loja da Gestão (Johnny, 22/12/2026:
 // "os menuzinhos no topo, um ao lado do outro"): ausente é Empresa.
 export const ABAS_DA_NOTA = Object.freeze(['servico', 'texto', 'formas', 'cartao']);
@@ -647,6 +655,7 @@ const TABELA = {
     meta: metaEscolhida,
     aba: abaComissoes,
     perfil: perfilEscolhido,
+    grupo: grupoDasConfiguracoes,
   },
   relatorios: {
     mes: soNoModoMes(mes),
