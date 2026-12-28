@@ -38,7 +38,7 @@ export function ComprovanteAcoes({ lead, appUser, comprovante, grande = false, g
   const imprimir = () => window.open(link, '_blank', 'noopener,noreferrer');
   // No visual da Gestão, os dois botões da janela Receber.
   if (gestao) {
-    const base = 'flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+    const base = 'flex h-11 flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background';
     return (
       <div className="flex flex-wrap gap-2">
         {enviar('Enviar o comprovante', cn(base, 'bg-primary text-primary-foreground hover:bg-primary/90'))}

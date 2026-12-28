@@ -21,7 +21,7 @@ const brl = (centavos) => fmtBRL(centavos / 100);
 
 const DUAS = 'grid items-start gap-5 sm:grid-cols-2';
 const ladrilho = (ligado) => cn('rounded-[18px] outline-none transition-colors focus-visible:anel-foco', ligado ? cn(ACESA, 'font-semibold') : 'bg-foreground/[.045] hover:bg-foreground/[.08] dark:bg-foreground/[.08] dark:hover:bg-foreground/[.12]');
-const FORMA = 'flex min-h-[72px] items-center gap-3 px-4 text-left text-[15px] leading-5 sm:min-h-[112px] sm:flex-col sm:justify-center sm:gap-2.5 sm:px-2 sm:text-center sm:text-[16px]';
+const FORMA = 'flex min-h-[72px] min-w-0 items-center gap-2.5 px-3 text-left text-[15px] leading-5 sm:min-h-[112px] sm:flex-col sm:justify-center sm:gap-2.5 sm:px-2 sm:text-center sm:text-[16px]';
 
 export function PassoDoValor({ r, id, multiplas }) {
   const marcada = new Set(r.sel);
