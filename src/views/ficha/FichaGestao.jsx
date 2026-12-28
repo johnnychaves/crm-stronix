@@ -51,7 +51,7 @@ export function FichaGestao({
       <TopoDaFicha ficha={ficha} lead={lead} appUser={appUser} db={db} onBack={onBack} onTab={onTab} />
 
       <Tabs value={aba} onValueChange={onTab} className="mt-8 gap-0">
-        <div className="sticky -top-4 z-20 -mx-5 flex h-14 items-center gap-4 border-b bg-background px-5 md:-top-8 md:-mx-10 md:px-10">
+        <div className="sticky -top-4 z-20 -mx-5 flex h-14 items-center gap-4 border-b bg-page px-5 md:-top-8 md:-mx-10 md:px-10">
           {headerGone && (
             <span className="flex shrink-0 items-center gap-2 text-[15px] font-semibold max-md:hidden" aria-hidden="true">
               <Avatar className="size-7">

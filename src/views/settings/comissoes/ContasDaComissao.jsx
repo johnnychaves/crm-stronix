@@ -4,19 +4,20 @@
 import { useState } from 'react';
 import { ChevronRight, Wallet } from 'lucide-react';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
-import { Switch } from '../../../components/ui/switch.jsx';
+import { Switch } from '../../../components/gestao/switch.jsx';
 import { problemaDoVencimento, resumoDasContas, vencimentoSugerido } from '../../../lib/contasPagar/comissao.js';
 import { brl, plural } from '../../../lib/financeiro/telaFinanceiro.js';
 import { hrefFor } from '../../../lib/routes.js';
-import { DialogField, FIELD_INPUT, FormDialog, SettingsBtn } from '../settingsBits.jsx';
+import { DialogField, FormDialog, SettingsBtn } from '../../configuracoes/bits.jsx';
+import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 
-const NOTA = 'text-[13px] leading-relaxed text-muted-foreground';
+const NOTA = 'text-[14px] leading-relaxed text-muted-foreground';
 const contasTexto = (n) => plural(n, 'conta', 'contas');
 
 function AMais({ aMais }) {
   if (!aMais.length) return null;
   return (
-    <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+    <p className="rounded-2xl bg-atencao/10 px-3.5 py-2.5 text-[14px] leading-relaxed text-atencao-texto">
       {aMais.map((p) => `${p.nome || 'Pessoa fora da equipe'} já tem ${brl(p.centavos)} a mais em Contas a pagar do que a comissão de agora.`).join(' ')} Acerte com a pessoa: nada é descontado sozinho.
     </p>
   );
@@ -60,11 +61,11 @@ export function FecharMesDialog({ open, onOpenChange, nomeMes, mes, hoje, plano,
       ) : (
         <>
           {temConta ? (
-            <div className="rounded-xl border border-border">
+            <div className="rounded-2xl border border-border">
               <label className="flex cursor-pointer items-center gap-3 px-3.5 py-3">
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold text-foreground">Lançar em Contas a pagar</span>
-                  <span className="mt-0.5 block text-[13px] text-muted-foreground">
+                  <span className="block text-[15px] font-semibold text-foreground">Lançar em Contas a pagar</span>
+                  <span className="mt-0.5 block text-[14px] text-muted-foreground">
                     {contasTexto(plano.criar.length)}, {brl(plano.totalCentavos)}. Uma por pessoa, na categoria Pessoal.
                   </span>
                 </span>
@@ -115,15 +116,15 @@ function situacaoTexto({ quantas, totalCentavos, abertas, pagas }) {
 // comissão ou a leitura ainda não chegou.
 export function FaixaDasContas({ tenantId, nomeMes, mes, hoje, contas, erro, plano, podeLancar, abreFinanceiro, ocupado, onLancar }) {
   const [lancando, setLancando] = useState(false);
-  if (erro) return <p role="status" className="border-t border-border px-5 py-3 text-[13px] text-muted-foreground">Não deu para ler as contas a pagar deste mês.</p>;
+  if (erro) return <p role="status" className="mt-3 text-[14px] text-muted-foreground">Não deu para ler as contas a pagar deste mês.</p>;
   if (!contas || !plano) return null;
   const resumo = resumoDasContas(contas);
   const falta = plano.criar.length;
   if (!resumo.quantas && !falta) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-5 py-3">
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><Wallet size={15} /></span>
-      <p className="min-w-[200px] flex-1 text-[13.5px] text-foreground">
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-muted px-4 py-3">
+      <Wallet className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <p className="min-w-[200px] flex-1 text-[14px] text-foreground">
         {resumo.quantas > 0 && situacaoTexto(resumo)}
         {falta > 0 && ` ${resumo.quantas ? 'Falta lançar' : 'A comissão deste mês ainda não está em Contas a pagar:'} ${contasTexto(falta)}, ${brl(plano.totalCentavos)}.`}
       </p>
@@ -133,7 +134,7 @@ export function FaixaDasContas({ tenantId, nomeMes, mes, hoje, contas, erro, pla
       {resumo.quantas > 0 && abreFinanceiro && (
         <AppLink
           to={`${hrefFor(tenantId, 'financeiro', { sub: 'pagar' })}?mes=${resumo.primeiroMes}&cat=pessoal`}
-          className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-brand-700 hover:bg-muted dark:text-brand-300 focus-visible:anel-foco outline-none"
+          className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-foreground hover:bg-background focus-visible:anel-foco outline-none"
         >
           Ver contas <ChevronRight size={14} aria-hidden="true" />
         </AppLink>

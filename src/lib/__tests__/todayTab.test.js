@@ -301,7 +301,7 @@ describe('os casos sem conta', () => {
   it('sem consultor na equipe', async () => {
     await render({ people: [] });
     expect(container.querySelector('h1').textContent).toBe('Nenhum consultor na equipe ainda.');
-    expect(container.textContent).toContain('Cadastre os consultores em Configurações, em Equipe & acessos, e escolha o modelo de cada um na aba Modelos.');
+    expect(container.textContent).toContain('Cadastre os consultores em Configurações, em Equipe, e escolha o modelo de cada um na aba Modelos.');
     expect(container.querySelector('section')).toBeNull();
   });
 

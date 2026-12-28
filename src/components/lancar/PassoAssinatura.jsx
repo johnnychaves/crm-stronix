@@ -86,7 +86,7 @@ export function PassoAssinatura({ previa, mandar, canais, dados, onMandar, onCan
           {academia.length > 0 && (
             <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-snug text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
               <AlertTriangle size={15} className="mt-px flex-none" aria-hidden="true" />
-              <span>Falta no Perfil da academia: {academia.map(nomeDoCampo).join(', ')}. Quem cuida é o gestor, em Configurações.</span>
+              <span>Falta nos dados da academia: {academia.map(nomeDoCampo).join(', ')}. Quem cuida é o gestor, em Configurações.</span>
             </div>
           )}
           {naFicha.length > 0 && (

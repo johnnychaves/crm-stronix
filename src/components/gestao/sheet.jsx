@@ -2,10 +2,16 @@ import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { QuemAbriu, useQuemAbriu, useVoltaDoFoco } from "@/hooks/useVoltaDoFoco"
 import { Button } from "@/components/gestao/button"
 
 function Sheet({ ...props }) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+  const de = useQuemAbriu(props.open)
+  return (
+    <QuemAbriu value={de}>
+      <SheetPrimitive.Root data-slot="sheet" {...props} />
+    </QuemAbriu>
+  )
 }
 
 function SheetTrigger({
@@ -49,6 +55,7 @@ function SheetContent({
   showCloseButton = true,
   ...props
 }) {
+  const devolverOFoco = useVoltaDoFoco(props.onCloseAutoFocus)
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -60,6 +67,7 @@ function SheetContent({
           className
         )}
         {...props}
+        onCloseAutoFocus={devolverOFoco}
       >
         {children}
         {showCloseButton && (

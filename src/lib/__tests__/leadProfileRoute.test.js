@@ -79,8 +79,8 @@ describe('LeadProfileRoute', () => {
     expect(renderRoute()).not.toContain('data-ficha-gestao');
     // Carregando e os avisos também saem com as cores e a letra da Gestão.
     setHook('missing');
-    expect(renderRoute(gestao)).toContain('class="gestao');
-    expect(renderRoute()).not.toContain('class="gestao');
+    expect(renderRoute(gestao)).toContain('class="gestao h-full');
+    expect(renderRoute()).not.toContain('class="gestao h-full');
   });
 
   it('doc ausente mostra "não encontrada" sem esperar a carga', () => {

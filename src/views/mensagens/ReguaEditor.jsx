@@ -220,7 +220,7 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
               })}
             </ul>
           ) : <p className="text-[12.5px] text-muted-foreground">Nenhuma modalidade cadastrada.</p>}
-          <p className="mt-1 text-[12px] text-muted-foreground">Escolha o freepass de cada modalidade em "Preços e passes", na aba Leads. Sem escolha, vale o freepass padrão da modalidade (Configurações → Contratos).</p>
+          <p className="mt-1 text-[12px] text-muted-foreground">Escolha o freepass de cada modalidade em "Preços e passes", na aba Leads. Sem escolha, vale o freepass padrão da modalidade (Configurações → Planos).</p>
           <p className="mt-3 flex items-start gap-1.5 text-[12.5px] text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <span>Quem responde QUERO até o dia em que a oferta vence ganha a tarefa de liberar o passe na Meta do consultor do lead, que lança o freepass pela ficha e marca o primeiro treino. Só recebe quem nunca teve freepass na modalidade e não está com um correndo.</span>
@@ -455,7 +455,7 @@ export function ReguaEditor({ open, onClose, db, appUser, regua, ajustes, config
                 {faltaPasse && (
                   <p className="mt-3 flex items-start gap-1.5 rounded-xl bg-amber-50 p-3 text-[12.5px] text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    <span>A modalidade do exemplo não tem freepass. Escolha um em "Preços e passes", na aba Leads, ou marque o padrão em Configurações → Contratos; sem ele, a oferta pula o lead.</span>
+                    <span>A modalidade do exemplo não tem freepass. Escolha um em "Preços e passes", na aba Leads, ou marque o padrão em Configurações → Planos; sem ele, a oferta pula o lead.</span>
                   </p>
                 )}
                 <div className="mt-4 rounded-xl bg-amber-50 p-3 text-[12.5px] text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">

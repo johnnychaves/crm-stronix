@@ -1,14 +1,12 @@
 // As regras do cadastro da pessoa que as duas telas dividem: a aba Cadastro do
 // Stronilead (components/profile/cadastro/) e a gaveta da Gestão
 // (views/ficha/CadastroEmGaveta.jsx). Mudou uma regra aqui, muda nas duas.
-import { useState } from 'react';
 import { zapMatchKey } from '../../api/_zapPhone.js';
-import { isCepComplete, isCpfComplete, isValidCpf, lookupCep } from '../lib/brazilLookups.js';
+import { isCpfComplete, isValidCpf } from '../lib/brazilLookups.js';
 import { fromDateInputValue, toDateInputValue } from '../lib/dates.js';
 import { adultSince } from '../lib/guardian.js';
 import { sameContactPhone } from '../lib/leadDerived.js';
 import { phoneNoticeLines } from '../lib/phoneNotice.js';
-import { useToast } from '../contexts/ToastContext.jsx';
 import { findDuplicateLeadRemote, useDuplicateLead } from './useDuplicateLead.js';
 import { useGuardianMatches } from './useGuardianMatches.js';
 
@@ -62,26 +60,4 @@ export function useAvisosDaIdentidade({ form, lead, db }) {
       ? `Fez 18 anos em ${toDateInputValue(currentAdultSince).split('-').reverse().join('/')}.`
       : (form.isMinor ? null : 'Pela data, é menor. Ligue a chave se o contato for o responsável.');
   return { linked, guardianDigits, guardianTooShort, guardianNotice, duplicate, ownNotice, sameAsGuardian, cpfInvalid, guardianCpfInvalid, adultNote };
-}
-
-// O CEP completo preenche rua, bairro, cidade e UF, sem apagar o que o serviço
-// não devolve.
-export function useBuscaDoCep({ cep, setForm }) {
-  const toast = useToast();
-  const [cepBusy, setCepBusy] = useState(false);
-  const onCepBlur = async () => {
-    if (!isCepComplete(cep)) return;
-    setCepBusy(true);
-    const r = await lookupCep(cep);
-    setCepBusy(false);
-    if (r) {
-      setForm((f) => ({
-        ...f, street: r.street || f.street, neighborhood: r.neighborhood || f.neighborhood,
-        city: r.city || f.city, state: r.state || f.state,
-      }));
-    } else {
-      toast.warning('CEP não encontrado. Confira o número.');
-    }
-  };
-  return { cepBusy, onCepBlur };
 }

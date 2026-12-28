@@ -171,7 +171,7 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
           <p className="text-[13px] text-muted-foreground">Carregando a equipe…</p>
         ) : ativos.length + consultores.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-6 text-[13px] text-muted-foreground">
-            Ninguém da equipe no plano de carreira ainda. Cadastre a equipe em Configurações, Equipe & acessos.
+            Ninguém da equipe no plano de carreira ainda. Cadastre a equipe em Configurações, em Equipe.
           </div>
         ) : (
           <>

@@ -116,7 +116,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
         <DialogDescription>O acesso sai na hora. A ficha e o histórico ficam guardados em Desligados.</DialogDescription>
         <div className="flex flex-col gap-4" inert={salvando || undefined}>
           {bloqueado && (
-            <p className="rounded-xl bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">
+            <p className="rounded-xl bg-rose-500/10 p-3 text-[13px] gestao:text-[14px] text-rose-700 dark:text-rose-300">
               {primeiro} ainda é dono de {plural(contagem.leads, 'lead', 'leads')}, contando clientes e perdas. Passe a carteira em{' '}
               <AppLink to={hrefFor(tenantId, 'settings', { sub: 'transfer' })} onNavigate={() => onOpenChange(false)}
                 className="rounded font-semibold underline outline-none focus-visible:anel-foco">Transferir carteira</AppLink>
@@ -129,7 +129,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
             </Fld>
           </div>
           <div className="flex flex-col gap-1.5">
-            <span id="desligar-tipo" className="text-[12.5px] font-medium text-muted-foreground">Tipo</span>
+            <span id="desligar-tipo" className="text-[12.5px] gestao:text-[14px] font-medium text-muted-foreground">Tipo</span>
             <RadioGroup aria-labelledby="desligar-tipo" value={tipo} onValueChange={setTipo} className="flex flex-wrap gap-2">
               {TIPOS_DESLIGAMENTO.map((t) => <RadioGroupOption key={t.id} value={t.id} className={PILULA(tipo === t.id)}>{t.label}</RadioGroupOption>)}
             </RadioGroup>
@@ -138,7 +138,7 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
             <textarea name="motivo" rows={2} maxLength={500} className={cn(FIELD_INPUT, 'h-auto py-2')} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: mudou de cidade" />
           </Fld>
           {precisaSub && (
-            <div className="flex flex-col gap-2 rounded-xl bg-brand-50 p-3 text-[13px] dark:bg-brand-500/15">
+            <div className="flex flex-col gap-2 rounded-xl bg-brand-50 p-3 text-[13px] gestao:text-[14px] dark:bg-brand-500/15">
               <p>{primeiro} tem {plural(alunos.length, 'aluno na carteira', 'alunos na carteira')}, contando ex-alunos. Quem fica com eles?</p>
               {semModalidade && <p className="font-semibold">{primeiro} não tem modalidade no cadastro. Escolha as modalidades na ficha, no bloco Trabalho, e volte aqui.</p>}
               {possiveis.map(({ modalidadeId, opcoes }) => (opcoes.length === 0 ? (
@@ -154,11 +154,11 @@ export function DesligarDialog({ open, onOpenChange, db, appUser, tenantId, pess
               {possiveis.filter((s) => subs[s.modalidadeId]).map((s) => (
                 <p key={s.modalidadeId}>Os alunos de {nomeMod(s.modalidadeId)} vão para {profNome.get(subs[s.modalidadeId])}.</p>
               ))}
-              <p className="text-[12.5px] text-muted-foreground">A troca entra no histórico de cada aluno, e a renovação de antes do desligamento continua contando para {primeiro}.</p>
+              <p className="text-[12.5px] gestao:text-[14px] text-muted-foreground">A troca entra no histórico de cada aluno, e a renovação de antes do desligamento continua contando para {primeiro}.</p>
             </div>
           )}
           {contagem && !contagem.erro && (
-            <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] text-amber-800 dark:text-amber-300">
+            <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] gestao:text-[14px] text-amber-800 dark:text-amber-300">
               {[
                 pessoa.user && contagem.leads === 0 && `${primeiro} não tem leads na carteira.`,
                 pessoa.user ? `O acesso de ${primeiro} ao app sai agora e as sessões abertas caem.` : `${primeiro} não tem acesso ao app.`,

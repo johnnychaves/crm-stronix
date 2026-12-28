@@ -41,7 +41,6 @@ export const SETTINGS_SECTIONS = Object.freeze({
   team: 'equipe',
   carreira: 'carreira',
   transfer: 'transferencia',
-  'referral-owners': 'indicacoes',
   import: 'importacao',
   pace: 'ritmo',
   sched: 'agenda',
@@ -79,6 +78,11 @@ export const SETTINGS_SECTIONS = Object.freeze({
   loss: 'perdas',
   dores: 'dores',
   profile: 'perfil-da-academia',
+  // Páginas da organização nova da Gestão (Johnny, 27/12/2026). O Stronilead
+  // não as tem, e lá o endereço cai na seção padrão (settingsSection).
+  logo: 'logo-e-cor',
+  renovacao: 'renovacao',
+  faltas: 'faltas-e-risco',
   billing: 'plano-e-faturas',
 });
 // A aba CRM saiu no desenho A2 (16/10/2026): o compositor e o contexto moram na
@@ -738,6 +742,11 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
   // As pesquisas que moravam na Carreira, depois da trava da tela nova.
   if (route.pesquisasAntigas) {
     const destino = hrefFor(tenantId, 'pesquisas', { sub: 'todas' });
+    if (destino) return redirectTo(destino);
+  }
+  // Na Gestão, o perfil da academia e o plano são páginas das Configurações.
+  if ((route.screen === 'profile' || route.screen === 'billing') && hasModule(appUser?.tenantModules, MODULES.FALTOSOS)) {
+    const destino = hrefFor(tenantId, 'settings', { sub: route.screen });
     if (destino) return redirectTo(destino);
   }
   // Clientes bloqueados saiu do menu (Johnny, 25/12/2026): o endereço de antes

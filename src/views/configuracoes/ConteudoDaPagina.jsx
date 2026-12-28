@@ -1,0 +1,82 @@
+/* eslint-disable react-refresh/only-export-components */
+// O que cada página das Configurações da Gestão desenha, pelo id da seção
+// (lib/settingsRail.js).
+import { PessoasPagina } from './paginas/PessoasPagina.jsx';
+import { CarreiraSettingsSection } from '../settings/carreira/CarreiraSettingsSection.jsx';
+import { PerfisSection } from '../settings/perfis/PerfisSection.jsx';
+import { TransferirPagina } from './paginas/TransferirPagina.jsx';
+import { ImportClientsSection } from '../settings/ImportClientsSection.jsx';
+import { ContratosSection } from '../settings/contratos/ContratosSection.jsx';
+import { ModelosContratoSection } from '../settings/modelosContrato/ModelosContratoSection.jsx';
+import { MetasSection } from '../settings/metas/MetasSection.jsx';
+import { ComissoesSection } from '../settings/comissoes/ComissoesSection.jsx';
+import { CadastroObrigatorioSection } from '../settings/cadastro/CadastroObrigatorioSection.jsx';
+import { PlanoPagina } from './paginas/PlanoPagina.jsx';
+import { CatracaPagina } from './paginas/CatracaPagina.jsx';
+import { CoachPagina } from './paginas/CoachPagina.jsx';
+import { PayPagina } from './paginas/PayPagina.jsx';
+import { StronizapPagina } from './paginas/StronizapPagina.jsx';
+import { TvPagina } from './paginas/TvPagina.jsx';
+import { DadosPagina } from './paginas/DadosPagina.jsx';
+import { MarcaPagina } from './paginas/MarcaPagina.jsx';
+import { RitmoPagina } from './paginas/RitmoPagina.jsx';
+import { RenovacaoPagina } from './paginas/RenovacaoPagina.jsx';
+import { CobrancaPagina } from './paginas/CobrancaPagina.jsx';
+import { FunisPagina } from './paginas/FunisPagina.jsx';
+import { ListasPagina } from './paginas/ListasPagina.jsx';
+import { ModalidadesPagina } from './paginas/ModalidadesPagina.jsx';
+import { FaltasPagina } from './paginas/FaltasPagina.jsx';
+import { ACTIONS, can } from '../../lib/acesso.js';
+import { payLigado } from '../../lib/pay/link.js';
+import { hrefFor } from '../../lib/routes.js';
+
+const LISTAS = ['sources', 'dores', 'tags', 'loss'];
+
+// As páginas que contam uso ou renomeiam em cascata leem a base inteira de leads.
+export const LE_A_BASE = new Set(['team', 'transfer', 'modalidades', 'contratos', 'funnels', 'catraca', ...LISTAS]);
+
+export function ConteudoDaPagina({
+  secao, canImport, leads, reloadLeads, focus, clearFocus, tenantSlug, tenantName,
+  db, appUser, usersList, listenersActive, contratosEstado,
+  pessoaId, pessoaAba, trilhaId, trilhaAba, onCarreiraAba, modeloContratoId,
+  sources, statuses, tags, dores, funnels, modalities, planos,
+  freepassTypes, adicionais, units, metaWeekdays,
+}) {
+  const vivo = listenersActive !== false;
+  if (LISTAS.includes(secao)) {
+    return <ListasPagina db={db} secao={secao} sources={sources} dores={dores} tags={tags} leads={leads} onLeadsChanged={reloadLeads} />;
+  }
+  switch (secao) {
+    case 'profile': return <DadosPagina />;
+    case 'logo': return <MarcaPagina />;
+    case 'modalidades': return <ModalidadesPagina db={db} modalities={modalities} units={units} leads={leads} onLeadsChanged={reloadLeads} gradeHref={can(appUser, ACTIONS.AGENDA_GRADE) ? hrefFor(tenantSlug, 'gradeHorarios') : null} />;
+    case 'financeiro': return (
+      <CobrancaPagina
+        db={db} appUser={appUser}
+        notaFiscalHref={hrefFor(tenantSlug, 'loja', { sub: 'notaFiscal' })}
+        bloqueadosHref={can(appUser, ACTIONS.TELA_RELATORIOS) ? hrefFor(tenantSlug, 'relatorios', { sub: 'bloqueados' }) : null}
+      />
+    );
+    case 'team': return <PessoasPagina db={db} appUser={appUser} usersList={usersList} leads={leads} focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} />;
+    case 'perfis': return <PerfisSection db={db} usersList={usersList} listenersActive={listenersActive} />;
+    case 'carreira': return <CarreiraSettingsSection db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} tenantSlug={tenantSlug} trilhaId={trilhaId} trilhaAba={trilhaAba} onAba={onCarreiraAba} />;
+    case 'transfer': return <TransferirPagina db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />;
+    case 'contratos': return <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} payOn={payLigado(appUser)} onLeadsChanged={reloadLeads} />;
+    case 'modelosContrato': return <ModelosContratoSection db={db} appUser={appUser} tenantSlug={tenantSlug} modeloContratoId={modeloContratoId} planos={planos} modalities={modalities} tenantName={tenantName} listenersActive={listenersActive} />;
+    case 'metas': return <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={vivo} contratosEstado={contratosEstado} />;
+    case 'comissoes': return <ComissoesSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={vivo} contratosEstado={contratosEstado} academy={tenantName} />;
+    case 'funnels': return <FunisPagina db={db} funnels={funnels} statuses={statuses} leads={leads} onLeadsChanged={reloadLeads} />;
+    case 'cadastro': return <CadastroObrigatorioSection db={db} appUser={appUser} />;
+    case 'pace': return <RitmoPagina db={db} usersList={usersList} metaWeekdays={metaWeekdays} />;
+    case 'renovacao': return <RenovacaoPagina db={db} usersList={usersList} metaWeekdays={metaWeekdays} />;
+    case 'faltas': return <FaltasPagina db={db} appUser={appUser} />;
+    case 'import': return canImport ? <ImportClientsSection db={db} appUser={appUser} usersList={usersList} funnels={funnels} planos={planos} /> : null;
+    case 'zap': return <StronizapPagina db={db} appUser={appUser} ativa={vivo} />;
+    case 'catraca': return <CatracaPagina db={db} appUser={appUser} leads={leads} ativa={vivo} />;
+    case 'coach': return <CoachPagina db={db} appUser={appUser} ativa={vivo} />;
+    case 'tv': return <TvPagina db={db} appUser={appUser} ativa={vivo} />;
+    case 'pay': return <PayPagina />;
+    case 'billing': return <PlanoPagina />;
+    default: return null;
+  }
+}

@@ -473,24 +473,30 @@ const mesDasMetas = param(
 );
 
 // A meta escolhida no acompanhamento: só um id das metas do mês aberto
-// (ctx.metaIds). Sem ela, a tela mostra a primeira.
+// (ctx.metaIds). Sem ela, a tela mostra só a lista.
 const metaEscolhida = param(
   'metaEscolhida',
   (raw, ctx) => ((ctx.metaIds || []).includes(raw) ? raw : null),
   (v, ctx) => ((ctx.metaIds || []).includes(v) ? v : null),
 );
 
-// O perfil escolhido em Perfis de acesso: só um id dos perfis lidos
-// (ctx.perfilIds). Sem ele, a tela mostra o primeiro.
-const perfilEscolhido = param(
-  'perfilEscolhido',
-  (raw, ctx) => ((ctx.perfilIds || []).includes(raw) ? raw : null),
-  (v, ctx) => ((ctx.perfilIds || []).includes(v) ? v : null),
-);
+// O perfil aberto em Perfis de acesso (`novo` é o que ainda não existe). Sem
+// ele, a página mostra a lista; o id que ninguém tem, quem trata é a página,
+// que é quem sabe se os perfis já chegaram.
+const idDePerfil = (v) => (/^[\w-]{1,80}$/.test(v || '') ? v : null);
+const perfilEscolhido = param('perfilEscolhido', idDePerfil, idDePerfil);
 
 // A aba de Comissões (spec 2026-11-29-comissoes, PR 2): ausente é Regras, e
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
 const abaComissoes = umDe('abaComissoes', ['mes']);
+
+// O grupo aberto na entrada das Configurações da Gestão: ausente é o primeiro
+// grupo que a pessoa abre (ctx.grupos, os da sessão).
+const grupoDasConfiguracoes = param(
+  'grupoDasConfiguracoes',
+  (raw, ctx) => ((ctx.grupos || []).slice(1).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.grupos || []).slice(1).includes(v) ? v : null),
+);
 
 // A aba da configuração da nota fiscal, na Loja da Gestão (Johnny, 22/12/2026:
 // "os menuzinhos no topo, um ao lado do outro"): ausente é Empresa.
@@ -647,6 +653,7 @@ const TABELA = {
     meta: metaEscolhida,
     aba: abaComissoes,
     perfil: perfilEscolhido,
+    grupo: grupoDasConfiguracoes,
   },
   relatorios: {
     mes: soNoModoMes(mes),

@@ -108,6 +108,19 @@ export function resumoDoPerfil(r) {
   };
 }
 
+export const pessoasTexto = (n) => (n === 1 ? '1 pessoa' : `${n} pessoas`);
+
+// O perfil em uma linha, na lista e embaixo do nome.
+export function fraseDoPerfil(r) {
+  const { ligadas, total, atende, coach } = resumoDoPerfil(r);
+  const areas = ligadas === 0 ? 'Nenhuma área ligada' : `${ligadas} de ${total} áreas`;
+  return [areas, atende && 'atende leads', r.coach && r.coach !== 'off' && `${coach} no Coach`].filter(Boolean).join(', ');
+}
+
+// O perfil pedido no endereço, ainda sem conferir se existe: a casca das
+// Configurações precisa saber que há um aberto antes de os perfis chegarem.
+export const PERFIL_NOVO = 'novo';
+
 const idsDaArea = (area) => [...area.telas, ...area.acoes];
 
 // As áreas em que o rascunho difere de `base`: as permissões da área, o

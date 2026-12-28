@@ -214,7 +214,7 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
       open={open}
       onOpenChange={onOpenChange}
       title={`Editar o acesso de ${user.name}`}
-      description="O authUid é gerado no cadastro e não muda. Preencha a nova senha só se quiser redefini-la."
+      description="Preencha a nova senha só se quiser trocar a atual."
       submitLabel="Salvar alterações"
       submitting={saving}
       onSubmit={updateMember}

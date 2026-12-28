@@ -64,7 +64,8 @@ afterEach(async () => {
   expect(avisos).toEqual([]);
 });
 
-const linhas = () => [...document.querySelectorAll('tbody tr')].map((tr) => tr.textContent);
+const ADICIONAIS = '/acad/configuracoes/planos?tipo=adicionais';
+const linhas = () => [...document.querySelectorAll('ul > li')].map((li) => li.textContent);
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto));
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const gaveta = () => document.querySelector('[data-slot="sheet-content"]');
@@ -81,67 +82,42 @@ const caixas = () => [...gaveta().querySelectorAll('[role="checkbox"]')];
 const caixa = (texto) => caixas().find((c) => document.querySelector(`label[for="${c.id}"]`)?.textContent.includes(texto));
 const modalidade = (nome) => [...gaveta().querySelectorAll('button[aria-pressed]')].find((b) => b.textContent === nome);
 
-describe('tabela com adicionais', () => {
-  it('mostra o bloco no fim, depois dos freepass, com o fora da venda apagado', async () => {
-    await montar({ freepassTypes: [{ id: 'f1', name: 'Pilates 2 aulas', modalidadeId: 'm2', kind: 'aulas', quantity: 2, ativo: true }] });
+describe('lista dos adicionais', () => {
+  it('mostra cada um com quantos planos o aceitam, e o fora da venda no fim', async () => {
+    await montar({}, ADICIONAIS);
     const l = linhas();
-    expect(l[0]).toContain('Clube+ Flow');
-    expect(l[1]).toContain('Clube+ Start');
-    expect(l[2]).toBe('Freepass');
-    expect(l[3]).toContain('Pilates 2 aulas');
-    expect(l[4]).toBe('Adicionais');
-    expect(l[5]).toContain('Musculação');
-    expect(l[5]).toContain('Adicional');
-    expect(l[5]).toContain('R$ 9,90 por mês');
-    expect(l[5]).toContain('Aceito por 1 plano');
-    expect(l[6]).toContain('Pilates');
-    expect(l[7]).toContain('Funcional');
-    expect(l[7]).toContain('Aceito por 1 plano');
-    expect(l[8]).toContain('Funcional antigo');
-    expect(l[8]).toContain('Fora da venda');
-    expect(l[8]).toContain('Aceito por 0 planos');
-    const apagada = [...document.querySelectorAll('tbody tr')][8];
-    expect(apagada.className).toContain('opacity-60');
+    expect(l).toHaveLength(4);
+    expect(l[0]).toContain('Musculação');
+    expect(l[0]).toContain('R$ 9,90 por mês');
+    expect(l[0]).toContain('Aceito por 1 plano');
+    expect(l[3]).toContain('Funcional antigo');
+    expect(l[3]).toContain('Fora da venda');
+    expect(l[3]).toContain('Aceito por 0 planos');
   });
 
-  it('os filtros Contratos e Freepass não mostram o bloco dos adicionais', async () => {
-    await montar({}, '/acad/configuracoes/contratos?tipo=contratos');
-    expect(linhas()).toHaveLength(2);
-    expect(linhas().some((t) => t === 'Adicionais')).toBe(false);
-    await clicar(botao('Freepass'));
-    expect(linhas().some((t) => t === 'Adicionais')).toBe(false);
-    expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
-  });
-
-  it('a pílula Adicionais filtra e mostra a contagem', async () => {
+  it('os planos não misturam adicionais', async () => {
     await montar();
-    expect(botao('Todos').textContent).toContain('6');
-    expect(botao('Adicionais').textContent).toContain('4');
+    expect(linhas()).toHaveLength(2);
     await clicar(botao('Adicionais'));
     expect(botao('Adicionais').getAttribute('aria-pressed')).toBe('true');
-    expect(linhas()[0]).toBe('Adicionais');
-    expect(linhas()).toHaveLength(5);
-    await clicar(botao('Contratos'));
-    expect(linhas()).toHaveLength(2);
+    expect(linhas()).toHaveLength(4);
   });
 
   it('o filtro de modalidade vale para os adicionais', async () => {
-    await montar({}, '/acad/configuracoes/contratos?tipo=adicionais&mod=m2');
-    expect(linhas()).toEqual(['Adicionais', expect.stringContaining('Pilates')]);
+    await montar({}, `${ADICIONAIS}&mod=m2`);
+    expect(linhas()).toEqual([expect.stringContaining('Pilates')]);
   });
 
-  it('sem a lista de adicionais a tela é a de sempre', async () => {
-    await montar({ adicionais: undefined });
-    expect(botao('Adicionais').textContent).toContain('0');
-    expect(linhas().some((t) => t === 'Adicionais')).toBe(false);
+  it('sem a lista de adicionais diz que não há nenhum', async () => {
+    await montar({ adicionais: undefined }, ADICIONAIS);
+    expect(document.body.textContent).toContain('Nenhum adicional ainda.');
   });
 });
 
 describe('gaveta do adicional', () => {
-  it('no novo, o tipo Adicional troca os campos, o rodapé diz o que falta e salva a lista inteira', async () => {
-    await montar();
-    await clicar(botao('Novo contrato'));
-    await clicar(gaveta().querySelector('[role="radio"][value="adicional"]'));
+  it('no novo, o rodapé diz o que falta e salva a lista inteira', async () => {
+    await montar({}, ADICIONAIS);
+    await clicar(botao('Novo adicional'));
     expect(gaveta().querySelector('[data-slot="sheet-title"], h2').textContent).toBe('Novo adicional');
     expect(gaveta().textContent).not.toContain('Parcelamento no cartão');
     expect(botao('Excluir')).toBeUndefined();
@@ -170,9 +146,8 @@ describe('gaveta do adicional', () => {
   });
 
   it('marca o campo errado e confere o valor: vazio e negativo recusam, "9,9" vale 9.9', async () => {
-    await montar();
-    await clicar(botao('Novo contrato'));
-    await clicar(gaveta().querySelector('[role="radio"][value="adicional"]'));
+    await montar({}, ADICIONAIS);
+    await clicar(botao('Novo adicional'));
     await digitar(campo('Nome'), 'Funcional 2x');
     await clicar(botao('Salvar'));
     expect(campo('Nome').getAttribute('aria-invalid')).toBeNull();
@@ -196,11 +171,10 @@ describe('gaveta do adicional', () => {
     expect(grava.gravarAdicional.mock.calls[0][2]).toMatchObject({ valorMensal: 9.9 });
   });
 
-  it('editar mostra o tipo travado, "Aceito por" em leitura e nenhum Excluir', async () => {
-    await montar();
-    await clicar(botao('Funcional') ?? [...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Funcional'));
-    const opcoes = [...gaveta().querySelectorAll('[role="radiogroup"][aria-label="Tipo"] [role="radio"]')];
-    expect(opcoes.every((o) => o.disabled)).toBe(true);
+  it('editar mostra "Aceito por" em leitura e nenhum Excluir', async () => {
+    await montar({}, ADICIONAIS);
+    await clicar(botao('Funcional'));
+    expect(gaveta().querySelector('[aria-label="Tipo"]')).toBeNull();
     expect(campo('Nome').value).toBe('Funcional');
     expect(campo('Valor de tabela por mês (R$)').value).toBe('12,50');
     expect(gaveta().textContent).toContain('Aceito por');
@@ -216,8 +190,8 @@ describe('gaveta do adicional', () => {
   });
 
   it('o adicional que nenhum plano aceita diz isso', async () => {
-    await montar();
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Funcional antigo'));
+    await montar({}, ADICIONAIS);
+    await clicar(botao('Funcional antigo'));
     expect(gaveta().textContent).toContain('Nenhum plano aceita este adicional ainda.');
   });
 });
@@ -225,7 +199,7 @@ describe('gaveta do adicional', () => {
 describe('Adicionais aceitos na gaveta do plano', () => {
   it('lista só os ativos cuja modalidade o plano ainda não tem', async () => {
     await montar();
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Flow'));
+    await clicar(botao('Clube+ Flow'));
     expect(gaveta().textContent).toContain('Adicionais aceitos');
     expect(caixas()).toHaveLength(2);
     expect(caixa('Musculação, R$ 9,90 por mês').getAttribute('aria-checked')).toBe('true');
@@ -236,7 +210,7 @@ describe('Adicionais aceitos na gaveta do plano', () => {
 
   it('trocar a modalidade do plano troca a lista; na gravação sai só o que o plano passou a cobrir', async () => {
     await montar();
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Flow'));
+    await clicar(botao('Clube+ Flow'));
     await clicar(modalidade('Musculação'));
     expect(caixa('Musculação, R$')).toBeUndefined();
     expect(caixas()).toHaveLength(1);
@@ -248,7 +222,7 @@ describe('Adicionais aceitos na gaveta do plano', () => {
 
   it('tirar e voltar a modalidade preserva a marca', async () => {
     await montar();
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Flow'));
+    await clicar(botao('Clube+ Flow'));
     await clicar(modalidade('Musculação'));
     expect(caixa('Musculação, R$')).toBeUndefined();
     await clicar(modalidade('Musculação'));
@@ -259,21 +233,21 @@ describe('Adicionais aceitos na gaveta do plano', () => {
 
   it('o adicional desligado e o que o catálogo não conhece ficam no plano ao salvar', async () => {
     await montar({ planos: [{ ...planos[1], adicionaisAceitos: ['a3', 'sumiu', 'a2'] }] });
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Start'));
+    await clicar(botao('Clube+ Start'));
     await clicar(botao('Salvar'));
     expect(grava.gravarContrato.mock.calls[0][1].payload.adicionaisAceitos).toEqual(['a3', 'sumiu', 'a2']);
   });
 
   it('o catálogo ainda vazio não apaga os aceitos de um plano salvo', async () => {
     await montar({ adicionais: [] });
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Start'));
+    await clicar(botao('Clube+ Start'));
     await clicar(botao('Salvar'));
     expect(grava.gravarContrato.mock.calls[0][1].payload.adicionaisAceitos).toEqual(['a2', 'a4']);
   });
 
   it('desmarcar e salvar grava sem o id', async () => {
     await montar();
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Start'));
+    await clicar(botao('Clube+ Start'));
     expect(caixa('Pilates').getAttribute('aria-checked')).toBe('true');
     expect(caixa('Funcional, R$').getAttribute('aria-checked')).toBe('true');
     await clicar(caixa('Pilates'));
@@ -284,7 +258,7 @@ describe('Adicionais aceitos na gaveta do plano', () => {
 
   it('sem adicional ativo no catálogo, diz que não há nenhum', async () => {
     await montar({ adicionais: [adicionais[2]] });
-    await clicar([...document.querySelectorAll('tbody button')].find((b) => b.textContent === 'Clube+ Flow'));
+    await clicar(botao('Clube+ Flow'));
     expect(caixas()).toHaveLength(0);
     expect(gaveta().textContent).toContain('Nenhum adicional cadastrado');
     await clicar(botao('Salvar'));

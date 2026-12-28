@@ -247,8 +247,10 @@ export function alcanceDe(user, areaId) {
 
 // As permissões que abrem alguma seção de Configurações (spec 2026-12-01, PRs
 // 4b e 4c). O settingsRail.test.js confere que todo `perm` do trilho está aqui.
+// CFG_MANUTENCAO fica de fora: ela só vale para Importar clientes, que é da
+// sessão assumida, e quem só tem ela abriria uma tela vazia.
 export const PERMS_DE_CONFIG = Object.freeze([
-  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
+  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
 ]);
 export const podeConfigurar = (user) => isGestor(user) || PERMS_DE_CONFIG.some((p) => can(user, p));

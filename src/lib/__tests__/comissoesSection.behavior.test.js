@@ -92,16 +92,14 @@ const digitar = async (input, texto) => {
   await act(async () => { set.call(input, texto); input.dispatchEvent(new Event('input', { bubbles: true })); });
 };
 const status = () => gaveta().querySelector('[role="status"]').textContent;
-// As três escolhas de "Como a comissão conta" moram num diálogo, que a faixa de resumo abre.
-const abrirComoConta = () => clicar(botao('Alterar'));
-const faixa = () => document.querySelector('section[aria-label="Como a comissão conta"]').textContent.replace(/\s+/g, ' ');
+// As três escolhas de "Como a comissão conta" ficam no fim da página, e cada uma grava na hora.
+const escolhida = (grupo) => document.querySelector(`[role="radiogroup"][aria-label="${grupo}"] [aria-checked="true"]`)?.textContent.trim();
 
 describe('quando a venda conta', () => {
   it('grava o campo escolhido, e o "Cancelada depois do fechamento" só existe na venda', async () => {
     await montar();
-    expect(faixa()).toContain('Na venda');
-    expect(faixa()).toContain('Cancelada depois: desconta no mês seguinte');
-    await abrirComoConta();
+    expect(escolhida('Quando a venda conta')).toBe('Na venda');
+    expect(escolhida('Cancelada depois do fechamento')).toBe('Descontar no mês seguinte');
     expect(document.body.textContent).toContain('Cancelada depois do fechamento');
     await clicar(radio('Quando a venda conta', 'No recebimento'));
     expect(grava.gravarConfigComissoes).toHaveBeenCalledWith(expect.objectContaining({ campo: 'quando', valor: 'recebimento' }));
@@ -111,17 +109,15 @@ describe('quando a venda conta', () => {
     await remontar();
     expect(document.body.textContent).not.toContain('Cancelada depois do fechamento');
     expect(document.body.textContent).toContain('proporcional ao que entrou');
-    expect(faixa()).toContain('No recebimento');
-    expect(faixa()).not.toContain('Cancelada depois');
+    expect(escolhida('Quando a venda conta')).toBe('No recebimento');
   });
 
   it('depois da troca, diz desde quando vale e o que segue pela regra de antes', async () => {
     leitura.config = { ...CONFIG, quando: 'recebimento', quandoAntes: [{ quando: 'venda', ate: '2026-11-10' }] };
     await montar();
-    expect(faixa()).toContain('No recebimento desde 10/11/2026');
+    expect(document.body.textContent).toContain('No recebimento desde 10/11/2026');
     // Ainda há venda "Na venda" que pode ser cancelada depois do fechamento.
-    expect(faixa()).toContain('Cancelada depois: desconta no mês seguinte');
-    await abrirComoConta();
+    expect(escolhida('Cancelada depois do fechamento')).toBe('Descontar no mês seguinte');
     expect(document.body.textContent).toContain('Vendas até 09/11/2026: na venda');
     expect(document.body.textContent).toContain('Cancelada depois do fechamento');
   });
@@ -137,9 +133,9 @@ describe('lista de regras', () => {
     expect(itens[1]).toContain('Veio do contrato');
     expect(itens[1]).toContain('Clube+ Start');
     expect(itens[1]).toContain('R$ 30');
-    // As regras vêm em grupos por tipo, com a contagem no título.
-    const titulos = [...document.querySelectorAll('section[aria-label="Regras"] h3')].map((h) => h.textContent);
-    expect(titulos).toEqual(['Por venda2']);
+    // As regras vêm em grupos por tipo.
+    const titulos = [...document.querySelectorAll('h2')].map((h) => h.textContent);
+    expect(titulos).toEqual(['Por venda', 'Como a comissão conta']);
     expect(document.body.textContent).toContain('"Matrícula nova" e "Venda de Clube+ Start" pegam a mesma venda: uma matrícula nova de Clube+ Start paga R$ 30 + 5%.');
   });
 
@@ -196,7 +192,7 @@ describe('gaveta da regra', () => {
   it('a regra que já existe abre com o tipo travado', async () => {
     leitura.regras = [NOVA];
     await montar();
-    await clicar(botoes().find((b) => b.getAttribute('aria-label') === 'Editar Matrícula nova'));
+    await clicar(botoes().find((b) => b.closest('li') && b.textContent.includes('Matrícula nova')));
     expect(radio('Tipo de regra', 'Por meta batida', gaveta()).disabled).toBe(true);
     expect(campo('Do valor vendido (%)').value).toBe('5');
   });
@@ -208,8 +204,7 @@ describe('os níveis de meta', () => {
   it('o cartão grava quem bate mais de um nível, e o exemplo muda com a escolha', async () => {
     leitura.niveis = NIVEIS;
     await montar();
-    expect(faixa()).toContain('Vários níveis: só o mais alto');
-    await abrirComoConta();
+    expect(escolhida('Quem bate mais de um nível da mesma meta')).toBe('Recebe só o nível mais alto');
     expect(document.body.textContent).toContain('Quem bate mais de um nível da mesma meta');
     expect(radio('Quem bate mais de um nível da mesma meta', 'Recebe só o nível mais alto').getAttribute('aria-checked')).toBe('true');
     expect(document.body.textContent).toContain('Ela recebe R$ 300, a regra da Supermeta. A da Meta não paga, porque a Supermeta é mais alta.');
@@ -255,7 +250,7 @@ describe('os níveis de meta', () => {
     leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [{ userId: 'a', alvo: 100 }] }];
     await montar();
     const linha = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Supermeta do faturamento'));
-    expect(linha.querySelector('small').textContent).toBe('Faturamento · Supermeta · parte de cada um');
+    expect(linha.textContent).toContain('Faturamento · Supermeta · parte de cada um');
     expect(linha.textContent).toMatch(/não tem a Supermeta, então ninguém recebe\./);
   });
 });
@@ -310,8 +305,8 @@ describe('o prêmio da equipe', () => {
     leitura.metas = [{ id: 'm1', tipo: 'faturamento', alvo: 100, divisao: [], niveis: { 'nivel-s': { alvo: 120, divisao: [] } } }];
     await montar();
     const linha = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Prêmio da Supermeta'));
-    expect([...document.querySelectorAll('section[aria-label="Regras"] h3')].map((h) => h.textContent)).toEqual(['Prêmio da equipe2']);
-    expect(linha.querySelector('small').textContent).toBe('Faturamento · Supermeta · Proporcional ao que cada um fez');
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toContain('Prêmio da equipe');
+    expect(linha.textContent).toContain('Faturamento · Supermeta · Proporcional ao que cada um fez');
     expect(linha.textContent).toContain('R$ 2.500');
     // O prêmio em percentual diz o percentual e o nível da base.
     const emPct = [...document.querySelectorAll('li')].find((li) => li.textContent.includes('Prêmio em percentual'));

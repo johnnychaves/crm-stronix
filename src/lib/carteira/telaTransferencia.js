@@ -122,3 +122,7 @@ export const buscar = (alunos, termo) => {
   const t = semAcento(termo).trim();
   return t ? alunos.filter((a) => semAcento(a.nome).includes(t)) : alunos;
 };
+
+// Textos das duas telas.
+export const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || '—';
+export const horaTexto = (ms) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');

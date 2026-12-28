@@ -1,62 +1,34 @@
-// Configurações → Administrativo → Modelos de contrato (Stronix 2.0): a lista
-// dos modelos e, com um modelo no endereço, o editor dele. Aqui só se monta,
-// importa e edita o texto; ligar o modelo ao contrato vendido e mandar ao
-// aluno para assinar vêm na etapa 2.
+// Configurações → Vendas → Contrato para assinar (STRONIX Gestão): a lista dos
+// modelos e, com um modelo no endereço, o editor dele. Qual plano usa qual
+// modelo se escolhe no próprio plano.
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Archive, ArchiveRestore, Copy, FileText, Plus, Trash2, Upload } from 'lucide-react';
-import { cn } from '../../../lib/utils.js';
+import { Archive, ArchiveRestore, Copy, Plus, Trash2, Upload } from 'lucide-react';
+import { Button } from '../../../components/gestao/button.jsx';
+import { Checkbox } from '../../../components/gestao/checkbox.jsx';
+import { Aviso, Bloco, LinhaQueAbre, MenuDaLinha } from '../../configuracoes/pecas.jsx';
 import { hrefFor } from '../../../lib/routes.js';
 import { hasModule, MODULES } from '../../../lib/modules.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
-import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
-import { camposUsados, NOME_MAX } from '../../../lib/contratoModelos/documento.js';
+import { NOME_MAX } from '../../../lib/contratoModelos/documento.js';
 import { modeloDeExemplo } from '../../../lib/contratoModelos/exemplo.js';
 import { apagarModelo, arquivarModelo, criarModelo } from '../../../lib/contratoModelos/modelosWrites.js';
 import { useModelosDeContrato } from '../../../hooks/useModelosDeContrato.js';
-import { DialogField, EmptyState, FIELD_INPUT, FormDialog, RowAction, SettingsBtn } from '../settingsBits.jsx';
+import { DialogField, EmptyState, FormDialog } from '../../configuracoes/bits.jsx';
+import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 import { EditorDoModelo } from './EditorDoModelo.jsx';
 import { ImportarModelo } from './ImportarModelo.jsx';
 
-const SELO = 'inline-flex h-[22px] items-center whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold';
-const TH = 'border-b border-border px-4 py-2.5 text-left text-[12px] font-semibold text-muted-foreground';
-const TD = 'px-4 py-3 align-middle text-[13px] text-slate-700 dark:text-slate-300';
+const RECADO = 'py-6 text-[15px] text-muted-foreground';
 const dia = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
-function Passos() {
-  const passos = [
-    ['1', 'Monte ou importe', 'Escreva aqui ou traga o Word, o PDF ou o texto que a academia já usa.', false],
-    ['2', 'Ligue aos contratos', 'Cada contrato de venda vai dizer qual modelo o aluno assina.', true],
-    ['3', 'O aluno assina', 'Na venda, ele recebe por e-mail, Stronizap ou no app, lê e assina pelo celular.', true],
-  ];
-  return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-      {passos.map(([n, t, s, depois]) => (
-        <div key={n} className="flex gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-card">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-50 font-display text-[13px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{n}</span>
-          <div>
-            <div className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-semibold text-foreground">
-              {t}
-              {depois && <span className="rounded-full bg-muted px-2 py-px text-[11px] font-semibold text-muted-foreground">Em breve</span>}
-            </div>
-            <div className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{s}</div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+// Quantos planos à venda mandam este modelo para o aluno assinar.
+const usoTexto = (n) => (n === 0 ? 'Nenhum plano usa' : n === 1 ? 'Usado em 1 plano' : `Usado em ${n} planos`);
 
-function Situacao({ m }) {
-  if (m.arquivado) return <span className={cn(SELO, 'bg-muted text-slate-700 dark:text-slate-200')}>Arquivado</span>;
-  if (m.versao === 0) return <span className={cn(SELO, 'bg-muted text-slate-700 dark:text-slate-200')}>Rascunho</span>;
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <span className={cn(SELO, 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200')}>Publicado</span>
-      {m.alterado && <span className="text-[12px] text-amber-700 dark:text-amber-300">Mudanças não publicadas</span>}
-    </div>
-  );
+function situacaoDe(m) {
+  if (m.arquivado) return 'Arquivado';
+  return m.versao === 0 ? 'Rascunho' : `Versão ${m.versao}`;
 }
 
 export function ModelosContratoSection({
@@ -85,9 +57,9 @@ export function ModelosContratoSection({
     const modelo = modelos.find((m) => m.id === modeloContratoId);
     if (!modelo) {
       return (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card px-5 py-12 text-center shadow-card">
-          <p className="text-[13px] text-muted-foreground">Esse modelo não existe mais.</p>
-          <AppLink to={listaHref} className="text-[13px] font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300">Ver os modelos de contrato</AppLink>
+        <div className="flex flex-col items-center gap-3 px-5 py-16 text-center">
+          <p className="text-[14px] text-muted-foreground">Esse modelo não existe mais.</p>
+          <AppLink to={listaHref} className="text-[14px] font-semibold text-foreground underline underline-offset-2">Ver os modelos</AppLink>
         </div>
       );
     }
@@ -160,82 +132,58 @@ export function ModelosContratoSection({
     }
   };
 
-  return (
-    <div className="flex flex-col gap-5">
-      <SettingsSectionHeader
-        title="Modelos de contrato"
-        hint="O texto que o aluno lê e assina. Mudar um modelo não muda o que já foi enviado ou assinado."
-      >
-        <div className="flex flex-wrap gap-2">
-          <SettingsBtn size={36} icon={<Upload size={13} />} onClick={() => setImportar(true)}>Importar arquivo</SettingsBtn>
-          <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => setNovo({ nome: '', exemplo: false })}>Novo modelo</SettingsBtn>
-        </div>
-      </SettingsSectionHeader>
-      <Passos />
+  const usoDe = (m) => (planos || []).filter((p) => p.ativo !== false && p.assinatura?.modeloId === m.id).length;
 
-      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
-        {erro && <EmptyState>Não deu para ler os modelos. Recarregue a página.</EmptyState>}
-        {!erro && !modelos && <EmptyState>Carregando os modelos…</EmptyState>}
-        {!erro && modelos && lista.length === 0 && (
-          <EmptyState>
-            {modelos.length ? 'Todos os modelos estão arquivados.' : 'Nenhum modelo ainda. Crie um novo ou importe o contrato que a academia já usa.'}
-          </EmptyState>
-        )}
-        {!erro && lista.length > 0 && (
-          <div className="overflow-x-auto overscroll-x-contain">
-            <table className="w-full min-w-[640px] border-collapse">
-              <thead>
-                <tr>
-                  <th className={TH}>Modelo</th>
-                  <th className={TH}>Campos</th>
-                  <th className={TH}>Situação</th>
-                  <th className={TH}><span className="sr-only">Ações</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {lista.map((m) => (
-                  <tr key={m.id} className="border-b border-border last:border-b-0 hover:bg-muted/50">
-                    <td className="px-4 py-3 align-middle">
-                      <div className="flex items-start gap-3">
-                        <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-slate-600 dark:text-slate-300"><FileText size={16} aria-hidden /></span>
-                        <div className="min-w-0">
-                          <AppLink to={modeloHref(m.id)} className="text-[13.5px] font-semibold text-foreground hover:text-brand-700 hover:underline focus-visible:outline-none focus-visible:anel-foco dark:hover:text-brand-300">
-                            {m.nome || 'Sem nome'}
-                          </AppLink>
-                          <div className="mt-0.5 text-[12px] text-muted-foreground">
-                            {m.versao ? `Versão ${m.versao}` : 'Sem versão publicada'}
-                            {m.atualizadoEm ? ` · editado em ${dia(m.atualizadoEm)}` : ''}
-                            {m.atualizadoPorNome ? ` por ${m.atualizadoPorNome}` : ''}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className={cn(TD, 'num')}>{camposUsados(m.blocos).length}</td>
-                    <td className={TD}><Situacao m={m} /></td>
-                    <td className={cn(TD, 'w-[120px]')}>
-                      <div className="flex justify-end gap-1.5">
-                        <RowAction icon={<Copy size={14} />} title={`Duplicar ${m.nome}`} kind="neutral" onClick={() => duplicar(m)} />
-                        {m.arquivado
-                          ? <RowAction icon={<ArchiveRestore size={14} />} title={`Desarquivar ${m.nome}`} kind="neutral" onClick={() => arquivar(m, false)} />
-                          : <RowAction icon={<Archive size={14} />} title={`Arquivar ${m.nome}`} kind="neutral" onClick={() => arquivar(m, true)} />}
-                        {m.versao === 0 && <RowAction icon={<Trash2 size={14} />} title={`Apagar ${m.nome}`} kind="danger" onClick={() => setApagar(m)} />}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+  return (
+    <>
+      <Bloco
+        ajuda="Mudar um modelo não muda o que já foi enviado ou assinado."
+        acao={(
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" size="lg" onClick={() => setImportar(true)}><Upload data-icon="inline-start" /> Importar arquivo</Button>
+            <Button size="lg" onClick={() => setNovo({ nome: '', exemplo: false })}><Plus data-icon="inline-start" /> Novo modelo</Button>
           </div>
         )}
-      </section>
+      >
+        {erro && <p role="alert" className={RECADO}>Não deu para ler os modelos. Recarregue a página.</p>}
+        {!erro && !modelos && <p className={RECADO}>Carregando os modelos…</p>}
+        {!erro && modelos && lista.length === 0 && (
+          <p className={RECADO}>
+            {modelos.length ? 'Todos os modelos estão arquivados.' : 'Nenhum modelo ainda. Crie um novo ou importe o contrato que a academia já usa.'}
+          </p>
+        )}
+        {!erro && lista.length > 0 && (
+          <ul>
+            {lista.map((m) => (
+              <LinhaQueAbre
+                key={m.id}
+                to={modeloHref(m.id)}
+                nome={m.nome || 'Sem nome'}
+                sub={[usoTexto(usoDe(m)), m.atualizadoEm && `mudou em ${dia(m.atualizadoEm)}`].filter(Boolean).join(' · ')}
+                valor={situacaoDe(m)}
+                acoes={(
+                  <MenuDaLinha
+                    de={m.nome || 'Sem nome'}
+                    itens={[
+                      { nome: 'Duplicar', icone: Copy, fazer: () => duplicar(m) },
+                      m.arquivado
+                        ? { nome: 'Desarquivar', icone: ArchiveRestore, fazer: () => arquivar(m, false) }
+                        : { nome: 'Arquivar', icone: Archive, fazer: () => arquivar(m, true) },
+                      m.versao === 0 && { nome: 'Apagar', icone: Trash2, grave: true, fazer: () => setApagar(m) },
+                    ]}
+                  />
+                )}
+              >
+                {!m.arquivado && m.versao > 0 && m.alterado && <span className="mt-0.5 block text-[14px]"><Aviso>Tem mudança que ainda não vale</Aviso></span>}
+              </LinhaQueAbre>
+            ))}
+          </ul>
+        )}
+      </Bloco>
       {arquivados.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setVerArquivados((v) => !v)}
-          className="self-start text-[12.5px] font-semibold text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:anel-foco"
-        >
+        <Button variant="ghost" size="lg" className="mt-3 -ml-3 text-muted-foreground" onClick={() => setVerArquivados((v) => !v)}>
           {verArquivados ? 'Esconder os arquivados' : `Ver os arquivados (${arquivados.length})`}
-        </button>
+        </Button>
       )}
 
       <FormDialog
@@ -258,16 +206,15 @@ export function ModelosContratoSection({
             onChange={(e) => setNovo((s) => ({ ...s, nome: e.target.value }))}
           />
         </DialogField>
-        <label className="flex items-start gap-2.5 text-[13px] text-slate-700 dark:text-slate-300">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-brand-600"
+        <label className="flex items-start gap-2.5 text-[15px] text-foreground">
+          <Checkbox
+            className="mt-0.5"
             checked={Boolean(novo?.exemplo)}
-            onChange={(e) => setNovo((s) => ({ ...s, exemplo: e.target.checked }))}
+            onCheckedChange={(v) => setNovo((s) => ({ ...s, exemplo: v === true }))}
           />
           <span>
             Começar com um texto de exemplo
-            <span className="block text-[12px] text-muted-foreground">Um contrato curto com os campos já postos. Revise com o advogado da academia antes de publicar.</span>
+            <span className="block text-[13px] text-muted-foreground">Um contrato curto com os campos já postos. Revise com o advogado da academia antes de publicar.</span>
           </span>
         </label>
       </FormDialog>
@@ -283,6 +230,6 @@ export function ModelosContratoSection({
       />
 
       <ImportarModelo open={importar} onOpenChange={setImportar} db={db} appUser={appUser} onCriado={abrir} />
-    </div>
+    </>
   );
 }

@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronRight, GripVertical, Pencil, Plus, Trophy } from 'lucide-react';
-import { collection, doc, addDoc, setDoc, deleteDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
-import { appId, FUNNELS_PATH, LEADS_PATH, STATUSES_PATH } from '../../lib/firebase.js';
-import { commitOpsInChunks, getDefaultFunnel, isItemInFunnel, isSystemStage, isSystemFunnel, stageNameProblem } from '../../lib/funnels.js';
-import { leadsWhere } from '../../lib/settingsLeads.js';
-import { pinEntryFirst } from '../../lib/referrals.js';
+import { isSystemStage, isSystemFunnel } from '../../lib/funnels.js';
+import { useFunis } from '../../hooks/useFunis.js';
 import { isRenewalFunnel } from '../../lib/renewalFunnel.js';
 import { cn } from '../../lib/utils.js';
-import { useToast } from '../../contexts/ToastContext.jsx';
 import { ColorDot, SETTINGS_COLOR_OPTIONS, settingsColorTone } from '../../components/ui/ColorPicker.jsx';
 import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/SettingsCard.jsx';
 import {
@@ -24,8 +20,10 @@ import {
 // (isSystemStage foi promovida para lib/funnels.js quando esse funil nasceu.)
 
 function FunnelsSection({ db, funnels, statuses, leads, focusId, onFocusHandled, onLeadsChanged }) {
-  const toast = useToast();
-  const safeFunnels = useMemo(() => (Array.isArray(funnels) ? funnels : []), [funnels]);
+  const {
+    funis: safeFunnels, etapasDe: stagesOf, leadsDe: leadsOf, leadsNaEtapa, saving,
+    salvarFunil, tornarPadrao, excluirFunil, ordenarFunis: reorderFunnels, salvarEtapa, excluirEtapa, ordenarEtapas
+  } = useFunis({ db, funnels, statuses, leads, onLeadsChanged, confirmar: ({ titulo, frase }) => window.confirm(`${titulo} ${frase}`) });
 
   const [selectedId, setSelectedId] = useState(null);
   const [funnelDialog, setFunnelDialog] = useState(null); // null | {funnel}
@@ -33,7 +31,6 @@ function FunnelsSection({ db, funnels, statuses, leads, focusId, onFocusHandled,
   const [stageDialog, setStageDialog] = useState(null); // null | {stage}
   const [stageName, setStageName] = useState('');
   const [stageColor, setStageColor] = useState('blue');
-  const [saving, setSaving] = useState(false);
 
   // O funil padrão abre por default; um atalho da Visão geral pode pedir outro.
   const selected = safeFunnels.find(f => f.id === selectedId)
@@ -41,22 +38,13 @@ function FunnelsSection({ db, funnels, statuses, leads, focusId, onFocusHandled,
     || safeFunnels[0]
     || null;
 
-  useEffect(() => {
-    if (!focusId) return;
-    setSelectedId(focusId);
-    onFocusHandled?.();
-  }, [focusId, onFocusHandled]);
+  const [atalho, setAtalho] = useState(null);
+  if ((focusId || null) !== atalho) {
+    setAtalho(focusId || null);
+    if (focusId) setSelectedId(focusId);
+  }
+  useEffect(() => { if (focusId) onFocusHandled?.(); }, [focusId, onFocusHandled]);
 
-  // Etapa e lead sem funnelId são do funil padrão, como no Kanban
-  // (isItemInFunnel). Sem isso, a etapa antiga some da lista do funil padrão e
-  // o renomear deixa os leads antigos com um nome que não existe mais.
-  const defaultFunnelId = getDefaultFunnel(safeFunnels)?.id || null;
-  const inFunnel = (item, funnelId) => isItemInFunnel(item, funnelId, defaultFunnelId);
-  const stagesOf = (funnelId) => (statuses || []).filter(s => inFunnel(s, funnelId));
-  const leadsOf = (funnelId) => (leads || []).filter(l => inFunnel(l, funnelId)).length;
-  // Os leads de uma etapa deste funil, lidos na hora (a lista da tela é uma foto da abertura).
-  const leadsInStage = async (funnelId, stageName) =>
-    (await leadsWhere(db, 'status', '==', stageName)).filter(l => inFunnel(l, funnelId));
   const selectedStages = selected ? stagesOf(selected.id) : [];
 
   // --- Funis ---------------------------------------------------------------
@@ -67,121 +55,16 @@ function FunnelsSection({ db, funnels, statuses, leads, focusId, onFocusHandled,
   };
 
   const saveFunnel = async () => {
-    const trimmed = funnelName.trim();
-    if (!trimmed) { toast.warning('Informe o nome do funil.'); return; }
-    setSaving(true);
-    try {
-      if (funnelDialog?.funnel) {
-        if (isSystemFunnel(funnelDialog.funnel)) {
-          toast.warning(`O funil "${funnelDialog.funnel.name}" é do sistema e não pode ser renomeado.`);
-          setFunnelDialog(null);
-          return;
-        }
-        await setDoc(
-          doc(db, 'artifacts', appId, 'public', 'data', FUNNELS_PATH, funnelDialog.funnel.id),
-          { name: trimmed, updatedAt: serverTimestamp() },
-          { merge: true }
-        );
-        toast.success('Funil renomeado.');
-      } else {
-        // Funil novo nunca nasce como padrão — só o botão dedicado define isso.
-        const funnelRef = await addDoc(collection(db, 'artifacts', appId, 'public', 'data', FUNNELS_PATH), {
-          name: trimmed, order: safeFunnels.length, isDefault: false,
-          createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-        });
-        // Junto com Venda/Perda (colunas terminais fixas), Negociação é uma das
-        // três fases de sistema — todo funil já nasce com ela.
-        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', STATUSES_PATH), {
-          name: 'Negociação', color: 'violet', order: 0, funnelId: funnelRef.id, isSystem: true
-        });
-        setSelectedId(funnelRef.id);
-        toast.success('Funil criado com a etapa Negociação.');
-      }
-      setFunnelDialog(null);
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar o funil.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const setDefaultFunnel = async (f) => {
-    if (f.isDefault) return;
-    // O fallback legado de isItemInFunnel joga leads sem funnelId no funil
-    // default — nenhum funil de sistema pode assumir esse papel (são três hoje:
-    // Indicações, Renovações e Vencidos).
-    if (isSystemFunnel(f)) {
-      toast.warning(`O funil "${f.name}" é do sistema e não pode ser o padrão.`);
-      return;
-    }
-    const batch = writeBatch(db);
-    safeFunnels.forEach(item => {
-      if (item.isDefault) batch.update(doc(db, 'artifacts', appId, 'public', 'data', FUNNELS_PATH, item.id), { isDefault: false });
-    });
-    batch.update(doc(db, 'artifacts', appId, 'public', 'data', FUNNELS_PATH, f.id), { isDefault: true });
-    try {
-      await batch.commit();
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível trocar o funil padrão.');
-      return;
-    }
+    const id = await salvarFunil(funnelDialog?.funnel || null, funnelName);
+    if (!id) return;
+    setSelectedId(id);
     setFunnelDialog(null);
-    toast.success(`"${f.name}" agora é o funil padrão.`);
   };
-
+  const setDefaultFunnel = async (f) => { if (await tornarPadrao(f)) setFunnelDialog(null); };
   const deleteFunnel = async (f) => {
-    if (isSystemFunnel(f)) { toast.warning('Este funil é do sistema e não pode ser excluído.'); return; }
-    if (f.isDefault) { toast.warning('Não é possível excluir o funil padrão. Marque outro como padrão antes.'); return; }
-    // O funil padrão não chega aqui, então só conta quem tem o funnelId dele.
-    let count;
-    try {
-      count = (await leadsWhere(db, 'funnelId', '==', f.id)).length;
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível conferir os leads do funil. Tente de novo.');
-      return;
-    }
-    if (count > 0) {
-      toast.warning(`O funil "${f.name}" tem ${count} ${count === 1 ? 'lead' : 'leads'}. Mova-os para outro funil antes de excluir.`);
-      return;
-    }
-    const stages = stagesOf(f.id);
-    try {
-      if (stages.length > 0) {
-        if (!window.confirm(`Este funil tem ${stages.length} etapa(s) configurada(s). Excluir o funil também excluirá essas etapas. Confirma?`)) return;
-        const batch = writeBatch(db);
-        stages.forEach(s => batch.delete(doc(db, 'artifacts', appId, 'public', 'data', STATUSES_PATH, s.id)));
-        batch.delete(doc(db, 'artifacts', appId, 'public', 'data', FUNNELS_PATH, f.id));
-        await batch.commit();
-      } else {
-        if (!window.confirm(`Excluir o funil "${f.name}"?`)) return;
-        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', FUNNELS_PATH, f.id));
-      }
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível excluir o funil.');
-      return;
-    }
+    if (!await excluirFunil(f)) return;
     if (selectedId === f.id) setSelectedId(null);
     setFunnelDialog(null);
-    toast.success('Funil excluído.');
-  };
-
-  const reorderFunnels = async (dragIdx, dropIdx) => {
-    if (dragIdx === dropIdx || Number.isNaN(dragIdx)) return;
-    const arr = [...safeFunnels];
-    const [item] = arr.splice(dragIdx, 1);
-    arr.splice(dropIdx, 0, item);
-    try {
-      await Promise.all(arr.map((f, i) =>
-        setDoc(doc(db, 'artifacts', appId, 'public', 'data', FUNNELS_PATH, f.id), { order: i }, { merge: true })
-      ));
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar a nova ordem dos funis.');
-    }
   };
 
   // --- Etapas --------------------------------------------------------------
@@ -193,99 +76,10 @@ function FunnelsSection({ db, funnels, statuses, leads, focusId, onFocusHandled,
   };
 
   const saveStage = async () => {
-    if (!selected) return;
-    const trimmed = stageName.trim();
-    if (!trimmed) { toast.warning('Informe o nome da etapa.'); return; }
-    const editing = stageDialog?.stage || null;
-    const nameProblem = stageNameProblem(selectedStages, trimmed, editing?.id);
-    if (nameProblem) { toast.warning(nameProblem); return; }
-
-    setSaving(true);
-    try {
-      if (editing) {
-        if (isSystemStage(editing)) {
-          toast.warning(`A etapa "${editing.name}" é uma fase fixa do sistema e não pode ser renomeada.`);
-          setStageDialog(null);
-          return;
-        }
-        await setDoc(
-          doc(db, 'artifacts', appId, 'public', 'data', STATUSES_PATH, editing.id),
-          { name: trimmed, color: stageColor },
-          { merge: true }
-        );
-        // O status do lead guarda o NOME da etapa — a renomeação só vale para
-        // os leads deste funil (outro funil pode ter etapa homônima).
-        if (editing.name !== trimmed) {
-          const affected = await leadsInStage(selected.id, editing.name);
-          if (affected.length > 0) {
-            await commitOpsInChunks(db, affected.map(l => ({
-              ref: doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, l.id),
-              data: { status: trimmed }
-            })), 400);
-            onLeadsChanged?.(); // a contagem de leads da etapa sai da lista da tela
-          }
-        }
-        toast.success('Etapa atualizada.');
-      } else {
-        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', STATUSES_PATH), {
-          name: trimmed, color: stageColor, order: selectedStages.length, funnelId: selected.id
-        });
-        toast.success('Etapa criada.');
-      }
-      setStageDialog(null);
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar a etapa.');
-    } finally {
-      setSaving(false);
-    }
+    if (selected && await salvarEtapa(selected, stageDialog?.stage || null, { nome: stageName, cor: stageColor })) setStageDialog(null);
   };
-
-  const deleteStage = async (s) => {
-    if (isSystemStage(s)) { toast.warning(`A etapa "${s.name}" é uma fase fixa do sistema e não pode ser excluída.`); return; }
-    if (!selected) return;
-    let inStage;
-    try {
-      inStage = (await leadsInStage(selected.id, s.name)).length;
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível conferir os leads da etapa. Tente de novo.');
-      return;
-    }
-    if (inStage > 0) {
-      toast.warning(`A etapa "${s.name}" tem ${inStage} ${inStage === 1 ? 'lead' : 'leads'}. Transfira-os para outra etapa antes de excluir.`);
-      return;
-    }
-    if (!window.confirm(`Excluir a etapa "${s.name}"?`)) return;
-    try {
-      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', STATUSES_PATH, s.id));
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível excluir a etapa.');
-      return;
-    }
-    setStageDialog(null);
-    toast.success('Etapa excluída.');
-  };
-
-  const reorderStages = async (dragIdx, dropIdx) => {
-    if (dragIdx === dropIdx || Number.isNaN(dragIdx)) return;
-    const arr = [...selectedStages];
-    const [item] = arr.splice(dragIdx, 1);
-    arr.splice(dropIdx, 0, item);
-    // Etapa de entrada (funil de Indicações) fica pinada na posição 0: soltar
-    // outra etapa "acima" dela reordena só o meio. Sem isso, o drop no topo
-    // empurrava a etapa de sistema para order 1 mesmo com o drag dela travado.
-    const pinned = pinEntryFirst(arr);
-    try {
-      await Promise.all(pinned.map((s, i) =>
-        setDoc(doc(db, 'artifacts', appId, 'public', 'data', STATUSES_PATH, s.id), { order: i }, { merge: true })
-      ));
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar a nova ordem das etapas.');
-    }
-  };
+  const deleteStage = async (s) => { if (selected && await excluirEtapa(selected, s)) setStageDialog(null); };
+  const reorderStages = (de, para) => ordenarEtapas(selected, de, para);
 
   return (
     <div className="flex flex-col gap-5">
@@ -400,7 +194,7 @@ function FunnelsSection({ db, funnels, statuses, leads, focusId, onFocusHandled,
               ) : selectedStages.map((s, i) => {
                 const system = isSystemStage(s);
                 const tone = settingsColorTone(s.color || 'blue');
-                const count = (leads || []).filter(l => l.funnelId === selected.id && l.status === s.name).length;
+                const count = leadsNaEtapa(selected.id, s.name);
                 return (
                   <div
                     key={s.id}

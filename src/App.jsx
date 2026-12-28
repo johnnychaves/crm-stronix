@@ -128,6 +128,7 @@ import { KanbanView } from './views/KanbanView.jsx';
 import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
 import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
 import { ClientesGestao } from './views/clientes/ClientesGestao.jsx';
+import { ConfiguracoesGestao } from './views/configuracoes/ConfiguracoesGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
 import { LeadsView } from './views/LeadsView.jsx';
 import { ClientsView } from './views/ClientsView.jsx';
@@ -294,7 +295,7 @@ function AppInner() {
   // `sub` é a seção das Configurações ou a aba da ficha, já com o padrão da
   // tela quando o endereço não traz segmento. Ela NÃO entra na screenKey: o
   // AppErrorBoundary e a rolagem não podem remontar a cada troca de seção.
-  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba, modeloContratoId } = screenState(shown, location.state, appUser);
+  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba, modeloContratoId, semSub } = screenState(shown, location.state, appUser);
   // As três abas da Visão geral. O grupo do menu fica aberto enquanto uma
   // delas está ativa; fora delas, vale o toggle do usuário.
   const isDashTab = resolvedTab === 'dashOperacional' || resolvedTab === 'dashCrm' || resolvedTab === 'dashGerencial';
@@ -1632,6 +1633,8 @@ useEffect(() => {
   // Itens do menu de trabalho que a sessão vê, pela mesma pergunta da decisão
   // de rota (src/lib/sidebarNav.js). O professor fica com Meta diária e
   // Clientes. O menu do computador e o do celular são o mesmo <aside>.
+  // Na Gestão, o perfil da academia e o plano são páginas das Configurações.
+  const contaHref = (qual) => (ehGestao(appUser?.tenantModules) ? menuHref('settings', { sub: qual }) : menuHref(qual));
   const nav = sidebarNav(appUser);
   // Os submenus do Financeiro, com o número do que pede alguém em cada um.
   const itensDoFinanceiro = useMenuFinanceiro({ db, appUser, abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub, contratos, parcelas: avisosNovos.parcelas, notaFiscal: financeiro.notaFiscal, hoje: avisosNovos.hoje, listenersActive });
@@ -1897,6 +1900,7 @@ useEffect(() => {
   // Stronilead fica como está. O conteúdo é o mesmo nos dois.
   const gestao = ehGestao(appUser?.tenantModules);
   const telaNova = gestao && telaComVisualNovo(fichaOpen ? 'ficha' : activeTab);
+  const Configuracoes = gestao ? ConfiguracoesGestao : SettingsView;
   const tituloDoMenu = gestao
     ? 'px-3 pt-5 pb-1.5 text-[13px] text-muted-foreground'
     : `px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`;
@@ -2305,8 +2309,8 @@ useEffect(() => {
               <PersonaMenu
                 appUser={appUser}
                 isAdmin={!appUser.superAdminOnly && isGestor(appUser)}
-                profileHref={menuHref('profile')}
-                billingHref={menuHref('billing')}
+                profileHref={contaHref('profile')}
+                billingHref={contaHref('billing')}
                 onLogout={handleLogout}
                 onHelp={!appUser.superAdminOnly ? () => setTutorialsOpen(true) : null}
                 onToggleTheme={() => setIsDarkMode(!isDarkMode)}
@@ -2326,7 +2330,7 @@ useEffect(() => {
             dueAtMs={billingDue.dueAtMs}
             overdue={billingDue.overdue}
             invoiceUrl={billingDue.invoiceUrl}
-            billingHref={menuHref('billing')}
+            billingHref={contaHref('billing')}
           />
         )}
 
@@ -2451,7 +2455,7 @@ useEffect(() => {
               {activeTab === 'relatorios' && ehGestao(appUser?.tenantModules) && <RelatoriosGestao db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} />}
               {activeTab === 'relatorios' && !ehGestao(appUser?.tenantModules) && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
               {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} db={db} appUser={appUser} />}
-              {activeTab === 'settings' && podeConfigurar(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} contratosEstado={contratosEstado} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
+              {activeTab === 'settings' && podeConfigurar(appUser) && <Configuracoes semSub={semSub} section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} contratosEstado={contratosEstado} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
                 <RotinasView
                   db={db}

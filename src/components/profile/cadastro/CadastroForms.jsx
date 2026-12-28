@@ -5,7 +5,8 @@ import { MARITAL_STATUS_OPTIONS } from '../../../lib/clientRegistration.js';
 import { GUARDIAN_RELATIONSHIPS } from '../../../lib/guardian.js';
 import { formatCPF, formatPhone } from '../../../lib/masks.js';
 import { cn } from '../../../lib/utils.js';
-import { useAvisosDaIdentidade, useBuscaDoCep } from '../../../hooks/useCadastro.js';
+import { useBuscaCep } from '../../../hooks/useBuscaCep.js';
+import { useAvisosDaIdentidade } from '../../../hooks/useCadastro.js';
 import { StyledInput, StyledSelect } from '../../ui/Field.jsx';
 import { Switch } from '../../ui/switch.jsx';
 import { GuardianLinkCard, GuardianNameField } from '../GuardianLink.jsx';
@@ -22,7 +23,7 @@ export function Fld({ label, required, hint, error, msgId, className, children }
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       <label className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-[12.5px] font-medium text-muted-foreground">
+        <span className="text-[12.5px] gestao:text-[14px] font-medium text-muted-foreground">
           {label}
           {required && <span aria-hidden="true" className="ml-0.5 text-accent-600 dark:text-accent-400">*</span>}
         </span>
@@ -171,11 +172,11 @@ function IdentityForm({ form, set, setMany, lead, db }) {
 }
 
 export function AddressForm({ form, set, setForm }) {
-  const { cepBusy, onCepBlur } = useBuscaDoCep({ cep: form.cep, setForm });
+  const { buscando, buscar } = useBuscaCep(setForm);
   return (
     <div className={GRID}>
-      <Fld label="CEP" hint={cepBusy ? 'Buscando…' : undefined} className="@xs:col-span-2">
-        <StyledInput autoComplete="off" name="cep" inputMode="numeric" value={form.cep} onChange={(e) => set('cep', e.target.value)} onBlur={onCepBlur} placeholder="00000-000" />
+      <Fld label="CEP" hint={buscando ? 'Buscando…' : undefined} className="@xs:col-span-2">
+        <StyledInput autoComplete="off" name="cep" inputMode="numeric" value={form.cep} onChange={(e) => set('cep', e.target.value)} onBlur={() => buscar(form.cep)} placeholder="00000-000" />
       </Fld>
       <Fld label="Rua" className="@xs:col-span-4">
         <StyledInput autoComplete="off" name="street" value={form.street} onChange={(e) => set('street', e.target.value)} placeholder="Av. Exemplo" />

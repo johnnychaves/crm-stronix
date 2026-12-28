@@ -52,7 +52,7 @@ const GRAVA_DONO = /\bleadConsultant(?:Id|AuthUid)\s*:/;
 
 describe('o dono do lead na interação é o do dia do fato', () => {
   it('a migração de carteira não regrava o dono nas interações antigas', () => {
-    const tela = ['src/views/settings/transferir/TransferirCarteiraSection.jsx', 'api/_transferencia.js']
+    const tela = ['src/hooks/useTransferencia.js', 'api/_transferencia.js']
       .map((f) => readFileSync(join(RAIZ, f), 'utf8')).join('\n');
     expect(tela).not.toMatch(/leadConsultant(?:Id|AuthUid)/);
     // Nem relê a coleção de interações: era só para regravar.

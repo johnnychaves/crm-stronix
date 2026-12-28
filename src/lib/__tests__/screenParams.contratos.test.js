@@ -25,11 +25,11 @@ describe('filtros de Contratos no endereço', () => {
 });
 
 describe('perfil escolhido em Perfis de acesso', () => {
-  it('só vale entre os perfis lidos, e escreve só o escolhido', () => {
-    const c = { perfilIds: ['consultor', 'estag'] };
-    expect(readScreenParams('settings', '?perfil=estag', c)).toMatchObject({ perfilEscolhido: 'estag' });
-    expect(readScreenParams('settings', '?perfil=sumiu', c)).toMatchObject({ perfilEscolhido: null });
-    const padrao = readScreenParams('settings', '', c);
-    expect(screenParamsQuery('settings', { ...padrao, perfilEscolhido: 'estag' }, c)).toBe('?perfil=estag');
+  it('aceita o id de um perfil e o novo, e o que não é id cai na lista', () => {
+    expect(readScreenParams('settings', '?perfil=estag', {})).toMatchObject({ perfilEscolhido: 'estag' });
+    expect(readScreenParams('settings', '?perfil=novo', {})).toMatchObject({ perfilEscolhido: 'novo' });
+    expect(readScreenParams('settings', '?perfil=a/b', {})).toMatchObject({ perfilEscolhido: null });
+    const padrao = readScreenParams('settings', '', {});
+    expect(screenParamsQuery('settings', { ...padrao, perfilEscolhido: 'estag' }, {})).toBe('?perfil=estag');
   });
 });

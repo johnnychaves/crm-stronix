@@ -14,7 +14,8 @@ import { Switch } from '../../components/gestao/switch.jsx';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { GuardianNameField } from '../../components/profile/GuardianLink.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { useAvisosDaIdentidade, useBuscaDoCep, whatsappDeOutroLead } from '../../hooks/useCadastro.js';
+import { useBuscaCep } from '../../hooks/useBuscaCep.js';
+import { useAvisosDaIdentidade, whatsappDeOutroLead } from '../../hooks/useCadastro.js';
 import { isValidCpf } from '../../lib/brazilLookups.js';
 import { CADASTRO_SECTIONS, capFirst, missingOf, readSectionForm, sectionIssue, shortcutFieldOf } from '../../lib/cadastroSections.js';
 import { MARITAL_STATUS_OPTIONS, computeCompleteness, readClientRegistration } from '../../lib/clientRegistration.js';
@@ -164,10 +165,10 @@ function Identidade({ form, set, setForm, lead, db }) {
 }
 
 function Endereco({ form, set, setForm }) {
-  const { cepBusy, onCepBlur } = useBuscaDoCep({ cep: form.cep, setForm });
+  const { buscando, buscar } = useBuscaCep(setForm);
   return (
     <Grupo titulo="Endereço">
-      <Campo rotulo="CEP" nome="cep" form={form} set={set} inputMode="numeric" onBlur={onCepBlur} dica={cepBusy && 'Buscando…'} />
+      <Campo rotulo="CEP" nome="cep" form={form} set={set} inputMode="numeric" onBlur={() => buscar(form.cep)} dica={buscando && 'Buscando…'} />
       <Campo rotulo="Rua" nome="street" form={form} set={set} />
       <Campo rotulo="Número" nome="number" form={form} set={set} />
       <Campo rotulo="Complemento" nome="complement" form={form} set={set} />

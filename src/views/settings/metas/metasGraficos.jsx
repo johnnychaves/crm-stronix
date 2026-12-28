@@ -27,15 +27,14 @@ export function Anel({ pct, cor, size = 44, stroke = 6, trilho = 'stroke-border'
   );
 }
 
-const W = 620;
+const W = 430;
 const H = 190;
 const ESQ = 8;
 const DIR = 12;
 const TOPO = 24;
 const BASE = 24;
-const PROJECAO = '#FFB547';
 
-// A curva do mês no painel escuro: o acumulado até hoje, a linha da meta, o
+// A curva do mês, com as cores do tema da Gestão: o acumulado até hoje, a linha da meta, o
 // caminho para bater (do zero até a meta no último dia) e, no mês em
 // andamento, o tracejado para onde o ritmo leva e o ponto de hoje pulsando.
 //   porDia      acumulado por dia, do dia 1 até hoje (ou até o fim do mês)
@@ -43,7 +42,7 @@ const PROJECAO = '#FFB547';
 //   fmt         valor → texto ("R$ 60.000,00")
 //   niveis      os níveis da meta ({ nome, alvo }), uma linha tracejada cada;
 //               sem eles, só a Meta (spec 2026-11-29-niveis-de-meta, seção 3)
-export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, cor, rotulo, fmt, niveis }) {
+export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, rotulo, fmt, niveis }) {
   const id = useId().replace(/:/g, '');
   const hoje = porDia.length;
   const feito = porDia[hoje - 1] || 0;
@@ -70,39 +69,39 @@ export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, cor, r
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={descricao} className="block overflow-visible">
         <defs>
           <linearGradient id={`area${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor={cor} stopOpacity=".4" />
-            <stop offset="1" stopColor={cor} stopOpacity="0" />
+            <stop offset="0" stopColor="var(--assunto)" stopOpacity=".2" />
+            <stop offset="1" stopColor="var(--assunto)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {rotulos.map((n) => (
           <g key={n.nome}>
-            <line x1={ESQ} x2={W - DIR} y1={Y(n.alvo)} y2={Y(n.alvo)} stroke="#fff" strokeOpacity=".3" strokeDasharray="4 4" />
-            <text x={n.esquerda ? ESQ : W - DIR} y={Y(n.alvo) - 7} textAnchor={n.esquerda ? 'start' : 'end'} className="fill-white/60 text-[11px] font-medium">{n.nome} {fmt(n.alvo)}</text>
+            <line x1={ESQ} x2={W - DIR} y1={Y(n.alvo)} y2={Y(n.alvo)} strokeDasharray="4 4" className="stroke-muted-foreground/50" />
+            <text x={n.esquerda ? ESQ : W - DIR} y={Y(n.alvo) - 7} textAnchor={n.esquerda ? 'start' : 'end'} className="fill-muted-foreground text-[13px]">{n.nome} {fmt(n.alvo)}</text>
           </g>
         ))}
-        <line x1={X(0)} y1={Y(0)} x2={X(diasDoMes)} y2={Y(alvo)} stroke="#94a3b8" strokeOpacity=".45" />
+        <line x1={X(0)} y1={Y(0)} x2={X(diasDoMes)} y2={Y(alvo)} className="stroke-input" />
         <path d={area} fill={`url(#area${id})`} className="metas-aparece" />
-        <polyline points={pontos.join(' ')} pathLength={1} fill="none" stroke={cor} strokeWidth={3.5} strokeLinejoin="round" strokeLinecap="round" className="metas-desenha" />
+        <polyline points={pontos.join(' ')} pathLength={1} fill="none" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" className="metas-desenha stroke-assunto" />
         {projecao != null && (
           <g className="metas-aparece">
-            <line x1={X(hoje)} y1={Y(feito)} x2={X(diasDoMes)} y2={Y(projecao)} stroke={PROJECAO} strokeWidth={2.5} strokeDasharray="6 5" />
-            <text x={X(diasDoMes)} y={Y(projecao) + 17} textAnchor="end" className="fill-[#FFD08A] text-[11px] font-semibold">{fmt(projecao)}</text>
+            <line x1={X(hoje)} y1={Y(feito)} x2={X(diasDoMes)} y2={Y(projecao)} strokeWidth={2.5} strokeDasharray="6 5" className="stroke-atencao" />
+            <text x={X(diasDoMes)} y={Y(projecao) + 17} textAnchor="end" className="fill-atencao-texto text-[13px] font-semibold">{fmt(projecao)}</text>
           </g>
         )}
         {corrente && (
           <g>
-            <circle cx={X(hoje)} cy={Y(feito)} r={6} fill={cor} className="metas-pulsa" />
-            <circle cx={X(hoje)} cy={Y(feito)} r={5.5} fill="#fff" stroke={cor} strokeWidth={3} />
+            <circle cx={X(hoje)} cy={Y(feito)} r={6} className="metas-pulsa fill-assunto" />
+            <circle cx={X(hoje)} cy={Y(feito)} r={5.5} strokeWidth={3} className="fill-background stroke-assunto" />
           </g>
         )}
         {dias.map((d) => (
-          <text key={d} x={X(d)} y={H - 6} textAnchor="middle" className="fill-white/55 text-[11px] font-medium">{d}</text>
+          <text key={d} x={X(d)} y={H - 6} textAnchor="middle" className="fill-muted-foreground text-[13px]">{d}</text>
         ))}
       </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-4 text-[12px] text-white/60">
-        <span><b style={{ color: cor }} aria-hidden="true">━</b> feito até {corrente ? 'hoje' : 'o fim do mês'}</span>
-        {projecao != null && <span><b style={{ color: PROJECAO }} aria-hidden="true">┅</b> para onde o ritmo leva</span>}
-        <span><b className="text-slate-400" aria-hidden="true">━</b> o caminho para bater</span>
+      <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+        <span><b className="text-assunto-texto" aria-hidden="true">━</b> feito até {corrente ? 'hoje' : 'o fim do mês'}</span>
+        {projecao != null && <span><b className="text-atencao" aria-hidden="true">┅</b> para onde o ritmo leva</span>}
+        <span><b className="text-input" aria-hidden="true">━</b> o caminho para bater</span>
       </figcaption>
     </figure>
   );

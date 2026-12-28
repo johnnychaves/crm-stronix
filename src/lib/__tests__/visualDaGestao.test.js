@@ -22,18 +22,26 @@ const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFil
 // Arquivos de src/ que podem usar as peças. Tela nova da Gestão entra aqui com
 // a classe `gestao` na raiz. Tela que o Stronilead também abre não entra.
 const TELAS_DO_VISUAL_NOVO = [
-  'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   'views/pipeline/PipelineGestao.jsx',
-  'views/clientes/ClientesGestao.jsx',
+  'views/clientes/ClientesGestao.jsx', 'views/configuracoes/ConfiguracoesGestao.jsx',
   'views/relatorios/gestao/RelatoriosGestao.jsx',
   'views/ficha/FichaGestao.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
+  'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
   ...['AssistentesDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'HistoricoDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
+  ...['EditorDoItem', 'bits', 'confirmar', 'pecas'].map((nome) => `views/configuracoes/${nome}.jsx`),
+  ...['CatracaPagina', 'CoachPagina', 'CobrancaPagina', 'DadosDaPessoa', 'FaltasPagina', 'FotoDaPessoa', 'FunisPagina', 'ItensDaLista', 'MarcaPagina', 'PayPagina', 'PessoaFicha', 'PessoasPagina', 'TransferirPagina', 'PlanoPagina', 'conexoes'].map((nome) => `views/configuracoes/paginas/${nome}.jsx`),
+  ...['CarreiraSettingsSection', 'TrilhaEditor', 'TrilhaGrade', 'TrilhaRegras'].map((nome) => `views/settings/carreira/${nome}.jsx`),
+  ...['ComissoesMes', 'ComissoesSection', 'ContasDaComissao', 'RegraGaveta'].map((nome) => `views/settings/comissoes/${nome}.jsx`),
+  ...['ContratoGaveta', 'ContratosSection'].map((nome) => `views/settings/contratos/${nome}.jsx`),
+  ...['EditorDaMeta', 'MesAnoBalao', 'MetasSection', 'NiveisDialog'].map((nome) => `views/settings/metas/${nome}.jsx`),
+  ...['EditorDoModelo', 'ImportarModelo', 'ModelosContratoSection'].map((nome) => `views/settings/modelosContrato/${nome}.jsx`),
+  ...['MapaDoPerfil', 'PerfilEditor', 'PerfisSection'].map((nome) => `views/settings/perfis/${nome}.jsx`),
 ];
 
 function blocos(seletor) {
@@ -92,6 +100,7 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
 });
 
 // Os assuntos: a cor de cada um e a força das tintas, lidas do próprio CSS.
+const DE_SLOT = /^(\.dark )?:where\(\.gestao, \.gestao \*\)\[data-slot=(quadro|dialog-content|sheet-content)\]$/;
 const DE_ASSUNTO = /:where\(\.gestao, \.gestao \*\)\[data-assunto(?:=([a-z]+))?\]$/;
 const regras = [...css.matchAll(/([^{};]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), variaveis(m[2])]);
 const doAssunto = regras.filter(([s]) => DE_ASSUNTO.test(s)).map(([s, v]) => ({ nome: DE_ASSUNTO.exec(s)[1], noEscuro: s.startsWith('.dark '), v }));
@@ -151,11 +160,23 @@ describe('o tema fica preso à classe gestao', () => {
     const seletores = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim());
     for (const s of seletores.filter((x) => !x.startsWith('@'))) {
       if (DE_ASSUNTO.test(s)) continue;
+      // O quadro tingido das Configurações e, no escuro, a janela e a gaveta.
+      if (s.split(',\n').every((x) => DE_SLOT.test(x))) continue;
       expect(s).toMatch(/^(\.gestao|\.dark \.gestao|:where\(\.gestao(, \.gestao \*(::before|::after)?)*\))$/);
     }
     expect(seletores.filter((s) => s.startsWith('@'))).toEqual(['@theme inline', '@layer base']);
     expect(Object.keys(variaveis(blocos('@theme inline')[0]))).toEqual(
       [...['marca', 'grave', 'atencao', 'tranquilo', 'assunto'].flatMap((c) => [`--color-${c}`, `--color-${c}-texto`]), '--color-tinta', '--color-tinta-forte']);
+  });
+
+  it('na janela e na gaveta do escuro, o campo aparece e o texto dele se lê', () => {
+    const daJanela = variaveis(css.match(/\[data-slot=sheet-content\] \{([^}]*)\}/)[1]);
+    for (const fundo of [daJanela['--muted'], daJanela['--secondary']]) {
+      expect(fundo).not.toBe(escuro['--popover']);
+      for (const texto of ['--foreground', '--muted-foreground', '--grave-texto', '--atencao-texto', '--tranquilo-texto', '--marca-texto']) {
+        expect(razao(rgb(escuro[texto]), rgb(fundo)), `${texto} em ${fundo}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('o escuro troca toda cor do claro', () => {

@@ -61,13 +61,13 @@ const LISTAS_DE_QUEM_VENDE = [
   'views/AppointmentTrackingView.jsx',
   'views/dashboard/DashboardOperacionalView.jsx',
   'views/dashboard/DashboardCrmView.jsx',
-  'views/settings/transferir/TransferirCarteiraSection.jsx',
+  'hooks/useTransferencia.js',
   'views/settings/ImportClientsSection.jsx',
   // Já passam pelo isSeller desde as Tasks 6 e 8.
   'hooks/useClientes.js',
   'hooks/useFicha.js',
   'hooks/useContexto.js',
-  'views/settings/PaceSection.jsx',
+  'hooks/useRitmo.js',
   // Rotinas: quem pode seguir modelo (routineParticipants).
   'lib/rotinas.js',
   // Relatórios: o filtro de consultores e os nomes dos recortes.

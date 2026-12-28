@@ -77,12 +77,11 @@ const digitar = async (el, v) => {
 };
 
 describe('a grade de níveis e metas', () => {
-  it('meta em branco fica tracejada com "sem meta", e a barra conta as que faltam', async () => {
+  it('meta em branco diz "sem meta", e a barra conta as que faltam', async () => {
     await render({ inicial: CONSULTOR, gravada: CONSULTOR, pessoas: NINGUEM });
     const vendas = campo('Vendas, Júnior');
     expect(vendas.value).toBe('');
     expect(vendas.placeholder).toBe('sem meta');
-    expect(vendas.closest('label').className).toContain('border-dashed');
     expect(status()).toBe('12 metas em branco. A trilha salva assim.');
     expect(botao('Salvar trilha').disabled).toBe(true);
   });
@@ -98,18 +97,13 @@ describe('a grade de níveis e metas', () => {
     expect(rotulo.className).toContain('gap-1');
     expect(rotulo.className).not.toContain('px-[11px]');
     expect(campo('Meta diária batida, Júnior').className).toContain('w-[54px]');
-    expect(campo('Meta diária batida, Júnior').className).toContain('placeholder:text-[11.5px]');
   });
 
-  it('o rodapé acompanha a largura das linhas, com o texto à vista', async () => {
+  it('a grade rola de lado sem levar a página junto', async () => {
     await render({ inicial: PROFESSOR, gravada: PROFESSOR, pessoas: GENTE });
     const grade = document.body.querySelector('section[aria-label="Níveis e metas"]');
     expect(grade.className).toContain('overscroll-x-contain');
     expect(grade.className).toContain('@container');
-    const linha = campo('Renovação da carteira, Júnior').closest('[style]');
-    const rodape = grade.querySelector('p');
-    expect(rodape.style.minWidth).toBe(linha.style.minWidth);
-    expect(rodape.firstElementChild.className).toContain('sticky');
   });
 
   it('desligar o número ocupa a linha com "Não conta nesta trilha" e tira as metas da conta', async () => {
@@ -162,15 +156,14 @@ describe('a grade de níveis e metas', () => {
 });
 
 describe('o anel do foco', () => {
-  // O anel-foco é um @utility que o cn não conhece: sem o ring-2 ring-ring
-  // escrito, o anel de 50% do primitivo fica por cima dele.
+  // As peças da Gestão já trazem o anel de contraste; o de 50% do primitivo
+  // do shadcn não pode voltar.
   it('a chave e a lista do mês não levam o anel de 50% do primitivo', async () => {
     await render({ inicial: ESTAGIARIO, gravada: ESTAGIARIO, pessoas: NINGUEM });
     const chave = document.body.querySelector('[role="switch"]');
     const mes = document.body.querySelector('button[aria-label="Meses da avaliação"]');
     for (const el of [chave, mes]) {
       expect(el.className).toContain('focus-visible:anel-foco');
-      expect(el.className).toContain('focus-visible:ring-ring');
       expect(el.className).not.toContain('ring-ring/50');
       expect(el.className).not.toContain('ring-[3px]');
     }

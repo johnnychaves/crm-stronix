@@ -60,7 +60,7 @@ afterEach(async () => {
 });
 
 const corpo = () => document.body.textContent;
-const dialogo = () => document.body.querySelector('[role="dialog"]');
+const dialogo = () => document.body.querySelector('[data-slot="dialog-content"]');
 const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
 const clicar = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); }); };
 const radio = (texto) => [...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.includes(texto));
@@ -87,6 +87,8 @@ describe('Metas da academia', () => {
     expect(corpo()).toContain('Outubro de 2026');
     expect(corpo()).toContain('Faturamento');
     expect(corpo()).toContain('R$ 60.000,00');
+    expect(corpo()).not.toContain('Por consultor');
+    await clicar([...document.querySelectorAll('li button')].find((b) => b.textContent.includes('Faturamento')));
     expect(corpo()).toContain('Por consultor');
     expect(corpo()).toContain('Ana');
     expect(corpo()).toContain('Bruno');
@@ -154,8 +156,8 @@ describe('Metas da academia', () => {
 
   it('o Editar abre os passos preenchidos, e a meta repetida é recusada na Nova meta', async () => {
     m.porMes['2026-11'] = [fat];
-    await montar();
-    await clicar(botao('Editar meta Faturamento'));
+    await montar(`?meta=${fat.id}`);
+    await clicar(botao('Editar meta'));
     expect(radio('Faturamento').getAttribute('aria-checked')).toBe('true');
     await clicar(botao('Continuar', dialogo()));
     expect(dialogo().querySelector('input[inputmode="decimal"]').value).toBe('60000,00');
