@@ -1,12 +1,14 @@
 import { Building2, Calendar, Check, Shield, TrendingUp, Zap } from 'lucide-react';
 import { SurgeMark, StronileadWordmark } from '../../components/brand/SurgeMark.jsx';
+import { MarcaDaTela } from '../../components/brand/MarcaDaTela.jsx';
+import { NOME_DA_STRONIX, telaDaStronix } from '../../lib/marca.js';
 
 // Moldura das telas de entrada (login e "Esqueci a senha"): o painel azul da
 // esquerda, a marca no celular e o rodapé. O formulário entra como children.
 // A paleta é a do login (gray, neutral e brand, com o dark: escrito à mão), não
 // a dos tokens semânticos, para as telas de entrada continuarem iguais ao login
 // de antes.
-function AuthLayout({ children }) {
+function AuthLayout({ academia, children }) {
   return (
     <div className="min-h-screen grid lg:grid-cols-2 bg-paper-50 dark:bg-ink-950 text-gray-900 dark:text-white">
       {/* ===== Painel de marca (esquerda) ===== */}
@@ -17,13 +19,15 @@ function AuthLayout({ children }) {
 
         {/* topo: wordmark */}
         <div className="relative z-10 flex items-center gap-3">
-          <span className="w-11 h-11 rounded-xl grid place-items-center bg-white/10 ring-1 ring-white/15">
-            <SurgeMark size={26} tone="onDark" />
-          </span>
-          <div>
-            <StronileadWordmark className="text-[18px] text-white" leadOnDark />
-            <div className="text-[11.5px] text-white/55 -mt-0.5">Gestão de leads para academias</div>
-          </div>
+          <MarcaDaTela academia={academia} className="h-12">
+            <span className="w-11 h-11 rounded-xl grid place-items-center bg-white/10 ring-1 ring-white/15">
+              <SurgeMark size={26} tone="onDark" />
+            </span>
+            <div>
+              <StronileadWordmark className="text-[18px] text-white" leadOnDark />
+              <div className="text-[11.5px] text-white/55 -mt-0.5">Gestão de leads para academias</div>
+            </div>
+          </MarcaDaTela>
         </div>
 
         {/* centro: cards flutuantes de preview */}
@@ -84,8 +88,10 @@ function AuthLayout({ children }) {
       <div className="relative flex flex-col min-h-screen lg:min-h-0 px-6 py-8 sm:px-10 bg-paper-50 dark:bg-ink-950">
         {/* wordmark mobile */}
         <div className="lg:hidden flex items-center gap-2.5 mb-10">
-          <SurgeMark size={22} />
-          <StronileadWordmark className="text-[16px]" />
+          <MarcaDaTela academia={academia} className="h-10">
+            <SurgeMark size={22} />
+            <StronileadWordmark className="text-[16px]" />
+          </MarcaDaTela>
         </div>
 
         <main className="flex-1 flex flex-col justify-center">
@@ -95,7 +101,7 @@ function AuthLayout({ children }) {
         </main>
 
         <div className="pt-8 flex items-center justify-center gap-1.5 text-[11.5px] text-gray-400 dark:text-neutral-500">
-          <Shield className="w-3.5 h-3.5" /> Conexão segura · STRONILEAD © 2026
+          <Shield className="w-3.5 h-3.5" /> Conexão segura · {telaDaStronix(academia) ? NOME_DA_STRONIX : 'STRONILEAD'} © 2026
         </div>
       </div>
     </div>

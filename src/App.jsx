@@ -99,6 +99,8 @@ import { normalizeTrialClassOptions, normalizeMetaWeekdays, normalizeSlaOverdueD
 import { normalizeRenewalGraceDays } from './lib/renewalGoal.js';
 import { IMPERSONATION_KEY, readImpersonation } from './lib/superadmin.js';
 import { SurgeMark, StronileadWordmark } from './components/brand/SurgeMark.jsx';
+import { LogoStronix } from './components/brand/LogoStronix.jsx';
+import { ICONE_DA_STRONIX, ehAStronix, nomeDaMarca, telaDaStronix } from './lib/marca.js';
 import { TrialBanner, PaymentDueBanner, ImpersonationBanner } from './components/layout/Banners.jsx';
 import { ViewSkeleton } from './components/ui/Skeleton.jsx';
 import { SidebarItem, SidebarGroup, SidebarSubItem, SIDEBAR_EXPANDED_ONLY } from './components/layout/Sidebar.jsx';
@@ -409,7 +411,7 @@ function AppInner() {
   }, [loginSlug]);
   const urlTenant = loginBrand(loginSlug, resolvedBrand);
 
-  // Título da aba: "<Tela> · <Academia> · STRONILEAD". Na ficha, só "Ficha",
+  // Título da aba: "<Tela> · <Academia> · STRONILEAD" (na STRONIX, "<Tela> · STRONIX ACADEMIA"). Na ficha, só "Ficha",
   // nunca o nome da pessoa, porque o título fica no histórico do navegador.
   // Antes do login continua "<Academia> · STRONILEAD". Com sessão, quem vende
   // tem na frente o número de tarefas urgentes da Meta, "(2)", que o
@@ -418,9 +420,15 @@ function AppInner() {
   const titleScreen = appUser && !appUser.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) ? (fichaOpen ? 'ficha' : resolvedTab) : null;
   const titleTenant = appUser ? (appUser.superAdminOnly ? '' : tenantDisplayName) : (urlTenant?.displayName || '');
   const titleUrgent = titleScreen ? metaUrgent : 0;
+  // Na academia da STRONIX, a aba leva o nome e o símbolo dela no lugar dos do Stronilead.
+  const daStronix = sessionTenant ? ehAStronix(sessionTenant) : !appUser && telaDaStronix(loginSlug);
+  const titleMarca = nomeDaMarca({ stronix: daStronix, modulos: appUser?.tenantModules });
   useEffect(() => {
-    document.title = documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent });
-  }, [titleScreen, titleTenant, titleUrgent]);
+    document.title = documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent, marca: titleMarca });
+  }, [titleScreen, titleTenant, titleUrgent, titleMarca]);
+  useEffect(() => {
+    document.querySelector('link[rel="icon"]')?.setAttribute('href', daStronix ? ICONE_DA_STRONIX : '/favicon.svg');
+  }, [daStronix]);
 
   const [leads, setLeads] = useState([]);
   const [interactions, setInteractions] = useState([]);
@@ -1932,7 +1940,7 @@ useEffect(() => {
         {/* Marca */}
         {gestao ? (
           <div className="flex h-16 shrink-0 items-center justify-between pr-3 pl-6">
-            <span className="text-[16px] font-semibold tracking-tight">{NOME_DO_PRODUTO[PRODUTOS.GESTAO]}</span>
+            {daStronix ? <LogoStronix /> : <span className="text-[16px] font-semibold tracking-tight">{NOME_DO_PRODUTO[PRODUTOS.GESTAO]}</span>}
             <button ref={fecharMenuRef} type="button" aria-label="Fechar o menu" className={`${BOTAO_DO_TOPO} lg:hidden`} onClick={closeDrawer}><X className="size-5" strokeWidth={1.7} /></button>
           </div>
         ) : (

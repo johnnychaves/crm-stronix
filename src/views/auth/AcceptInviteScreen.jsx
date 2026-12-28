@@ -4,6 +4,7 @@ import { auth } from '../../lib/firebase.js';
 import { passwordPolicyError, PASSWORD_RULE_TEXT } from '../../lib/passwordPolicy.js';
 import { Check, AlertTriangle, User, Lock, EyeOff, Eye, ArrowRight } from 'lucide-react';
 import { SurgeMark, StronileadWordmark } from '../../components/brand/SurgeMark.jsx';
+import { MarcaDaTela } from '../../components/brand/MarcaDaTela.jsx';
 
 // Tela pública de aceite de convite (/?invite=<token>&t=<tenantId>). Cria a
 // conta do convidado (e-mail vem do convite) e faz login automático.
@@ -59,8 +60,10 @@ function AcceptInviteScreen({ token, tenantId }) {
     <div className="min-h-screen bg-paper-50 dark:bg-ink-950 flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-[400px] rounded-3xl border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] shadow-card-lg p-8">
         <div className="flex items-center gap-2.5 mb-6">
-          <SurgeMark size={24} />
-          <StronileadWordmark className="text-[17px] text-gray-900 dark:text-white" />
+          <MarcaDaTela academia={tenantId} className="h-10">
+            <SurgeMark size={24} />
+            <StronileadWordmark className="text-[17px] text-gray-900 dark:text-white" />
+          </MarcaDaTela>
         </div>
         {done ? (
           <div className="text-center">

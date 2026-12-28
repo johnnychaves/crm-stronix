@@ -106,7 +106,7 @@ describe('a apresentação em passos', () => {
   it('abre no primeiro passo: o que é a rotina', async () => {
     await abrir();
     expect(passo()).toEqual({ kicker: 'Novidade', titulo: 'O que é a rotina' });
-    expect(descricao()).toContain('São as tarefas que o consultor faz todo dia e que não dependem de um lead, como abrir a recepção, postar o story da aula ou atualizar o Stronilead antes de sair.');
+    expect(descricao()).toContain('São as tarefas que o consultor faz todo dia e que não dependem de um lead, como abrir a recepção, postar o story da aula ou atualizar o sistema antes de sair.');
     expect(descricao()).toContain('Você monta a lista uma vez, num modelo.');
     expect(descricao()).toContain('Ela aparece todo dia na Meta diária de quem segue o modelo, num cartão à parte.');
     expect(descricao()).toContain('O consultor marca o que fez. A meta de leads não muda, e a rotina não conta para o dia batido.');

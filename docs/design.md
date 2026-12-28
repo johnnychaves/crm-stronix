@@ -32,6 +32,7 @@ Escolhido pelo Johnny em 27/12/2026, vale só para a Gestão. O Stronilead conti
 | Ligar e desligar a função da tela | No topo, à direita, nunca no meio |
 
 - **Tema:** `src/gestao.css`, preso à classe `gestao`. Ele entra pelo `src/app.css`, nunca pelo `index.css`, que o programa da catraca também lê. Ela troca os mesmos tokens do shadcn (`--background`, `--primary`, `--ring`...), então `bg-card` e `text-muted-foreground` funcionam nas duas identidades. A borda sem cor escrita sai no cinza do tema.
+- **Marca:** na academia da STRONIX, o logo dela (`src/components/brand/LogoStronix.jsx`) e o nome "STRONIX ACADEMIA" tomam o lugar da marca do Stronilead no menu, na entrada e na aba (Johnny, 28/12/2026). As letras seguem a cor do texto, então o mesmo logo serve ao claro e ao escuro. Quem decide é o `src/lib/marca.js`.
 - **Peças:** `src/components/gestao/`, do shadcn no estilo Rhea sobre o Radix: `avatar`, `badge`, `button`, `card`, `checkbox`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `popover`, `select`, `separator`, `sheet`, `switch`, `table`, `tabs`, `textarea` e `tooltip`. Peça nova entra quando uma tela precisar dela.
 - **O que abre no body** (janela, gaveta, menu, lista, balão, dica) sai de dentro da tela, por isso leva a classe `gestao` na própria peça.
 - **Campo dentro do quadro tingido** é branco (`data-slot="quadro"`). Na janela e na gaveta do tema escuro, o campo tem um cinza próprio, senão some no fundo. As duas regras moram no `gestao.css`, e o `visualDaGestao.test.js` cobra.

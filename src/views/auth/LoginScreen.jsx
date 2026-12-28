@@ -4,6 +4,7 @@ import { signInWithEmailAndPassword, setPersistence } from 'firebase/auth';
 import { auth, persistenceFor } from '../../lib/firebase.js';
 import { ArrowRight, Check, Lock, Mail } from 'lucide-react';
 import { AuthLayout, AuthTenantChip } from './AuthLayout.jsx';
+import { telaDaStronix } from '../../lib/marca.js';
 import { AuthField, AuthInput, AuthPasswordToggle } from './AuthField.jsx';
 import { AuthAlert, AuthStatus } from './AuthNotice.jsx';
 import { RESET_PATH, PASSWORD_SAVED_MESSAGE, TOO_MANY_MESSAGE, readLoginArrival, resetLinkState, clearResetMemory } from '../../lib/passwordReset.js';
@@ -93,7 +94,7 @@ function LoginScreen({ authSetupError, urlTenant }) {
   const resetState = resetLinkState(email, urlTenant);
 
   return (
-    <AuthLayout>
+    <AuthLayout academia={urlTenant?.slug}>
       <div className="mb-7">
         {urlTenant?.found && <AuthTenantChip name={urlTenant.displayName} />}
         <h1 className="font-display text-[26px] font-semibold tracking-tight">Bem-vindo de volta</h1>
@@ -115,7 +116,7 @@ function LoginScreen({ authSetupError, urlTenant }) {
 
       <form ref={formRef} onSubmit={handleLogin} className="space-y-4">
         <AuthField label="E-mail" icon={Mail}>
-          <AuthInput type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="voce@stronilead.com.br" autoComplete="username" required />
+          <AuthInput type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={telaDaStronix(urlTenant?.slug) ? 'voce@email.com' : 'voce@stronilead.com.br'} autoComplete="username" required />
         </AuthField>
 
         <div>

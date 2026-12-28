@@ -74,7 +74,7 @@ describe('o número de urgentes no título da aba', () => {
 
   it('o título leva o número só com uma tela de sessão aberta', () => {
     expect(APP).toContain('const titleUrgent = titleScreen ? metaUrgent : 0;');
-    expect(APP).toContain('documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent })');
+    expect(APP).toContain('documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent, marca: titleMarca })');
   });
 });
 

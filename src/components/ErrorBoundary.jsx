@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo } from 'react';
 import * as Sentry from '@sentry/react';
 import { AlertTriangle, RotateCw } from 'lucide-react';
 import { SurgeMark, StronileadWordmark } from './brand/SurgeMark.jsx';
+import { MarcaDaTela } from './brand/MarcaDaTela.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog.jsx';
 import { Button } from './ui/button.jsx';
 
@@ -13,8 +14,10 @@ function ErrorFallback({ resetError, eventId }) {
     <div className="grid place-items-center h-full py-24 px-6">
       <div className="w-full max-w-[420px] text-center">
         <div className="flex items-center justify-center gap-2.5 mb-6">
-          <SurgeMark size={22} />
-          <StronileadWordmark className="text-[16px]" />
+          <MarcaDaTela className="h-9">
+            <SurgeMark size={22} />
+            <StronileadWordmark className="text-[16px]" />
+          </MarcaDaTela>
         </div>
 
         <span className="inline-grid place-items-center size-12 rounded-2xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 mb-4">

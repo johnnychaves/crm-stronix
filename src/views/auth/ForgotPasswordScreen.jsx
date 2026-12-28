@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { ArrowLeft, KeyRound, Lock, Mail } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AuthLayout, AuthTenantChip } from './AuthLayout.jsx';
+import { telaDaStronix } from '../../lib/marca.js';
 import { AuthField, AuthInput, AuthPasswordToggle } from './AuthField.jsx';
 import { AuthAlert, AuthStatus } from './AuthNotice.jsx';
 import { PASSWORD_RULE_TEXT, passwordPolicyError } from '../../lib/passwordPolicy.js';
@@ -231,7 +232,7 @@ function ForgotPasswordScreen() {
   );
 
   return (
-    <AuthLayout>
+    <AuthLayout academia={entry.tenant?.slug}>
       {/* As keys separam os dois passos: sem elas o React reaproveitaria o
           input do e-mail no lugar do código, e o autoFocus não rodaria. */}
       {step === 'email' ? (
@@ -277,7 +278,7 @@ function ForgotPasswordScreen() {
                 Digite o código que mandamos para <strong className="font-semibold text-gray-700 dark:text-neutral-200">{email}</strong>. Ele vale por {CODE_TTL_MINUTES} minutos e aceita até {RESET_CODE_MAX_ATTEMPTS} tentativas.
               </p>
               <p className="mt-2 text-[12.5px] text-gray-500 dark:text-neutral-400">
-                Se esse e-mail tiver conta no Stronilead, o código chega em alguns minutos. Confira também o spam.
+                Se esse e-mail tiver conta {telaDaStronix(entry.tenant?.slug) ? 'aqui' : 'no Stronilead'}, o código chega em alguns minutos. Confira também o spam.
               </p>
             </>
           ))}

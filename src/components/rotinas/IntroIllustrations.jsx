@@ -51,7 +51,7 @@ function MiniCheck({ done }) {
 // Passo 0: a Meta diária (leads) e a Rotina (o dia) lado a lado.
 export function IntroWhat() {
   const leads = [[Building2, 'Visita da Marina, 18h'], [Phone, 'Ligar para o Rafael'], [Dumbbell, 'Aula experimental da Bia']];
-  const rotina = [[true, 'Abrir a recepção'], [false, 'Postar o story da aula'], [false, 'Atualizar o Stronilead']];
+  const rotina = [[true, 'Abrir a recepção'], [false, 'Postar o story da aula'], [false, 'Atualizar o sistema']];
   return (
     <div className="grid w-full max-w-[440px] grid-cols-2 gap-2.5">
       <div className="min-w-0">

@@ -44,7 +44,7 @@ const PASSOS = [
     kicker: 'Novidade',
     title: 'O que é a rotina',
     Illustration: IntroWhat,
-    text: <>São as tarefas que o consultor faz todo dia e que <B>não dependem de um lead</B>, como abrir a recepção, postar o story da aula ou atualizar o Stronilead antes de sair.</>,
+    text: <>São as tarefas que o consultor faz todo dia e que <B>não dependem de um lead</B>, como abrir a recepção, postar o story da aula ou atualizar o sistema antes de sair.</>,
     points: [
       'Você monta a lista uma vez, num modelo.',
       'Ela aparece todo dia na Meta diária de quem segue o modelo, num cartão à parte.',
