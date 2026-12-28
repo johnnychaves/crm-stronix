@@ -1,12 +1,8 @@
-// O que as janelas e as gavetas do Contas a pagar dividem, sem JSX.
+// Uma gravação por vez nas janelas do Contas a pagar: o segundo clique não faz
+// nada, e a falha vira texto na própria janela. Com `onFim`, a janela fecha ao
+// gravar; sem ele, segue aberta.
 import { useRef, useState } from 'react';
-import { POPUP_FIELD } from '../../../components/dailygoal/popup/popupKit.js';
-import { cn } from '../../../lib/utils.js';
 
-export const CAMPO = cn(POPUP_FIELD, 'w-full');
-
-// Uma gravação por vez: o segundo clique não faz nada, e a falha vira texto na
-// própria janela. Com `onFim`, a janela fecha ao gravar; sem ele, segue aberta.
 export function useGravar(onFim) {
   const enviando = useRef(false);
   const [busy, setBusy] = useState(false);

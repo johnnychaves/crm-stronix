@@ -20,9 +20,8 @@
 // monta a tela com key pela academia, e o "Acessar como" remonta tudo.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs.jsx';
-import { FilterBar } from '../dashboard/DashFilterBar.jsx';
-import { ConsultoresControl } from '../relatorios/RelatoriosToolbar.jsx';
+import { Button } from '../../components/gestao/button.jsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/gestao/tabs.jsx';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useLeadsPorId } from '../../hooks/useLeadsPorId.js';
@@ -44,7 +43,8 @@ import { hojeEmBrasilia } from '../../lib/financeiro/titulos.js';
 import { saidasDoDia } from '../../lib/contasPagar/caixa.js';
 import { agruparPorVencimento, caixaDoDia, itensDaFila } from '../../lib/financeiro/cobranca.js';
 import { LIMITE_LISTA, PERIODO_PADRAO, assinaturaDasListas, cortarGrupos, doRecorte, janelaAReceber, numerosDaFaixa } from '../../lib/financeiro/telaFinanceiro.js';
-import { FaixaFinanceiro } from './FaixaFinanceiro.jsx';
+import { Alerta, Numeros } from './pecas.jsx';
+import { ConsultorFiltro } from './filtros.jsx';
 import { CobrarAba } from './CobrarAba.jsx';
 import { AReceberAba } from './AReceberAba.jsx';
 import { CaixaAba } from './CaixaAba.jsx';
@@ -69,11 +69,12 @@ import { ControlesDaConta, MesDoPay } from './ControlesDaConta.jsx';
 import { NotasAba } from './NotasAba.jsx';
 import { AcoesFinanceiro } from './AcoesFinanceiro.jsx';
 import { CancelarNotaModal } from '../../modals/CancelarNotaModal.jsx';
-import { BOTAO_CHEIO } from './estilos.js';
 
-const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
-const TAB_LIST = 'w-full justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10';
-const PAINEL = 'outline-none';
+const ABA = 'h-9 flex-none rounded-full px-4 text-[14px] font-medium text-muted-foreground pointer-coarse:h-11 focus-visible:ring-inset data-[state=active]:bg-background data-[state=active]:font-semibold data-[state=active]:text-assunto-texto data-[state=active]:shadow-sm dark:data-[state=active]:bg-foreground/15 dark:data-[state=active]:text-assunto-texto';
+const ABAS = 'max-w-full justify-start overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-full bg-muted p-[3px] [scrollbar-width:none] group-data-[orientation=horizontal]/tabs:h-auto';
+const PAINEL = 'text-[15px] outline-none';
+// O número de quem pede alguém, ao lado do nome da aba.
+const ContaDaAba = ({ n, assunto, texto }) => (n > 0 ? <span data-assunto={assunto} className="rounded-full bg-tinta-forte px-1.5 text-[13px] leading-5 font-semibold text-assunto-texto tabular-nums">{n}<span className="sr-only"> {texto}</span></span> : null);
 // A seção de uma aba só não desenha a lista de abas: o painel deixa de ser
 // tabpanel, porque não há aba que dê o nome dele.
 const SEM_ABAS = { role: undefined, 'aria-labelledby': undefined };
@@ -306,6 +307,13 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
     raizRef.current?.scrollIntoView?.({ block: 'start' });
   }, [secao.id]);
 
+  // No celular a lista de abas rola de lado: a acesa nunca fica cortada.
+  useEffect(() => {
+    const acesa = raizRef.current?.querySelector('[role="tab"][data-state="active"]');
+    const lista = acesa?.parentElement;
+    if (lista) lista.scrollLeft = acesa.offsetLeft - (lista.clientWidth - acesa.offsetWidth) / 2;
+  }, [abaAtual]);
+
   // O nome do aluno na conta da Stripe sai do contrato que o App já tem e, na
   // cobrança avulsa, do cadastro.
   const mapas = { leadsById, contratosById };
@@ -314,11 +322,18 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
 
   const trocarAba = (id) => onAba?.(id === 'cobrar' ? null : id, screenParamsQuery('financeiro', params, ctx));
   const filaQtd = fila?.length || 0;
+  const pedemAlguem = recorrentes?.atencao.length || 0;
 
   return (
-    <div ref={raizRef} className="-m-4 font-sans md:-m-8">
-      <FilterBar className={noPagar ? 'max-md:static' : undefined} title={secao.label} subline={dono ? secao.textoMeu : (veConta && secao.textoDaConta) || (ligados.pagar && secao.textoComPagar) || secao.texto}>
-        {!dono && !naConta && !noFit && !noPagar && <ConsultoresControl resp={resp} people={people} onResp={(ids) => setParams({ resp: ids })} />}
+    <div ref={raizRef} className="gestao -m-4 min-h-[calc(100%+2rem)] bg-background px-5 pt-5 pb-24 text-foreground md:-m-8 md:min-h-[calc(100%+4rem)] md:px-10 md:pt-7">
+      <div data-assunto="ciano" className="@container mx-auto max-w-[1160px]">
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <h1 className="text-[clamp(28px,3vw,36px)] leading-[1.1] font-bold tracking-[-.025em]">{secao.label}</h1>
+          <p className="mt-1.5 text-[15px] text-muted-foreground">{dono ? secao.textoMeu : (veConta && secao.textoDaConta) || (ligados.pagar && secao.textoComPagar) || secao.texto}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        {!dono && !naConta && !noFit && !noPagar && <ConsultorFiltro pessoas={people} valor={resp} onValor={(ids) => setParams({ resp: ids })} />}
         {noPagar && (
           <BarraDoPagar
             params={params}
@@ -342,54 +357,31 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
           />
         )}
         {noReceber && acoesDoFinanceiro(appUser).cobranca && (
-          <button type="button" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })} className={BOTAO_CHEIO}>
-            <Plus size={15} aria-hidden="true" /> Nova cobrança
-          </button>
+          <Button size="lg" onClick={() => abrirAcao({ tipo: 'nova', leadId: null })}><Plus data-icon="inline-start" aria-hidden="true" />Nova cobrança</Button>
         )}
-      </FilterBar>
+        </div>
+      </header>
 
-      <div className="flex flex-col gap-5 px-4 pb-10 md:px-8">
-        {noReceber && <FaixaFinanceiro numeros={numeros} />}
-        {erroLeitura && (
-          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-            Não deu para ler as parcelas. Recarregue a página.
-          </p>
-        )}
-        {naConta && contaQ.erro && (
-          <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">{contaQ.erro}</p>
-        )}
-        {naConta && contaQ.conta?.cortado && (
-          <p className="rounded-xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Este mês tem pagamentos demais para uma leitura só. Os mais antigos não entraram nas contas desta tela.</p>
-        )}
-        <Tabs value={abaAtual} onValueChange={trocarAba} className="gap-5">
+      <div className="mt-6 flex flex-col gap-6">
+        {noReceber && <Numeros numeros={numeros} />}
+        {erroLeitura && <Alerta>Não deu para ler as parcelas. Recarregue a página.</Alerta>}
+        {naConta && contaQ.erro && <Alerta>{contaQ.erro}</Alerta>}
+        {naConta && contaQ.conta?.cortado && <Alerta assunto="atencao">Este mês tem pagamentos demais para uma leitura só. Os mais antigos não entraram nas contas desta tela.</Alerta>}
+        <Tabs value={abaAtual} onValueChange={trocarAba} className="gap-6">
           {noReceber && (
-            <TabsList variant="line" className={TAB_LIST}>
-              <TabsTrigger value="cobrar" className={TAB_TRIGGER}>
-                Cobrar
-                {filaQtd > 0 && (
-                  <span className="ml-1.5 rounded-full bg-rose-500/12 px-1.5 text-[11.5px] font-bold text-rose-700 dark:text-rose-300">
-                    {filaQtd}<span className="sr-only"> {filaQtd === 1 ? 'cliente em atraso' : 'clientes em atraso'}</span>
-                  </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="a-receber" className={TAB_TRIGGER}>A vencer</TabsTrigger>
+            <TabsList className={ABAS}>
+              <TabsTrigger value="cobrar" className={ABA}>Cobrar<ContaDaAba n={filaQtd} assunto="grave" texto={filaQtd === 1 ? 'cliente em atraso' : 'clientes em atraso'} /></TabsTrigger>
+              <TabsTrigger value="a-receber" className={ABA}>A vencer</TabsTrigger>
             </TabsList>
           )}
           {secao.id === 'pay' && (
-            <TabsList variant="line" className={TAB_LIST}>
-              {veConta && <TabsTrigger value="pay" className={TAB_TRIGGER}>Resumo</TabsTrigger>}
-              {veConta && <TabsTrigger value="pagamentos" className={TAB_TRIGGER}>Pagamentos</TabsTrigger>}
-              <TabsTrigger value="links" className={TAB_TRIGGER}>Links</TabsTrigger>
-              <TabsTrigger value="recorrentes" className={TAB_TRIGGER}>
-                Recorrentes
-                {recorrentes?.atencao.length > 0 && (
-                  <span className="ml-1.5 rounded-full bg-amber-500/15 px-1.5 text-[11.5px] font-bold text-amber-800 dark:text-amber-300">
-                    {recorrentes.atencao.length}<span className="sr-only"> {recorrentes.atencao.length === 1 ? 'aluno pede atenção' : 'alunos pedem atenção'}</span>
-                  </span>
-                )}
-              </TabsTrigger>
-              {comFit && <TabsTrigger value="fit" className={TAB_TRIGGER}><MarcaDoFit className="mr-0.5" />STRONIX Fit</TabsTrigger>}
-              {veConta && <TabsTrigger value="repasses" className={TAB_TRIGGER}>Repasses</TabsTrigger>}
+            <TabsList className={ABAS}>
+              {veConta && <TabsTrigger value="pay" className={ABA}>Resumo</TabsTrigger>}
+              {veConta && <TabsTrigger value="pagamentos" className={ABA}>Pagamentos</TabsTrigger>}
+              <TabsTrigger value="links" className={ABA}>Links</TabsTrigger>
+              <TabsTrigger value="recorrentes" className={ABA}>Recorrentes<ContaDaAba n={pedemAlguem} assunto="atencao" texto={pedemAlguem === 1 ? 'aluno pede atenção' : 'alunos pedem atenção'} /></TabsTrigger>
+              {comFit && <TabsTrigger value="fit" className={ABA}><MarcaDoFit />STRONIX Fit</TabsTrigger>}
+              {veConta && <TabsTrigger value="repasses" className={ABA}>Repasses</TabsTrigger>}
             </TabsList>
           )}
           {/* O painel leva tabIndex -1 (o Radix o põe no Tab) e recebe o foco
@@ -509,6 +501,7 @@ export function FinanceiroView({ db, appUser, usersList, listenersActive = true,
             </TabsContent>
           )}
         </Tabs>
+      </div>
       </div>
 
       {acoesDaNota.cancelando && (

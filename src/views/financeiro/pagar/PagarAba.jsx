@@ -12,12 +12,12 @@ import {
   DIAS_A_FRENTE, FILTROS_DE_SITUACAO, atrasadasDe, diaPorExtenso, diasComContas, filtrarContas,
   mesPorExtenso, nomeDoMes, numerosDasContas, ordenarContas, proximasDe, proximasDoGrupo, somaDasContas,
 } from '../../../lib/contasPagar/contas.js';
-import { FaixaFinanceiro } from '../FaixaFinanceiro.jsx';
-import { Aviso } from '../payPartes.jsx';
-import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_FANTASMA, CARTAO } from '../estilos.js';
+import { Button } from '../../../components/gestao/button.jsx';
+import { TITULO } from '../aparencia.js';
+import { Alerta, Aviso, Numeros } from '../pecas.jsx';
 import { CalendarioDasContas } from './CalendarioDasContas.jsx';
 import { LinhaDaConta } from './LinhaDaConta.jsx';
-import { ContaGaveta } from './ContaGaveta.jsx';
+import { ContaJanela } from './ContaJanela.jsx';
 import { MesEmResumo } from './MesEmResumo.jsx';
 import { CadastrosGaveta } from './CadastrosGaveta.jsx';
 import { AnexarModal, TirarAnexoModal } from './Anexos.jsx';
@@ -30,10 +30,10 @@ const comMaiuscula = (s) => s.replace(/^./, (c) => c.toUpperCase());
 
 function Grupo({ titulo, nota, tom, children }) {
   return (
-    <section aria-label={titulo} className="border-t border-border pt-4 first:border-t-0">
-      <div className="flex items-baseline justify-between gap-3 px-5">
-        <h3 className={cn('text-[15px] font-semibold', tom === 'ruim' && 'text-rose-700 dark:text-rose-300')}>{titulo}</h3>
-        {nota && <span className="num flex-none text-[13px] text-muted-foreground">{nota}</span>}
+    <section aria-label={titulo}>
+      <div className="flex items-baseline justify-between gap-3 border-b border-border pb-2">
+        <h3 className={cn(TITULO, tom === 'ruim' && 'text-grave-texto')}>{titulo}</h3>
+        {nota && <span className="flex-none text-[14px] text-muted-foreground tabular-nums">{nota}</span>}
       </div>
       {children}
     </section>
@@ -43,12 +43,12 @@ function Grupo({ titulo, nota, tom, children }) {
 // Uma janela por vez. A chave da montagem é o número da abertura.
 function Janela({ janela, abertas, fornecedores, recorrentes, categorias, hoje, db, appUser, pode, onJanela, onPagas, onFechar }) {
   const comum = { db, appUser, onClose: onFechar };
-  const daGaveta = { hoje, fornecedores: fornecedores.fornecedores, categorias: categorias.categorias };
+  const daConta = { hoje, fornecedores: fornecedores.fornecedores, categorias: categorias.categorias };
   if (janela.tipo === 'nova' || janela.tipo === 'editar') {
-    return <ContaGaveta {...comum} {...daGaveta} conta={janela.conta || null} vencimento={janela.vencimento} repete={janela.repete} podePagar={pode.pagar} onPagar={(lancadas) => onJanela({ tipo: 'pagar', contas: lancadas })} />;
+    return <ContaJanela {...comum} {...daConta} conta={janela.conta || null} vencimento={janela.vencimento} repete={janela.repete} podePagar={pode.pagar} onPagar={(lancadas) => onJanela({ tipo: 'pagar', contas: lancadas })} />;
   }
   if (janela.tipo === 'modelo') {
-    return <ContaGaveta {...comum} {...daGaveta} modelo={janela.modelo} onClose={() => onJanela({ tipo: 'cadastros', aba: 'mensal' })} />;
+    return <ContaJanela {...comum} {...daConta} modelo={janela.modelo} onClose={() => onJanela({ tipo: 'cadastros', aba: 'mensal' })} />;
   }
   if (janela.tipo === 'cadastros') {
     return (
@@ -115,11 +115,11 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ca
   };
 
   const lista = (itens, comData) => (
-    <ul className="mt-2">
+    <ul>
       {itens.map((c) => <LinhaDaConta key={c.id} conta={c} hoje={hoje} categorias={categorias.categorias} comData={comData} pode={pode} marcada={ids.has(c.id)} onMarcar={marcar} onAcao={onJanela} />)}
     </ul>
   );
-  const vazio = (texto) => <p className="px-5 pb-5 pt-2 text-[13px] text-muted-foreground">{texto}</p>;
+  const vazio = (texto) => <p className="py-3 text-[14px] text-muted-foreground">{texto}</p>;
 
   let painel;
   if (dia) {
@@ -127,9 +127,9 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ca
     painel = (
       <Grupo titulo={comMaiuscula(diaPorExtenso(dia))} nota={doDia ? brl(doDia.centavos) : null}>
         {doDia ? lista(doDia.contas) : vazio(doMes ? 'Nenhuma conta neste dia.' : 'Carregando as contas…')}
-        <div className="flex flex-wrap gap-2 border-t border-border px-5 py-3">
-          {pode.lancar && <button type="button" onClick={() => onJanela({ tipo: 'nova', vencimento: dia })} className={cn(BOTAO_CONTORNO, 'gap-1.5')}><Plus size={15} aria-hidden="true" />Nova conta neste dia</button>}
-          <button type="button" onClick={fecharDia} className={BOTAO_FANTASMA}>Fechar o dia</button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {pode.lancar && <Button size="lg" variant="secondary" onClick={() => onJanela({ tipo: 'nova', vencimento: dia })}><Plus data-icon="inline-start" aria-hidden="true" />Nova conta neste dia</Button>}
+          <Button size="lg" variant="ghost" onClick={fecharDia}>Fechar o dia</Button>
         </div>
       </Grupo>
     );
@@ -162,47 +162,43 @@ export function PagarAba({ db, appUser, active, hoje, params, onParams, pode, ca
   const comResumo = !donoFiltro(appUser, 'financeiro') && mes <= hoje.slice(0, 7);
 
   return (
-    <div className="flex flex-col gap-5">
-      <FaixaFinanceiro
+    <div className="flex flex-col gap-7">
+      <Numeros
         numeros={[
-          { key: 'proximas', label: `A pagar nos próximos ${DIAS_A_FRENTE} dias`, valor: valor(numeros.proximas), sub: quantas(numeros.proximas) },
-          { key: 'atrasadas', label: 'Atrasado', valor: valor(numeros.atrasadas), tom: numeros.atrasadas?.n ? 'ruim' : undefined, sub: quantas(numeros.atrasadas, 'Nenhuma conta atrasada') },
-          { key: 'pagas', label: `Pago em ${nomeDoMes(mes)}`, valor: valor(numeros.pagas), sub: quantas(numeros.pagas) },
+          { key: 'proximas', label: `A pagar nos próximos ${DIAS_A_FRENTE} dias`, valor: valor(numeros.proximas), sub: quantas(numeros.proximas), tom: numeros.proximas?.n ? 'aberto' : 'cinza', icone: 'aberto' },
+          { key: 'atrasadas', label: 'Atrasado', valor: valor(numeros.atrasadas), tom: numeros.atrasadas?.n ? 'ruim' : 'cinza', icone: 'ruim', sub: quantas(numeros.atrasadas, 'Nenhuma conta atrasada') },
+          { key: 'pagas', label: `Pago em ${nomeDoMes(mes)}`, valor: valor(numeros.pagas), sub: quantas(numeros.pagas), tom: numeros.pagas?.n ? 'bom' : 'cinza', icone: 'bom' },
         ]}
       />
-      {erro && (
-        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-          Não deu para ler as contas a pagar. Recarregue a página.
-        </p>
-      )}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
-        <div className={CARTAO}>
-          {mesQ.erro ? <div className="px-5"><Aviso erro>Sem as contas deste mês.</Aviso></div> : (
+      {erro && <Alerta>Não deu para ler as contas a pagar. Recarregue a página.</Alerta>}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 @4xl:grid-cols-[minmax(0,1fr)_360px] @4xl:grid-rows-[auto_1fr]">
+        <div>
+          {mesQ.erro ? <Aviso erro>Sem as contas deste mês.</Aviso> : (
             <CalendarioDasContas mes={mes} porDia={dias} hoje={hoje} escolhido={dia} onEscolher={escolherDia} />
           )}
         </div>
-        <div ref={painelRef} className="flex scroll-mt-4 flex-col gap-3 lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <div ref={painelRef} className="flex scroll-mt-4 flex-col gap-7 @4xl:col-start-2 @4xl:row-span-2 @4xl:row-start-1">
           {marcadas.length > 0 && pode.pagar && (
-            <div className={cn(CARTAO, 'flex flex-wrap items-center justify-between gap-3 px-5 py-3')}>
-              <span role="status" className="text-[13.5px]">{plural(marcadas.length, 'conta marcada', 'contas marcadas')} · <b className="num">{brl(somaDasContas(marcadas))}</b></span>
+            <div className="sticky top-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border bg-background px-4 py-3 shadow-lg dark:bg-card">
+              <span role="status" className="text-[14px]">{plural(marcadas.length, 'conta marcada', 'contas marcadas')} · <b className="font-semibold tabular-nums">{brl(somaDasContas(marcadas))}</b></span>
               <span className="ml-auto flex gap-1">
-                <button type="button" onClick={() => setIds(new Set())} className={BOTAO_FANTASMA}>Desmarcar</button>
-                <button type="button" onClick={() => onJanela({ tipo: 'pagar', contas: ordenarContas(marcadas) })} className={BOTAO_CHEIO}>Pagar</button>
+                <Button variant="ghost" onClick={() => setIds(new Set())}>Desmarcar</Button>
+                <Button onClick={() => onJanela({ tipo: 'pagar', contas: ordenarContas(marcadas) })}>Pagar</Button>
               </span>
             </div>
           )}
-          <div className={cn(CARTAO, 'overflow-hidden')}>
+          <div className="flex flex-col gap-7">
             {semNada && !dia && !sit ? (
-              <div className="flex flex-col items-start gap-3 p-5">
-                <h3 className="text-[15px] font-semibold">Nenhuma conta lançada</h3>
-                <p className="text-[13px] text-muted-foreground">Comece pelas contas deste mês, como aluguel e luz. Elas aparecem no dia em que vencem.</p>
-                {pode.lancar && <button type="button" onClick={() => onJanela({ tipo: 'nova' })} className={BOTAO_CONTORNO}>Lançar a primeira</button>}
+              <div className="flex flex-col items-start gap-3 rounded-[22px] bg-muted p-5">
+                <h3 className={TITULO}>Nenhuma conta lançada</h3>
+                <p className="text-[14px] leading-5 text-muted-foreground">Comece pelas contas deste mês, como aluguel e luz. Elas aparecem no dia em que vencem.</p>
+                {pode.lancar && <Button size="lg" variant="outline" onClick={() => onJanela({ tipo: 'nova' })}>Lançar a primeira</Button>}
               </div>
             ) : painel}
           </div>
         </div>
         {/* No celular vem depois da lista; no computador, embaixo do calendário. */}
-        {comResumo && <div className="lg:col-start-1 lg:row-start-2"><MesEmResumo db={db} mes={mes} pagas={pagasQ.contas} active={active} /></div>}
+        {comResumo && <div className="@4xl:col-start-1 @4xl:row-start-2"><MesEmResumo db={db} mes={mes} pagas={pagasQ.contas} active={active} /></div>}
       </div>
       {janela && (
         <Janela key={janela.n} janela={janela} abertas={abertasQ.contas} fornecedores={fornecedores} recorrentes={recorrentes} categorias={categorias} hoje={hoje} db={db} appUser={appUser} pode={pode} onJanela={onJanela} onPagas={desmarcar} onFechar={onFechar} />

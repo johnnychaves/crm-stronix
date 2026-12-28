@@ -8,6 +8,8 @@
 // aba e só hoje, sem gravar nada. A troca anima com o meta-entra do
 // index.css, que para com o movimento reduzido, e leva o foco ao Agora.
 import { useEffect, useId, useRef, useState } from 'react';
+import { Link2 } from 'lucide-react';
+import { Button } from '../../components/gestao/button.jsx';
 import { cn } from '../../lib/utils.js';
 import { ConversarMenu } from '../../components/profile/ConversarMenu.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
@@ -19,9 +21,11 @@ import { LIMITE_LISTA, agoraDe, brl, comPulados, descricaoDoItem, diaCurto, dono
 import { CaixaResumo } from './CaixaAba.jsx';
 import { acoesDoFinanceiro } from '../../lib/financeiro/permissoes.js';
 import { payLigado, seloDoLink } from '../../lib/pay/link.js';
-import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_CONVERSAR, BOTAO_FANTASMA, CARTAO } from './estilos.js';
+import { MenuDaLinha } from './MenuDaParcela.jsx';
+import { CAIXA, CONVERSAR, FOCO, LINK_PARA_PAGAR, NOME, NOTA, RENEGOCIAR, TITULO, TROCAR_VENCIMENTO } from './aparencia.js';
+import { Aviso, Foto, Selo } from './pecas.jsx';
 
-const GRADE = 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start';
+const GRADE = 'grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_320px] @4xl:items-start @4xl:gap-8';
 
 export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, contratosById, hoje, appUser, caixaHoje, semana, onAcao }) {
   const toast = useToast();
@@ -54,9 +58,7 @@ export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, co
   if (fila == null) {
     return (
       <div className={GRADE}>
-        {erro
-          ? <p className="px-1 py-6 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler a fila. Recarregue a página.</p>
-          : <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando a fila…</p>}
+        {erro ? <Aviso erro>Não deu para ler a fila. Recarregue a página.</Aviso> : <Aviso>Carregando a fila…</Aviso>}
         {lateral}
       </div>
     );
@@ -77,10 +79,10 @@ export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, co
   if (!agora) {
     return (
       <div className={GRADE}>
-        <section ref={agoraRef} tabIndex={-1} className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center outline-none focus-visible:anel-foco">
-          <p className="font-display text-[18px] font-bold">Ninguém em atraso.</p>
+        <section ref={agoraRef} tabIndex={-1} data-assunto="tranquilo" className={cn(CAIXA, 'px-6 py-12 text-center', FOCO)}>
+          <p className="text-[18px] font-semibold tracking-tight text-assunto-texto">Ninguém em atraso.</p>
           {semana && (
-            <p className="mt-1 text-[13.5px] text-muted-foreground">
+            <p className="mt-1 text-[15px] text-muted-foreground">
               {semana.qtd ? `Vence esta semana: ${brl(semana.centavos)} em ${plural(semana.qtd, 'parcela', 'parcelas')}.` : 'Nada vence esta semana.'}
             </p>
           )}
@@ -125,74 +127,83 @@ export function CobrarAba({ fila, erro = false, erroCaixa = false, leadsById, co
 
   return (
     <div className={GRADE}>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-8">
         <section
           ref={agoraRef}
           key={troca}
           tabIndex={-1}
+          data-assunto="grave"
           aria-label={`Agora: ${nome}`}
-          className={cn(CARTAO, 'border-l-4 border-l-rose-500 p-5 outline-none focus-visible:anel-foco', troca > 0 && 'meta-entra')}
+          className={cn(CAIXA, 'p-5', FOCO, troca > 0 && 'meta-entra')}
         >
-          <p className="text-[12px] font-semibold text-muted-foreground">Agora · {ordem.indexOf(agora) + 1} de {ordem.length}</p>
-          <h3 className="mt-1 font-display text-[22px] font-bold leading-tight">
-            {ficha
-              ? <AppLink to={`${ficha}/financeiro`} state={{ from: from ?? null }} className="rounded-md outline-none hover:underline focus-visible:anel-foco">{nome}</AppLink>
-              : nome}
-          </h3>
-          <p className="mt-2 text-[15px]">{fraseDoItem(agora)}</p>
-          <p className="mt-1 text-[13px] text-muted-foreground">
+          <div className="flex min-h-8 items-center justify-between gap-3">
+            <p className="text-[14px] leading-5 font-semibold text-assunto-texto">Agora · {ordem.indexOf(agora) + 1} de {ordem.length}</p>
+            {ordem.length > 1 && <Button variant="ghost" className="-mr-1.5 hover:bg-foreground/5" onClick={pular}>Pular</Button>}
+          </div>
+          <div className="mt-1.5 flex items-center gap-3.5">
+            <Foto lead={lead} nome={nome} className="size-12" />
+            <div className="min-w-0">
+              <h3 className="text-[20px] leading-7 font-semibold tracking-tight">
+                {ficha ? <AppLink to={`${ficha}/financeiro`} state={{ from: from ?? null }} className={NOME}>{nome}</AppLink> : nome}
+              </h3>
+              <p className="text-[15px] leading-5 font-medium text-assunto-texto">{fraseDoItem(agora)}</p>
+            </div>
+          </div>
+          <p className={cn(NOTA, 'mt-3')}>
             {descricaoDoItem(agora, contratosById)} · venceu {diaCurto(primeiro.vencimento, hoje)}{dono.nome ? ` · vendida por ${dono.nome}` : ''}
           </p>
-          {selo && (
-            <p className={cn('mt-2 inline-flex rounded-full px-2.5 py-0.5 text-[12px] font-semibold', selo.tom === 'azul' ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : selo.tom === 'vermelho' ? 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200' : 'bg-muted text-muted-foreground')}>
-              {selo.texto}
-            </p>
-          )}
-          <div className="mt-4 flex flex-wrap gap-2">
+          {selo && <Selo tom={selo.tom} className="mt-2.5"><Link2 className="size-3.5" aria-hidden="true" />{selo.texto}</Selo>}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            {pode.receber && <Button size="lg" className="px-5" onClick={() => acao('receber')}>Receber</Button>}
             <ConversarMenu
-              triggerClassName={BOTAO_CONVERSAR}
+              triggerClassName={CONVERSAR}
               chave={agora.chave}
               onWhatsapp={() => abrir(whatsappHref(contato.phone, mensagem))}
               onStronizap={appUser?.tenantZap ? () => abrir(stronizapHref(contato.phone, mensagem)) : null}
             />
-            {pode.receber && <button type="button" onClick={() => acao('receber')} className={BOTAO_CHEIO}>Receber</button>}
-            {podeLink && <button type="button" onClick={() => acao('link')} className={BOTAO_CONTORNO}>Link para pagar</button>}
-            {pode.vencimento && <button type="button" onClick={() => acao('trocar')} className={BOTAO_CONTORNO}>Trocar vencimento</button>}
-            {agora.contratoId && pode.renegociar && <button type="button" onClick={() => acao('renegociar')} className={BOTAO_CONTORNO}>Renegociar</button>}
-            {ordem.length > 1 && <button type="button" onClick={pular} className={BOTAO_FANTASMA}>Pular</button>}
+            <MenuDaLinha
+              rotulo={`Mais ações de ${nome}`}
+              itens={[
+                podeLink && { ...LINK_PARA_PAGAR, acao: () => acao('link') },
+                pode.vencimento && { ...TROCAR_VENCIMENTO, acao: () => acao('trocar') },
+                agora.contratoId && pode.renegociar && { ...RENEGOCIAR, acao: () => acao('renegociar') },
+              ]}
+            />
           </div>
         </section>
 
         {depois.length > 0 && (
-          <section aria-labelledby={depoisId} className={cn(CARTAO, 'overflow-hidden')}>
-            <div className="flex items-baseline justify-between px-5 pb-2 pt-4">
-              <h3 id={depoisId} className="text-[13px] font-semibold text-muted-foreground">Depois</h3>
-              <span className="num text-[13px] font-semibold">{brl(depois.reduce((s, i) => s + i.totalCentavos, 0))}</span>
+          <section aria-labelledby={depoisId}>
+            <div className="flex items-baseline justify-between gap-3 border-b border-border pb-2">
+              <h3 id={depoisId} className={TITULO}>Depois</h3>
+              <span className="text-[14px] text-muted-foreground tabular-nums">{plural(depois.length, 'cliente', 'clientes')}, {brl(depois.reduce((s, i) => s + i.totalCentavos, 0))}</span>
             </div>
             <ul ref={depoisRef}>
-              {depoisVisiveis.map((i, n) => (
-                <li key={i.chave}>
-                  <button
-                    type="button"
-                    data-linha={n}
-                    onClick={() => escolher(i.chave)}
-                    className="flex w-full items-center justify-between gap-3 border-t border-border px-5 py-2.5 text-left text-[13.5px] outline-none hover:bg-muted focus-visible:anel-foco focus-visible:ring-inset"
-                  >
-                    <span className="min-w-0 truncate">
-                      <span className="font-semibold">{leadsById.get(i.leadId)?.name || 'Cliente'}</span>
-                      <span className="text-muted-foreground"> · há {plural(i.diasAtraso, 'dia', 'dias')}</span>
-                    </span>
-                    <span className="num font-semibold">{brl(i.totalCentavos)}</span>
-                  </button>
-                </li>
-              ))}
+              {depoisVisiveis.map((i, n) => {
+                const dele = leadsById.get(i.leadId);
+                return (
+                  <li key={i.chave} data-assunto="grave" className="border-b border-border last:border-b-0">
+                    <button
+                      type="button"
+                      data-linha={n}
+                      onClick={() => escolher(i.chave)}
+                      className={cn('-mx-3 flex w-[calc(100%+24px)] items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-tinta motion-reduce:transition-none', FOCO)}
+                    >
+                      <Foto lead={dele} nome={dele?.name || 'Cliente'} />
+                      <span className="min-w-0 flex-1 leading-snug">
+                        <span className="block truncate text-[15px] font-semibold">{dele?.name || 'Cliente'}</span>
+                        <span className={cn(NOTA, 'block truncate')}>venceu há {plural(i.diasAtraso, 'dia', 'dias')}</span>
+                      </span>
+                      <span className="text-[15px] font-semibold whitespace-nowrap text-assunto-texto tabular-nums">{brl(i.totalCentavos)}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             {depoisOcultos > 0 && (
-              <div className="border-t border-border px-5 py-3">
-                <button type="button" onClick={() => { focarDepois.current = limite; setLimite((n) => n + LIMITE_LISTA); }} className={BOTAO_CONTORNO}>
-                  Mostrar mais {Math.min(depoisOcultos, LIMITE_LISTA)}<span className="sr-only"> de {plural(depoisOcultos, 'cliente', 'clientes')} que faltam</span>
-                </button>
-              </div>
+              <Button size="lg" variant="secondary" className="mt-3" onClick={() => { focarDepois.current = limite; setLimite((n) => n + LIMITE_LISTA); }}>
+                Mostrar mais {Math.min(depoisOcultos, LIMITE_LISTA)}<span className="sr-only"> de {plural(depoisOcultos, 'cliente', 'clientes')} que faltam</span>
+              </Button>
             )}
           </section>
         )}

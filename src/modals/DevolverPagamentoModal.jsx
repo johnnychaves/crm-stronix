@@ -2,10 +2,10 @@
 // Gestão, só o gestor, com motivo). A devolução é sempre do valor inteiro e
 // não tem volta, por isso a janela diz antes o que acontece com a parcela, com
 // o saldo e com a taxa. Quem devolve e reabre a parcela é o servidor.
-import { useId, useRef, useState } from 'react';
-import { ChoiceChips, PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
-import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
-import { cn } from '../lib/utils.js';
+import { useRef, useState } from 'react';
+import { Undo2 } from 'lucide-react';
+import { CampoDaJanela, Pilulas } from '../views/ficha/CamposDaJanela.jsx';
+import { Aviso, Grupo, JanelaDaFicha } from '../views/ficha/JanelaDaFicha.jsx';
 import { ddmmaaaa } from '../lib/financeiro/telaFinanceiro.js';
 import { MOTIVOS_DA_DEVOLUCAO, avisosDaDevolucao, devolucaoDaLinha, dinheiro } from '../lib/pay/conta.js';
 
@@ -16,8 +16,6 @@ export function DevolverPagamentoModal({ linha, nome, detalhe, livreCentavos = n
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const enviando = useRef(false);
-  const motivoId = useId();
-  const obsId = useId();
   const extra = obs.trim();
   const rotulo = MOTIVOS_DA_DEVOLUCAO.find((m) => m.id === escolha)?.label;
   const motivo = escolha === 'outro' ? extra : rotulo && extra ? `${rotulo}: ${extra}` : rotulo || '';
@@ -37,37 +35,29 @@ export function DevolverPagamentoModal({ linha, nome, detalhe, livreCentavos = n
   };
   const valor = dinheiro(linha.valorCentavos);
   return (
-    <PopupShell
-      title={terminar ? 'Acertar a parcela devolvida' : 'Devolver ao aluno'}
-      lead={{ name: nome }}
-      context={[detalhe, valor, linha.forma, ddmmaaaa(linha.dia)].filter(Boolean).join(' · ')}
-      busy={busy}
-      onClose={onClose}
-      hint={erro || (motivo ? '' : escolha === 'outro' ? 'Escreva o motivo.' : 'Escolha o motivo.')}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
-          <PopupButton kind="danger" onClick={confirmar} disabled={busy || !motivo}>
-            {terminar ? (busy ? 'Acertando…' : 'Acertar a parcela') : busy ? 'Devolvendo…' : `Devolver ${valor}`}
-          </PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo={terminar ? 'Acertar a parcela devolvida' : 'Devolver ao aluno'}
+      sub={[nome, detalhe, valor, linha.forma, ddmmaaaa(linha.dia)].filter(Boolean).join(' · ')}
+      assunto="grave"
+      Icone={Undo2}
+      botao={terminar ? 'Acertar a parcela' : `Devolver ${valor}`}
+      falta={motivo ? '' : escolha === 'outro' ? 'Escreva o motivo.' : 'Escolha o motivo.'}
+      salvando={busy}
+      salvandoTexto={terminar ? 'Acertando…' : 'Devolvendo…'}
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={onClose}
+      onFechar={onClose}
     >
-      <div>
-        <PopupLabel id={motivoId}>Motivo</PopupLabel>
-        <ChoiceChips options={MOTIVOS_DA_DEVOLUCAO} value={escolha} onChange={(v) => { setErro(''); setEscolha(v); }} labelledBy={motivoId} autoFocusFirst />
-      </div>
+      <Grupo titulo="Motivo" falta={!motivo} className="p-3">
+        <Pilulas nome="Motivo" itens={MOTIVOS_DA_DEVOLUCAO.map((m) => [m.id, m.label])} valor={escolha} onMudar={(v) => { setErro(''); setEscolha(v); }} />
+      </Grupo>
       {escolha && (
-        <div>
-          <PopupLabel htmlFor={obsId}>{escolha === 'outro' ? 'Qual?' : <>Observação <span className="font-medium text-muted-foreground">(opcional)</span></>}</PopupLabel>
-          <textarea id={obsId} rows={2} maxLength={160} value={obs} onChange={(e) => { setErro(''); setObs(e.target.value); }} className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')} />
-        </div>
+        <CampoDaJanela Como="textarea" nome={escolha === 'outro' ? 'Qual?' : 'Observação (opcional)'} rows={2} maxLength={160} value={obs} onChange={(e) => { setErro(''); setObs(e.target.value); }} />
       )}
-      <PopupNote>
-        <ul className="grid gap-1.5">
-          {avisosDaDevolucao(linha, { livreCentavos }).map((a) => <li key={a}>{a}</li>)}
-        </ul>
-      </PopupNote>
-    </PopupShell>
+      <Aviso titulo="O que acontece">
+        <ul className="mt-1 grid gap-1.5">{avisosDaDevolucao(linha, { livreCentavos }).map((a) => <li key={a}>{a}</li>)}</ul>
+      </Aviso>
+    </JanelaDaFicha>
   );
 }
