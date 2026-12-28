@@ -50,6 +50,8 @@ function GymProfileTab() {
   };
 
   if (estado === 'lendo') return <div className="text-center text-[13px] text-slate-400 py-12">Carregando o perfil…</div>;
+  // Sem a leitura, o formulário viria em branco, e salvar apagaria os dados.
+  if (estado === 'erro') return <p role="alert" className="text-center text-[13px] text-slate-400 py-12">Não deu para ler o perfil da academia. Recarregue a página.</p>;
 
   const cityUf = [form.city, form.state].filter(Boolean).join(' · ');
   return (

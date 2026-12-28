@@ -262,7 +262,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
           />
         )}
 
-        <div className="mt-5 overflow-x-auto overscroll-x-contain">
+        <div tabIndex={0} role="region" aria-label="Comissão de cada pessoa" className="mt-5 overflow-x-auto overscroll-x-contain rounded-xl outline-none focus-visible:anel-foco focus-visible:ring-inset">
           {naoLeu ? (
             <EmptyState>Não deu para ler tudo o que entra nesta conta. Recarregue a página.</EmptyState>
           ) : linhas == null ? (

@@ -37,7 +37,7 @@ import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 import { Bloco, Campo } from '../contratos/ContratoGaveta.jsx';
 
 const HINT = 'mt-2 text-[13px] leading-snug text-muted-foreground';
-const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold outline-none focus-visible:anel-foco';
+const OPCAO = 'inline-flex h-[34px] pointer-coarse:h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold outline-none focus-visible:anel-foco';
 const OPCAO_ON = 'border-assunto-texto bg-tinta text-foreground';
 const OPCAO_OFF = 'border-border bg-card text-foreground hover:bg-muted';
 
@@ -504,7 +504,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
                 type="button"
                 onClick={excluir}
                 disabled={salvando}
-                className="h-9 rounded-xl px-3 text-[14px] font-semibold text-grave-texto outline-none hover:bg-grave/10 focus-visible:anel-foco"
+                className="h-9 pointer-coarse:h-11 rounded-xl px-3 text-[14px] font-semibold text-grave-texto outline-none hover:bg-grave/10 focus-visible:anel-foco"
               >
                 Excluir
               </button>

@@ -34,7 +34,7 @@ const dia = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', month: '
 
 // A etiqueta do campo dentro do editor: mesma cara da leitura.
 // Escrito por extenso para o Tailwind achar as classes (CLASSE_DO_CAMPO).
-const CAMPO_NO_EDITOR = '[&_.modelo-campo]:mx-0.5 [&_.modelo-campo]:inline-flex [&_.modelo-campo]:items-center [&_.modelo-campo]:rounded-xl [&_.modelo-campo]:bg-muted [&_.modelo-campo]:px-1.5 [&_.modelo-campo]:py-px [&_.modelo-campo]:font-sans [&_.modelo-campo]:text-[13px] [&_.modelo-campo]:font-semibold [&_.modelo-campo]:leading-snug [&_.modelo-campo]:text-foreground [&_.modelo-campo]:ring-1 [&_.modelo-campo]:ring-border [&_.modelo-campo]:select-all';
+const CAMPO_NO_EDITOR = '[&_.modelo-campo]:mx-0.5 [&_.modelo-campo]:inline-flex [&_.modelo-campo]:items-center [&_.modelo-campo]:rounded-xl [&_.modelo-campo]:bg-[#f1f1f4] [&_.modelo-campo]:px-1.5 [&_.modelo-campo]:py-px [&_.modelo-campo]:font-sans [&_.modelo-campo]:text-[13px] [&_.modelo-campo]:font-semibold [&_.modelo-campo]:leading-snug [&_.modelo-campo]:text-[#1d1d1f] [&_.modelo-campo]:ring-1 [&_.modelo-campo]:ring-[#d9d9df] [&_.modelo-campo]:select-all';
 
 const BOTAO = 'grid size-9 place-items-center rounded-full pointer-coarse:size-11 text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:anel-foco';
 

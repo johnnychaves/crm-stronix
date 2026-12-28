@@ -183,7 +183,7 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
       )}
 
       {mudou && (
-        <div className="sticky bottom-0 z-10 -mx-3 mt-9 flex flex-wrap items-center gap-2.5 border-t border-border bg-background px-3 py-3">
+        <div className="sticky -bottom-4 z-10 -mx-3 md:-bottom-8 mt-9 flex flex-wrap items-center gap-2.5 border-t border-border bg-background px-3 py-3">
           <div className="mr-auto min-w-0 flex-1 basis-72 text-[14px]">
             <p role="status">{rodape}</p>
             {erro && <p role="alert" className="text-grave-texto">{erro}</p>}

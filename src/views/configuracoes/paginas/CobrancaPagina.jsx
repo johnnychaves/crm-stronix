@@ -121,7 +121,7 @@ export function CobrancaPagina({ db, appUser, notaFiscalHref = null, bloqueadosH
 
       <Bloco
         nome="Bloquear quem está devendo"
-        ajuda={bloqueio.ligado ? (quantos == null ? null : quantos === 0 ? 'Agora ninguém está bloqueado.' : `Agora ${quantos === 1 ? '1 cliente está bloqueado' : `${quantos} clientes estão bloqueados`}.`) : 'Desligado: ninguém é bloqueado por parcela vencida.'}
+        ajuda={bloqueio.ligado ? (quantos == null ? null : quantos === 0 ? 'Agora ninguém passa desse prazo.' : `Agora ${quantos === 1 ? '1 cliente passa' : `${quantos} clientes passam`} desse prazo.`) : 'Desligado: ninguém é bloqueado por parcela vencida.'}
         acao={<Switch checked={bloqueio.ligado} onCheckedChange={ligar} aria-label="Bloquear quem está devendo" />}
       >
         <Numero campo="bloqueio.dias" nome="Bloquear depois de" sufixo="dias" valor={bloqueio.dias} ler={lerDias} texto={(n) => String(n ?? 0)} gravar={gravar} />

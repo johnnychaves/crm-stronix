@@ -14,12 +14,16 @@ import { AppLink } from '../../components/nav/AppLink.jsx';
 import { CascaDasConfiguracoes } from '../../components/layout/cascaDaGestao.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useConfiguracoes } from '../../hooks/useConfiguracoes.js';
+import { useLigacoes } from '../../hooks/useIntegracao.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
+import { ESTADO_COACH, coachEstado } from '../../lib/coachIntegration.js';
 import { leadFunnelsOf } from '../../lib/crm/scope.js';
 import { isNewFeatureOn } from '../../lib/newFeature.js';
+import { payDaAcademia } from '../../lib/pay/link.js';
 import { hrefFor } from '../../lib/routes.js';
 import { buscarConfiguracao, grupoDaSecao, itemDaSecao, secoesDoItem } from '../../lib/settingsRail.js';
 import { railCounts, valoresDasPaginas } from '../../lib/settingsSetup.js';
+import { ZAP_STATE, zapIntegrationState } from '../../lib/zapIntegration.js';
 import { SETTINGS_ITEM_ICONS } from '../settings/settingsRailIcons.js';
 import { FOCO, TITULO } from './estilos.js';
 import { Aviso, Pilulas } from './pecas.jsx';
@@ -162,6 +166,12 @@ export function ConfiguracoesGestao(props) {
   const { section, semSub, appUser, usersList, funnels, modalities, planos, pessoaId, trilhaId, modeloContratoId } = props;
   const cfg = useConfiguracoes({ ...props, lerBase: useCallback((secao) => !semSub && LE_A_BASE.has(secao), [semSub]) });
   const { secao, groups, setup, tenantSlug, hrefOf } = cfg;
+  // Lidas agora, e não do login: quem liga o Coach e volta para a lista tem de
+  // ver "Ligado" sem recarregar.
+  const ligacoes = useLigacoes({
+    db: props.db, tenantId: appUser?.tenantId,
+    ativa: semSub && props.listenersActive !== false && groups.some((g) => g.id === 'conexoes'),
+  });
   const { renewalCheckpoints } = useGeneralConfig();
 
   const [{ grupoDasConfiguracoes: grupoPedido, perfilEscolhido }, setParams] = useScreenParams('settings', useMemo(() => ({ grupos: groups.map((g) => g.id) }), [groups]));
@@ -181,14 +191,16 @@ export function ConfiguracoesGestao(props) {
         pessoas: (usersList || []).length,
         funis: leadFunnelsOf(funnels).length,
         modalidades: (modalities || []).length,
-        planos: (planos || []).filter((p) => p.ativo !== false).length,
+        planos: (planos || []).filter((p) => p.active !== false).length,
       }),
       ...(renewalCheckpoints?.length ? { renovacao: { texto: `Até ${Math.max(...renewalCheckpoints)} dias antes`, pede: false } } : null),
-      zap: ligado(appUser?.tenantZap),
-      coach: ligado(appUser?.tenantCoach),
-      pay: ligado(appUser?.tenantPay?.ligado),
+      ...(ligacoes ? {
+        zap: ligado(zapIntegrationState(ligacoes.zap) === ZAP_STATE.CONECTADO),
+        coach: ligado(coachEstado(ligacoes.coach) === ESTADO_COACH.LIGADO),
+        pay: ligado(payDaAcademia(ligacoes.pay, appUser?.tenantModules)?.ligado),
+      } : null),
     };
-  }, [setup, usersList, funnels, modalities, planos, renewalCheckpoints, appUser]);
+  }, [setup, usersList, funnels, modalities, planos, renewalCheckpoints, ligacoes, appUser?.tenantModules]);
 
   // Voltar: quem veio da entrada volta uma parada (o grupo e a busca continuam
   // lá); quem chegou por link vai para o grupo da página.

@@ -10,6 +10,17 @@ import { hrefFor, parseAppPath } from '../routes.js';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 vi.mock('../firebase.js', () => ({ LEADS_PATH: 'stronix_leads' }));
+const fire = vi.hoisted(() => ({ integrations: {}, avisar: null, lidos: [] }));
+vi.mock('firebase/firestore', async (original) => ({
+  ...(await original()),
+  doc: (_db, ...p) => p.join('/'),
+  onSnapshot: (ref, ok) => {
+    fire.lidos.push(ref);
+    fire.avisar = () => ok({ exists: () => true, data: () => ({ integrations: fire.integrations }) });
+    fire.avisar();
+    return () => {};
+  },
+}));
 vi.mock('../../views/configuracoes/ConteudoDaPagina.jsx', async () => {
   const { createElement } = await import('react');
   return { LE_A_BASE: new Set(), ConteudoDaPagina: ({ secao }) => createElement('div', { 'data-pagina': secao }) };
@@ -20,20 +31,21 @@ const { ConfiguracoesGestao } = await import('../../views/configuracoes/Configur
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
-const GESTOR = { id: 'g', name: 'Bianca', role: 'admin', tenantModules: ['faltosos'], tenantCoach: true };
+const GESTOR = { id: 'g', name: 'Bianca', role: 'admin', tenantId: 'acad', tenantModules: ['faltosos'] };
 const comPerfil = (permissoes) => ({
   id: 'e', name: 'Estela', role: 'consultant', tenantModules: ['faltosos'],
   acesso: { perfilId: 'x', permissoes, alcance: {}, versao: 1 },
 });
 
 let onde = null;
+let planos = [];
 function Tela({ appUser }) {
   const l = useLocation();
   const navigate = useNavigate();
   onde = l;
   const p = parseAppPath(l.pathname);
   return h(ConfiguracoesGestao, {
-    appUser, modules: appUser.tenantModules, db: {}, usersList: [], funnels: [], statuses: [], sources: [], modalities: [], planos: [], lossReasons: [], metaWeekdays: [1],
+    appUser, modules: appUser.tenantModules, db: {}, usersList: [], funnels: [], statuses: [], sources: [], modalities: [], planos, lossReasons: [], metaWeekdays: [1],
     semSub: !p.sub, section: p.sub,
     onSection: (id) => navigate(hrefFor('acad', 'settings', { sub: id }), { replace: true, state: l.state }),
   });
@@ -49,6 +61,9 @@ async function montar(caminho = '', appUser = GESTOR) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-28T12:00:00'));
+  planos = [];
+  fire.integrations = {};
+  fire.lidos = [];
 });
 afterEach(async () => {
   await act(async () => { root?.unmount(); });
@@ -106,6 +121,24 @@ describe('a entrada', () => {
     await montar();
     expect(grupo('Academia').textContent).toContain('para resolver');
     expect(grupo('Conexões').textContent).toBe('Conexões');
+  });
+  it('a linha dos Planos conta só os que estão à venda', async () => {
+    planos = [{ id: 'a', name: 'Mensal', active: true }, { id: 'b', name: 'Antigo', active: false }, { id: 'c', name: 'Anual' }];
+    await montar('?grupo=vendas');
+    expect(document.getElementById('ir-contratos').textContent).toContain('2 planos');
+  });
+  it('o Ligado das conexões é o de agora, e não o do login', async () => {
+    await montar('?grupo=conexoes');
+    const coach = () => document.getElementById('ir-coach').textContent;
+    expect(coach()).toContain('Desligado');
+    fire.integrations = { coach: { keyHash: 'x', estado: 'ligado' } };
+    await act(async () => { fire.avisar(); });
+    expect(coach()).not.toContain('Desligado');
+    expect(coach()).toContain('Ligado');
+  });
+  it('quem não abre Conexões não lê as ligações', async () => {
+    await montar('', { ...comPerfil(['cfg.crm']), tenantId: 'acad' });
+    expect(fire.lidos).toEqual([]);
   });
 });
 

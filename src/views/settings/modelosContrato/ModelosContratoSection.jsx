@@ -132,7 +132,7 @@ export function ModelosContratoSection({
     }
   };
 
-  const usoDe = (m) => (planos || []).filter((p) => p.ativo !== false && p.assinatura?.modeloId === m.id).length;
+  const usoDe = (m) => (planos || []).filter((p) => p.active !== false && p.assinatura?.modeloId === m.id).length;
 
   return (
     <>
