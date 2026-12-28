@@ -79,21 +79,21 @@ export function ConsultoresDaRotina({ db, appUser, people, models, carregando = 
       <div data-assunto="neutro" className={cn(CAIXA, 'mt-3 px-5 py-1.5')}>
         {carregando && <p role="status" className={cn('py-4', NOTA)}>Carregando os modelos de cada consultor…</p>}
         {!carregando && people.length === 0 && <p className={cn('py-4', NOTA)}>Nenhum consultor na equipe ainda. Cadastre em Configurações, em Equipe.</p>}
-        {!carregando && people.map((pessoa) => {
-          const modelo = modelOfUser(models, pessoa.id);
+        {!carregando && people.map((quem) => {
+          const modelo = modelOfUser(models, quem.id);
           return (
-            <div key={pessoa.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-border py-3 last:border-b-0 @2xl:grid-cols-[minmax(0,1fr)_240px_36px]">
+            <div key={quem.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-border py-3 last:border-b-0 @2xl:grid-cols-[minmax(0,1fr)_240px_36px]">
               <div className="flex min-w-0 items-center gap-3">
-                <Foto nome={pessoa.name} />
+                <Foto nome={quem.name} />
                 <div className="min-w-0">
-                  <p className="truncate text-[15px] leading-5 font-semibold">{pessoa.name}</p>
+                  <p className="truncate text-[15px] leading-5 font-semibold">{quem.name}</p>
                   <p className={cn('text-[14px] leading-5 tabular-nums', modelo ? 'text-muted-foreground' : 'text-atencao-texto')}>
                     {modelo ? personTodayText(modelo, now, metaWeekdays) : 'Sem rotina na Meta diária'}
                   </p>
                 </div>
               </div>
-              <Select value={modelo?.id ?? SEM_MODELO} onValueChange={(v) => change(pessoa, v)} disabled={busy === pessoa.id}>
-                <SelectTrigger id={modelSelectDomId(pessoa.id)} aria-label={`Modelo que ${firstName(pessoa.name)} segue`} className="order-3 col-span-2 w-full text-[15px] pointer-coarse:h-11 @2xl:order-none @2xl:col-span-1"><SelectValue /></SelectTrigger>
+              <Select value={modelo?.id ?? SEM_MODELO} onValueChange={(v) => change(quem, v)} disabled={busy === quem.id}>
+                <SelectTrigger id={modelSelectDomId(quem.id)} aria-label={`Modelo que ${firstName(quem.name)} segue`} className="order-3 col-span-2 w-full text-[15px] pointer-coarse:h-11 @2xl:order-none @2xl:col-span-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={SEM_MODELO}>Sem modelo</SelectItem>
                   {models.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
