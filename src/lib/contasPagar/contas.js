@@ -63,7 +63,7 @@ export const estaPaga = (c) => c?.status === STATUS_CONTA.PAGO;
 export const SITUACOES = Object.freeze({
   atrasada: Object.freeze({ nome: 'Atrasada', tom: 'rosa' }),
   hoje: Object.freeze({ nome: 'Vence hoje', tom: 'ambar' }),
-  avencer: Object.freeze({ nome: 'A vencer', tom: 'azul' }),
+  avencer: Object.freeze({ nome: 'A vencer', tom: 'ambar' }),
   paga: Object.freeze({ nome: 'Paga', tom: 'verde' }),
   cancelada: Object.freeze({ nome: 'Cancelada', tom: 'cinza' }),
 });

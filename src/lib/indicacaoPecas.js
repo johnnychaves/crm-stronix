@@ -1,5 +1,6 @@
 // As duas peças que se encaixam nas páginas de indicação (o link universal e o convite
-// que o amigo abre): uma é o aluno, a outra é o amigo. Puro, sem DOM: o desenho está em src/views/public/PecasDaIndicacao.jsx.
+// que o amigo abre) e na pesquisa do professor: uma é o aluno, a outra é o amigo. Na
+// pesquisa, uma é quem dá a aula e a outra enche com a nota. Puro, sem DOM: o desenho está em src/views/public/PecasDaIndicacao.jsx.
 import { idDaAcademia } from './tenantSlug.js';
 
 // Medidas do quadro em que as peças foram desenhadas. A segunda peça é a primeira
@@ -7,17 +8,18 @@ import { idDaAcademia } from './tenantSlug.js';
 export const QUADRO = { w: 1659, h: 1261 };
 
 // `d` é o contorno da peça do aluno, `topo` e `alto` dizem onde ela começa e quanto
-// mede na vertical, e `letra` é o ponto e a largura em que o nome cabe.
+// mede na vertical, `letra` é o ponto e a largura em que o nome cabe, e `foto` é o círculo
+// em que a foto do professor entra na pesquisa.
 export const FORMAS = {
   // O símbolo da Stronix, do manual da marca de 2023: as duas peças juntas são o logo.
   stronix: {
     d: 'M740 2L1288 0A50 50 0 0 1 1324 87L534 877A51 51 0 0 1 462 877L14 426A50 50 0 0 1 51 340H320A145 145 0 0 0 422 297L703 17A52 52 0 0 1 740 2Z',
-    topo: 0, alto: 892, letra: { x: 655, y: 400, largura: 590 },
+    topo: 0, alto: 892, letra: { x: 655, y: 400, largura: 590 }, foto: { x: 580, y: 445, r: 285 },
   },
   // Para as outras academias: um retângulo arredondado partido por uma curva.
   neutra: {
     d: 'M400 150H920Q970 150 970 205C970 560 629 701 629 1056Q629 1111 579 1111H400A220 220 0 0 1 180 891V370A220 220 0 0 1 400 150Z',
-    topo: 150, alto: 961, letra: { x: 490, y: 560, largura: 520 },
+    topo: 150, alto: 961, letra: { x: 490, y: 560, largura: 520 }, foto: { x: 500, y: 570, r: 285 },
   },
 };
 
@@ -45,6 +47,8 @@ export function alvosDaCena(step, { nascimento = 0, pronto = 0, segundos = Infin
     case 'friend': return { ...base, z: 0.9, gy: -0.03, ax: 0.07, ay: 0.05, cheio: pronto * 0.86, inicial: 1, cabe: 1.2 };
     case 'convite': return alvosDaCena(segundos < ABERTURA_ATE ? 'hello' : 'friend', { pronto });
     case 'vencido': return { ...base, z: 0.82, gx: -0.08, gy: -0.06, giro: -0.1, ax: 0.17, ay: 0.13, cabe: 1.2 };
+    case 'nota': return { ...base, z: 0.9, gy: -0.03, ax: 0.07 - pronto * 0.03, ay: 0.05 - pronto * 0.02, cheio: pronto, inicial: 1, cabe: 1.2 };
+    case 'resumo': return { ...base, z: 0.9, ax: 0.035, ay: 0.028, cheio: pronto, cabe: 1.15 };
     case 'sent': return { ...base, z: 0.82, cheio: 1, mare: 1 };
     default: return { ...base, z: 1.05, ax: 0.05, ay: 0.05 };
   }

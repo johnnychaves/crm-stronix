@@ -1,4 +1,4 @@
-// As contas do bloco Faltosos de Configurações → Metas & ritmo (spec
+// As contas da página Faltas e risco das Configurações (spec
 // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md,
 // "Configurações"): os marcos de falta, a janela do urgente e a troca do
 // professor ligado a cada nome da Next Fit. A leitura do documento
@@ -50,6 +50,12 @@ export function removerMarco(marcos, n) {
   const restantes = atuais.filter((m) => m !== n);
   if (restantes.length === 0) return { erro: MENSAGENS_DO_BLOCO.marcoUltimo };
   return { marcos: restantes };
+}
+
+// Troca um marco por outro número, na mesma gravação. Vale o que vale para o
+// marco novo, sem contar o que sai.
+export function trocarMarco(marcos, antigo, valor) {
+  return adicionarMarco((Array.isArray(marcos) ? marcos : []).filter((m) => m !== antigo), valor);
 }
 
 // Janela do urgente: inteiro de 1 a 365 dias.

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Send, Newspaper, ClipboardList, Gift } from 'lucide-react';
+import { House, LayoutDashboard, Users, Plus, AlertTriangle, Activity, X, Menu, Settings, Kanban, Moon, Sun, Target, Globe, LifeBuoy, GraduationCap, ListChecks, ChartColumn, IdCard, Award, Wallet, CalendarDays, Store, Send, Newspaper, ClipboardList, Gift, CircleHelp } from 'lucide-react';
 
 import {
   onAuthStateChanged,
@@ -66,6 +66,7 @@ import { useClientsWithContactToday } from './hooks/useClientsWithContactToday.j
 import { useDayAgenda } from './hooks/useDayAgenda.js';
 import { useFreepassAdvance } from './hooks/useFreepassAdvance.js';
 import { useRouteScroll } from './hooks/useRouteScroll.js';
+import { useGavetaDoMenu } from './hooks/useGavetaDoMenu.js';
 import { useActivityGate } from './hooks/useActivityGate.js';
 import { useReloadOnUpdate } from './hooks/useReloadOnUpdate.js';
 import { getDefaultFunnel, commitOpsInChunks, ALL_FUNNELS_ID, isAllFunnels } from './lib/funnels.js';
@@ -87,7 +88,7 @@ import {
   loginBrand, logoutDestination, returnToFrom, savedFunnelKey, readSavedFunnel,
 } from './lib/appShell.js';
 import { sidebarNav, professorAccessOff, suporteOn } from './lib/sidebarNav.js';
-import { ToastProvider } from './contexts/ToastContext.jsx';
+import { ToastProvider, useToast } from './contexts/ToastContext.jsx';
 import { GeneralConfigContext } from './contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from './contexts/LeadProfileContext.jsx';
 import { normalizeFreepassTypes } from './lib/visitante.js';
@@ -98,9 +99,13 @@ import { normalizeTrialClassOptions, normalizeMetaWeekdays, normalizeSlaOverdueD
 import { normalizeRenewalGraceDays } from './lib/renewalGoal.js';
 import { IMPERSONATION_KEY, readImpersonation } from './lib/superadmin.js';
 import { SurgeMark, StronileadWordmark } from './components/brand/SurgeMark.jsx';
+import { LogoStronix } from './components/brand/LogoStronix.jsx';
+import { ICONE_DA_STRONIX, ehAStronix, nomeDaMarca, telaDaStronix } from './lib/marca.js';
 import { TrialBanner, PaymentDueBanner, ImpersonationBanner } from './components/layout/Banners.jsx';
 import { ViewSkeleton } from './components/ui/Skeleton.jsx';
 import { SidebarItem, SidebarGroup, SidebarSubItem, SIDEBAR_EXPANDED_ONLY } from './components/layout/Sidebar.jsx';
+import { GrupoCrm } from './components/layout/GrupoCrm.jsx';
+import { BOTAO_DO_TOPO, CADASTRAR_NO_TOPO, CascaDaGestao, colunaDoMenu, telaComVisualNovo } from './components/layout/cascaDaGestao.js';
 import { TenantBlockedScreen } from './views/auth/TenantBlockedScreen.jsx';
 import { TrialActivationScreen } from './views/auth/TrialActivationScreen.jsx';
 import { ProfessorAccessOffScreen } from './views/auth/ProfessorAccessOffScreen.jsx';
@@ -122,36 +127,49 @@ import { isPasswordResetPath, clearResetMemory } from './lib/passwordReset.js';
 import { DashboardOperacionalView } from './views/dashboard/DashboardOperacionalView.jsx';
 import { DashboardCrmView } from './views/dashboard/DashboardCrmView.jsx';
 import { DashboardGerencialView } from './views/dashboard/DashboardGerencialView.jsx';
+import { OperacionalGestao } from './views/dashboard/gestao/OperacionalGestao.jsx';
+import { CrmGestao } from './views/dashboard/gestao/CrmGestao.jsx';
+import { GerencialGestao } from './views/dashboard/gestao/GerencialGestao.jsx';
 import { KanbanView } from './views/KanbanView.jsx';
+import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
+import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
+import { ClientesGestao } from './views/clientes/ClientesGestao.jsx';
+import { LeadsGestao } from './views/leads/LeadsGestao.jsx';
+import { CompromissosGestao } from './views/leads/CompromissosGestao.jsx';
+import { ConfiguracoesGestao } from './views/configuracoes/ConfiguracoesGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
+import { TrocaDeLeads } from './views/leads/TrocaDeLeads.jsx';
 import { LeadsView } from './views/LeadsView.jsx';
 import { ClientsView } from './views/ClientsView.jsx';
 import { LeadProfileRoute } from './views/LeadProfileRoute.jsx';
 import { AddLeadModal } from './modals/AddLeadModal.jsx';
+import { NovoLeadGestao } from './modals/NovoLeadGestao.jsx';
 import { DailyGoalView } from './views/DailyGoalView.jsx';
 import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
 import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
+import { RotinasGestao } from './views/rotinas/RotinasGestao.jsx';
 import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
 import { AgendaView } from './views/agenda/AgendaView.jsx';
-import { OcupacaoView } from './views/agenda/OcupacaoView.jsx';
+import { AgendaGestao } from './views/agenda/gestao/AgendaGestao.jsx';
+import { GradeGestao } from './views/agenda/gestao/GradeGestao.jsx';
+import { OcupacaoGestao } from './views/agenda/gestao/OcupacaoGestao.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
 import { RelatoriosView } from './views/relatorios/RelatoriosView.jsx';
+import { RelatoriosGestao } from './views/relatorios/gestao/RelatoriosGestao.jsx';
 import { LojaView } from './views/loja/LojaView.jsx';
 import { LOJA_NOVO_ATE, novoDaLoja } from './lib/loja.js';
 import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { MensagensView } from './views/mensagens/MensagensView.jsx';
-import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
 import { FeedView } from './views/feed/FeedView.jsx';
 import { PesquisasView } from './views/pesquisas/PesquisasView.jsx';
-import { CONFIG_PESQUISAS_ID, PESQUISAS_NOVO_ATE, pesquisasLigadas } from './lib/pesquisasLoja.js';
+import { CONFIG_PESQUISAS_ID, pesquisasLigadas } from './lib/pesquisasLoja.js';
 import { ClubeView } from './views/clube/ClubeView.jsx';
-import { CLUBE_NOVO_ATE, CONFIG_CLUBE_ID, configDoClube } from './lib/clube/config.js';
+import { CONFIG_CLUBE_ID, configDoClube } from './lib/clube/config.js';
 import { CONFIG_CADASTRO_ID, configDoCadastro } from './lib/cadastroObrigatorio.js';
-import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
@@ -288,7 +306,7 @@ function AppInner() {
   // `sub` é a seção das Configurações ou a aba da ficha, já com o padrão da
   // tela quando o endereço não traz segmento. Ela NÃO entra na screenKey: o
   // AppErrorBoundary e a rolagem não podem remontar a cada troca de seção.
-  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba, modeloContratoId } = screenState(shown, location.state, appUser);
+  const { fichaOpen, profileLeadId, activeTab, resolvedTab, superTab, sub, modelId, profId, pessoaId, pessoaAba, trilhaId, trilhaAba, modeloContratoId, semSub } = screenState(shown, location.state, appUser);
   // As três abas da Visão geral. O grupo do menu fica aberto enquanto uma
   // delas está ativa; fora delas, vale o toggle do usuário.
   const isDashTab = resolvedTab === 'dashOperacional' || resolvedTab === 'dashCrm' || resolvedTab === 'dashGerencial';
@@ -347,7 +365,10 @@ function AppInner() {
   // onde ele abriu não o reabre.
   const [drawerKey, setDrawerKey] = useState(null);
   const isMobileMenuOpen = drawerKey !== null && drawerKey === location.key;
-  const closeDrawer = () => setDrawerKey(null);
+  const closeDrawer = useCallback(() => setDrawerKey(null), []);
+  // Na Gestão a gaveta prende o foco: o resto da tela fica inert com ela aberta.
+  const gavetaDoMenu = isMobileMenuOpen && ehGestao(appUser?.tenantModules);
+  const { menuRef, abrirRef: abrirMenuRef, fecharRef: fecharMenuRef } = useGavetaDoMenu(gavetaDoMenu, closeDrawer);
   // Accordion "Leads" no menu lateral (Todos os leads / Aulas / Visitas).
   const [leadsMenuOpen, setLeadsMenuOpen] = useState(false);
   // Accordion "Visão geral" (Operacional / Gerencial) — split do dashboard.
@@ -391,7 +412,7 @@ function AppInner() {
   }, [loginSlug]);
   const urlTenant = loginBrand(loginSlug, resolvedBrand);
 
-  // Título da aba: "<Tela> · <Academia> · STRONILEAD". Na ficha, só "Ficha",
+  // Título da aba: "<Tela> · <Academia> · STRONILEAD" (na STRONIX, "<Tela> · STRONIX ACADEMIA"). Na ficha, só "Ficha",
   // nunca o nome da pessoa, porque o título fica no histórico do navegador.
   // Antes do login continua "<Academia> · STRONILEAD". Com sessão, quem vende
   // tem na frente o número de tarefas urgentes da Meta, "(2)", que o
@@ -400,9 +421,19 @@ function AppInner() {
   const titleScreen = appUser && !appUser.superAdminOnly && !tenantBlock && !professorAccessOff(appUser) ? (fichaOpen ? 'ficha' : resolvedTab) : null;
   const titleTenant = appUser ? (appUser.superAdminOnly ? '' : tenantDisplayName) : (urlTenant?.displayName || '');
   const titleUrgent = titleScreen ? metaUrgent : 0;
+  // Na academia da STRONIX, a aba leva o nome e o símbolo dela no lugar dos do Stronilead.
+  const daStronix = sessionTenant ? ehAStronix(sessionTenant) : !appUser && telaDaStronix(loginSlug);
+  const titleMarca = nomeDaMarca({ stronix: daStronix, modulos: appUser?.tenantModules });
   useEffect(() => {
-    document.title = documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent });
-  }, [titleScreen, titleTenant, titleUrgent]);
+    document.title = documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent, marca: titleMarca });
+  }, [titleScreen, titleTenant, titleUrgent, titleMarca]);
+  useEffect(() => {
+    document.querySelector('link[rel="icon"]')?.setAttribute('href', daStronix ? ICONE_DA_STRONIX : '/favicon.svg');
+  }, [daStronix]);
+  // Os avisos rápidos moram fora desta árvore: é daqui que eles sabem qual visual usar.
+  const { vestirGestao } = useToast();
+  const avisosDaGestao = appUser ? ehGestao(appUser.tenantModules) : daStronix;
+  useEffect(() => { vestirGestao(avisosDaGestao); }, [vestirGestao, avisosDaGestao]);
 
   const [leads, setLeads] = useState([]);
   const [interactions, setInteractions] = useState([]);
@@ -1623,13 +1654,11 @@ useEffect(() => {
   // Itens do menu de trabalho que a sessão vê, pela mesma pergunta da decisão
   // de rota (src/lib/sidebarNav.js). O professor fica com Meta diária e
   // Clientes. O menu do computador e o do celular são o mesmo <aside>.
+  // Na Gestão, o perfil da academia e o plano são páginas das Configurações.
+  const contaHref = (qual) => (ehGestao(appUser?.tenantModules) ? menuHref('settings', { sub: qual }) : menuHref(qual));
   const nav = sidebarNav(appUser);
   // Os submenus do Financeiro, com o número do que pede alguém em cada um.
   const itensDoFinanceiro = useMenuFinanceiro({ db, appUser, abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub, contratos, parcelas: avisosNovos.parcelas, notaFiscal: financeiro.notaFiscal, hoje: avisosNovos.hoje, listenersActive });
-  // As Pesquisas só entram no menu depois de ligadas na Loja.
-  const pesquisasNoMenu = nav.pesquisas && pesquisas.ligada;
-  // O Clube também: desligado, só se chega nele pela Loja.
-  const clubeNoMenu = nav.clube && clube.ligada;
   // Funil em que o cadastro rápido nasce: o do endereço quando a tela de lista
   // traz um, e senão o último funil usado. O "Novo lead" do cabeçalho e o da
   // busca global aparecem em qualquer tela, e fora das telas de lista o
@@ -1834,10 +1863,17 @@ useEffect(() => {
   if (isAuthChecking || leaving) {
     return (
       <ScreenErrorBoundary key="carregando">
+        {daStronix ? (
+          <div role="status" className="gestao grid min-h-screen place-items-center bg-background p-4">
+            <LogoStronix className="h-10 animate-pulse" />
+            <span className="sr-only">Carregando…</span>
+          </div>
+        ) : (
         <div className="min-h-screen bg-paper-50 dark:bg-neutral-950 flex flex-col items-center justify-center p-4">
           <Activity className="w-12 h-12 text-brand-600 mb-4 animate-pulse" />
           <p className="text-gray-400 dark:text-neutral-500 text-sm font-bold uppercase tracking-widest">Carregando Sessão...</p>
         </div>
+        )}
       </ScreenErrorBoundary>
     );
   }
@@ -1884,20 +1920,43 @@ useEffect(() => {
     );
   }
 
+  // O menu e o topo da STRONIX Gestão têm o visual novo (Johnny, 27/12/2026); o
+  // Stronilead fica como está. O conteúdo é o mesmo nos dois.
+  const gestao = ehGestao(appUser?.tenantModules);
+  const telaNova = gestao && telaComVisualNovo(fichaOpen ? 'ficha' : activeTab);
+  const Configuracoes = gestao ? ConfiguracoesGestao : SettingsView;
+  const Rotinas = gestao ? RotinasGestao : RotinasView;
+  const NovoLead = gestao ? NovoLeadGestao : AddLeadModal;
+  const tituloDoMenu = gestao
+    ? 'px-3 pt-5 pb-1.5 text-[13px] text-muted-foreground'
+    : `px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`;
+  const listaDoMenu = gestao ? 'flex flex-col gap-0.5' : 'space-y-1';
+
   return (
     <GeneralConfigContext.Provider value={generalConfigValue}>
     <LeadProfileContext.Provider value={leadProfileValue}>
+    <CascaDaGestao.Provider value={gestao}>
     {/* Endereço que não vale para esta sessão: a tela de destino já está
         desenhada abaixo, e isto só troca o endereço (replace) e mostra o
         aviso. A key nova a cada endereço dá uma troca por endereço barrado. */}
     {decision.kind === 'redirect' && <RouteRedirect key={location.key} to={decision.to} notice={decision.notice} />}
     <div className="flex h-[100dvh] bg-page text-gray-900 dark:text-white selection:bg-brand-600 selection:text-white overflow-hidden" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, sans-serif' }}>
-      {isMobileMenuOpen && <div className="fixed inset-0 bg-black/60 z-40 md:hidden backdrop-blur-sm transition-opacity" onClick={closeDrawer} />}
+      {isMobileMenuOpen && (
+        <div className={gestao ? 'lg:hidden' : 'md:hidden'}>
+          <div className="fixed inset-0 bg-black/60 z-40 backdrop-blur-sm transition-opacity" onClick={closeDrawer} />
+        </div>
+      )}
 
       {/* Desktop: trilho recolhido (só ícones) que expande por cima do
           conteúdo no hover ou foco de teclado. Mobile: drawer como antes. */}
-      <aside className={`group/sidebar fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-ink-900 border-r border-border flex flex-col overflow-hidden transition-[transform,width,box-shadow] duration-300 ease-in-out transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 md:w-18 md:hover:w-64 md:has-[:focus-visible]:w-64 md:hover:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)] md:has-[:focus-visible]:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)]`}>
+      <aside ref={menuRef} className={gestao ? colunaDoMenu(isMobileMenuOpen) : `group/sidebar fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-ink-900 border-r border-border flex flex-col overflow-hidden transition-[transform,width,box-shadow] duration-300 ease-in-out transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 md:w-18 md:hover:w-64 md:has-[:focus-visible]:w-64 md:hover:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)] md:has-[:focus-visible]:shadow-[0_12px_40px_-12px_rgba(14,26,64,.35)]`}>
         {/* Marca */}
+        {gestao ? (
+          <div className="flex h-16 shrink-0 items-center justify-between pr-3 pl-6">
+            {daStronix ? <LogoStronix /> : <span className="text-[16px] font-semibold tracking-tight">{NOME_DO_PRODUTO[PRODUTOS.GESTAO]}</span>}
+            <button ref={fecharMenuRef} type="button" aria-label="Fechar o menu" className={`${BOTAO_DO_TOPO} lg:hidden`} onClick={closeDrawer}><X className="size-5" strokeWidth={1.7} /></button>
+          </div>
+        ) : (
         <div className="h-16 px-5 flex items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/[0.06] shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl grid place-items-center bg-brand-50 dark:bg-white/[0.06] ring-1 ring-brand-100 dark:ring-white/[0.08] shrink-0">
@@ -1909,16 +1968,17 @@ useEffect(() => {
           </div>
           <button className="md:hidden text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white p-1 shrink-0" onClick={closeDrawer}><X className="w-5 h-5" /></button>
         </div>
+        )}
 
         {/* Navegação. Cada tela é um link de verdade: Ctrl+clique, botão do
             meio e "Abrir em nova aba" funcionam. onNavigate fecha o menu do
             celular quando o clique troca de tela nesta aba. Os acordeões
             (Visão geral, Financeiro, Agenda, Leads, Organizações) e o Suporte continuam botão. */}
-        <nav className="flex-1 px-3 pt-5 pb-4 overflow-y-auto overflow-x-hidden custom-scrollbar">
+        <nav className={`flex-1 px-3 pb-4 overflow-y-auto overflow-x-hidden custom-scrollbar ${gestao ? 'pt-1' : 'pt-5'}`}>
           {!appUser.superAdminOnly && (
             <>
-              <div className={`px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Workspace</div>
-              <div className="space-y-1">
+              {!gestao && <div className={`px-2.5 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Workspace</div>}
+              <div className={listaDoMenu}>
                 {nav.inicio && <SidebarItem icon={<House className="w-[18px] h-[18px]" />} label="Início" href={menuHref('inicio')} onNavigate={closeDrawer} active={activeTab === 'inicio'} />}
                 {nav.overview && (
                   <SidebarGroup
@@ -1933,7 +1993,11 @@ useEffect(() => {
                     <SidebarSubItem label="Gerencial" href={menuHref('dashGerencial')} onNavigate={closeDrawer} active={resolvedTab === 'dashGerencial'} />
                   </SidebarGroup>
                 )}
-                {nav.kanban && <SidebarItem icon={<Kanban className="w-[18px] h-[18px]" />} label="Pipeline" href={menuHref('kanban')} onNavigate={closeDrawer} active={activeTab === 'kanban'} />}
+                {/* Na Gestão, o Pipeline, os Leads, as Automações (as mensagens
+                    automáticas), o Clube, o Feed e as Pesquisas moram no
+                    grupo CRM (Johnny, 28/12/2026). */}
+                {gestao && <GrupoCrm nav={nav} ligados={{ clube: clube.ligada, pesquisas: pesquisas.ligada }} tela={activeTab} menuHref={menuHref} onNavigate={closeDrawer} />}
+                {!gestao && nav.kanban && <SidebarItem icon={<Kanban className="w-[18px] h-[18px]" />} label="Pipeline" href={menuHref('kanban')} onNavigate={closeDrawer} active={activeTab === 'kanban'} />}
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
                 {/* O Financeiro é um grupo com um submenu por assunto (Johnny,
                     25/12/2026). A lista e os números são do useMenuFinanceiro. */}
@@ -1976,7 +2040,7 @@ useEffect(() => {
                   </SidebarGroup>
                 )}
                 {nav.meuPerfil && <SidebarItem icon={<IdCard className="w-[18px] h-[18px]" />} label="Minha carreira" href={soDaAula(appUser) ? menuHref('professorPerfil', { profId: appUser.professorId }) : menuHref('consultorPerfil', { profId: appUser.id })} onNavigate={closeDrawer} active={activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />}
-                {nav.leads && (
+                {!gestao && nav.leads && (
                   <SidebarGroup
                     icon={<Users className="w-[18px] h-[18px]" />}
                     label="Leads"
@@ -1998,90 +2062,12 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed || pesquisasNoMenu || clubeNoMenu))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja))) && (
             <>
-              <div className={`px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`}>Administração</div>
-              <div className="space-y-1">
+              <div className={tituloDoMenu}>Administração</div>
+              <div className={listaDoMenu}>
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
-                )}
-                {/* As Pesquisas dos alunos (Johnny, 22/12/2026), logo abaixo da
-                    Carreira: com a permissão pesquisas.montar e só depois de
-                    ligadas na Loja. */}
-                {pesquisasNoMenu && (
-                  <SidebarItem
-                    icon={<ClipboardList className="w-[18px] h-[18px]" />}
-                    label="Pesquisas"
-                    href={menuHref('pesquisas')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'pesquisas'}
-                    novo={isNewFeatureOn(PESQUISAS_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={PESQUISAS_NOVO_ATE}
-                        tone="alert"
-                        title="Pesquisas dos alunos"
-                        description="A nota que os alunos deram para a academia e para cada professor, e o que eles escreveram."
-                      />
-                    ) : null}
-                  />
-                )}
-                {/* O Clube de recompensas (Johnny, 23/12/2026): quem entrega
-                    os prêmios ou cuida deles, e só depois de ligado na Loja. */}
-                {clubeNoMenu && (
-                  <SidebarItem
-                    icon={<Gift className="w-[18px] h-[18px]" />}
-                    label="Clube"
-                    href={menuHref('clube')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'clube'}
-                    novo={isNewFeatureOn(CLUBE_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={CLUBE_NOVO_ATE}
-                        tone="alert"
-                        title="Clube de recompensas"
-                        description="Os alunos juntam pontos por indicar e treinar e trocam por prêmios no app. Aqui você entrega os prêmios e vê os Pix das indicações."
-                      />
-                    ) : null}
-                  />
-                )}
-                {/* Mensagens automáticas aos alunos (proposta aprovada pelo
-                    Johnny em 16/12/2026), com o Stronix 2.0 e a permissão
-                    mensagens.montar. */}
-                {nav.mensagens && (
-                  <SidebarItem
-                    icon={<Send className="w-[18px] h-[18px]" />}
-                    label="Mensagens"
-                    href={menuHref('mensagens')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'mensagens'}
-                    novo={isNewFeatureOn(MENSAGENS_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={MENSAGENS_NOVO_ATE}
-                        tone="alert"
-                        title="Mensagens automáticas"
-                        description="Cobrança, vencimento do contrato, aniversário e outras, saindo sozinhas pelo app, WhatsApp e e-mail. Comece por modelos prontos."
-                      />
-                    ) : null}
-                  />
-                )}
-                {/* Feed da academia no app do aluno (Johnny, 18/12/2026), com o
-                    Stronix 2.0 e a permissão feed.postar. */}
-                {nav.feed && (
-                  <SidebarItem
-                    icon={<Newspaper className="w-[18px] h-[18px]" />}
-                    label="Feed"
-                    href={menuHref('feed')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'feed'}
-                    novo={isNewFeatureOn(FEED_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={FEED_NOVO_ATE}
-                        tone="alert"
-                        title="Feed do app do aluno"
-                        description="Poste avisos, fotos e vídeos para os alunos verem no app. Eles curtem e comentam, e você cuida dos comentários aqui."
-                      />
-                    ) : null}
-                  />
                 )}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
@@ -2140,11 +2126,12 @@ useEffect(() => {
         </nav>
       </aside>
 
-      {/* Reserva a largura do trilho recolhido no layout (a sidebar é fixed
-          e expande por cima do conteúdo sem empurrá-lo). */}
-      <div aria-hidden="true" className="hidden md:block w-18 shrink-0" />
+      {/* Reserva a largura do menu: na Gestão, a coluna inteira; no Stronilead, a
+          do trilho recolhido (a sidebar é fixed e expande por cima do conteúdo
+          sem empurrá-lo). */}
+      <div aria-hidden="true" className={gestao ? 'hidden w-[232px] shrink-0 lg:block' : 'hidden md:block w-18 shrink-0'} />
 
-      <main className="flex-1 flex flex-col min-w-0 relative">
+      <main inert={gavetaDoMenu} className="flex-1 flex flex-col min-w-0 relative">
         {(impersonation || appUser.impersonating) && (
           <ImpersonationBanner
             viewing={impersonation?.viewing || { id: appUser.impersonatedTenant, name: appUser.impersonatedTenant }}
@@ -2153,16 +2140,25 @@ useEffect(() => {
         {/* z-[35]: na frente das barras fixas do conteúdo (z-30), senão a
             busca, o sino e o menu da conta abrem atrás delas; atrás do fundo
             do menu do celular (z-40). O camadaDoCabecalho.test.js cobra. */}
-        <header className="h-16 border-b border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 backdrop-blur-md flex items-center justify-between px-4 md:px-8 z-[35] shrink-0">
-          <div className="flex items-center min-w-0">
-            <button className="md:hidden mr-4 text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white dark:text-white p-1" onClick={() => setDrawerKey(location.key)}><Menu className="w-6 h-6" /></button>
+        <header className="z-[35] shrink-0">
+          <div className={gestao
+            ? `gestao flex h-16 items-center gap-2 bg-background px-5 md:px-10 ${telaNova ? '' : 'border-b'}`
+            : 'h-16 border-b border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 backdrop-blur-md flex items-center justify-between px-4 md:px-8'}>
+          <div className={`flex items-center min-w-0 ${telaNova ? 'lg:hidden' : ''}`}>
+            {gestao ? (
+              <button ref={abrirMenuRef} type="button" aria-label="Abrir o menu" className={`${BOTAO_DO_TOPO} mr-1 -ml-2 lg:hidden`} onClick={() => setDrawerKey(location.key)}><Menu className="size-5" strokeWidth={1.7} /></button>
+            ) : (
+              <button className="md:hidden mr-4 text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white dark:text-white p-1" onClick={() => setDrawerKey(location.key)}><Menu className="w-6 h-6" /></button>
+            )}
             {/* O cabeçalho fica fora do AppErrorBoundary: cada peça dele tem
                 proteção própria e, se quebrar, some sem levar o app junto.
                 O título leva a chave da tela, então trocar de tela troca o
                 título inteiro em vez de mexer no texto, e um título que
-                quebrou volta na tela seguinte. */}
+                quebrou volta na tela seguinte. A tela no visual novo traz o
+                próprio título, então o topo não o repete. */}
             <SilentErrorBoundary key={screenKey(shown)}>
-            <h2 className="font-display text-xl font-bold text-gray-900 dark:text-white capitalize truncate tracking-tight">
+            {!telaNova && (
+            <h2 className={gestao ? 'mr-4 truncate text-[17px] font-semibold tracking-tight' : 'font-display text-xl font-bold text-gray-900 dark:text-white capitalize truncate tracking-tight'}>
               {resolvedTab === 'dashOperacional' && 'Operacional'}
               {resolvedTab === 'dashCrm' && 'CRM'}
               {resolvedTab === 'dashGerencial' && 'Gerencial'}
@@ -2174,7 +2170,7 @@ useEffect(() => {
               {activeTab === 'agenda' && 'Agenda'}
               {activeTab === 'ocupacao' && 'Ocupação'}
               {activeTab === 'rotinas' && 'Rotinas'}
-              {activeTab === 'mensagens' && 'Mensagens'}
+              {activeTab === 'mensagens' && 'Automações'}
               {activeTab === 'feed' && 'Feed'}
               {activeTab === 'pesquisas' && 'Pesquisas'}
               {activeTab === 'clube' && 'Clube de recompensas'}
@@ -2192,6 +2188,7 @@ useEffect(() => {
               {activeTab === 'superadmin' && (({ overview: 'Visão Geral', clients: 'Clientes', finance: 'Financeiro', plans: 'Planos' }[superTab] || 'Organizações') + ' · Super-admin')}
               {activeTab === 'ficha' && 'Ficha'}
             </h2>
+            )}
             </SilentErrorBoundary>
           </div>
           {/* Quem não cria lead (o professor) fica sem o "Cadastrar novo lead"
@@ -2205,13 +2202,14 @@ useEffect(() => {
               />
             </SilentErrorBoundary>
           )}
-          <div className="flex items-center gap-2 md:gap-3">
+          <div className={gestao ? 'flex shrink-0 items-center gap-1' : 'flex items-center gap-2 md:gap-3'}>
             {!appUser.superAdminOnly && can(appUser, ACTIONS.LEAD_CRIAR) && (
-              <div className="hidden sm:flex items-center gap-3 mr-1">
+              <div className={`hidden sm:flex items-center mr-1 ${gestao ? 'flex-row-reverse gap-1' : 'gap-3'}`}>
                 <button
                   onClick={() => setIsAddLeadModalOpen(true)}
-                  className="text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap"
+                  className={gestao ? CADASTRAR_NO_TOPO : 'text-[13px] font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300 transition whitespace-nowrap'}
                 >
+                  {gestao && <Plus aria-hidden="true" className="size-4" />}
                   Cadastrar lead
                 </button>
                 {/* Copia o link universal de indicação (módulo indicacao_universal). */}
@@ -2225,20 +2223,23 @@ useEffect(() => {
             {!appUser.superAdminOnly && (
               <button
                 onClick={() => setTutorialsOpen(true)}
-                className="hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700"
+                className={gestao ? `${BOTAO_DO_TOPO} max-sm:hidden` : 'hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700'}
                 title="Central de ajuda"
                 aria-label="Central de ajuda"
               >
-                <GraduationCap className="w-5 h-5" />
+                {gestao ? <CircleHelp className="size-5" strokeWidth={1.7} /> : <GraduationCap className="w-5 h-5" />}
               </button>
             )}
-            <button
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              className="hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700"
-              title="Alternar Tema"
-            >
-              {isDarkMode ? <Sun className="w-5 h-5 text-yellow-400" /> : <Moon className="w-5 h-5 text-brand-600" />}
-            </button>
+            {/* Na Gestão o tema mora no menu da conta. */}
+            {!gestao && (
+              <button
+                onClick={() => setIsDarkMode(!isDarkMode)}
+                className="hidden sm:block p-2 rounded-xl text-gray-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-all active:scale-95 border border-transparent hover:border-gray-200 dark:hover:border-neutral-700"
+                title="Alternar Tema"
+              >
+                {isDarkMode ? <Sun className="w-5 h-5 text-yellow-400" /> : <Moon className="w-5 h-5 text-brand-600" />}
+              </button>
+            )}
             {!appUser.superAdminOnly && (
               <SilentErrorBoundary>
                 <NotificationBell
@@ -2260,14 +2261,15 @@ useEffect(() => {
               <PersonaMenu
                 appUser={appUser}
                 isAdmin={!appUser.superAdminOnly && isGestor(appUser)}
-                profileHref={menuHref('profile')}
-                billingHref={menuHref('billing')}
+                profileHref={contaHref('profile')}
+                billingHref={contaHref('billing')}
                 onLogout={handleLogout}
                 onHelp={!appUser.superAdminOnly ? () => setTutorialsOpen(true) : null}
                 onToggleTheme={() => setIsDarkMode(!isDarkMode)}
                 isDarkMode={isDarkMode}
               />
             </SilentErrorBoundary>
+          </div>
           </div>
         </header>
 
@@ -2280,11 +2282,18 @@ useEffect(() => {
             dueAtMs={billingDue.dueAtMs}
             overdue={billingDue.overdue}
             invoiceUrl={billingDue.invoiceUrl}
-            billingHref={menuHref('billing')}
+            billingHref={contaHref('billing')}
           />
         )}
 
-        {loadError && (
+        {loadError && gestao && (
+          <div className="gestao flex shrink-0 items-center justify-center gap-2 bg-muted px-4 py-1.5 text-[14px]">
+            <AlertTriangle className="size-4 shrink-0 text-grave-texto" aria-hidden="true" />
+            <span>Falha ao carregar alguns dados.</span>
+            <button type="button" onClick={() => window.location.reload()} className="h-8 rounded-full px-3 font-semibold text-marca-texto outline-none hover:bg-foreground/[.06] focus-visible:anel-foco pointer-coarse:h-11">Recarregar</button>
+          </div>
+        )}
+        {loadError && !gestao && (
           <div className="shrink-0 px-4 md:px-8 py-2 flex items-center justify-center gap-3 text-[12.5px] font-medium border-b bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/20">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>Falha ao carregar alguns dados.</span>
@@ -2292,7 +2301,7 @@ useEffect(() => {
           </div>
         )}
 
-        <div ref={contentScrollRef} onScroll={onContentScroll} className="flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-8 relative custom-scrollbar">
+        <div ref={contentScrollRef} onScroll={onContentScroll} className={`flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-8 relative custom-scrollbar ${telaNova ? 'gestao bg-background' : ''}`}>
           {/* Envolve só o conteúdo, não o shell: view que quebra não leva
               junto a barra lateral nem o cabeçalho. A key é a tela mostrada:
               trocar de tela limpa a tela de erro, sem precisar do "Tentar de novo". */}
@@ -2327,7 +2336,9 @@ useEffect(() => {
             </div>
           ) : (
             <div className="max-w-[1400px] 2xl:max-w-[1600px] mx-auto w-full h-full transition-all duration-300">
-              {/* Operacional: a mesma tela para todos os perfis, por mês de
+              {/* Os três painéis têm as mesmas contas (useOperacional, usePainelCrm e
+                  useGerencial) e dois desenhos: o da Gestão é o visual novo.
+                  Operacional: a mesma tela para todos os perfis, por mês de
                   competência. Base ao vivo = metaLeads (ativos, clientes a vencer e
                   contato de hoje). As interações vão sem filtro: as regras já deixam
                   qualquer membro ler. */}
@@ -2346,20 +2357,29 @@ useEffect(() => {
                   key={sessionTenant}
                 />
               )}
-              {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado}
+              {resolvedTab === 'dashOperacional' && gestao && <OperacionalGestao appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado}
+                key={sessionTenant} />}
+              {resolvedTab === 'dashOperacional' && !gestao && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {/* CRM: o funil de leads por mês, a mesma tela para todos. A mesma
                   base ao vivo do Operacional (metaLeads e as interações do mês),
                   mais funis e etapas para o filtro de funil e a passagem. */}
-              {resolvedTab === 'dashCrm' && <DashboardCrmView usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} funnels={funnels} statuses={statuses}
+              {resolvedTab === 'dashCrm' && gestao && <CrmGestao usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} funnels={funnels} statuses={statuses}
+                key={sessionTenant} />}
+              {resolvedTab === 'dashCrm' && !gestao && <DashboardCrmView usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} funnels={funnels} statuses={statuses}
                 key={sessionTenant} />}
               {/* Gerencial: o dinheiro vendido no mês, a carteira e o risco. Os contratos
                   já chegam pelo useGeneralConfig, então a tela só busca os leads das
                   vendas do mês, para a origem. */}
-              {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
+              {resolvedTab === 'dashGerencial' && gestao && <GerencialGestao usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
-              {activeTab === 'kanban' && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
-              {activeTab === 'clientes' && <ClientsView appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} />}
+              {resolvedTab === 'dashGerencial' && !gestao && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
+                key={sessionTenant} />}
+              {/* As mesmas regras (useKanbanBoard), dois desenhos: o da Gestão é o visual novo. */}
+              {activeTab === 'kanban' && gestao && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'kanban' && !gestao && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'clientes' && gestao && <ClientesGestao appUser={appUser} usersList={usersList} db={db} />}
+              {activeTab === 'clientes' && !gestao && <ClientsView appUser={appUser} usersList={usersList} db={db} />}
               {/* Financeiro (spec 2026-12-01): a aba vem do endereço (sub), e
                   trocar de aba leva a query (o Consultor continua escolhido).
                   A key pela academia remonta a tela e as leituras no "Acessar
@@ -2372,11 +2392,15 @@ useEffect(() => {
                 key={sessionTenant} />}
               {activeTab === 'feed' && <FeedView db={db} appUser={appUser} tenantName={tenantDisplayName} modalities={modalities} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('feed', id)}
                 key={sessionTenant} />}
-              {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+              {activeTab === 'gradeHorarios' && gestao && <GradeGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'agenda' && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'gradeHorarios' && !gestao && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'ocupacao' && <OcupacaoView db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'agenda' && gestao && <AgendaGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'agenda' && !gestao && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'ocupacao' && <OcupacaoGestao db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria
@@ -2391,19 +2415,22 @@ useEffect(() => {
                   dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive, pronto: !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading }}
                 />
               )}
-              {activeTab === 'leads' && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
+              {activeTab === 'leads' && gestao && <LeadsGestao troca={<TrocaDeLeads tela={activeTab} menuHref={menuHref} />} appUser={appUser} interactions={interactions} sources={sources} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'leads' && !gestao && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
               {/* Aulas e Visitas são SOMENTE CONSULTA: não gravam desfecho, então
                   não precisam mais de interactions/statuses (que serviam ao antigo
                   atalho de presença, hoje exclusividade da Meta Diária). */}
-              {activeTab === 'aulas' && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="aula_experimental" />}
-              {activeTab === 'visitas' && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="visita" />}
+              {(activeTab === 'aulas' || activeTab === 'visitas') && gestao && <CompromissosGestao key={activeTab} troca={<TrocaDeLeads tela={activeTab} menuHref={menuHref} />} appUser={appUser} usersList={usersList} db={db} appointmentType={activeTab === 'aulas' ? 'aula_experimental' : 'visita'} />}
+              {activeTab === 'aulas' && !gestao && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="aula_experimental" />}
+              {activeTab === 'visitas' && !gestao && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="visita" />}
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
-              {activeTab === 'relatorios' && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
+              {activeTab === 'relatorios' && ehGestao(appUser?.tenantModules) && <RelatoriosGestao db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} />}
+              {activeTab === 'relatorios' && !ehGestao(appUser?.tenantModules) && <RelatoriosView db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} onSection={(id, query) => goToSub('relatorios', id, undefined, query)} />}
               {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} db={db} appUser={appUser} />}
-              {activeTab === 'settings' && podeConfigurar(appUser) && <SettingsView section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} contratosEstado={contratosEstado} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
+              {activeTab === 'settings' && podeConfigurar(appUser) && <Configuracoes semSub={semSub} section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} contratosEstado={contratosEstado} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
-                <RotinasView
+                <Rotinas
                   db={db}
                   appUser={appUser}
                   usersList={usersList}
@@ -2502,7 +2529,7 @@ useEffect(() => {
           recém-criado, porque ela lê o documento pelo id. */}
       {isAddLeadModalOpen && can(appUser, ACTIONS.LEAD_CRIAR) && (
         <ModalErrorBoundary onClose={() => setIsAddLeadModalOpen(false)}>
-          <AddLeadModal
+          <NovoLead
             dores={dores}
             onClose={() => setIsAddLeadModalOpen(false)}
             appUser={appUser}
@@ -2550,6 +2577,7 @@ useEffect(() => {
         />
       </ModalErrorBoundary>
     </div>
+    </CascaDaGestao.Provider>
     </LeadProfileContext.Provider>
     </GeneralConfigContext.Provider>
   );

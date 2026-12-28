@@ -91,9 +91,9 @@ describe('fila com Pular', () => {
 
 describe('numerosDaFaixa', () => {
   const base = { totais: { centavos: 489205, qtd: 412 }, vencidas: [t1, t2, av], periodo: [t1], pagosHoje: [{ recebimento: { valorCentavos: 27390 } }], filtrado: false, rotuloPeriodo: 'Esta semana' };
-  it('sem filtro, A receber vem da soma do servidor', () => {
+  it('sem filtro, A receber vem da soma do servidor, sem o vencido, que tem número próprio', () => {
     const [receber, vencido, hoje] = numerosDaFaixa(base);
-    expect(receber).toMatchObject({ key: 'receber', label: 'A receber', valor: 'R$ 4.892,05', sub: '412 parcelas' });
+    expect(receber).toMatchObject({ key: 'receber', label: 'A receber', valor: 'R$ 4.428,27', sub: '409 parcelas no prazo', tom: 'aberto' });
     expect(vencido).toMatchObject({ label: 'Vencido', valor: 'R$ 463,78', sub: '3 clientes', tom: 'ruim' });
     expect(hoje).toMatchObject({ label: 'Entrou hoje', valor: 'R$ 273,90', sub: '1 recebimento', tom: 'bom' });
   });
@@ -103,7 +103,8 @@ describe('numerosDaFaixa', () => {
   it('carregando mostra reticências; soma que falhou mostra traço', () => {
     expect(numerosDaFaixa({ ...base, totais: null })[0].valor).toBe('…');
     expect(numerosDaFaixa({ ...base, totais: { erro: true } })[0]).toMatchObject({ valor: '—', sub: 'Não deu para somar agora' });
-    expect(numerosDaFaixa({ ...base, vencidas: null })[1].valor).toBe('…');
+    // Sem as vencidas lidas, o A receber espera: a soma do servidor as inclui.
+    expect(numerosDaFaixa({ ...base, vencidas: null }).slice(0, 2).map((n) => n.valor)).toEqual(['…', '…']);
     expect(numerosDaFaixa({ ...base, vencidas: [] })[1]).toMatchObject({ valor: 'R$ 0,00', sub: 'Nada vencido', tom: null });
   });
 });

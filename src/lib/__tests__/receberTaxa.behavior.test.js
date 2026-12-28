@@ -8,6 +8,7 @@ import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
+import { campo, confirmar, escolherBandeira, escolherForma as forma, escolherVezes, irPara } from './fixtures/passosDoReceber.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => ({})), desfazerRecebimento: vi.fn(async () => {}) }));
 vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
@@ -31,16 +32,6 @@ async function montar(financeiro = CFG) {
 }
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
 
-const campo = (rotulo) => {
-  const label = [...document.body.querySelectorAll('label')].find((l) => l.textContent.trim() === rotulo);
-  return label ? document.getElementById(label.htmlFor) : null;
-};
-const clicar = async (el) => { await act(async () => { el.click(); }); };
-const forma = async (nome) => clicar([...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === nome));
-const escolher = async (select, valor) => {
-  const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-  await act(async () => { set.call(select, valor); select.dispatchEvent(new Event('change', { bubbles: true })); });
-};
 const taxa = () => document.body.querySelector('[data-slot="taxa"]');
 
 describe('Receber: taxa da maquininha', () => {
@@ -53,16 +44,20 @@ describe('Receber: taxa da maquininha', () => {
     await montar();
     await forma('Pix ou depósito');
     expect(taxa().textContent).toBe('Taxa da maquininha: R$ 2,74 (1%)');
+    await irPara('valor');
     expect(campo('Valor recebido').value).toBe('273,90');
-    await clicar(document.body.querySelector('[data-slot="receber"]'));
+    await confirmar();
     expect(receberTitulos.mock.calls[0][0].recebimento.valorCentavos).toBe(27390);
   });
 
   it('no crédito, segue as vezes, com a vez anterior de reserva', async () => {
     await montar();
     await forma('Crédito');
+    await escolherBandeira('Visa');
+    await irPara('conferir');
     expect(taxa().textContent).toBe('Taxa da maquininha: R$ 8,76 (3,2%)');
-    await escolher(campo('Vezes'), '3');
+    await escolherVezes(3);
+    await irPara('conferir');
     expect(taxa().textContent).toBe('Taxa da maquininha: R$ 11,23 (4,1%)');
   });
 

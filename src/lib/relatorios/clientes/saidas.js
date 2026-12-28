@@ -28,16 +28,18 @@ export const SAIDAS_COLUMNS = Object.freeze([
 
 // O motivo do cancelamento é o do contrato, com o "Outro" dos painéis. Quem
 // venceu só tem motivo quando alguém marcou "Não vai renovar".
-const motivoDe = (grupo, r) => (grupo === 'cancelaram'
-  ? r.contract.cancelReason || 'Outro'
-  : (r.lead?.renewalDeclined && r.lead.renewalDeclineReason) || SEM_MOTIVO);
+// O nomeDoMotivo (só na Gestão) junta o motivo antigo com o de hoje.
+const motivoDe = (grupo, r, nome = (m) => m) => {
+  if (grupo === 'cancelaram') return nome(r.contract.cancelReason || 'Outro');
+  return r.lead?.renewalDeclined && r.lead.renewalDeclineReason ? nome(r.lead.renewalDeclineReason) : SEM_MOTIVO;
+};
 
 function saidas(ctx, names, janela, filtro) {
   const m = baseMovementPeople(ctx.contracts, janela);
   const de = (grupo) => m.steps[grupo].map(({ contract: c }) => {
     const quando = saiuEm(c);
     const r = linhaDoCliente(c, { ctx, names, ate: quando || janela.end });
-    return { ...r, grupo, quando, motivo: motivoDe(grupo, r), como: COMO[grupo], mensal: hasValue(c) ? monthlyTicket(c) : 0 };
+    return { ...r, grupo, quando, motivo: motivoDe(grupo, r, ctx.nomeDoMotivo), como: COMO[grupo], mensal: hasValue(c) ? monthlyTicket(c) : 0 };
   }).filter(filtro);
   const rows = [...de('cancelaram'), ...de('venceram')];
   return {

@@ -81,18 +81,22 @@ export const enrollmentsOf = (leads, { start, end, inScope }) => unique(leads).f
   inWindow(firstEnrolledAtOf(l), start, end) && !isImportCreatedLead(l) && !isImportedEnrollment(l) && inScope(l));
 
 // O motivo da perda de um lead, como o card de perdas agrupa: o texto gravado,
-// sem os espaços das pontas, ou "Sem motivo".
-export const lossReasonOf = (l) => String(l?.lossReason || '').trim() || 'Sem motivo';
+// sem os espaços das pontas, ou "Sem motivo". A Gestão passa o nomeDoMotivo
+// (motivoTexto, em motivos.js), que junta o motivo antigo com o de hoje.
+export const lossReasonOf = (l, nomeDoMotivo) => {
+  const gravado = String(l?.lossReason || '').trim();
+  return gravado ? (nomeDoMotivo ? nomeDoMotivo(gravado) : gravado) : 'Sem motivo';
+};
 
 // Perdas: quem está em Perda hoje e não é cliente, com lostAt em [start, end),
 // por motivo (lossReasonOf). A lista vai junto, para a etapa da perda sair dos
 // mesmos leads (lossStagesOf).
-export function lossesOf(leads, { start, end, inScope }) {
+export function lossesOf(leads, { start, end, inScope, nomeDoMotivo }) {
   const list = unique(leads).filter((l) =>
     deriveLeadBucket(l) === 'perda' && inWindow(lostAtOf(l), start, end) && inScope(l));
   return {
     total: list.length,
-    reasons: rankCounts(countBy(list, lossReasonOf)),
+    reasons: rankCounts(countBy(list, (l) => lossReasonOf(l, nomeDoMotivo))),
     leads: list
   };
 }

@@ -1,0 +1,118 @@
+/* O contrato para assinar, o cartão do plano e o comprovante: a mesma família das páginas
+   de indicação (universalReferral.css), no claro ou no escuro do celular de quem abre. O
+   botão leva a cor da academia (coresClaras, em src/lib/accentColor.js). A folha do
+   contrato e a do comprovante são papel: brancas nos dois. */
+.ur-claro {
+  --carvao: #FFFFFF; --grafite: #F5F5F7; --fio: #E1E1E6; --nevoa: #6A6A70; --papel: #1D1D1F; --tinta: #FFFFFF;
+  --ph: #75757B; --campo-linha: #8E8E93; --redondo: #F1F1F4; --off: #E9E9EE; --off-ink: #6A6A70;
+  --erro: #C4231A; --erro-linha: #C4231A; --alerta: #FDECEA; --alerta-ink: #931A13;
+  --acc-t: var(--ur-link); --bot: var(--ur-bot); --bot-ink: var(--ur-bot-ink); --verde: #1D7A38;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  .ur-claro {
+    --carvao: #000000; --grafite: #1C1C1E; --fio: #3A3A3C; --nevoa: #A1A1A8; --papel: #F5F5F7; --tinta: #1D1D1F;
+    --ph: #8E8E93; --campo-linha: #68686D; --redondo: #2C2C2E; --off: #2C2C2E; --off-ink: #A1A1A8;
+    --erro: #FF9F97; --erro-linha: #FF8A82; --alerta: #3A1513; --alerta-ink: #FFD9D5;
+    --acc-t: var(--ur-link-e); --bot: var(--ur-bot-e); --bot-ink: var(--ur-bot-ink-e); --verde: #30D158;
+    color-scheme: dark;
+  }
+}
+:where(.ur-claro) :is(h2, dl, dd, ul):where(:not(.ur-contrato *)) { margin: 0; padding: 0; }
+.ur-claro :is(h1, h2) { text-wrap: balance; }
+.ur-claro .ur-tela, .ur-claro .ur-tela > .ur-corpo { flex: 1; }
+.ur-claro .ur-topo { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.ur-claro .ur-topo img { height: 30px; }
+.ur-claro .ur-logo-escuro { display: none; }
+@media (prefers-color-scheme: dark) {
+  .ur-claro .ur-logo-escuro { display: block; }
+  .ur-claro .ur-logo-claro { display: none; }
+}
+.ur-larga { max-width: 768px; }
+/* No computador a página não estica até o fim da tela. */
+@media (min-width: 700px) and (min-height: 760px) { .ur-claro .ur-page:not(.ur-larga) .ur-tela { flex: none; } }
+
+/* o objeto de cada página (a folha do contrato, o cartão), com a situação por cima */
+.ur-objeto { position: relative; width: fit-content; margin: 26px auto 30px; }
+.ur-objeto .ur-selo { position: absolute; right: -16px; bottom: -14px; }
+.ur-selo { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #1D7A38; color: #fff; box-shadow: 0 0 0 4px var(--carvao); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.ur-selo.grave { background: #C4231A; }
+.ur-selo svg { width: 26px; height: 26px; stroke-width: 3; }
+.ur-folha { width: 112px; height: 146px; padding: 18px 15px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .07), 0 14px 30px -10px rgba(0, 0, 0, .28); transform: rotate(-4deg); display: flex; flex-direction: column; gap: 7px; }
+.ur-folha i { height: 4px; border-radius: 2px; background: #DCDCE1; }
+.ur-folha i:first-child { width: 56%; margin: 0 auto 4px; background: #B9B9C0; }
+.ur-folha i:nth-child(6) { width: 62%; }
+.ur-folha svg { margin-top: auto; width: 100%; height: 34px; color: var(--ur-bot); }
+.ur-plastico { width: min(232px, 100vw - 96px); aspect-ratio: 1.586; padding: 16px 18px; border-radius: 15px; background: linear-gradient(135deg, #48484F, #1C1C1E); color: #fff; box-shadow: 0 18px 34px -14px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .1); display: flex; flex-direction: column; justify-content: space-between; }
+.ur-plastico b { font-weight: 600; font-size: 17px; }
+.ur-plastico span { font-size: 16px; letter-spacing: .03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ur-chipe { width: 34px; height: 25px; border-radius: 6px; background: linear-gradient(135deg, #E9D9A6, #B99B52); }
+.ur-plastico.vazio { background: linear-gradient(135deg, #5A5A61, #3A3A3F); }
+
+/* o que se lê em linhas, agrupado como nos Ajustes */
+.ur-linhas { margin-top: 18px; border-radius: 16px; background: var(--grafite); }
+.ur-linhas > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 13px 17px; }
+.ur-linhas > div + div { border-top: 1px solid var(--fio); }
+.ur-linhas dt { color: var(--nevoa); }
+.ur-linhas dd { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.ur-valor { margin-top: 16px; }
+.ur-valor p { color: var(--nevoa); }
+.ur-valor b { display: block; font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.ur-valor b span { font-size: 17px; font-weight: 500; letter-spacing: -.011em; color: var(--nevoa); }
+.ur-marcar { display: flex; align-items: flex-start; gap: 13px; padding: 13px 17px; line-height: 1.4; cursor: pointer; }
+.ur-marcar + .ur-marcar { border-top: 1px solid var(--fio); }
+.ur-marcar input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--bot); cursor: pointer; }
+.ur-regras { margin-top: 6px; }
+.ur-regras summary { display: inline-flex; align-items: center; min-height: 44px; list-style: none; color: var(--acc-t); font-weight: 500; cursor: pointer; }
+.ur-regras summary::-webkit-details-marker { display: none; }
+.ur-regras ul { padding: 0 0 8px 20px; color: var(--nevoa); font-size: 15px; display: grid; gap: 6px; }
+.ur-escolhas { margin-top: 18px; display: grid; gap: 10px; }
+.ur-escolha { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 14px 17px; border: 0; border-radius: 18px; background: var(--grafite); text-align: left; cursor: pointer; }
+.ur-escolha > svg { flex: none; }
+.ur-escolha > span { flex: 1; min-width: 0; font-size: 15px; line-height: 1.35; color: var(--nevoa); }
+.ur-escolha b { display: block; font-size: 17px; font-weight: 600; color: var(--papel); }
+.ur-root .ur-escolha.cheia { background: var(--bot); color: var(--bot-ink); }
+.ur-escolha.cheia :is(b, span) { color: inherit; }
+.ur-meio { text-align: center; }
+.ur-meio .ur-sub { margin-inline: auto; }
+.ur-aviso { flex: 1; display: grid; align-content: center; padding-bottom: 18vh; }
+
+/* a conferência, com a pergunta inteira por cima de cada campo */
+.ur-conferir label { display: block; margin-top: 18px; font-weight: 500; }
+.ur-conferir .ur-grupo { margin-top: 8px; }
+.ur-conferir + .ur-alert { margin-bottom: 0; }
+
+/* o contrato: a folha, o quadro de assinar e o registro */
+.ur-contrato { margin-top: 20px; }
+/* A margem do texto vem daqui: o reset do .ur-root tira a do documento. */
+.ur-contrato :is(p, ul, ol) { margin-top: 12px; }
+.ur-contrato > div { box-shadow: 0 0 0 1px rgba(0, 0, 0, .07), 0 14px 34px -18px rgba(0, 0, 0, .3); }
+.ur-secao { margin: 34px auto 0; width: 100%; max-width: 560px; }
+.ur-secao h2 { font-size: 24px; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; }
+.ur-quadro { position: relative; margin-top: 12px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px #8E8E93; }
+.ur-quadro canvas { display: block; width: 100%; height: 180px; touch-action: none; user-select: none; }
+.ur-quadro p { position: absolute; inset: 0 0 24px; display: grid; place-items: center; color: #6A6A70; pointer-events: none; }
+.ur-quadro i { position: absolute; left: 24px; right: 24px; bottom: 36px; border-bottom: 1px solid #C7C7CC; pointer-events: none; }
+.ur-registro { padding: 22px; border-radius: 20px; background: #fff; color: #1D1D1F; box-shadow: 0 0 0 1px rgba(0, 0, 0, .07), 0 14px 34px -18px rgba(0, 0, 0, .3); --nevoa: #6A6A70; --fio: #E1E1E6; --grafite: transparent; }
+.ur-registro > img { display: block; height: 92px; max-width: 100%; margin: 14px auto 0; object-fit: contain; }
+.ur-registro .ur-linhas > div { padding-inline: 0; }
+.ur-registro .ur-hint { font-size: 13px; }
+
+.ur-claro .ur-acao .ur-alert { margin: 0 0 12px; }
+.ur-solto { margin-top: 22px; }
+.ur-curto { max-width: 280px; margin: 20px auto 0; }
+.ur-limpar { display: flex; margin: 2px -8px 0 auto; font-size: 15px; }
+.ur-root .ur-limpar { color: var(--acc-t); }
+.ur-limpar:disabled { opacity: 0; pointer-events: none; }
+.ur-pe { padding: 26px 0 calc(28px + env(safe-area-inset-bottom)); color: var(--nevoa); font-size: 13px; text-align: center; }
+
+@media print {
+  .ur-root.ur-claro { min-height: 0; background: #fff; color: #1D1D1F; }
+  .ur-claro .ur-page { display: block; min-height: 0; max-width: none; padding: 0; overflow: visible; background: #fff; }
+  .ur-claro .ur-nao-imprime { display: none; }
+  .ur-claro .ur-corpo { display: block; animation: none; }
+  .ur-contrato { margin: 0; }
+  .ur-contrato > div { box-shadow: none; max-width: none; padding: 0; }
+  .ur-secao { max-width: none; }
+  .ur-registro { break-inside: avoid; box-shadow: inset 0 0 0 1px #C7C7CC; }
+}

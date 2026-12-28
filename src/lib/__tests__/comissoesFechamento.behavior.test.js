@@ -131,7 +131,7 @@ describe('o mês fechado', () => {
     await montar('/acad/configuracoes/comissoes?aba=mes&mes=2026-11');
     expect(document.body.textContent).toContain('Fechado em 01/12/2026 por Johnny');
     // O mês fechado que teve prêmio mostra a coluna do prêmio.
-    expect(linhas()[0]).toEqual(['Ana Souza', '1', 'R$ 99,99', 'R$ 300,00', 'R$ 400,00', '−R$ 60,00', 'R$ 739,99', 'Extrato em PDF']);
+    expect(linhas()[0]).toEqual(['Ana Souza', '1', 'R$ 99,99', 'R$ 300,00', 'R$ 400,00', '−R$ 60,00', 'R$ 739,99', '']);
     expect(botao('Fechar novembro')).toBeUndefined();
   });
 

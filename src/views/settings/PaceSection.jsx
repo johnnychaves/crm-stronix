@@ -1,24 +1,17 @@
 import { useState } from 'react';
 import { AlertCircle, CalendarDays, Minus, Plus, RefreshCw, UserX, X, Zap } from 'lucide-react';
-import { doc, setDoc, updateDoc, deleteField, serverTimestamp } from 'firebase/firestore';
-import { appId, CONFIG_PATH, CONFIG_GENERAL_ID, USERS_PATH } from '../../lib/firebase.js';
-import { normalizeRenewalCheckpoints } from '../../lib/leadStatus.js';
-import { normalizeRenewalGraceDays, DEFAULT_RENEWAL_GRACE_DAYS } from '../../lib/renewalGoal.js';
 import { cn } from '../../lib/utils.js';
-import { ACTIONS, can, isGestor, isSeller } from '../../lib/acesso.js';
-import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
-import { useToast } from '../../contexts/ToastContext.jsx';
+import { ACTIONS, can, isGestor } from '../../lib/acesso.js';
+import { useRitmo } from '../../hooks/useRitmo.js';
 import { SettingsPanel, SettingsSectionHeader } from '../../components/ui/SettingsCard.jsx';
 import { DialogField, FIELD_INPUT, FormDialog, PanelNote, SettingsBtn } from './settingsBits.jsx';
 import { DG_WEEKDAY_NAMES } from '../DailyGoalView.jsx';
-import { FaltososPanel } from './FaltososPanel.jsx';
-import { RiscoPanel } from './RiscoPanel.jsx';
 
 // Metas & ritmo: as regras que decidem o que aparece na Meta Diária e quando
 // um lead vira urgente. Três blocos de configuração da academia (dias, SLA e
-// marcos de renovação) mais o piso individual de prospecção. Com o módulo
-// Professor e faltosos, entra no fim o bloco Faltosos (FaltososPanel), que
-// grava outro documento, o stronix_config/faltosos.
+// marcos de renovação) mais o piso individual de prospecção. É a tela do
+// Stronilead; a Gestão divide o mesmo em Ritmo do atendimento e Renovação
+// (views/configuracoes/paginas), com as regras do useRitmo.
 
 // Cor de cada marco na régua do contrato: azul → violeta → âmbar, e rosa
 // reservado ao vencimento (o marco 0, que não é configurável).
@@ -78,116 +71,33 @@ function CycleRuler({ checkpoints }) {
 }
 
 function PaceSection({ db, usersList, metaWeekdays, appUser }) {
-  const toast = useToast();
-  const { slaOverdueDays, renewalCheckpoints = [90, 60, 30], renewalGraceDays } = useGeneralConfig();
+  const {
+    slaOverdueDays, sellers, activeDays, checkpoints, graceDays,
+    toggleWeekday, saveSla, saveUserTarget, persistGraceDays, addCheckpoint, removeCheckpoint,
+  } = useRitmo({ db, usersList, metaWeekdays });
   const [checkpointOpen, setCheckpointOpen] = useState(false);
   const [checkpointInput, setCheckpointInput] = useState('');
   const [savingCheckpoints, setSavingCheckpoints] = useState(false);
-  // A meta de prospecção é de quem vende: gestor e consultor. O professor não
-  // prospecta e fica fora da lista.
-  const sellers = (usersList || []).filter(isSeller);
 
-  // A ref é montada na hora de gravar, não no render: render não deve tocar
-  // no SDK do Firestore.
-  const saveConfig = (data) => setDoc(
-    doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_GENERAL_ID),
-    { ...data, updatedAt: serverTimestamp() },
-    { merge: true }
-  );
-
-  // 0=dom..6=sáb. Dia desligado = folga: não cobra meta nem quebra a sequência.
-  const toggleWeekday = async (dow) => {
-    const set = new Set(Array.isArray(metaWeekdays) ? metaWeekdays : [1, 2, 3, 4, 5]);
-    if (set.has(dow)) {
-      // Zerar todos os dias faria a Meta Diária nunca disparar e travaria o
-      // ritmo do mês inteiro.
-      if (set.size === 1) { toast.warning('Mantenha ao menos um dia ativo na meta.'); return; }
-      set.delete(dow);
-    } else set.add(dow);
-    try {
-      await saveConfig({ metaWeekdays: Array.from(set).sort((a, b) => a - b) });
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar os dias da meta.');
-    }
-  };
-
-  const saveSla = async (n) => {
-    if (!Number.isFinite(n) || n < 1 || n > 30) return;
-    try {
-      await saveConfig({ slaOverdueDays: n });
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar o alerta de lead crítico.');
-    }
-  };
-
-  // Alvo INDIVIDUAL de prospecção (doc do consultor): vazio ou 0 = desabilitado.
   // O campo não é controlado: se a gravação falha, ele volta ao valor gravado,
   // para não parecer salvo. O valor que chega do banco remonta o campo (key).
-  const saveUserTarget = async (u, input) => {
-    const raw = input.value.trim();
-    const cur = u.dailyVolumeTarget ?? null;
-    const parsed = raw === '' ? 0 : Math.floor(Number(raw));
-    if (raw !== '' && !Number.isFinite(parsed)) return;
-    const next = parsed > 0 ? Math.min(500, parsed) : null;
-    if (next === cur) return;
-    try {
-      await updateDoc(
-        doc(db, 'artifacts', appId, 'public', 'data', USERS_PATH, u.id),
-        { dailyVolumeTarget: next === null ? deleteField() : next }
-      );
-      toast.success(`Prospecção de ${u.name}: ${next === null ? 'desabilitada' : `${next} ações/dia`}.`);
-    } catch (err) {
-      console.error(err);
-      input.value = cur ?? '';
-      toast.error('Não foi possível salvar o alvo individual.');
-    }
+  const saveTarget = async (u, input) => {
+    if (await saveUserTarget(u, input.value) === false) input.value = u.dailyVolumeTarget ?? '';
   };
 
-  const persistGraceDays = async (n) => {
-    try {
-      await saveConfig({ renewalGraceDays: normalizeRenewalGraceDays(n) });
-      toast.success(`Vencidos ficam ${n} dias na Meta Diária.`);
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar o período de vencidos.');
-    }
-  };
-
-  const persistCheckpoints = async (next) => {
+  const gravando = (fn) => async (...args) => {
     setSavingCheckpoints(true);
-    try {
-      await saveConfig({ renewalCheckpoints: normalizeRenewalCheckpoints(next) });
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar os marcos de renovação.');
-    }
+    const r = await fn(...args);
     setSavingCheckpoints(false);
+    return r;
   };
-
-  const addCheckpoint = async () => {
-    const n = Math.floor(Number(checkpointInput));
-    if (!Number.isFinite(n) || n < 1 || n > 365) { toast.warning('Informe um número de dias entre 1 e 365.'); return; }
-    if ((renewalCheckpoints || []).includes(n)) {
-      toast.warning(`O marco de ${n} dias já existe.`);
-      setCheckpointInput('');
-      return;
-    }
-    await persistCheckpoints([...(renewalCheckpoints || []), n]);
+  const tirarMarco = gravando(removeCheckpoint);
+  const novoMarco = async () => {
+    const r = await gravando(addCheckpoint)(checkpointInput);
+    if (r === 'invalido') return;
     setCheckpointInput('');
-    setCheckpointOpen(false);
+    if (r !== 'repetido') setCheckpointOpen(false);
   };
-
-  const removeCheckpoint = async (n) => {
-    const next = (renewalCheckpoints || []).filter(x => x !== n);
-    if (next.length === 0) { toast.warning('Mantenha ao menos um marco de renovação.'); return; }
-    await persistCheckpoints(next);
-  };
-
-  const activeDays = Array.isArray(metaWeekdays) ? metaWeekdays : [];
-  const checkpoints = normalizeRenewalCheckpoints(renewalCheckpoints || []);
-  const graceDays = renewalGraceDays == null ? DEFAULT_RENEWAL_GRACE_DAYS : normalizeRenewalGraceDays(renewalGraceDays);
 
   return (
     <div className="flex flex-col gap-5">
@@ -196,8 +106,7 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
         hint="As regras que decidem o que aparece na Meta Diária e quando um lead vira urgente."
       />
 
-      {/* As regras do dia a dia são do cfg.diaadia; o bloco Faltosos e o de
-          Risco seguem o faltosos.importar (perfis de acesso, PR 4b). */}
+      {/* As regras do dia a dia são do cfg.diaadia. */}
       {can(appUser, ACTIONS.CFG_DIAADIA) && (<>
       <div className="grid gap-3.5 lg:grid-cols-2 items-start">
         <SettingsPanel
@@ -291,7 +200,7 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
                 defaultValue={u.dailyVolumeTarget ?? ''}
                 placeholder="off"
                 aria-label={`Meta de prospecção de ${u.name}`}
-                onBlur={(e) => saveUserTarget(u, e.currentTarget)}
+                onBlur={(e) => saveTarget(u, e.currentTarget)}
                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                 className="w-[88px] h-9 px-3 rounded-[10px] text-[12.5px] num text-center bg-muted/60 border border-border outline-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20"
               />
@@ -323,7 +232,7 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
                 <span className="num">{n} {n === 1 ? 'dia' : 'dias'}</span>
                 <button
                   type="button"
-                  onClick={() => removeCheckpoint(n)}
+                  onClick={() => tirarMarco(n)}
                   title={`Remover o marco de ${n} dias`}
                   aria-label={`Remover o marco de ${n} dias`}
                   className="size-5 grid place-items-center rounded-md text-muted-foreground transition hover:text-rose-600 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:anel-foco"
@@ -373,12 +282,6 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
       </SettingsPanel>
       </>)}
 
-      {/* Bloco Faltosos: só aparece para o gestor, com o módulo Professor e
-          faltosos ligado e com a configuração dele já lida (FaltososPanel). */}
-      <FaltososPanel db={db} appUser={appUser} />
-      {/* Bloco Risco de abandono: o mesmo público do Faltosos, só no modo catraca (RiscoPanel). */}
-      <RiscoPanel db={db} appUser={appUser} />
-
       <FormDialog
         open={checkpointOpen}
         onOpenChange={(v) => { setCheckpointOpen(v); if (!v) setCheckpointInput(''); }}
@@ -386,7 +289,7 @@ function PaceSection({ db, usersList, metaWeekdays, appUser }) {
         description="Quantos dias antes do vencimento o cliente deve entrar na tarefa de Renovação."
         submitLabel="Adicionar marco"
         submitting={savingCheckpoints}
-        onSubmit={addCheckpoint}
+        onSubmit={novoMarco}
       >
         <DialogField label="Dias antes do vencimento" hint="Entre 1 e 365.">
           <input

@@ -7,8 +7,8 @@
 // conversão em verde, no mesmo formato do card de professores ao lado.
 import { Users } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
-import { fmtNum } from '../../lib/format.js';
-import { fmtDuration, plural } from '../../lib/crm/format.js';
+import { mobileLine, numText, OUTROS_FRASE, PESSOAS_LEITURA, pctText, rowLabel, valuesOf } from '../../lib/crm/faixas.js';
+import { fmtDuration } from '../../lib/crm/format.js';
 import { dashInitials } from './dashTokens.js';
 import { CrmCard, ReadText } from './CrmParts.jsx';
 import { roleLabel } from '../../lib/acesso.js';
@@ -18,32 +18,8 @@ const GRID = 'grid grid-cols-[minmax(0,1fr)_44px_48px_52px_48px_116px_78px] item
 const HEAD = 'text-[10px] font-bold uppercase tracking-[0.05em] text-muted-foreground';
 const GREEN_TEXT = 'text-emerald-700 dark:text-emerald-300';
 const GREEN_FILL = 'bg-success dark:bg-[#0E9F6E]';
-const FOOT = 'Conversão da safra: dos leads que a pessoa captou no mês, quantos já matricularam. Nunca passa de 100%, e é diferente de matrículas, que conta o que ela fechou no mês vindo de qualquer safra.';
-const OTHERS_SUB = 'fora da equipe ou sem responsável';
-
-const pctText = (v) => (v == null ? '—' : `${v}%`);
-const numText = (v) => (v == null ? '—' : fmtNum(v));
-const leadsText = (v) => (v == null ? '—' : plural(v, 'lead', 'leads'));
 // Verde para o número que existe; o traço de sem dado fica neutro.
 const greenIf = (v) => (v == null ? 'text-muted-foreground' : GREEN_TEXT);
-
-const valuesOf = (m) => ({
-  leads: m?.leads ?? null,
-  appts: m?.appts?.total ?? null,
-  attend: m?.appts?.rate ?? null,
-  enroll: m?.enroll ?? null,
-  conv: m?.cohort?.conv ?? null,
-  fc: m?.firstContact?.median ?? null
-});
-
-// O aria-label do botão da linha troca todo o conteúdo visual pro leitor de
-// tela, então precisa levar os números junto: só o nome deixaria a pessoa
-// cega pra tabela sem saber o que está filtrando.
-const count = (v, one, many) => (v == null ? `sem dado de ${many}` : plural(v, one, many));
-const rowLabel = (name, v) => `${name}: ${count(v.leads, 'lead', 'leads')}, ${count(v.appts, 'agendamento', 'agendamentos')}, comparecimento ${v.attend == null ? 'sem dado' : `${v.attend}%`}, ${count(v.enroll, 'matrícula', 'matrículas')}, conversão da safra ${v.conv == null ? 'sem dado' : `${v.conv}%`}, primeiro contato ${v.fc == null ? 'sem dado' : fmtDuration(v.fc)}. Filtrar a tela por essa pessoa.`;
-
-const mobileLine = (v) =>
-  `${leadsText(v.leads)} · ${numText(v.appts)} agend. · compar. ${pctText(v.attend)} · ${numText(v.enroll)} matr. · 1º contato ${fmtDuration(v.fc)}`;
 
 function Avatar({ name, others = false }) {
   return (
@@ -154,7 +130,7 @@ export function PeopleConversionTable({ rows, others, person, personName, onPick
             })}
             {showOthers && (
               <div className={cn(GRID, 'h-[52px] border-t', RULE)}>
-                <Who name="Outros" sub={OTHERS_SUB} others />
+                <Who name="Outros" sub={OUTROS_FRASE} others />
                 <Cells v={o} />
               </div>
             )}
@@ -199,7 +175,7 @@ export function PeopleConversionTable({ rows, others, person, personName, onPick
             </div>
           )}
         </div>
-        <ReadText>{FOOT}</ReadText>
+        <ReadText>{PESSOAS_LEITURA}</ReadText>
       </div>
     </CrmCard>
   );

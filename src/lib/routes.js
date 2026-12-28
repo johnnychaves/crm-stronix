@@ -17,6 +17,7 @@ import { TENANT_SLUG_READ_RE, isReservedTenantSlug, idDaAcademia, enderecoDaAcad
 import { ACTIONS, atendeLeads, can, canOpenScreen, isGestor, isMetaParticipant, podeConfigurar, soDaAula } from './acesso.js';
 import { MODULES, hasModule } from './modules.js';
 import { lojaDaGestao, temLoja } from './loja.js';
+import { NOME_DA_STRONIX } from './marca.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -41,7 +42,6 @@ export const SETTINGS_SECTIONS = Object.freeze({
   team: 'equipe',
   carreira: 'carreira',
   transfer: 'transferencia',
-  'referral-owners': 'indicacoes',
   import: 'importacao',
   pace: 'ritmo',
   sched: 'agenda',
@@ -79,6 +79,11 @@ export const SETTINGS_SECTIONS = Object.freeze({
   loss: 'perdas',
   dores: 'dores',
   profile: 'perfil-da-academia',
+  // Páginas da organização nova da Gestão (Johnny, 27/12/2026). O Stronilead
+  // não as tem, e lá o endereço cai na seção padrão (settingsSection).
+  logo: 'logo-e-cor',
+  renovacao: 'renovacao',
+  faltas: 'faltas-e-risco',
   billing: 'plano-e-faturas',
 });
 // A aba CRM saiu no desenho A2 (16/10/2026): o compositor e o contexto moram na
@@ -142,6 +147,10 @@ export const CONSULTOR_TABS = Object.freeze({
 // Clientes (Sem vir e Bloqueados só na Gestão). O id é também o segmento, e a lista ao lado
 // (src/lib/relatoriosRail.js) usa os mesmos ids.
 export const RELATORIOS_SUBS = Object.freeze({
+  // Os grupos são telas só na STRONIX Gestão; no Stronilead abrem a Entrada.
+  leads: 'leads',
+  clientes: 'clientes',
+  financeiro: 'financeiro',
   entrada: 'entrada',
   conversao: 'conversao',
   'visitas-e-aulas': 'visitas-e-aulas',
@@ -249,7 +258,7 @@ export const SCREENS = Object.freeze({
   rotinas: tela(['rotinas'], 'Rotinas', { perm: ACTIONS.ROTINAS_MONTAR, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
   // As mensagens automáticas aos alunos, só com o Stronix 2.0 e só de quem
   // tem mensagens.montar (o gestor, ou o perfil que ganhou a permissão).
-  mensagens: tela(['mensagens'], 'Mensagens', { modulo: MODULES.FALTOSOS, perm: ACTIONS.MENSAGENS_MONTAR, subs: MENSAGENS_SUBS, subPadrao: 'automacoes' }),
+  mensagens: tela(['mensagens'], 'Automações', { modulo: MODULES.FALTOSOS, perm: ACTIONS.MENSAGENS_MONTAR, subs: MENSAGENS_SUBS, subPadrao: 'automacoes' }),
   // O Feed da academia no app do aluno, só com o Stronix 2.0 e só de quem tem
   // feed.postar (o gestor, ou o perfil que ganhou a permissão).
   feed: tela(['feed'], 'Feed', { modulo: MODULES.FALTOSOS, perm: ACTIONS.FEED_POSTAR, subs: FEED_SUBS, subPadrao: 'postagens' }),
@@ -286,7 +295,7 @@ export const SCREENS = Object.freeze({
   leads: tela(['leads'], 'Leads', { perm: ACTIONS.TELA_LEADS }),
   aulas: tela(['leads', 'aulas'], 'Aulas', { perm: ACTIONS.TELA_LEADS }),
   visitas: tela(['leads', 'visitas'], 'Visitas', { perm: ACTIONS.TELA_LEADS }),
-  relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'entrada' }),
+  relatorios: tela(['relatorios'], 'Relatórios', { perm: ACTIONS.TELA_RELATORIOS, subs: RELATORIOS_SUBS, subPadrao: 'leads' }),
   settings: tela(['configuracoes'], 'Configurações', { cfg: true, subs: SETTINGS_SECTIONS, subPadrao: 'team' }),
   // No Stronilead, para toda a equipe; na Gestão, para quem configura a nota
   // fiscal (temLoja, lido no canAccess).
@@ -736,6 +745,11 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
     const destino = hrefFor(tenantId, 'pesquisas', { sub: 'todas' });
     if (destino) return redirectTo(destino);
   }
+  // Na Gestão, o perfil da academia e o plano são páginas das Configurações.
+  if ((route.screen === 'profile' || route.screen === 'billing') && hasModule(appUser?.tenantModules, MODULES.FALTOSOS)) {
+    const destino = hrefFor(tenantId, 'settings', { sub: route.screen });
+    if (destino) return redirectTo(destino);
+  }
   // Clientes bloqueados saiu do menu (Johnny, 25/12/2026): o endereço de antes
   // leva ao relatório, com a trava dos Relatórios.
   if (route.screen === 'clientesBloqueados') {
@@ -909,11 +923,13 @@ export function screenKey(route) {
 // `urgent` é a contagem de tarefas urgentes da Meta (metaFoco.urgentCount): só
 // um número, entre parênteses, na frente. Zero ou valor que não seja número
 // positivo deixa o título como estava.
-export function documentTitle({ screen, tenantName, urgent } = {}) {
+// `marca` é o nome no fim (nomeDaMarca). Na STRONIX ele já é o nome da academia, que não
+// aparece duas vezes.
+export function documentTitle({ screen, tenantName, urgent, marca = 'STRONILEAD' } = {}) {
   const parts = [];
   if (own(SCREENS, screen)) parts.push(SCREENS[screen].title);
-  if (tenantName) parts.push(tenantName);
-  parts.push('STRONILEAD');
+  if (tenantName && marca !== NOME_DA_STRONIX) parts.push(tenantName);
+  parts.push(marca);
   const base = parts.join(' · ');
   const n = typeof urgent === 'number' && Number.isFinite(urgent) ? Math.floor(urgent) : 0;
   return n > 0 ? `(${n > 99 ? '99+' : n}) ${base}` : base;

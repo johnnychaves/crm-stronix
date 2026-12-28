@@ -141,6 +141,7 @@ describe('nps-info', () => {
       found: true,
       academia: 'Academia Teste',
       logoUrl: 'https://x/logo.png',
+      cor: null,
       professor: { nome: 'Bruno', photoUrl: 'https://x/b.jpg', modalidades: ['Funcional'] },
       pesquisa: { perguntas: [{ id: 'p1', texto: 'Recomendaria?' }, { id: 'p2', texto: 'As aulas ajudam?' }] },
     });

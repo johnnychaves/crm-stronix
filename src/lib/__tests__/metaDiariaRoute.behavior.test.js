@@ -8,12 +8,21 @@ import { MemoryRouter } from 'react-router';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const montagens = vi.hoisted(() => ({ n: 0 }));
-vi.mock('../../components/dailygoal/professor/ProfessorMetaScreen.jsx', () => ({
-  ProfessorMetaScreen: (p) => {
+vi.mock('../../views/meta/MetaDoProfessorGestao.jsx', () => ({
+  MetaDoProfessorGestao: (p) => {
     useState(() => { montagens.n += 1; });
     return h('div', { 'data-testid': 'prof', 'data-gestor': String(p.gestorVendo), 'data-nome': p.nomeVisto }, h('header', null, p.seletor));
   },
 }));
+// Na Gestão o seletor é a Escolha das listas (menu do Radix); aqui vira um select.
+vi.mock('../../views/lista/filtros.jsx', () => ({
+  Escolha: ({ valor, onValor, itens }) => h('select', { value: valor, onChange: (e) => onValor(e.target.value) },
+    itens.map((i) => h('option', { key: i.id, value: i.id }, [i.name, i.nota].filter(Boolean).join(', ')))),
+}));
+vi.mock('../../views/meta/MetaGestao.jsx', async () => {
+  const { DailyGoalView } = await import('../../views/DailyGoalView.jsx');
+  return { MetaGestao: (p) => h('div', { 'data-gestao': '' }, h(DailyGoalView, p)) };
+});
 // O seletor vai para dentro da DailyGoalView (faixa do topo), e não antes dela.
 // O botão "filtro" troca a categoria pelo endereço, como o "Foco em" da Meta.
 vi.mock('../../views/DailyGoalView.jsx', async () => {
@@ -91,9 +100,9 @@ describe('MetaDiariaRoute', () => {
     expect(q('consultor')).not.toBeNull();
     expect(document.querySelector('select')).toBeNull();
   });
-  it('gestor sem ?prof: a DailyGoalView e o seletor em Minha meta', async () => {
+  it('gestor sem ?prof: a Meta da Gestão e o seletor em Minha meta', async () => {
     await montar(gestor);
-    expect(q('consultor')).not.toBeNull();
+    expect(q('consultor').closest('[data-gestao]')).not.toBeNull();
     expect(document.querySelector('select').value).toBe('');
     expect(q('consultor').querySelector('select')).not.toBeNull();
   });
@@ -107,10 +116,11 @@ describe('MetaDiariaRoute', () => {
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(q('consultor').dataset.vendo).toBe('c1');
+    expect(q('consultor').closest('[data-gestao]')).toBeNull();
   });
-  it('gestor com o módulo: consultores e professores em grupos', async () => {
+  it('gestor com o módulo: consultores e professores na mesma lista', async () => {
     await montar(gestor, '?consultor=c1');
-    expect([...document.querySelectorAll('select optgroup')].map((g) => g.label)).toEqual(['Consultores', 'Professores']);
+    expect([...document.querySelectorAll('select option')].map((o) => o.textContent)).toEqual(['Minha meta', 'Ana Souza, Consultor', 'Gilson, Professor', 'Heloísa Dias, Professor']);
     expect(document.querySelector('select').value).toBe('c:c1');
     expect(q('consultor').dataset.vendo).toBe('c1');
   });

@@ -190,7 +190,7 @@ export const WIKI_ARTICLES = [
         'Renovação: clientes que entraram na janela dos marcos configurados.',
         'Vencidos: cliente cujo contrato venceu e que segue na lista todo dia, enquanto o prazo configurado durar.',
       ] },
-      { t: 'p', text: 'Quem usa o Stronizap ligado ao Stronilead vê também "Respondeu, aguardando você": o lead escreveu no WhatsApp da academia e ninguém respondeu ainda. Ele aparece na fila depois dos atrasados, com o tempo de espera e o começo da mensagem, e sai sozinho quando alguém responde a conversa no Stronizap ou depois de 3 dias sem resposta. Não conta na meta do dia. Depois de 30 minutos de espera entre 8h e 21h, um aviso laranja aparece no topo. Sem o Stronizap, a lista é a de sempre.' },
+      { t: 'p', text: 'Quem usa o Stronizap vê também "Respondeu, aguardando você": o lead escreveu no WhatsApp da academia e ninguém respondeu ainda. Ele aparece na fila depois dos atrasados, com o tempo de espera e o começo da mensagem, e sai sozinho quando alguém responde a conversa no Stronizap ou depois de 3 dias sem resposta. Não conta na meta do dia. Depois de 30 minutos de espera entre 8h e 21h, um aviso laranja aparece no topo. Sem o Stronizap, a lista é a de sempre.' },
 
       { t: 'h', text: 'Concluindo uma tarefa' },
       { t: 'demo', name: 'meta', caption: 'Concluída, a tarefa sai da lista.' },
@@ -355,7 +355,7 @@ export const WIKI_ARTICLES = [
 
       { t: 'h', text: 'Quando o prazo acaba' },
       { t: 'p', text: 'Passado o prazo, o cliente sai da Meta Diária. Daí para frente a conversa é outra: não é mais renovar um contrato recente, é reativar um ex-aluno, trabalho de campanha e lista.' },
-      { t: 'tip', text: 'O prazo fica em Configurações, Metas & ritmo, no painel Funil de vencidos. O padrão é 15 dias e vai de 0 a 90. Com 0, o cliente é cobrado só no dia em que o contrato vence.' },
+      { t: 'tip', text: 'O prazo fica em Configurações: na STRONIX Gestão, em Renovação; no Stronilead, em Metas & ritmo, no painel Funil de vencidos. O padrão é 15 dias e vai de 0 a 90. Com 0, o cliente é cobrado só no dia em que o contrato vence.' },
       { t: 'warn', text: 'Os marcos de renovação valem só até o vencimento. Se você quer falar com o cliente antes de ele vencer, mexa lá, não aqui.' },
     ],
   },
@@ -367,7 +367,7 @@ export const WIKI_ARTICLES = [
     title: 'Indicações de ponta a ponta',
     summary: 'Registrar quem indicou, acompanhar o convite e saber quantos viraram alunos.',
     blocks: [
-      { t: 'p', text: 'Indicação é o canal mais barato que uma academia tem. O Stronilead liga cada indicado ao aluno que o trouxe, para você saber quem são seus melhores divulgadores e o que aconteceu com cada convite.' },
+      { t: 'p', text: 'Indicação é o canal mais barato que uma academia tem. O sistema liga cada indicado ao aluno que o trouxe, para você saber quem são seus melhores divulgadores e o que aconteceu com cada convite.' },
 
       { t: 'h', text: '1. Registrando a indicação' },
       { t: 'demo', name: 'indicacao-origem', caption: 'Escolher a origem Indicação abre a busca do aluno que indicou.' },
@@ -397,10 +397,8 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: '4. Corrigindo e vinculando depois' },
       { t: 'steps', items: [
         'Vínculo errado: na ficha do indicado, clique no lápis ao lado de Indicado por e troque ou remova.',
-        'Lead antigo sem vínculo: use a ferramenta Indicações sem dono, em Configurações, Pessoas.',
         'Lead que já está no sistema: mova para o funil Indicações pelo Mudar fase, e ele vai pedir o indicador.',
       ] },
-      { t: 'demo', name: 'backfill', caption: 'A fila de indicações antigas sem dono.' },
       { t: 'tip', text: 'Só aluno matriculado pode ser indicador. Se um lead ainda não fechado indicou alguém, registre a origem como Indicação e faça o vínculo quando ele virar aluno.' },
     ],
   },
@@ -459,9 +457,7 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: 'Ferramentas que resolvem bagunça' },
       { t: 'steps', items: [
         'Transferir carteira (só o gestor): passa a carteira de um consultor ou professor para outra pessoa, inteira, por porcentagem ou pelo turno que o aluno costuma vir, com Desfazer por 24 horas.',
-        'Indicações sem dono: mostra os leads que vieram por indicação e ficaram sem vínculo, para você dizer quem indicou cada um.',
       ] },
-      { t: 'demo', name: 'backfill', caption: 'Cada linha tem a busca do aluno que indicou.' },
 
       { t: 'h', text: 'Mexer no catálogo depois' },
       { t: 'tip', text: 'Catálogo renomeado atualiza sozinho todas as fichas que usavam o nome antigo. Você não perde histórico ao ajustar o vocabulário com o tempo.' },

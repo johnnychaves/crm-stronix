@@ -33,7 +33,7 @@ import {
 } from './_stripePay.js';
 import { avisarAluno } from './_payAvisos.js';
 import { fimDosPlanosDaAcademia, mudarRenovacao, mudarSaida } from './_payRenovacao.js';
-import { CONTRACT_CANCEL_REASONS } from '../src/lib/contracts.js';
+import { faltaFrase, motivoServe, motivoTexto } from '../src/lib/motivos.js';
 import { TENANT_SLUG_READ_RE, enderecoDaAcademia, idDaAcademia, isReservedTenantSlug } from '../src/lib/tenantSlug.js';
 import { ACTIONS, alcanceDe } from '../src/lib/acesso.js';
 import { primeiroNome } from '../src/lib/contratoModelos/assinatura.js';
@@ -151,6 +151,7 @@ const respostaDaPagina = (l, slug, hoje) => ({
   found: true,
   academia: l.tenant.displayName || slug,
   logoUrl: l.tenant.settings?.logoUrl || null,
+  logoEscuroUrl: l.tenant.settings?.logoFundoEscuroUrl || null,
   cor: l.tenant.settings?.accentColor || null,
   ...paginaDoCartao({ contrato: l.contrato, titulos: l.titulos, cartaoDoc: l.cartao, hoje, primeiroNome: primeiroNome(l.lead?.name) }),
 });
@@ -689,8 +690,9 @@ export async function handleRecorrencia(req, res, { opts, agora = new Date() } =
       r = await mudarRenovacao({ tenantId, contratoId, renova: req.body.renova, quem: autor, agora });
     } else if (action === 'pay-rec-sair' && typeof req.body.sair === 'boolean') {
       const motivo = String(req.body.motivo || '');
+      const frase = String(req.body.frase || '').trim().slice(0, 300);
       const ate = req.body.ate == null ? undefined : String(req.body.ate);
-      if (!req.body.sair || CONTRACT_CANCEL_REASONS.includes(motivo)) r = await mudarSaida({ tenantId, tenant, contratoId, sair: req.body.sair, ate, motivo, quem: autor, agora, opts });
+      if (!req.body.sair || (motivoServe('contrato', motivo) && !faltaFrase(motivo, frase))) r = await mudarSaida({ tenantId, tenant, contratoId, sair: req.body.sair, ate, motivo: motivoTexto(motivo), frase, quem: autor, agora, opts });
     }
     if (!r) return responder(res, refusal(400, 'dados_invalidos', PAY_MSG.invalido));
     return r.problema ? responder(res, refusal(409, 'recusado', r.problema)) : res.status(200).json({ recorrencia: r.rec });

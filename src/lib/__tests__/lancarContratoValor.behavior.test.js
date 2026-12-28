@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-// O passo Valor e desconto da gaveta de lançamento (Stronix 2.0) e a oferta do
-// adicional de modalidade no cartão do plano: o desconto é uma chave (desligada, o
-// cliente paga a tabela), a máscara de reais, a conta ao vivo, o motivo só quando é
-// obrigatório, o total (plano com desconto mais adicionais) e a troca de plano.
+// O desconto e o adicional na janela Lançar contrato da STRONIX Gestão: a conta ao vivo,
+// os campos de dinheiro que nascem formatados, o motivo obrigatório e o desconto só no plano.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
+import {
+  botao, campoAdicional, campoDesconto, chave, clicar, contaDoDesconto, digitar, escolherPlano, grupo, irAte, ligado, motivo, MOTIVO, opcao, passo, resumo, status, texto, tipos, total,
+} from './fixtures/passosDoLancar.js';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 const { LancarContratoGaveta } = await import('../../modals/LancarContratoGaveta.jsx');
@@ -47,265 +48,240 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const campo = () => document.body.querySelector('[role="combobox"]');
-const opcoes = () => [...document.body.querySelectorAll('[role="option"]')];
-const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
-const botaoCom = (trecho) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.replace(/\s/g, ' ').includes(trecho)) || null;
-const clicar = async (el) => { await act(async () => { el.click(); }); };
-const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-const digitar = async (el, valor) => { await act(async () => { setValor.call(el, valor); el.dispatchEvent(new Event('input', { bubbles: true })); }); };
-const texto = (el) => el.textContent.replace(/\s/g, ' ');
-const total = () => texto(document.body.querySelector('[data-slot="lancar-total"]'));
-const statusDoRodape = () => document.body.querySelector('[data-slot="lancar-status"]').textContent;
-const cartaoDoPlano = () => document.body.querySelector('[data-slot="plano-cartao"]');
-const campoAdicional = () => document.body.querySelector('input[aria-label="Valor por mês, Musculação"]');
-const chave = () => document.body.querySelector('[role="switch"][aria-label="Dar desconto"]');
-const campoDesconto = () => document.body.querySelector('[data-slot="desconto-campo"] input');
-const grupoMotivo = () => document.body.querySelector('[role="group"][aria-label="Motivo do desconto ou do preço"]');
-const escolher = async (nome) => {
-  await clicar(campo());
-  await digitar(campo(), nome);
-  await clicar(opcoes().find((o) => o.querySelector('[title]').getAttribute('title') === nome));
-};
-const irAoValor = async (nome) => {
-  await escolher(nome);
+const desconto = () => chave('Dar desconto');
+const tipo = (nome) => clicar(opcao('Tipo de desconto', nome));
+const marcada = (el) => el.getAttribute('aria-checked') === 'true';
+const irAoValor = async (nome) => { await escolherPlano(nome); await irAte('valor'); };
+const adicionais = () => document.body.querySelector('[data-slot="adicionais"]');
+const naoContinua = async (porque) => {
+  expect(status()).toBe(porque);
+  expect(ligado(botao('Continuar'))).toBe(false);
   await clicar(botao('Continuar'));
-  await clicar(botao('Continuar'));
+  expect(passo().dataset.passo).toBe('valor');
 };
 
-describe('o passo Valor e desconto', () => {
-  it('mostra o cartão do valor do contrato com o valor por mês, e a chave começa desligada sem mais nada', async () => {
+describe('o desconto', () => {
+  it('o resumo mostra o valor e o por mês, e a chave começa desligada sem mais nada', async () => {
     await montar();
     await irAoValor('Flow');
-    const cartao = document.body.querySelector('[data-slot="valor-cartao"]');
-    expect(texto(cartao)).toContain('R$ 2.760,00');
-    expect(texto(cartao)).toContain('R$ 230,00 por mês');
-    expect(chave().getAttribute('aria-checked')).toBe('false');
-    expect(document.body.textContent).toContain('O cliente paga a tabela.');
+    expect(resumo()).toContain('R$ 2.760,00');
+    expect(resumo()).toContain('R$ 230,00 por mês');
+    expect(marcada(desconto())).toBe(false);
     expect(campoDesconto()).toBeNull();
-    expect(document.body.querySelector('[role="group"][aria-label="Tipo de desconto"]')).toBeNull();
-    expect(grupoMotivo()).toBeNull();
-    expect(botao('Configurar parcelas').disabled).toBe(false);
+    expect(tipos()).toEqual([]);
+    expect(grupo(MOTIVO)).toBeNull();
+    expect(ligado(botao('Continuar'))).toBe(true);
   });
 
-  it('ligar a chave abre %, R$ e valor final, com a máscara de reais e a conta ao vivo', async () => {
+  it('em reais o campo nasce formatado e a conta acompanha', async () => {
     await montar();
     await irAoValor('Flow');
-    await clicar(chave());
-    const tipos = [...document.body.querySelectorAll('[role="group"][aria-label="Tipo de desconto"] button')].map((b) => b.textContent.trim());
-    expect(tipos).toEqual(['%', 'R$', 'Valor final']);
-    await clicar(botao('R$'));
+    await clicar(desconto());
+    expect(tipos().map((b) => b.textContent.trim())).toEqual(['Porcentagem', 'Em reais', 'Valor final']);
+    await tipo('Em reais');
     await digitar(campoDesconto(), '27600');
     expect(campoDesconto().value).toBe('276,00');
-    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('− R$ 276,00 (10%), o plano fica em R$ 2.484,00');
-    expect(total()).toContain('R$ 2.484,00');
+    expect(texto(contaDoDesconto())).toBe('De R$ 2.760,00 por R$ 2.484,00, 10% de desconto');
+    expect(total()).toBe('R$ 2.484,00');
+    expect(resumo()).toContain('Desconto, 10%− R$ 276,00');
     // Só dígitos entram.
     await digitar(campoDesconto(), '27a6x00');
     expect(campoDesconto().value).toBe('276,00');
   });
 
-  it('a porcentagem aceita até 100, com uma casa', async () => {
+  it('a porcentagem aceita até 100, com uma casa, e tem os atalhos', async () => {
     await montar();
     await irAoValor('Flow');
-    await clicar(chave());
+    await clicar(desconto());
     await digitar(campoDesconto(), '10');
-    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('− R$ 276,00 (10%), o plano fica em R$ 2.484,00');
+    expect(texto(contaDoDesconto())).toBe('De R$ 2.760,00 por R$ 2.484,00, R$ 276,00 a menos');
     await digitar(campoDesconto(), '150');
     expect(campoDesconto().value).toBe('10'); // passou de 100: fica o valor de antes
     await digitar(campoDesconto(), '10.5');
     expect(campoDesconto().value).toBe('10,5');
-    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('− R$ 289,80 (10,5%), o plano fica em R$ 2.470,20');
+    expect(texto(contaDoDesconto())).toBe('De R$ 2.760,00 por R$ 2.470,20, R$ 289,80 a menos');
     await digitar(campoDesconto(), '12,55');
     expect(campoDesconto().value).toBe('12,5');
+    await clicar(opcao('Porcentagens mais usadas', '20%'));
+    expect(campoDesconto().value).toBe('20');
+    expect(total()).toBe('R$ 2.208,00');
   });
 
-  it('valor final acima da tabela do plano avisa e não dá desconto', async () => {
+  it('trocar o tipo mantém o desconto já dado', async () => {
     await montar();
     await irAoValor('Flow');
-    await clicar(chave());
-    await clicar(botao('Valor final'));
+    await clicar(desconto());
+    await digitar(campoDesconto(), '10');
+    await tipo('Em reais');
+    expect(campoDesconto().value).toBe('276,00');
+    await tipo('Valor final');
+    expect(campoDesconto().value).toBe('2.484,00');
+    expect(total()).toBe('R$ 2.484,00');
+  });
+
+  it('valor final acima da tabela avisa em vermelho, não dá desconto e não deixa seguir', async () => {
+    await montar();
+    await irAoValor('Flow');
+    await clicar(desconto());
+    await tipo('Valor final');
     await digitar(campoDesconto(), '300000');
     expect(campoDesconto().value).toBe('3.000,00');
-    const aviso = document.body.querySelector('[data-slot="desconto-resultado"]');
-    expect(texto(aviso)).toContain('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
-    expect(aviso.className).toContain('amber');
-    expect(total()).toContain('R$ 2.760,00');
-    expect(grupoMotivo()).toBeNull();
-    expect(statusDoRodape().replace(/\s/g, ' ')).toBe('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
-    expect(botao('Configurar parcelas').disabled).toBe(true);
+    expect(texto(contaDoDesconto())).toBe('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
+    expect(contaDoDesconto().querySelector('[data-assunto="grave"]')).not.toBeNull();
+    expect(total()).toBe('R$ 2.760,00');
+    expect(grupo(MOTIVO)).toBeNull();
+    await naoContinua('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
   });
 
   it('desligar a chave apaga o valor digitado e o motivo', async () => {
     await montar();
     await irAoValor('Flow');
-    await clicar(chave());
+    await clicar(desconto());
     await digitar(campoDesconto(), '10');
-    await clicar(botao('Fidelidade'));
-    expect(botao('Fidelidade').getAttribute('aria-pressed')).toBe('true');
-    await clicar(chave());
+    await clicar(motivo('Fidelidade'));
+    expect(motivo('Fidelidade').getAttribute('aria-pressed')).toBe('true');
+    await clicar(desconto());
     expect(campoDesconto()).toBeNull();
-    expect(grupoMotivo()).toBeNull();
-    expect(total()).toContain('R$ 2.760,00');
-    await clicar(chave());
+    expect(grupo(MOTIVO)).toBeNull();
+    expect(total()).toBe('R$ 2.760,00');
+    await clicar(desconto());
     expect(campoDesconto().value).toBe('');
-    expect(grupoMotivo()).toBeNull();
-  });
-
-  it('o motivo só existe com desconto, com a frase certa, e o Continuar espera por ele', async () => {
-    await montar();
-    await irAoValor('Flow');
-    expect(grupoMotivo()).toBeNull();
-    await clicar(chave());
     await digitar(campoDesconto(), '10');
-    expect(grupoMotivo()).not.toBeNull();
-    expect(document.body.textContent).toContain('Obrigatório por causa do desconto.');
-    expect(statusDoRodape()).toBe('Escolha o motivo do desconto.');
-    expect(botao('Configurar parcelas').disabled).toBe(true);
-    await clicar(botao('Campanha'));
-    expect(statusDoRodape()).toBe('Continue para o próximo passo.');
-    expect(botao('Configurar parcelas').disabled).toBe(false);
+    expect(motivo('Fidelidade').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('ligar a chave sem digitar nada pede o desconto', async () => {
+  it('o motivo só existe com desconto, e o Continuar espera por ele', async () => {
     await montar();
     await irAoValor('Flow');
-    await clicar(chave());
-    expect(statusDoRodape()).toBe('Informe o desconto.');
+    expect(grupo(MOTIVO)).toBeNull();
+    await clicar(desconto());
+    await naoContinua('Informe o desconto.');
+    await digitar(campoDesconto(), '10');
+    expect(passo().textContent).toContain('Por que o desconto?');
+    await naoContinua('Escolha o motivo do desconto.');
+    await clicar(motivo('Campanha'));
+    expect(status()).toBe('');
+    expect(ligado(botao('Continuar'))).toBe(true);
   });
 });
 
-describe('o adicional de modalidade no cartão do plano', () => {
+describe('o adicional de modalidade', () => {
   it('só aparece em plano que aceita adicional ativo; o inativo não é oferecido', async () => {
     await montar();
-    await escolher('Flow');
-    expect(cartaoDoPlano().querySelector('[data-slot="adicional-bloco"]')).not.toBeNull();
-    expect(botaoCom('Incluir Musculação, R$ 9,90 por mês')).not.toBeNull();
-    expect(botaoCom('Incluir Funcional')).toBeNull();
-    await clicar(botao('Trocar plano'));
-    await digitar(campo(), 'Move');
-    await clicar(opcoes()[0]);
-    expect(document.body.querySelector('[data-slot="adicional-bloco"]')).toBeNull();
+    await escolherPlano('Flow');
+    expect(chave('Incluir Musculação')).not.toBeNull();
+    expect(texto(adicionais())).toContain('Mais R$ 9,90 por mês');
+    expect(chave('Incluir Funcional')).toBeNull();
+    await escolherPlano('Move');
+    expect(adicionais()).toBeNull();
   });
 
   it('plano que já traz a modalidade diz que ela já está incluída', async () => {
     await montar();
-    await escolher('Start');
-    expect(texto(document.body.querySelector('[data-slot="adicional-bloco"]'))).toContain('Musculação já está incluída neste plano.');
-    expect(botaoCom('Incluir')).toBeNull();
+    await escolherPlano('Start');
+    expect(passo().textContent).toContain('Musculação já está incluída neste plano.');
+    expect(chave('Incluir Musculação')).toBeNull();
   });
 
-  it('incluir mostra a pílula com a conta, que acompanha o que se digita com a máscara de reais, e o total soma o adicional', async () => {
+  it('incluir abre o preço já formatado, com a conta, e o total soma o adicional', async () => {
     await montar();
-    await escolher('Flow');
-    await clicar(botaoCom('Incluir Musculação'));
+    await escolherPlano('Flow');
+    await clicar(chave('Incluir Musculação'));
     expect(campoAdicional().value).toBe('9,90');
-    expect(texto(document.body.querySelector('[data-slot="adicional-bloco"]'))).toContain('R$ 9,90 × 12 meses = R$ 118,80');
-    expect(total()).toContain('R$ 2.878,80');
+    expect(texto(adicionais())).toContain('R$ 9,90 × 12 meses = R$ 118,80');
+    expect(total()).toBe('R$ 2.878,80');
+    expect(resumo()).toContain('MusculaçãoR$ 118,80');
     await digitar(campoAdicional(), '800');
     expect(campoAdicional().value).toBe('8,00');
-    expect(texto(document.body.querySelector('[data-slot="adicional-bloco"]'))).toContain('R$ 8,00 × 12 meses = R$ 96,00');
-    expect(total()).toContain('R$ 2.856,00');
+    expect(texto(adicionais())).toContain('R$ 8,00 × 12 meses = R$ 96,00');
+    expect(total()).toBe('R$ 2.856,00');
   });
 
-  it('o foco nunca cai no body ao incluir e ao tirar', async () => {
+  it('incluir e tirar mantêm a chave no lugar, e tirar devolve o total', async () => {
     await montar();
-    await escolher('Flow');
-    await clicar(botaoCom('Incluir Musculação'));
-    expect(document.activeElement).toBe(campoAdicional());
-    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
-    expect(document.activeElement).toBe(botaoCom('Incluir Musculação'));
-  });
-
-  it('o passo feito do plano cita o adicional', async () => {
-    await montar();
-    await escolher('Flow');
-    await clicar(botaoCom('Incluir Musculação'));
-    await clicar(botao('Continuar'));
-    expect(document.body.querySelector('[data-passo="Plano"][data-estado="feito"]').textContent).toContain('Flow + Musculação');
-  });
-
-  it('isentar o adicional zera só ele, pede motivo e desfaz com o valor de antes', async () => {
-    await montar();
-    await escolher('Flow');
-    await clicar(botaoCom('Incluir Musculação'));
-    await digitar(campoAdicional(), '800');
-    await clicar(botao('Continuar'));
-    await clicar(botao('Continuar'));
-    const isentar = () => document.body.querySelector('[role="switch"][aria-label="Isentar Musculação"]');
-    expect(total()).toContain('R$ 2.856,00');
-    await clicar(isentar());
-    expect(total()).toContain('R$ 2.760,00');
-    expect(texto(document.body.querySelector('[data-slot="valor-cartao"]'))).toContain('Isento');
-    expect(grupoMotivo()).not.toBeNull();
-    // Com o valor final, o contrato fica no digitado e o desconto é só do plano.
-    await clicar(chave());
-    await clicar(botao('Valor final'));
-    await digitar(campoDesconto(), '270000');
-    expect(total()).toContain('R$ 2.700,00');
-    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('o plano fica em R$ 2.700,00');
-    await clicar(chave());
-    await clicar(isentar());
-    expect(total()).toContain('R$ 2.856,00');
+    await escolherPlano('Flow');
+    const antes = chave('Incluir Musculação');
+    await clicar(antes);
+    await clicar(antes);
+    expect(chave('Incluir Musculação')).toBe(antes);
+    expect(campoAdicional()).toBeNull();
+    expect(total()).toBe('R$ 2.760,00');
   });
 
   it('o desconto incide só no plano, e o valor final é o total do contrato, com o adicional', async () => {
     await montar();
-    await escolher('Flow');
-    await clicar(botaoCom('Incluir Musculação'));
-    await clicar(botao('Continuar'));
-    await clicar(botao('Continuar'));
-    expect(texto(document.body.querySelector('[data-slot="valor-cartao"]'))).toContain('Adicional');
-    await clicar(chave());
+    await escolherPlano('Flow');
+    await clicar(chave('Incluir Musculação'));
+    await irAte('valor');
+    expect(passo().textContent).toContain('Vale só no plano, não no adicional');
+    await clicar(desconto());
     await digitar(campoDesconto(), '10');
-    expect(total()).toContain('R$ 2.602,80');
-    await clicar(botao('Valor final'));
-    expect(campoDesconto().getAttribute('aria-label')).toBe('Valor final do contrato');
-    expect(document.body.textContent).toContain('O valor final já inclui o adicional.');
+    expect(total()).toBe('R$ 2.602,80');
+    await tipo('Valor final');
+    expect(campoDesconto().value).toBe('2.602,80');
+    expect(total()).toBe('R$ 2.602,80');
+    expect(passo().textContent).toContain('O valor final já inclui o adicional');
     await digitar(campoDesconto(), '280000');
-    expect(total()).toContain('R$ 2.800,00');
-    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('o plano fica em R$ 2.681,20');
+    expect(total()).toBe('R$ 2.800,00');
+    expect(texto(contaDoDesconto())).toBe('O plano sai de R$ 2.760,00 por R$ 2.681,20, 2,9% de desconto');
+    await digitar(campoDesconto(), '10000');
+    await naoContinua('O valor final não pode ser menor que R$ 118,80, só de adicional.');
   });
 
-  it('o preço do adicional fora da tabela pede o motivo, e a frase diz qual; voltar à tabela o solta', async () => {
+  it('isentar o adicional zera só ele, pede motivo e desfaz com o valor de antes', async () => {
     await montar();
-    await escolher('Flow');
-    await clicar(botaoCom('Incluir Musculação'));
+    await escolherPlano('Flow');
+    await clicar(chave('Incluir Musculação'));
+    await digitar(campoAdicional(), '800');
+    await irAte('valor');
+    expect(total()).toBe('R$ 2.856,00');
+    await clicar(chave('Isentar Musculação'));
+    expect(total()).toBe('R$ 2.760,00');
+    expect(resumo()).toContain('MusculaçãoIsento');
+    await naoContinua('Escolha o motivo do preço do adicional.');
+    // Com o valor final, o contrato fica no digitado e o desconto é só do plano.
+    await clicar(desconto());
+    await tipo('Valor final');
+    await digitar(campoDesconto(), '270000');
+    expect(total()).toBe('R$ 2.700,00');
+    expect(texto(contaDoDesconto())).toContain('De R$ 2.760,00 por R$ 2.700,00');
+    await clicar(desconto());
+    await clicar(chave('Isentar Musculação'));
+    expect(total()).toBe('R$ 2.856,00'); // os 8,00 que estavam, e não a tabela
+  });
+
+  it('o preço do adicional fora da tabela pede o motivo; voltar à tabela o solta', async () => {
+    await montar();
+    await escolherPlano('Flow');
+    await clicar(chave('Incluir Musculação'));
     await digitar(campoAdicional(), '500');
-    await clicar(botao('Continuar'));
-    await clicar(botao('Continuar'));
-    expect(document.body.textContent).toContain('Obrigatório: o preço do adicional está fora da tabela.');
-    expect(statusDoRodape()).toBe('Escolha o motivo do preço do adicional.');
-    await clicar(botao('Outro'));
-    expect(botao('Outro').getAttribute('aria-pressed')).toBe('true');
-    // Volta ao plano, põe o preço da tabela: a seção do motivo some e o motivo some junto.
-    await clicar(document.body.querySelector('[data-passo="Plano"] button'));
+    await irAte('valor');
+    expect(passo().textContent).toContain('Por que o preço do adicional mudou?');
+    await naoContinua('Escolha o motivo do preço do adicional.');
+    await clicar(motivo('Outro'));
+    expect(motivo('Outro').getAttribute('aria-pressed')).toBe('true');
+    expect(ligado(botao('Continuar'))).toBe(true);
+    await irAte('plano');
     await digitar(campoAdicional(), '990');
-    await clicar(botao('Continuar'));
-    expect(grupoMotivo()).toBeNull();
+    await irAte('valor');
+    expect(grupo(MOTIVO)).toBeNull();
   });
 
   it('trocar de plano desliga o adicional que o novo não aceita, mantém o que aceita e zera o desconto', async () => {
     await montar();
-    await escolher('Flow');
-    await clicar(botaoCom('Incluir Musculação'));
-    await clicar(botao('Continuar'));
-    await clicar(botao('Continuar'));
-    await clicar(chave());
+    await escolherPlano('Flow');
+    await clicar(chave('Incluir Musculação'));
+    await irAte('valor');
+    await clicar(desconto());
     await digitar(campoDesconto(), '10');
-    await clicar(document.body.querySelector('[data-passo="Plano"] button'));
-    await clicar(botao('Trocar plano'));
-    await digitar(campo(), 'Flow Plus');
-    await clicar(opcoes().find((o) => o.querySelector('[title]').getAttribute('title') === 'Flow Plus'));
+    await escolherPlano('Flow Plus');
     expect(campoAdicional().value).toBe('9,90');
-    expect(total()).toContain('R$ 3.018,80');
-    await clicar(botao('Trocar plano'));
-    await digitar(campo(), 'Move');
-    await clicar(opcoes()[0]);
+    expect(total()).toBe('R$ 3.018,80');
+    await escolherPlano('Move');
     expect(campoAdicional()).toBeNull();
-    expect(total()).toContain('R$ 2.388,00');
-    // O Início já estava feito: o Continuar do plano cai direto no Valor.
-    await clicar(botao('Continuar'));
-    expect(chave().getAttribute('aria-checked')).toBe('false');
+    expect(total()).toBe('R$ 2.388,00');
+    await irAte('valor');
+    expect(marcada(desconto())).toBe(false);
   });
 });
 
@@ -322,19 +298,17 @@ describe('a renovação e o adicional', () => {
 
   it('pré-marca os adicionais do contrato anterior, com o preço que tinham', async () => {
     await montar(props);
-    await escolher('Flow');
+    await escolherPlano('Flow');
     expect(campoAdicional().value).toBe('8,00');
-    expect(total()).toContain('R$ 2.856,00');
+    expect(total()).toBe('R$ 2.856,00');
   });
 
   it('não repõe o adicional que a pessoa tirou ao trocar de plano', async () => {
     await montar(props);
-    await escolher('Flow');
-    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
-    await clicar(botao('Trocar plano'));
-    await digitar(campo(), 'Flow Plus');
-    await clicar(opcoes().find((o) => o.querySelector('[title]').getAttribute('title') === 'Flow Plus'));
+    await escolherPlano('Flow');
+    await clicar(chave('Incluir Musculação'));
+    await escolherPlano('Flow Plus');
     expect(campoAdicional()).toBeNull();
-    expect(botaoCom('Incluir Musculação')).not.toBeNull();
+    expect(marcada(chave('Incluir Musculação'))).toBe(false);
   });
 });

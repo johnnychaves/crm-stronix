@@ -11,9 +11,10 @@ import { fileURLToPath } from 'node:url';
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
 const TELAS = {
-  'o Pipeline': '../../views/KanbanView.jsx',
+  'o Pipeline': '../../hooks/useKanbanBoard.js',
+  'o seletor de funil da Gestão': '../../views/pipeline/TrocaFunil.jsx',
   'o seletor de funil': '../../components/layout/FunnelSwitcher.jsx',
-  'Todos os leads': '../../views/LeadsView.jsx',
+  'Todos os leads': '../../hooks/useLeads.js',
 };
 
 describe('funil de clientes só pelo isClientFunnel', () => {

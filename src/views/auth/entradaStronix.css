@@ -1,0 +1,30 @@
+/* A entrada da STRONIX: a tela inteira na cor da marca, igual no claro e no escuro
+   (Johnny, 28/12/2026: "pode ser parecida com o stronix coach"). O texto é grafite,
+   porque o branco sobre o #EA5636 não se lê. O cinza do tema vira o branco dos
+   campos e dos avisos, e o texto apagado só existe dentro do campo. */
+.gestao.entrada-stronix,
+.dark .gestao.entrada-stronix {
+  --background: #ea5636;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --muted: #ffffff;
+  --muted-foreground: var(--foreground);
+  --primary: #1d1d1f;
+  --ring: #1d1d1f;
+  --marca-texto: #1d1d1f;
+  --grave: #b8221a;
+  --grave-texto: #b8221a;
+  --tranquilo-texto: #1d7a38;
+  --color-brand-600: #1d1d1f;
+  --color-brand-700: #000000;
+}
+.entrada-stronix [data-slot=campo-da-entrada] { --muted-foreground: #6a6a70; }
+/* O que sobra em volta quando a página estica, e o campo preenchido pelo navegador. */
+html:has(.entrada-stronix) { background: #ea5636; color-scheme: light; }
+
+/* O símbolo flutua devagar, e as metades respiram em tempos diferentes. */
+@keyframes entrada-flutua { from { transform: translateY(1.8vh) rotate(-1.2deg); } to { transform: translateY(-1.8vh) rotate(1.2deg); } }
+@keyframes entrada-flutua-parte { to { transform: translate(1.1vh, -1.5vh); } }
+.entrada-flutua { animation: entrada-flutua 4.5s ease-in-out infinite alternate; }
+.entrada-flutua-parte { animation: entrada-flutua-parte 3.4s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .entrada-flutua, .entrada-flutua-parte { animation: none; } }

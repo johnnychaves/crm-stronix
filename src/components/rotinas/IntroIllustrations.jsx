@@ -51,11 +51,11 @@ function MiniCheck({ done }) {
 // Passo 0: a Meta diária (leads) e a Rotina (o dia) lado a lado.
 export function IntroWhat() {
   const leads = [[Building2, 'Visita da Marina, 18h'], [Phone, 'Ligar para o Rafael'], [Dumbbell, 'Aula experimental da Bia']];
-  const rotina = [[true, 'Abrir a recepção'], [false, 'Postar o story da aula'], [false, 'Atualizar o Stronilead']];
+  const rotina = [[true, 'Abrir a recepção'], [false, 'Postar o story da aula'], [false, 'Atualizar o sistema']];
   return (
     <div className="grid w-full max-w-[440px] grid-cols-2 gap-2.5">
       <div className="min-w-0">
-        <p className="mb-[5px] ml-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Meta diária · leads</p>
+        <p className="mb-[5px] ml-0.5 text-[10px] font-bold uppercase tracking-wider gestao:text-[13px] gestao:font-semibold gestao:tracking-normal gestao:normal-case text-muted-foreground">Meta diária · leads</p>
         <ul className={cn(MINI, 'flex flex-col gap-[5px] p-2.5 opacity-75 shadow-none')}>
           {leads.map(([Icon, label]) => (
             <li key={label} className="flex items-center gap-[7px] rounded-[7px] px-[5px] py-1 text-[11.5px]">
@@ -68,8 +68,8 @@ export function IntroWhat() {
         </ul>
       </div>
       <div className="min-w-0">
-        <p className="mb-[5px] ml-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-300">Rotina · o dia</p>
-        <ul className={cn(MINI, 'flex flex-col gap-[5px] border-brand-600/45 p-2.5 shadow-[0_12px_30px_-14px_rgba(43,89,255,.55)]')}>
+        <p className="mb-[5px] ml-0.5 text-[10px] font-bold uppercase tracking-wider gestao:text-[13px] gestao:font-semibold gestao:tracking-normal gestao:normal-case text-brand-600 dark:text-brand-300">Rotina · o dia</p>
+        <ul className={cn(MINI, 'flex flex-col gap-[5px] border-brand-600/45 p-2.5 shadow-[0_12px_30px_-14px_rgba(43,89,255,.55)] gestao:shadow-none')}>
           {rotina.map(([done, label]) => (
             <li key={label} className="flex items-center gap-[7px] rounded-[7px] px-[5px] py-1 text-[11.5px]">
               <MiniCheck done={done} />
@@ -167,7 +167,7 @@ export function IntroCheck() {
             <StateMark state={state} className="size-4" />
             <span className={cn('min-w-0 truncate', state === 'done' && 'text-muted-foreground line-through decoration-muted-foreground/60')}>
               {label}
-              {state === 'now' && <span className="ml-1.5 text-[9.5px] font-bold uppercase tracking-wider text-brand-600 dark:text-brand-300">agora</span>}
+              {state === 'now' && <span className="ml-1.5 text-[9.5px] font-bold uppercase tracking-wider gestao:text-[13px] gestao:font-semibold gestao:tracking-normal gestao:normal-case text-brand-600 dark:text-brand-300">agora</span>}
             </span>
           </li>
         ))}

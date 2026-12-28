@@ -56,7 +56,8 @@ describe('casca do App para o professor', () => {
     for (const [chave, rotulo] of itens) {
       const idx = menu.indexOf(`label="${rotulo}"`);
       expect(idx, rotulo).toBeGreaterThan(-1);
-      const guarda = menu.lastIndexOf(`{nav.${chave} && `, idx);
+      // O Pipeline e os Leads soltos são do Stronilead: na Gestão eles moram no grupo CRM (menuCrm.test.js).
+      const guarda = Math.max(menu.lastIndexOf(`{nav.${chave} && `, idx), menu.lastIndexOf(`{!gestao && nav.${chave} && `, idx));
       expect(guarda, rotulo).toBeGreaterThan(-1);
       // Entre a guarda e o rótulo não pode haver outro item do menu.
       expect(menu.slice(guarda, idx).match(/label="/g) ?? [], rotulo).toEqual([]);

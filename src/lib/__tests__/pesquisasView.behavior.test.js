@@ -148,7 +148,7 @@ describe('Comentários', () => {
     await tela({ aba: 'comentarios' });
     const grupo = document.querySelector('[role="group"][aria-label="Filtrar pela nota"]');
     const pilulas = () => [...grupo.querySelectorAll('button')];
-    expect(pilulas()[0].textContent).toBe('Todos2');
+    expect(pilulas()[0].textContent).toBe('Todos 2');
     const baixa = pilulas().find((b) => b.textContent.startsWith('Nota baixa'));
     await clicar(baixa);
     expect(nav.location.search).toBe('?nota=baixa');
@@ -172,21 +172,26 @@ describe('Comentários', () => {
 });
 
 describe('Professores', () => {
-  it('a nota de agora, a anterior, as faixas e o link; o perfil só para quem abre a Carreira', async () => {
+  const linha = (nome) => [...document.querySelectorAll('[aria-labelledby="pesq-profs"] li button')].find((b) => b.textContent.includes(nome));
+  const gaveta = () => document.querySelector('[role="dialog"]');
+
+  it('o endereço de antes abre o Resultado, e o toque traz a nota anterior, as faixas e o link; o perfil só para quem abre a Carreira', async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await tela({ aba: 'professores' });
-    const [ana, bruno] = [...document.querySelectorAll('tbody tr')];
-    expect(ana.textContent).toMatch(/Ana Reis9,008,50/);
-    expect(ana.textContent).toContain('9 e 10: 8 · 7 e 8: 3 · 0 a 6: 1');
-    expect(bruno.textContent).toContain('Nenhuma resposta ainda');
-    expect(botao('Copiar o link de Bruno Lima')).toBeUndefined();
+    expect(document.querySelector('[role="tab"][aria-selected="true"]').textContent).toBe('Resultado');
+    await clicar(linha('Ana Reis'));
+    expect(gaveta().textContent).toMatch(/Ana Reis.*9,00.*Responderam12 de 20 \(60%\)Junho8,50/);
+    expect(gaveta().textContent).toContain('9 e 1087 e 830 a 61');
     expect(botao('Ver detalhes de Ana Reis').getAttribute('href')).toBe(`/${ACAD}/carreira/professor/a/nps`);
     await clicar(botao('Copiar o link de Ana Reis'));
     expect(writeText.mock.calls[0][0]).toContain(`/avaliar/${ACAD}/k7q2mx9pza`);
     await act(async () => { root.unmount(); });
-    await tela({ aba: 'professores', appUser: LIBERADO });
-    expect(botao('Ver detalhes de Ana Reis')).toBeUndefined();
+    await tela({ appUser: LIBERADO });
+    await clicar(linha('Bruno Lima'));
+    expect(gaveta().textContent).toContain('Nenhuma resposta ainda');
+    expect(botao('Copiar o link de Bruno Lima')).toBeUndefined();
+    expect(botao('Ver detalhes de Bruno Lima')).toBeUndefined();
   });
 });
 

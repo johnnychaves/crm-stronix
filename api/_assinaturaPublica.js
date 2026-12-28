@@ -78,6 +78,7 @@ export function capaPublica(tenant, slug, a, agora = new Date()) {
     found: true,
     academia: tenant.displayName || slug,
     logoUrl: s.logoUrl || null,
+    logoEscuroUrl: s.logoFundoEscuroUrl || null,
     cor: s.accentColor || null,
     papel: a.papel === 'responsavel' ? 'responsavel' : 'aluno',
     primeiroNome: primeiroNome(a.nome),

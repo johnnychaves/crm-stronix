@@ -21,7 +21,52 @@ const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFil
 
 // Arquivos de src/ que podem usar as peças. Tela nova da Gestão entra aqui com
 // a classe `gestao` na raiz. Tela que o Stronilead também abre não entra.
-const TELAS_DO_VISUAL_NOVO = ['views/settings/cadastro/CadastroObrigatorioSection.jsx'];
+const TELAS_DO_VISUAL_NOVO = [
+  'views/inicio/InicioView.jsx', 'views/dashboard/gestao/PainelDaGestao.jsx',
+  'views/pipeline/PipelineGestao.jsx',
+  'views/clientes/ClientesGestao.jsx', 'views/configuracoes/ConfiguracoesGestao.jsx',
+  'views/relatorios/gestao/RelatoriosGestao.jsx',
+  'views/ficha/FichaGestao.jsx',
+  'views/financeiro/FinanceiroView.jsx',
+  'views/leads/LeadsGestao.jsx', 'views/leads/CompromissosGestao.jsx',
+  'views/meta/PartesDaMeta.jsx', 'views/agenda/gestao/PartesDaAgenda.jsx',
+  'views/professores/ProfessoresView.jsx', 'views/professores/PerfilPartes.jsx',
+  'views/rotinas/RotinasGestao.jsx',
+  'views/crm/pecas.jsx',
+];
+// As partes de uma tela da lista, que só abrem dentro dela.
+const PARTES_DAS_TELAS = [
+  'views/inicio/InicioPartes.jsx', ...['BarraDoPainel', 'CrmDetalhes', 'CrmGestao', 'GerencialDetalhes', 'GerencialGestao', 'OperacionalDetalhes', 'OperacionalGestao', 'pecas'].map((nome) => `views/dashboard/gestao/${nome}.jsx`),
+  'modals/NovoLeadGestao.jsx',
+  'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
+  'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'modals/EncerrarRecorrenteModal.jsx', 'modals/FimDaRecorrenciaModal.jsx',
+  'modals/QuerCancelarModal.jsx', 'modals/ComunidadeNomeModal.jsx', 'modals/LiberarBloqueioModal.jsx', 'modals/LiberarNextFitModal.jsx', 'modals/CorrigirGestao.jsx', 'modals/TrocarVencimentoModal.jsx', 'modals/CancelarTituloModal.jsx', 'modals/RenegociarModal.jsx', 'modals/NovaCobrancaModal.jsx', 'modals/LinkPagamentoModal.jsx', 'modals/VerRecebimentoModal.jsx', 'modals/CancelarNotaModal.jsx', 'components/financeiro/NotasDoRecebimento.jsx', 'modals/EncerrarFreepassModal.jsx', 'components/profile/contracts/AssinaturaDialog.jsx', 'modals/AtivarGestao.jsx', 'modals/CartaoDoContratoModal.jsx', 'modals/CartaoDoAlunoModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
+  'views/settings/cadastro/CadastroObrigatorioSection.jsx',
+  ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
+  ...['filtros', 'pecas'].map((nome) => `views/lista/${nome}.jsx`),
+  'views/leads/PartesDeLeads.jsx', 'views/leads/ExportarCompromissos.jsx',
+  ...['AgendaGestao', 'Experimentais', 'GavetaDaAula', 'GavetaDaGrade', 'GavetaDoHorario', 'GradeGestao', 'OcupacaoGestao', 'PresencaNaGaveta'].map((nome) => `views/agenda/gestao/${nome}.jsx`),
+  ...['AgoraDaMeta', 'JanelasDaMeta', 'LadoDaMeta', 'MetaDoProfessorGestao', 'MetaGestao', 'RemarcarDaMeta'].map((nome) => `views/meta/${nome}.jsx`),
+  ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
+  ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
+  ...['AgendarDaFicha', 'MudarFaseDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'CalendarioDaFicha', 'ContratosDaFicha', 'DiaEHora', 'FinanceiroDaFicha', 'FrequenciaDaFicha', 'HistoricoDaFicha', 'FotoDaFicha', 'IndicacaoDaFicha', 'IndicacoesDaFicha', 'JanelaDaFicha', 'JanelasDaPessoa', 'RegistroDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
+  ...['AReceberAba', 'CobrarAba', 'ControlesDaConta', 'FitAba', 'LinksAba', 'MenuDaParcela', 'NotasAba', 'PayPagamentosAba', 'PayRepassesAba', 'PayResumoAba', 'RecorrentesAba', 'filtros', 'pecas', 'pagar/Anexos', 'pagar/BarraDoPagar', 'pagar/CadastrosGaveta', 'pagar/LinhaDaConta', 'pagar/PagarAba'].map((nome) => `views/financeiro/${nome}.jsx`),
+  ...['AderenciaTab', 'AulasTab', 'CarteiraTab', 'ConsultorAbas', 'ConsultorPerfilView', 'NpsTab', 'PerfilCabecalho', 'PerfilLista', 'PerfilNumeros', 'PlacarDaCarreira', 'ProfessorPerfilView', 'ProfessoresTabela', 'TrilhaNivelPopover', 'pecas'].map((nome) => `views/professores/${nome}.jsx`),
+  ...['GavetasDaRotina', 'HojeGestao', 'ModeloGestao', 'ModelosGestao', 'pecas'].map((nome) => `views/rotinas/${nome}.jsx`),
+  ...['AjustesGaveta', 'AutomacaoEditor', 'Enviadas', 'MensagensView', 'ModelosProntos', 'NumeroDoZap', 'ReguaEditor', 'ReguasAcompanhamento', 'ReguasLeads'].map((nome) => `views/mensagens/${nome}.jsx`),
+  ...['FeedView', 'PedidosDoFeed', 'PostagemGaveta', 'ProdutoCampos'].map((nome) => `views/feed/${nome}.jsx`),
+  ...['ClubeView', 'ComoGanha', 'PremioGaveta', 'Premios', 'Resgates'].map((nome) => `views/clube/${nome}.jsx`),
+  ...['PesquisaForm', 'PesquisasView', 'Professores', 'Resultado', 'TodasAsPesquisas'].map((nome) => `views/pesquisas/${nome}.jsx`),
+  ...['ChaveDeLigar', 'ComunidadePagina', 'LojaGestao', 'NotaFiscalPagina'].map((nome) => `views/loja/${nome}.jsx`),
+  ...['EditorDoItem', 'bits', 'confirmar', 'pecas'].map((nome) => `views/configuracoes/${nome}.jsx`),
+  ...['CatracaPagina', 'CoachPagina', 'CobrancaPagina', 'DadosDaPessoa', 'FaltasPagina', 'FotoDaPessoa', 'FunisPagina', 'ItensDaLista', 'MarcaPagina', 'PayPagina', 'PessoaFicha', 'PessoasPagina', 'TransferirPagina', 'PlanoPagina', 'conexoes'].map((nome) => `views/configuracoes/paginas/${nome}.jsx`),
+  ...['CarreiraSettingsSection', 'TrilhaEditor', 'TrilhaGrade', 'TrilhaRegras'].map((nome) => `views/settings/carreira/${nome}.jsx`),
+  ...['ComissoesMes', 'ComissoesSection', 'ContasDaComissao', 'RegraGaveta'].map((nome) => `views/settings/comissoes/${nome}.jsx`),
+  ...['ContratoGaveta', 'ContratosSection'].map((nome) => `views/settings/contratos/${nome}.jsx`),
+  ...['EditorDaMeta', 'MesAnoBalao', 'MetasSection', 'NiveisDialog'].map((nome) => `views/settings/metas/${nome}.jsx`),
+  ...['EditorDoModelo', 'ImportarModelo', 'ModelosContratoSection'].map((nome) => `views/settings/modelosContrato/${nome}.jsx`),
+  ...['MapaDoPerfil', 'PerfilEditor', 'PerfisSection'].map((nome) => `views/settings/perfis/${nome}.jsx`),
+];
 
 function blocos(seletor) {
   const re = new RegExp(`(?:^|\\n)\\s*${seletor.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`, 'g');
@@ -37,6 +82,9 @@ const luz = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : 
   .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
 const razao = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const mistura = (frente, fundo, a) => frente.map((v, i) => v * a + fundo[i] * (1 - a));
+// No escuro, o fundo suave escrito à mão é cinza: dark:bg-foreground/[.12] e, com
+// o mouse em cima, /[.16].
+const CINZA = [0.12, 0.16];
 
 const TEXTO = [
   ['--foreground', '--background'], ['--foreground', '--muted'], ['--foreground', '--secondary'],
@@ -47,6 +95,8 @@ const TEXTO = [
   ['--muted-foreground', '--card'], ['--muted-foreground', '--popover'], ['--muted-foreground', '--secondary'],
   ['--destructive', '--background'], ['--destructive', '--card'],
   ['--marca-texto', '--background'], ['--marca-texto', '--card'], ['--marca-texto', '--muted'],
+  ...['--grave-texto', '--atencao-texto', '--tranquilo-texto']
+    .flatMap((c) => ['--background', '--card', '--muted', '--secondary'].map((fundo) => [c, fundo])),
 ];
 
 describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tema) => {
@@ -61,11 +111,12 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
     expect(razao(cor('--muted-foreground'), campo)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // No claro o fundo é o próprio vermelho, de leve; no escuro, o cinza (CINZA).
   it('o vermelho se lê no fundo do botão e do selo de perigo', () => {
-    const [fundo, passando] = tema === claro ? [0.1, 0.2] : [0.2, 0.3];
-    for (const a of [fundo, passando]) {
-      expect(razao(cor('--destructive'), mistura(cor('--destructive'), cor('--background'), a)), `${a}`).toBeGreaterThanOrEqual(4.5);
-    }
+    const fundos = tema === claro
+      ? [0.1, 0.2].map((a) => mistura(cor('--destructive'), cor('--background'), a))
+      : CINZA.flatMap((a) => ['--background', '--card'].map((f) => mistura(cor('--foreground'), cor(f), a)));
+    for (const f of fundos) expect(razao(cor('--destructive'), f), `${f}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it('o anel do foco e o laranja da marca dão 3:1 nos fundos da tela', () => {
@@ -73,6 +124,97 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
       expect(razao(cor('--ring'), cor(fundo)), fundo).toBeGreaterThanOrEqual(3);
       expect(razao(cor('--marca'), cor(fundo)), fundo).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+// Os assuntos: a cor de cada um e a força das tintas, lidas do próprio CSS.
+const DE_SLOT = /^(\.dark )?:where\(\.gestao, \.gestao \*\)\[data-slot=(quadro|dialog-content|sheet-content|papel|papel-sombra|papel-codigo|cartao-banco)\](:focus)?$/;
+const DE_ASSUNTO = /:where\(\.gestao, \.gestao \*\)\[data-assunto(?:=([a-z]+))?\]$/;
+const regras = [...css.matchAll(/([^{};]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), variaveis(m[2])]);
+const doAssunto = regras.filter(([s]) => DE_ASSUNTO.test(s)).map(([s, v]) => ({ nome: DE_ASSUNTO.exec(s)[1], noEscuro: s.startsWith('.dark '), v }));
+const ASSUNTOS = Object.fromEntries(doAssunto.filter((r) => r.v['--assunto'])
+  .map((r) => [r.nome, r.v['--assunto'].match(/var\((--[a-z]+)\)/)[1]]));
+const forca = (nome, tinta, noEscuro) => {
+  const valem = doAssunto.filter((r) => r.v[tinta] && r.noEscuro === noEscuro);
+  const regra = valem.find((r) => r.nome === nome) ?? valem.find((r) => !r.nome);
+  const [, de, a] = regra.v[tinta].match(/(var\(--assunto\)|#ffffff) (\d+)%, transparent/);
+  return { de, a: Number(a) / 100 };
+};
+
+describe.each([['claro', claro], ['escuro', escuro]])('os assuntos no %s', (qual, tema) => {
+  const cor = (nome) => rgb(tema[nome]);
+  const fundo = (nome, tinta, base = cor('--background')) => {
+    const { de, a } = forca(nome, tinta, qual === 'escuro');
+    return mistura(de === '#ffffff' ? rgb(de) : cor(ASSUNTOS[nome]), base, a);
+  };
+
+  it('são os nove, cada um com a cor e a cor do texto dele', () => {
+    expect(Object.keys(ASSUNTOS).sort()).toEqual(['atencao', 'azul', 'ciano', 'grave', 'laranja', 'neutro', 'rosa', 'roxo', 'tranquilo']);
+    for (const r of doAssunto.filter((x) => x.v['--assunto'])) expect(r.v['--assunto-texto']).toBe(`var(${ASSUNTOS[r.nome]}-texto)`);
+  });
+
+  it.each(Object.keys(ASSUNTOS))('%s: o texto se lê na tinta, na tinta forte e com o mouse em cima', (nome) => {
+    const tinta = fundo(nome, '--tinta');
+    const texto = cor(`${ASSUNTOS[nome]}-texto`);
+    for (const [onde, f] of [['tinta', tinta], ['tinta forte', fundo(nome, '--tinta-forte')], ['tinta sobre tinta', fundo(nome, '--tinta', tinta)]]) {
+      expect(razao(texto, f), onde).toBeGreaterThanOrEqual(4.5);
+      expect(razao(cor('--foreground'), f), onde).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(Object.keys(ASSUNTOS))('%s: o cinza e a gravidade se leem na tinta', (nome) => {
+    for (const texto of ['--muted-foreground', '--grave-texto', '--atencao-texto', '--tranquilo-texto']) {
+      expect(razao(cor(texto), fundo(nome, '--tinta')), texto).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('o item aceso do menu, a pílula escolhida e as iniciais se leem na marca suave', () => {
+    const fundos = qual === 'claro'
+      ? [0.13, 0.16, 0.18].map((a) => mistura(cor('--marca'), cor('--background'), a))
+      : [cor('--accent'), ...CINZA.flatMap((a) => ['--background', '--card'].map((f) => mistura(cor('--foreground'), cor(f), a)))];
+    for (const f of fundos) expect(razao(cor('--marca-texto'), f), `${f}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  if (qual === 'escuro') {
+    it.each(Object.keys(ASSUNTOS))('%s: o texto se lê na tinta e na tinta forte dentro do quadro cinza', (nome) => {
+      for (const tinta of ['--tinta', '--tinta-forte']) expect(razao(cor(`${ASSUNTOS[nome]}-texto`), fundo(nome, tinta, cor('--card'))), tinta).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
+// Johnny, 28/12/2026: "As cores... novamente, não estão combinando com o fundo
+// escuro". Laranja, amarelo e verde de leve sobre o preto viram marrom, oliva e
+// lama. No escuro, todo fundo suave é cinza, e a cor fica no ícone e na letra.
+describe('no escuro nenhum fundo suave leva cor', () => {
+  it('a tinta dos assuntos é cinza', () => {
+    for (const r of doAssunto.filter((x) => x.noEscuro)) {
+      for (const t of ['--tinta', '--tinta-forte']) expect(r.v[t]).toMatch(/^color-mix\(in srgb, #ffffff \d+%, transparent\)$/);
+    }
+  });
+
+  it('os tons claros das cores do Tailwind são cinza', () => {
+    for (const [nome, valor] of Object.entries(escuro).filter(([k]) => /^--color-(brand|accent|emerald|amber|rose)-(50|100|200)$/.test(k))) {
+      const c = rgb(valor);
+      expect(Math.max(...c) - Math.min(...c), `${nome} ${valor}`).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('a marca e a gravidade de leve trazem o cinza do escuro ao lado', () => {
+    const todos = (pasta) => readdirSync(pasta).flatMap((n) => {
+      const c = join(pasta, n);
+      return statSync(c).isDirectory() ? (n === '__tests__' ? [] : todos(c)) : /\.jsx?$/.test(n) ? [c] : [];
+    });
+    const sem = [];
+    for (const arquivo of todos(SRC)) {
+      for (const [, texto] of readFileSync(arquivo, 'utf8').matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+        const classes = texto.split(/\s+/);
+        for (const c of classes) {
+          const m = /^(hover:)?bg-(?:marca|grave|atencao|tranquilo)\/(\d+)$/.exec(c);
+          if (m && Number(m[2]) <= 25 && !classes.some((x) => x.startsWith(`dark:${m[1] ?? ''}bg-`))) sem.push(`${relative(SRC, arquivo)} ${c}`);
+        }
+      }
+    }
+    expect(sem).toEqual([]);
   });
 });
 
@@ -89,13 +231,28 @@ describe('o tema fica preso à classe gestao', () => {
     expect(indexCss).not.toContain('gestao');
   });
 
-  it('toda regra do arquivo começa pela classe; do tema do Tailwind, só o laranja da marca', () => {
+  it('toda regra do arquivo começa pela classe; do tema do Tailwind, só a marca, a gravidade e o assunto', () => {
     const seletores = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim());
     for (const s of seletores.filter((x) => !x.startsWith('@'))) {
+      if (DE_ASSUNTO.test(s)) continue;
+      // O quadro tingido das Configurações, o papel da maquininha do Receber e, no
+      // escuro, a janela e a gaveta.
+      if (s.split(',\n').every((x) => DE_SLOT.test(x))) continue;
       expect(s).toMatch(/^(\.gestao|\.dark \.gestao|:where\(\.gestao(, \.gestao \*(::before|::after)?)*\))$/);
     }
     expect(seletores.filter((s) => s.startsWith('@'))).toEqual(['@theme inline', '@layer base']);
-    expect(Object.keys(variaveis(blocos('@theme inline')[0]))).toEqual(['--color-marca', '--color-marca-texto']);
+    expect(Object.keys(variaveis(blocos('@theme inline')[0]))).toEqual(
+      [...['marca', 'grave', 'atencao', 'tranquilo', 'assunto'].flatMap((c) => [`--color-${c}`, `--color-${c}-texto`]), '--color-tinta', '--color-tinta-forte']);
+  });
+
+  it('na janela e na gaveta do escuro, o campo aparece e o texto dele se lê', () => {
+    const daJanela = variaveis(css.match(/\[data-slot=sheet-content\] \{([^}]*)\}/)[1]);
+    for (const fundo of [daJanela['--muted'], daJanela['--secondary']]) {
+      expect(fundo).not.toBe(escuro['--popover']);
+      for (const texto of ['--foreground', '--muted-foreground', '--grave-texto', '--atencao-texto', '--tranquilo-texto', '--marca-texto']) {
+        expect(razao(rgb(escuro[texto]), rgb(fundo)), `${texto} em ${fundo}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('o escuro troca toda cor do claro', () => {
@@ -142,6 +299,15 @@ describe('as peças', () => {
     }
   });
 
+  // A altura da lista vem por data-[size], que vence um h-11 solto: no toque ela
+  // tem de vir pela mesma variante. Na chave e no botão pequeno, quem cresce é a
+  // área em volta.
+  it('no toque, a lista, a chave e o botão pequeno chegam a 44 px', () => {
+    expect(pecas['select.jsx']).toContain('pointer-coarse:data-[size=default]:h-11');
+    expect(pecas['switch.jsx']).toContain('pointer-coarse:after:-inset-y-3');
+    expect(pecas['button.jsx']).toMatch(/"icon-sm": "relative size-7 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"/);
+  });
+
   it('não sobra nada do registro do shadcn', () => {
     // O `data-open:` e os outros atalhos do registro não existem aqui: sem a
     // tradução, a classe não gera CSS nenhum e a peça perde o estado calada.
@@ -159,11 +325,23 @@ describe('quem usa as peças', () => {
     return /\.jsx?$/.test(nome) ? [caminho] : [];
   });
 
+  it('o Cadastrar lead abre a gaveta do produto da academia', () => {
+    const app = readFileSync(join(SRC, 'App.jsx'), 'utf8');
+    expect(app).toContain('const NovoLead = gestao ? NovoLeadGestao : AddLeadModal;');
+    expect(app).toContain('<NovoLead\n');
+  });
+
+  it('nenhuma abre a caixinha do navegador: a pergunta é a janela da Gestão', () => {
+    const abrem = [...TELAS_DO_VISUAL_NOVO, ...PARTES_DAS_TELAS]
+      .filter((tela) => /window\.(confirm|alert|prompt)\(/.test(readFileSync(join(SRC, tela), 'utf8')));
+    expect(abrem).toEqual([]);
+  });
+
   it('só as telas da lista importam, e cada uma leva a classe', () => {
     const usam = arquivos(SRC)
       .filter((c) => !c.startsWith(PECAS) && /components\/gestao\//.test(readFileSync(c, 'utf8')))
       .map((c) => relative(SRC, c).replaceAll('\\', '/'));
-    expect(usam.sort()).toEqual([...TELAS_DO_VISUAL_NOVO].sort());
-    for (const tela of usam) expect(readFileSync(join(SRC, tela), 'utf8'), tela).toMatch(/["'`\s]gestao["'`\s]/);
+    expect(usam.sort()).toEqual([...TELAS_DO_VISUAL_NOVO, ...PARTES_DAS_TELAS].filter((c) => usam.includes(c)).sort());
+    for (const tela of TELAS_DO_VISUAL_NOVO) expect(readFileSync(join(SRC, tela), 'utf8'), tela).toMatch(/["'`\s]gestao["'`\s]/);
   });
 });

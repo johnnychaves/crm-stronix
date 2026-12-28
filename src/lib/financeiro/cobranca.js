@@ -226,16 +226,16 @@ export function problemaRenegociacao({ titulos, totalCentavos, vezes, primeiroVe
 // `contratoId` undefined: ainda não escolheu; null: avulsa.
 export function problemaNovaCobranca({ leadId, contratoId, descricao, rotulo, valorCentavos, vencimento }) {
   if (!leadId) return 'Escolha o cliente.';
+  if (!Number.isInteger(valorCentavos) || valorCentavos <= 0) return 'Informe o valor.';
   if (contratoId === undefined) return 'Escolha de qual contrato é a cobrança.';
   const desc = String(descricao || '').trim();
-  if (contratoId === null && !desc) return 'Escreva a descrição.';
+  if (contratoId === null && !desc) return 'Diga do que é a cobrança.';
   if (contratoId) {
     const r = String(rotulo || '').trim();
-    if (!r) return 'Escreva o rótulo.';
-    if (r.length > 40) return 'O rótulo vai até 40 caracteres.';
+    if (!r) return 'Diga do que é a cobrança.';
+    if (r.length > 40) return 'Num contrato, o nome da cobrança vai até 40 letras.';
   }
   if (desc.length > 80) return 'A descrição vai até 80 caracteres.';
-  if (!Number.isInteger(valorCentavos) || valorCentavos <= 0) return 'Informe o valor.';
   if (!ISO_RE.test(vencimento || '')) return 'Escolha o vencimento.';
   return '';
 }

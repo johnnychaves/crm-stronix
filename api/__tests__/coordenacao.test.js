@@ -125,7 +125,7 @@ describe('quer cancelar', () => {
   it('sai das outras listas e entra na conversa, com o prazo do próximo dia útil', async () => {
     expect((await marcar()).status).toBe(200);
     expect(await itemDe('l1')).toMatchObject({
-      area: 'cancelamento', situacao: 'conversar', pedido: { motivo: 'Financeiro', por: 'Renata', prazo: '2026-12-24', passouDoPrazo: false },
+      area: 'cancelamento', situacao: 'conversar', pedido: { motivo: 'Preço', por: 'Renata', prazo: '2026-12-24', passouDoPrazo: false },
     });
     expect((await lista()).itens).toHaveLength(1);
     expect((await marcar()).corpo.error).toBe('ja_aberto');

@@ -9,11 +9,11 @@
 // Cada campo grava sozinho ao sair dele, com merge, como o Financeiro das
 // Configurações. A chave é do gestor e passa pelo servidor (EmissaoDaNota.jsx).
 import { useId, useState } from 'react';
-import { ArrowLeft, ReceiptText } from 'lucide-react';
-import { SettingsPanel } from '../../components/ui/SettingsCard.jsx';
-import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group.jsx';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs.jsx';
-import { Switch } from '../../components/ui/switch.jsx';
+import { ChevronLeft } from 'lucide-react';
+import { Button } from '../../components/gestao/button.jsx';
+import { Input } from '../../components/gestao/input.jsx';
+import { RadioGroup, RadioGroupItem } from '../../components/gestao/radio-group.jsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/gestao/tabs.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { lerPercentual, percentualTexto } from '../../lib/financeiro/config.js';
@@ -23,7 +23,9 @@ import {
 } from '../../lib/notaFiscal/config.js';
 import { avisoDasFormas, exemploDoRepasse, exemploDoTexto } from '../../lib/notaFiscalTela.js';
 import { cn } from '../../lib/utils.js';
-import { BOTAO_PEQUENO } from '../financeiro/estilos.js';
+import { CAMPO, TITULO_DO_BLOCO } from '../crm/aparencia.js';
+import { Dica, Erro, LinhaDaChave, Quadro, TelaDoCrm } from '../crm/pecas.jsx';
+import { ABA, ABAS as BARRA, PAINEL, VOLTAR } from '../professores/aparencia.js';
 import { ChaveDaEmissao, SituacaoDaNota } from './EmissaoDaNota.jsx';
 
 const comoEsta = (v) => v ?? '';
@@ -31,8 +33,7 @@ const lerTexto = (t) => String(t ?? '').trim();
 const lerDiasInteiros = (t) => (/^\d{1,2}$/.test(String(t ?? '').trim()) ? Number(String(t).trim()) : Number.NaN);
 const diasTexto = (n) => (Number.isInteger(n) ? String(n) : '');
 
-// Um campo de texto da nota. Como o CampoConfig do Financeiro, mas conferido
-// pelo problemaDaNota.
+// Um campo de texto da nota: grava ao sair dele, conferido pelo problemaDaNota.
 function CampoNota({ campo, rotulo, ajuda, vazio, valor, ler, texto, onSalvar, onErro, largo = false, inputMode = 'numeric', unidade }) {
   const id = useId();
   const ajudaId = useId();
@@ -61,38 +62,24 @@ function CampoNota({ campo, rotulo, ajuda, vazio, valor, ler, texto, onSalvar, o
   }
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-semibold text-foreground">{rotulo}</label>
-      <div className={cn('inline-flex h-10 items-center gap-1.5 rounded-[11px] border bg-card px-3 focus-within:anel-foco', erro ? 'border-rose-500' : 'border-border')}>
-        <input
-          id={id}
-          inputMode={inputMode}
-          autoComplete="off"
-          value={rascunho}
-          placeholder={vazio}
-          maxLength={largo ? DESCRICAO_MAX : 24}
-          aria-invalid={erro ? true : undefined}
-          aria-describedby={erro ? `${ajudaId} ${erroId}` : ajudaId}
-          onChange={(e) => { setErro(''); setRascunho(e.target.value); }}
-          onBlur={salvar}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-          className={cn(
-            'w-full min-w-0 border-0 bg-transparent p-0 text-[14.5px] outline-none placeholder:text-[12.5px] placeholder:font-medium placeholder:text-muted-foreground',
-            largo ? 'font-medium' : 'font-semibold tabular-nums',
-          )}
+      <label htmlFor={id} className="text-[14px] font-semibold">{rotulo}</label>
+      <div className="relative">
+        <Input
+          id={id} inputMode={inputMode} autoComplete="off" value={rascunho} placeholder={vazio} maxLength={largo ? DESCRICAO_MAX : 24}
+          aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${ajudaId} ${erroId}` : ajudaId}
+          onChange={(e) => { setErro(''); setRascunho(e.target.value); }} onBlur={salvar} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          className={cn(CAMPO, !largo && 'tabular-nums', unidade && 'pr-14')}
         />
-        {unidade && <span className="text-[12.5px] text-muted-foreground">{unidade}</span>}
+        {unidade && <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-[14px] text-muted-foreground">{unidade}</span>}
       </div>
-      <p id={ajudaId} className="text-[12.5px] leading-snug text-muted-foreground">{ajuda}</p>
-      {erro && <p id={erroId} role="alert" className="text-[12.5px] font-medium text-rose-700 dark:text-rose-300">{erro}</p>}
+      <p id={ajudaId} className="text-[13px] leading-[18px] text-muted-foreground">{ajuda}</p>
+      <Erro id={erroId}>{erro}</Erro>
     </div>
   );
 }
 
 const MODOS = [['auto', 'Automática'], ['manual', 'À mão'], ['nao', 'Não emitir']];
-const DUAS = 'grid gap-x-5 gap-y-4 sm:grid-cols-2';
-const TRES = 'grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3';
-const LADO_A_LADO = 'grid items-start gap-5 lg:grid-cols-2';
-const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
+const TRES = 'grid gap-x-4 gap-y-5 @lg:grid-cols-2 @3xl:grid-cols-3';
 // As abas (Johnny, 22/12/2026) e os campos de texto de cada uma. Todas ficam
 // montadas: o campo grava ao sair dele, também quando se sai trocando de aba.
 const ABAS = [
@@ -102,8 +89,13 @@ const ABAS = [
   { id: 'formas', nome: 'Formas de pagamento', campos: [] },
   { id: 'cartao', nome: 'Repasse do cartão', campos: ['repasse.primeiroDias', 'repasse.intervaloDias'] },
 ];
-const EXEMPLO = 'rounded-xl bg-muted px-3 py-2.5 text-[13px] text-foreground';
-const NOTA_DE_PE = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
+const EXEMPLO = 'text-[14px] leading-5 text-muted-foreground';
+const Bloco = ({ titulo, dica, className, children }) => (
+  <Quadro className={cn('p-5', className)}>
+    <h2 className={cn(TITULO_DO_BLOCO, 'mb-3 flex items-center gap-0.5')}>{titulo}{dica && <Dica sobre={titulo}>{dica}</Dica>}</h2>
+    {children}
+  </Quadro>
+);
 
 export function NotaFiscalPagina({ cfg, emissor, onSalvar, agora, gestor = false, vitrineHref, notasHref = null }) {
   const hoje = hojeEmBrasilia(agora);
@@ -121,122 +113,95 @@ export function NotaFiscalPagina({ cfg, emissor, onSalvar, agora, gestor = false
       setErroEscolha(onde);
     }
   };
-  const erroDe = (onde) => erroEscolha === onde && <p role="alert" className="mt-2 text-[12.5px] font-medium text-rose-700 dark:text-rose-300">Não deu para salvar. Tente de novo.</p>;
+  const erroDe = (onde) => <Erro>{erroEscolha === onde && 'Não deu para salvar. Tente de novo.'}</Erro>;
   const campos = CAMPOS_DA_DESCRICAO.map((c) => `{${c}}`).join(', ');
   const aviso = avisoDasFormas(cfg);
+  const grava = { onSalvar, onErro: marcarErro };
+  const painel = (id) => ({ value: id, forceMount: true, hidden: aba !== id, tabIndex: -1, className: PAINEL });
   return (
-    <div className="mx-auto flex max-w-[1180px] flex-col gap-5 pb-10">
-      <AppLink to={vitrineHref} className="inline-flex w-fit items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:anel-foco">
-        <ArrowLeft className="size-4" aria-hidden="true" /> Loja
-      </AppLink>
-
-      <section aria-labelledby="nota-titulo" className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6 shadow-card">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"><ReceiptText size={24} aria-hidden="true" /></span>
-          <div className="min-w-[280px] max-w-[640px] flex-1">
-            <h2 id="nota-titulo" className="font-display text-2xl font-bold leading-tight tracking-tight">Nota fiscal de serviço</h2>
-            <p className="mt-1 text-[13.5px] leading-relaxed text-muted-foreground">A nota acompanha o dinheiro que entra: no Pix, no dinheiro e no débito sai no dia do recebimento; no cartão de crédito, uma nota por repasse da maquininha.</p>
-          </div>
-          {gestor && <div className="ml-auto"><ChaveDaEmissao cfg={cfg} emissor={emissor} /></div>}
-        </div>
-        <SituacaoDaNota cfg={cfg} emissor={emissor}>
-          {notasHref && cfg.desde && <AppLink to={notasHref} className={BOTAO_PEQUENO}>Ver as notas</AppLink>}
-        </SituacaoDaNota>
-      </section>
-
+    <TelaDoCrm
+      titulo="Nota fiscal de serviço"
+      nota={<SituacaoDaNota cfg={cfg} emissor={emissor} className="text-[15px]" />}
+      voltar={<AppLink to={vitrineHref} className={cn(VOLTAR, '-mb-3')}><ChevronLeft className="size-4" aria-hidden="true" />Loja</AppLink>}
+      acao={(
+        <>
+          {notasHref && cfg.desde && <Button asChild variant="secondary" size="lg"><AppLink to={notasHref}>Ver as notas</AppLink></Button>}
+          {gestor && <span className="ml-1.5"><ChaveDaEmissao cfg={cfg} emissor={emissor} /></span>}
+        </>
+      )}
+    >
       <Tabs value={aba} onValueChange={(v) => setParams({ abaDaNota: v === 'empresa' ? null : v })} className="gap-5">
-        <TabsList variant="line" aria-label="Configuração da nota fiscal" className="w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
+        <TabsList aria-label="Configuração da nota fiscal" className={BARRA}>
           {ABAS.map((a) => (
-            <TabsTrigger key={a.id} value={a.id} className={TAB_TRIGGER}>
+            <TabsTrigger key={a.id} value={a.id} className={ABA}>
               {a.nome}
-              {a.campos.some((c) => comErro[c]) && <><span className="size-1.5 rounded-full bg-rose-600 dark:bg-rose-400" aria-hidden="true" /><span className="sr-only">, com um campo não salvo</span></>}
+              {a.campos.some((c) => comErro[c]) && <><span className="size-1.5 rounded-full bg-grave" aria-hidden="true" /><span className="sr-only">, com um campo não salvo</span></>}
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="empresa" forceMount hidden={aba !== 'empresa'} tabIndex={-1}>
-          <SettingsPanel title="Empresa que emite" padded>
+        <TabsContent {...painel('empresa')}>
+          <Bloco titulo="Empresa que emite">
             <div className={TRES}>
-              <CampoNota campo="cnpj" rotulo="CNPJ" vazio="00.000.000/0000-00" ajuda="O CNPJ da academia que presta o serviço." valor={cfg.cnpj} ler={lerCodigoDigitado} texto={(v) => (v ? cnpjTexto(v) : '')} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="inscricaoMunicipal" rotulo="Inscrição municipal" vazio="000.000.0.0" ajuda="Vai na nota. O contador passa o número." valor={cfg.inscricaoMunicipal} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="codigoMunicipio" rotulo="Município (IBGE)" vazio="4314902" ajuda="Porto Alegre é 4314902." valor={cfg.codigoMunicipio} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
+              <CampoNota {...grava} campo="cnpj" rotulo="CNPJ" vazio="00.000.000/0000-00" ajuda="O CNPJ da academia que presta o serviço." valor={cfg.cnpj} ler={lerCodigoDigitado} texto={(v) => (v ? cnpjTexto(v) : '')} />
+              <CampoNota {...grava} campo="inscricaoMunicipal" rotulo="Inscrição municipal" vazio="000.000.0.0" ajuda="Vai na nota. O contador passa o número." valor={cfg.inscricaoMunicipal} ler={lerCodigoDigitado} texto={comoEsta} />
+              <CampoNota {...grava} campo="codigoMunicipio" rotulo="Município (IBGE)" vazio="4314902" ajuda="Porto Alegre é 4314902." valor={cfg.codigoMunicipio} ler={lerCodigoDigitado} texto={comoEsta} />
             </div>
-          </SettingsPanel>
+          </Bloco>
         </TabsContent>
-        <TabsContent value="servico" forceMount hidden={aba !== 'servico'} tabIndex={-1}>
-          <SettingsPanel title="Serviço" padded>
+        <TabsContent {...painel('servico')}>
+          <Bloco titulo="Serviço" dica="O contador da academia confirma os três números.">
             <div className={TRES}>
-              <CampoNota campo="codigoTributacao" rotulo="Código do serviço" vazio="06.04.01" ajuda="Código de tributação nacional. Academia costuma ser 06.04.01; o contador confirma." valor={cfg.codigoTributacao} ler={lerCodigoDigitado} texto={(v) => (v ? codigoTributacaoTexto(v) : '')} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="codigoNbs" rotulo="Código NBS" vazio="1.2602.30.00" ajuda="Pedido pela reforma tributária. Academia costuma ser 1.2602.30.00; o contador confirma." valor={cfg.codigoNbs} ler={lerCodigoDigitado} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="percentualSimples" rotulo="Imposto no Simples" unidade="%" inputMode="decimal" vazio="opcional" ajuda="O percentual total do Simples, com todos os impostos, e não só o ISS. A nota mostra esse número. O contador passa e atualiza." valor={cfg.percentualSimples} ler={lerPercentual} texto={percentualTexto} onSalvar={onSalvar} onErro={marcarErro} />
+              <CampoNota {...grava} campo="codigoTributacao" rotulo="Código do serviço" vazio="06.04.01" ajuda="Tributação nacional. Academia costuma ser 06.04.01." valor={cfg.codigoTributacao} ler={lerCodigoDigitado} texto={(v) => (v ? codigoTributacaoTexto(v) : '')} />
+              <CampoNota {...grava} campo="codigoNbs" rotulo="Código NBS" vazio="1.2602.30.00" ajuda="Pedido pela reforma tributária. Academia costuma ser 1.2602.30.00." valor={cfg.codigoNbs} ler={lerCodigoDigitado} texto={comoEsta} />
+              <CampoNota {...grava} campo="percentualSimples" rotulo="Imposto no Simples" unidade="%" inputMode="decimal" vazio="opcional" ajuda="O total do Simples, com todos os impostos, e não só o ISS. Aparece na nota." valor={cfg.percentualSimples} ler={lerPercentual} texto={percentualTexto} />
             </div>
-          </SettingsPanel>
+          </Bloco>
         </TabsContent>
-        <TabsContent value="texto" forceMount hidden={aba !== 'texto'} tabIndex={-1}>
-          <div className={LADO_A_LADO}>
-            <SettingsPanel title="Texto da nota" padded>
-              <CampoNota largo inputMode="text" campo="descricao" rotulo="Descrição do serviço" vazio={DESCRICAO_PADRAO} ajuda={`Cada campo entre chaves é trocado pelo valor do recebimento: ${campos}.`} valor={cfg.descricao} ler={lerTexto} texto={comoEsta} onSalvar={onSalvar} onErro={marcarErro} />
+        <TabsContent {...painel('texto')}>
+          <div className="grid items-start gap-3 @3xl:grid-cols-2">
+            <Bloco titulo="Texto da nota">
+              <CampoNota {...grava} largo inputMode="text" campo="descricao" rotulo="Descrição do serviço" vazio={DESCRICAO_PADRAO} ajuda={`Cada campo entre chaves é trocado pelo valor do recebimento: ${campos}.`} valor={cfg.descricao} ler={lerTexto} texto={comoEsta} />
               <p data-slot="exemplo-texto" className={cn('mt-3', EXEMPLO)}>Exemplo: {exemploDoTexto(cfg.descricao)}</p>
-            </SettingsPanel>
-            <SettingsPanel title="Valor da nota" padded>
-              <RadioGroup
-                value={cfg.comAcrescimo ? 'com' : 'sem'}
-                onValueChange={(v) => salvarEscolha('valor', 'comAcrescimo', v === 'com')}
-                aria-label="Valor da nota"
-                className="gap-2.5"
-              >
-                <label className="flex items-start gap-2.5 text-[13.5px]"><RadioGroupItem value="com" className="mt-0.5" />Tudo o que entrou, com multa e juros.</label>
-                <label className="flex items-start gap-2.5 text-[13.5px]"><RadioGroupItem value="sem" className="mt-0.5" />Só a parcela. Multa e juros ficam fora da nota.</label>
+            </Bloco>
+            <Bloco titulo="Valor da nota" dica="O padrão é só a parcela. O contador da academia confirma.">
+              <RadioGroup value={cfg.comAcrescimo ? 'com' : 'sem'} onValueChange={(v) => salvarEscolha('valor', 'comAcrescimo', v === 'com')} aria-label="Valor da nota" className="gap-0">
+                <label className="flex min-h-11 items-center gap-3 text-[15px]"><RadioGroupItem value="sem" />Só a parcela, sem multa nem juros</label>
+                <label className="flex min-h-11 items-center gap-3 text-[15px]"><RadioGroupItem value="com" />Tudo o que entrou, com multa e juros</label>
               </RadioGroup>
-              <p className={NOTA_DE_PE}>O padrão é só a parcela. O contador da academia confirma.</p>
               {erroDe('valor')}
-            </SettingsPanel>
+            </Bloco>
           </div>
         </TabsContent>
-        <TabsContent value="formas" forceMount hidden={aba !== 'formas'} tabIndex={-1}>
-          <div className={LADO_A_LADO}>
-            <SettingsPanel title="Em quais formas de pagamento a nota sai" padded>
-              <p className="text-[12.5px] leading-snug text-muted-foreground">Automática: sai sozinha. À mão: espera alguém clicar em Emitir. Não emitir: o sistema não emite nessa forma; o recebimento continua no Caixa e nos relatórios.</p>
-              <ul data-slot="formas-nota" className="mt-3 flex flex-col divide-y divide-border border-y border-border">
-                {FORMAS_DA_NOTA.map((f) => (
-                  <li key={f} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-2.5 text-[13.5px]">
-                    <span className="min-w-[130px] flex-1 font-medium">{f}</span>
-                    <RadioGroup
-                      value={modoDaForma(cfg, f)}
-                      onValueChange={(v) => salvarEscolha('formas', `formas.${f}`, v)}
-                      aria-label={`Nota no ${f}`}
-                      className="flex flex-wrap gap-4"
-                    >
-                      {MODOS.map(([v, t]) => (
-                        <label key={v} className="flex items-center gap-2"><RadioGroupItem value={v} />{t}</label>
-                      ))}
-                    </RadioGroup>
-                  </li>
-                ))}
-              </ul>
-              {aviso && <p data-slot="aviso-formas" className="mt-3 text-[12.5px] leading-snug text-amber-700 dark:text-amber-300">{aviso}</p>}
-              {erroDe('formas')}
-            </SettingsPanel>
-            <SettingsPanel title="Cobranças avulsas" padded>
-              <label className="inline-flex items-center gap-2.5 text-[13.5px]">
-                <Switch checked={cfg.avulsas} onCheckedChange={(v) => salvarEscolha('avulsas', 'avulsas', v)} />
-                Emitir nota também na cobrança avulsa, sem contrato
-              </label>
-              <p className={NOTA_DE_PE}>Produto (água, suplemento) não é serviço: fica fora desta nota mesmo quando vem junto com a mensalidade, e leva a nota de mercadoria, que é outra.</p>
-              {erroDe('avulsas')}
-            </SettingsPanel>
-          </div>
+        <TabsContent {...painel('formas')}>
+          <Bloco titulo="Em quais formas a nota sai" dica="Automática: sai sozinha. À mão: espera alguém clicar em Emitir. Não emitir: o sistema não emite nessa forma; o recebimento continua no Caixa e nos relatórios.">
+            <ul data-slot="formas-nota">
+              {FORMAS_DA_NOTA.map((f) => (
+                <li key={f} className="flex min-h-[52px] flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-border py-2 text-[15px]">
+                  <span className="min-w-[130px] flex-1">{f}</span>
+                  <RadioGroup value={modoDaForma(cfg, f)} onValueChange={(v) => salvarEscolha('formas', `formas.${f}`, v)} aria-label={`Nota no ${f}`} className="flex flex-wrap gap-x-5 gap-y-1">
+                    {MODOS.map(([v, t]) => <label key={v} className="flex min-h-9 items-center gap-2 text-[14px]"><RadioGroupItem value={v} />{t}</label>)}
+                  </RadioGroup>
+                </li>
+              ))}
+            </ul>
+            <LinhaDaChave
+              nome="Cobrança avulsa, sem contrato" ligada={cfg.avulsas} onMudar={(v) => salvarEscolha('avulsas', 'avulsas', v)}
+              dica="Emitir nota também na cobrança avulsa. Produto (água, suplemento) não é serviço: fica fora desta nota mesmo quando vem junto com a mensalidade, e leva a nota de mercadoria, que é outra."
+            />
+            {aviso && <p data-slot="aviso-formas" className="mt-2 text-[14px] leading-5 text-atencao-texto">{aviso}</p>}
+            {erroDe('formas')}{erroDe('avulsas')}
+          </Bloco>
         </TabsContent>
-        <TabsContent value="cartao" forceMount hidden={aba !== 'cartao'} tabIndex={-1}>
-          <SettingsPanel title="Repasse do cartão de crédito" padded>
-            <p className="text-[12.5px] leading-snug text-muted-foreground">Quando a maquininha passa cada parte do cartão parcelado. Cada nota sai no dia do repasse dela.</p>
-            <div className={cn('mt-3 max-w-[640px]', DUAS)}>
-              <CampoNota campo="repasse.primeiroDias" rotulo="Primeiro repasse" unidade="dias" vazio="30" ajuda="Dias depois do recebimento. De 0 a 60." valor={cfg.repasse.primeiroDias} ler={lerDiasInteiros} texto={diasTexto} onSalvar={onSalvar} onErro={marcarErro} />
-              <CampoNota campo="repasse.intervaloDias" rotulo="Os outros, a cada" unidade="dias" vazio="30" ajuda="Dias entre um repasse e o seguinte. De 1 a 60." valor={cfg.repasse.intervaloDias} ler={lerDiasInteiros} texto={diasTexto} onSalvar={onSalvar} onErro={marcarErro} />
+        <TabsContent {...painel('cartao')}>
+          <Bloco titulo="Repasse do cartão de crédito" dica="Quando a maquininha passa cada parte do cartão parcelado. Cada nota sai no dia do repasse dela.">
+            <div className="grid max-w-[640px] gap-x-4 gap-y-5 @lg:grid-cols-2">
+              <CampoNota {...grava} campo="repasse.primeiroDias" rotulo="Primeiro repasse" unidade="dias" vazio="30" ajuda="Dias depois do recebimento. De 0 a 60." valor={cfg.repasse.primeiroDias} ler={lerDiasInteiros} texto={diasTexto} />
+              <CampoNota {...grava} campo="repasse.intervaloDias" rotulo="Os outros, a cada" unidade="dias" vazio="30" ajuda="Dias entre um repasse e o seguinte. De 1 a 60." valor={cfg.repasse.intervaloDias} ler={lerDiasInteiros} texto={diasTexto} />
             </div>
             <p data-slot="exemplo-repasse" className={cn('mt-4 max-w-[640px]', EXEMPLO)}>{exemploDoRepasse(cfg.repasse, hoje)}</p>
-          </SettingsPanel>
+          </Bloco>
         </TabsContent>
       </Tabs>
-    </div>
+    </TelaDoCrm>
   );
 }

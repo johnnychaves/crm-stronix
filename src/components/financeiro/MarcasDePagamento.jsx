@@ -55,10 +55,17 @@ const ICONE = {
   Transferência: ArrowLeftRight,
 };
 
-export function FormaIcone({ forma, className }) {
+// O assunto de cada forma no visual da Gestão (as cores saem do gestao.css).
+const ASSUNTO = {
+  'STRONIX Pay': 'laranja', 'Cartão de crédito': 'azul', 'Cartão de débito': 'roxo', Pix: 'ciano', Dinheiro: 'tranquilo', Boleto: 'neutro', Transferência: 'atencao',
+};
+
+// `gestao` troca o ladrilho colorido pelo círculo da cor do assunto.
+export function FormaIcone({ forma, className, gestao = false }) {
   const Icone = ICONE[forma] || CreditCard;
+  const cor = gestao ? 'size-10 rounded-full bg-tinta-forte text-assunto-texto' : LADRILHO[forma] || LADRILHO.Boleto;
   return (
-    <span aria-hidden="true" data-slot="forma-icone" className={cn('grid size-9 shrink-0 place-items-center rounded-lg', LADRILHO[forma] || LADRILHO.Boleto, className)}>
+    <span aria-hidden="true" data-slot="forma-icone" data-assunto={gestao ? ASSUNTO[forma] || 'neutro' : undefined} className={cn('grid size-9 shrink-0 place-items-center rounded-lg', cor, className)}>
       <Icone className={forma === 'Dinheiro' ? 'size-6' : 'size-5'} strokeWidth={2} />
     </span>
   );

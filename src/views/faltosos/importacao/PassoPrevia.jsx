@@ -193,7 +193,7 @@ export function PassoPrevia({ plano, clientes, manuais, onLigar, onDesfazer }) {
       )}
 
       {fora.length > 0 && (
-        <Secao titulo="Fora por contrato" dica="Estão sem contrato ativo ou com o contrato trancado no Stronilead. Não entram na lista nem na Meta.">
+        <Secao titulo="Fora por contrato" dica="Estão sem contrato ativo ou com o contrato trancado no sistema. Não entram na lista nem na Meta.">
           <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
             {fora.map((f) => (
               <li key={f.leadId} className="flex items-center justify-between gap-3 px-4 py-2 text-[12.5px]">

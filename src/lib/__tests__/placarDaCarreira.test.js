@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { estadoTexto, metaTexto, pedacoTexto, proximaTexto, valorTexto } from '../../views/professores/criterios.js';
-import { PlacarDaCarreira } from '../../views/professores/PlacarDaCarreira.jsx';
+import { DetalheDoNumero } from '../../views/professores/PlacarDaCarreira.jsx';
+
+// O quadro mostra só o número; a conta e a régua ficam na gaveta de cada um.
+const Detalhes = ({ placar, detalhes }) => placar.itens.map((item) => h(DetalheDoNumero, { key: item.id, item, nivel: placar.nivel, proximo: placar.proximo, detalhes }));
 import { AderenciaTab } from '../../views/professores/AderenciaTab.jsx';
-import { trilhasDe } from '../carreira/trilhas.js';
-import { periodoDe } from '../carreira/periodo.js';
 
 describe('textos do placar', () => {
   it('o valor de cada número', () => {
@@ -47,10 +48,7 @@ describe('o rótulo de cada pedaço da aderência', () => {
 });
 
 describe('a régua do NPS sem meta', () => {
-  const trilha = trilhasDe(null).find((t) => t.id === 'professor');
-  const periodo = periodoDe(trilha, new Date(2027, 1, 10));
-  const desenhar = (valor) => renderToStaticMarkup(h(PlacarDaCarreira, {
-    titulo: 'x', trilha, periodo, agora: new Date(2027, 1, 10), onChave: () => {},
+  const desenhar = (valor) => renderToStaticMarkup(h(Detalhes, {
     placar: { nivel: { id: 'junior', nome: 'Júnior' }, proximo: null, itens: [{ id: 'nps', nome: 'Nota dos alunos', valor, meta: null, metaProxima: null, academia: null, estado: valor == null ? 'sem' : 'semMeta' }] },
     detalhes: { nps: { itens: [{}], promotores: 100, pesquisas: 1 } },
   }));
@@ -91,7 +89,7 @@ describe('as semanas da aba Aderência', () => {
     barra: 2, meta: 50, faixaMax: 70, semestral: true, leadsById: new Map(), professorLogado: false, primeiroNome: 'Ana',
   }));
   it('agrupa pelos pedaços do período, e dezembro fica à parte, fora da conta', () => {
-    const titulos = [...html.matchAll(/<b class="text-\[14\.5px\]">([^<]*)<\/b>/g)].map((m) => m[1]);
+    const titulos = [...html.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1]);
     expect(titulos).toEqual(['julho a novembro de 2027', 'junho de 2027', 'Fora da conta, dezembro']);
   });
 });
@@ -115,11 +113,8 @@ describe('textos dos números do consultor', () => {
 });
 
 describe('o placar do consultor', () => {
-  const trilha = trilhasDe(null).find((t) => t.id === 'consultor');
-  const periodo = periodoDe(trilha, new Date(2027, 1, 10));
   const item = (id, nome, valor, meta = null, academia = null) => ({ id, nome, valor, meta, metaProxima: null, academia, estado: meta == null ? 'semMeta' : valor >= meta ? 'ok' : 'baixo' });
-  const html = renderToStaticMarkup(h(PlacarDaCarreira, {
-    titulo: 'x', trilha, periodo, agora: new Date(2027, 1, 10), onChave: () => {},
+  const html = renderToStaticMarkup(h(Detalhes, {
     placar: { nivel: { id: 'junior', nome: 'Júnior' }, proximo: null, itens: [
       item('consultorConversao', 'Conversão em matrícula', 45, null, 40),
       item('vendas', 'Vendas', 14200, 12000),
@@ -152,10 +147,7 @@ describe('o placar do consultor', () => {
 });
 
 describe('a renovação no placar do professor', () => {
-  const trilha = trilhasDe(null).find((t) => t.id === 'professor');
-  const agora = new Date(2027, 1, 10);
-  const html = (renovacao) => renderToStaticMarkup(h(PlacarDaCarreira, {
-    titulo: 'x', trilha, periodo: periodoDe(trilha, agora), agora, onChave: () => {},
+  const html = (renovacao) => renderToStaticMarkup(h(Detalhes, {
     placar: { nivel: null, proximo: null, itens: [{ id: 'renovacao', nome: 'Renovação da carteira', valor: renovacao.taxa, meta: null, metaProxima: null, academia: null, estado: 'semMeta' }] },
     detalhes: { renovacao },
   }));

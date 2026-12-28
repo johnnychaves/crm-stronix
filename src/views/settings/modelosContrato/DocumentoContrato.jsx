@@ -10,8 +10,8 @@ function Peca({ p, valores }) {
   if (p.k) {
     const v = valores ? valores[p.k] : undefined;
     if (v === undefined) no = <span className={ETIQUETA_DO_CAMPO}>{nomeDoCampo(p.k)}</span>;
-    else if (v === null) no = <span className="rounded bg-rose-100 px-1 font-semibold text-rose-800">{faltaTexto(p.k)}</span>;
-    else no = <span className="bg-amber-100/70 underline decoration-amber-400 decoration-2 underline-offset-2">{v}</span>;
+    else if (v === null) no = <span className="rounded bg-[#fdeaea] px-1 font-semibold text-[#c4231a]">{faltaTexto(p.k)}</span>;
+    else no = <span className="bg-[#fff6cc] underline decoration-amber-400 decoration-2 underline-offset-2">{v}</span>;
   } else {
     no = p.x;
   }
@@ -49,7 +49,7 @@ export function DocumentoContrato({ blocos, valores = null, className = '' }) {
   return (
     <div className={cn(PAGINA, className)} style={FONTE_DO_DOCUMENTO}>
       <div className={BLOCOS_DO_DOCUMENTO}>
-        {grupos.length === 0 && <p className="text-slate-400">O modelo ainda está sem texto.</p>}
+        {grupos.length === 0 && <p className="text-[#6a6a70]">O modelo ainda está sem texto.</p>}
         {grupos.map((g, i) => {
           if (g.bloco) return <Linha key={i} b={g.bloco} valores={valores} />;
           const Tag = g.lista;

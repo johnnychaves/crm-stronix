@@ -85,7 +85,7 @@ export function inadimplenciaReport(ctx, { userIds = [], planoIds = [], profIds 
   const cells = FAIXAS_DO_ATRASO.map(({ id, name, tone }) => {
     const key = cutCode('situacao', id);
     const lista = parcelas.filter((p) => p.cuts.includes(key));
-    return { key, name, tone, value: emReaisInteiros(somaDe(lista, 'vencido')), note: plural(new Set(lista.map((p) => p.leadId)).size, 'cliente', 'clientes') };
+    return { key, name, tone, count: somaDe(lista, 'vencido'), value: emReaisInteiros(somaDe(lista, 'vencido')), note: plural(new Set(lista.map((p) => p.leadId)).size, 'cliente', 'clientes') };
   });
   const byOwner = somaPorConsultor(parcelas, names, 'vencido');
   const byPlan = somaPorPlano(parcelas, 'vencido');

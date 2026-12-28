@@ -107,8 +107,9 @@ describe('ContractOutcomeModal: em que contrato age', () => {
 
     it('sem contrato recebido, age no último contrato do resumo', async () => {
       await montar({ lead: leadCom(start), contract: null, contratos: [], action: 'trancar' });
+      await clicar('Sem dia marcado');
       await clicar('Viagem');
-      await clicar('Confirmar trancamento');
+      await clicar('Trancar');
       const w = gravado();
       expect(w.contractId).toBe('k1');
       expect(w.leadPatch).toEqual({ currentContractStatus: 'trancado' });
@@ -198,9 +199,11 @@ describe('ContractOutcomeModal: em que contrato age', () => {
 
     it('trancar sem data avisa que o próximo contrato espera, e não grava nada nele na hora', async () => {
       await montar({ lead, contract: start, contratos: [start, flow], action: 'trancar' });
+      await clicar('Sem dia marcado');
       expect(texto()).toContain('Sem data, o contrato fica trancado até alguém reativar. O término anda pelos dias parados. O próximo contrato (Plano Flow) só começa quando este terminar: enquanto este estiver trancado, a data de início dele anda junto. As parcelas dele não mudam.');
+      await clicar('Sem dia marcado');
       await clicar('Viagem');
-      await clicar('Confirmar trancamento');
+      await clicar('Trancar');
       const w = gravado();
       expect(w.contractId).toBe('k1');
       expect(w.contractPatch).toEqual({
@@ -262,6 +265,7 @@ describe('ContractOutcomeModal: em que contrato age', () => {
     it('sem nome do plano, o próximo contrato aparece sem parênteses', async () => {
       const semNome = { ...flow, planName: null };
       await montar({ lead: leadCom(semNome), contract: start, contratos: [start, semNome], action: 'trancar' });
+      await clicar('Sem dia marcado');
       expect(texto()).toContain('O próximo contrato só começa quando este terminar');
       expect(texto()).not.toContain('(Plano');
     });

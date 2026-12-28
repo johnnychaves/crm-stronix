@@ -611,12 +611,14 @@ describe('Relatórios', () => {
   const rel = { currentKey: HOJE, todayKey: '2026-09-25', users, podeResp: true, respPadrao: [], funis, origens };
 
   it('os nomes, na ordem do endereço', () => {
-    expect(SCREEN_PARAM_NAMES.relatorios).toEqual(['mes', 'periodo', 'de', 'ate', 'dias', 'resp', 'origem', 'funil', 'plano', 'prof', 'recorte']);
+    expect(SCREEN_PARAM_NAMES.relatorios).toEqual(['mes', 'periodo', 'de', 'ate', 'dias', 'resp', 'origem', 'funil', 'plano', 'prof', 'recorte', 'lista']);
+    expect(volta('relatorios', '?lista=1', rel)).toBe('?lista=1');
+    expect(volta('relatorios', '?lista=sim', rel)).toBe('');
   });
 
   it('endereço limpo é o mês atual, a equipe toda, todas as origens e todos os funis, e nada é escrito', () => {
     const v = ler('relatorios', '', rel);
-    expect(v).toEqual({ monthKey: HOJE, periodo: null, de: null, ate: null, dias: 7, resp: [], origem: null, funnel: 'all', planoIds: [], profIds: [], recorte: null });
+    expect(v).toEqual({ monthKey: HOJE, periodo: null, de: null, ate: null, dias: 7, resp: [], origem: null, funnel: 'all', planoIds: [], profIds: [], recorte: null, lista: false });
     expect(montar('relatorios', v, rel)).toBe('');
   });
 
@@ -791,7 +793,7 @@ describe('período e trilha do plano de carreira (Carreira e perfil)', () => {
 
 describe('Equipe & acessos', () => {
   // Os filtros da tela Contratos dividem a tabela (screenParams.contratos.test.js).
-  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null, metaEscolhida: null, abaComissoes: null, perfilEscolhido: null };
+  const CONTRATOS_PADRAO = { tipoContrato: null, modalidadeContrato: null, mesMetas: null, metaEscolhida: null, abaComissoes: null, perfilEscolhido: null, grupoDasConfiguracoes: null };
   it('ausente é ativos e todos; valor de fora cai no padrão', () => {
     expect(readScreenParams('settings', '')).toEqual({ situacao: 'ativos', funcao: null, vinculo: null, acesso: null, ...CONTRATOS_PADRAO });
     expect(readScreenParams('settings', '?sit=xyz&funcao=dono&vinculo=nada&acesso=talvez'))

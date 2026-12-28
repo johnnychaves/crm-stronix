@@ -27,6 +27,13 @@ export const isDefaultRespFilter = (user, respFilter = []) => {
   return respFilter.length === padrao.length && padrao.every((id, i) => respFilter[i] === id);
 };
 
+// Id do título da coluna: a seção da coluna aponta para ele, e o menu Mover
+// leva o foco até ele depois de mover.
+export const columnHeadingId = (name) => `kanban-col-${String(name).replace(/[^\w-]/g, '_')}`;
+
+// Id do botão "…" do cartão, para o foco voltar a ele quando a janela do motivo fecha.
+export const opcoesId = (leadId) => `opcoes-${leadId}`;
+
 // --- KANBAN: recorte do board ---
 // Clientes (matriculados) e leads 'Venda' legados saem do Kanban — vivem na
 // aba Clientes. A coluna "Venda" segue existindo só como alvo de conversão.

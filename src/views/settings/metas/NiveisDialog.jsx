@@ -6,20 +6,21 @@
 // comissão por meta batida com o nível também conta como uso (PR 2). A gravação
 // confere de novo (niveisWrites.js).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { ChevronDown, ChevronUp, Info, Plus } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog.jsx';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/gestao/dialog.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { MAX_NIVEIS, NOME_MAX, motivoDoNivelFixo, novoIdDeNivel, podeTrocar, problemaDosNiveis } from '../../../lib/metas/niveis.js';
 import { lerNiveisEmUso, salvarNiveis } from '../../../lib/metas/niveisWrites.js';
-import { SettingsBtn } from '../settingsBits.jsx';
-import { corDoNivel } from './metasVisual.js';
+import { SettingsBtn } from '../../configuracoes/bits.jsx';
 
-const SETA = 'grid h-[18px] w-[26px] place-items-center rounded-md text-muted-foreground outline-none transition hover:bg-muted hover:text-foreground focus-visible:anel-foco disabled:opacity-30 disabled:hover:bg-transparent';
+const SETA = 'grid h-[18px] w-[26px] pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-xl text-muted-foreground outline-none transition hover:bg-muted hover:text-foreground focus-visible:anel-foco disabled:opacity-30 disabled:hover:bg-transparent';
 const SUGESTOES = ['Meta', 'Supermeta', 'Hipermeta'];
 
 // `niveis` é a lista de agora (niveisDaAcademia).
 export function NiveisDialog({ db, appUser, niveis, onClose }) {
+  const assunto = useAssunto();
   const toast = useToast();
   const [rascunho, setRascunho] = useState(() => (niveis || []).map((n) => ({ id: n.id, nome: n.nome })));
   const [emUso, setEmUso] = useState(null);
@@ -96,14 +97,13 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose?.(); }}>
-      <DialogContent
-        overlayClassName="z-[130]"
+      <DialogContent data-assunto={assunto}
         className="z-[130] flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-[640px] gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground"
       >
         <div className="px-6 pb-2 pr-12 pt-6">
-          <p className="text-[12.5px] font-semibold text-muted-foreground">Vale para todas as metas e todos os meses</p>
-          <DialogTitle className="mt-1 font-display text-[22px] font-bold leading-tight">Níveis das metas</DialogTitle>
-          <DialogDescription className="mt-1.5 max-w-[62ch] text-[13.5px] text-muted-foreground">
+          <p className="text-[13px] font-semibold text-muted-foreground">Vale para todas as metas e todos os meses</p>
+          <DialogTitle className="mt-1 text-[22px] font-bold leading-tight">Níveis das metas</DialogTitle>
+          <DialogDescription className="mt-1.5 max-w-[62ch] text-[14px] text-muted-foreground">
             Os nomes ficam iguais em todo mês. O valor de cada nível você define em cada meta, mês a mês.
           </DialogDescription>
         </div>
@@ -117,8 +117,8 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
               const podeSubir = Boolean(emUso) && podeTrocar(rascunho, i, i - 1, emUso);
               const podeDescer = Boolean(emUso) && podeTrocar(rascunho, i, i + 1, emUso);
               return (
-                <li key={n.id} className="rounded-[14px] border border-border px-3.5 py-3">
-                  <div className="grid grid-cols-[26px_34px_minmax(0,1fr)_auto] items-center gap-3">
+                <li key={n.id} className="rounded-2xl border border-border px-3.5 py-3">
+                  <div className="grid grid-cols-[auto_34px_minmax(0,1fr)_auto] items-center gap-3">
                     <div className="flex flex-col gap-0.5">
                       <button type="button" data-mover={`${n.id}:sobe`} aria-label={`Subir ${nome}`} aria-describedby={fixo && i > 0 ? motivoId : undefined} disabled={!podeSubir} onClick={() => mover(i, -1)} className={SETA}>
                         <ChevronUp size={14} aria-hidden="true" />
@@ -127,7 +127,7 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
                         <ChevronDown size={14} aria-hidden="true" />
                       </button>
                     </div>
-                    <span aria-hidden="true" className="grid size-[34px] place-items-center rounded-[10px] font-display text-[13px] font-bold text-white" style={{ background: corDoNivel(i) }}>
+                    <span aria-hidden="true" className="grid size-[34px] place-items-center rounded-xl text-[14px] font-bold bg-secondary text-foreground">
                       {i + 1}
                     </span>
                     <input
@@ -137,17 +137,17 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
                       maxLength={NOME_MAX}
                       value={n.nome}
                       onChange={(e) => renomear(n.id, e.target.value)}
-                      className="h-[38px] min-w-0 rounded-[10px] border border-border bg-card px-3 text-[14px] font-semibold text-foreground outline-none focus-visible:anel-foco"
+                      className="h-[38px] pointer-coarse:h-11 min-w-0 rounded-xl border border-border bg-card px-3 text-[15px] font-semibold text-foreground outline-none focus-visible:anel-foco"
                     />
                     {i === 0 ? (
-                      <span className="text-[12px] text-muted-foreground">Obrigatório</span>
+                      <span className="text-[13px] text-muted-foreground">Obrigatório</span>
                     ) : (
                       <SettingsBtn kind="ghost" disabled={Boolean(fixo) || !emUso} aria-describedby={fixo ? motivoId : undefined} onClick={() => excluir(i)}>
                         Excluir<span className="sr-only"> {nome}</span>
                       </SettingsBtn>
                     )}
                   </div>
-                  {fixo && i > 0 && <p id={motivoId} className="mt-1.5 pl-[72px] text-[12px] text-muted-foreground">{fixo}</p>}
+                  {fixo && i > 0 && <p id={motivoId} className="mt-1.5 pl-[72px] text-[13px] text-muted-foreground">{fixo}</p>}
                 </li>
               );
             })}
@@ -155,10 +155,10 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
 
           <div className="mt-3">
             <SettingsBtn icon={<Plus size={13} />} onClick={novo} disabled={total >= MAX_NIVEIS}>Novo nível</SettingsBtn>
-            {total >= MAX_NIVEIS && <span className="ml-2 text-[12px] text-muted-foreground">No máximo {MAX_NIVEIS} níveis.</span>}
+            {total >= MAX_NIVEIS && <span className="ml-2 text-[13px] text-muted-foreground">No máximo {MAX_NIVEIS} níveis.</span>}
           </div>
 
-          <p className="mt-3 flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
+          <p className="mt-3 flex items-start gap-2 rounded-2xl bg-muted px-3 py-2.5 text-[13px] text-muted-foreground">
             <Info size={16} aria-hidden="true" className="mt-px flex-none" />
             <span>
               O primeiro é a meta de sempre, e cada nível de baixo é mais alto que o de cima: quem bate o último bateu todos.
@@ -167,8 +167,8 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
         </div>
 
         <div className="flex items-center gap-3 border-t border-border px-6 py-3.5">
-          <span className="text-[12.5px] text-muted-foreground">{total === 1 ? '1 nível' : `${total} níveis`}</span>
-          <p role="status" className={cn('min-w-0 flex-1 text-right text-[12.5px]', erro || erroUso || problema ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>{status}</p>
+          <span className="text-[13px] text-muted-foreground">{total === 1 ? '1 nível' : `${total} níveis`}</span>
+          <p role="status" className={cn('min-w-0 flex-1 text-right text-[13px]', erro || erroUso || problema ? 'text-grave-texto' : 'text-muted-foreground')}>{status}</p>
           <SettingsBtn kind="ghost" onClick={() => onClose?.()} disabled={busy}>Cancelar</SettingsBtn>
           <SettingsBtn kind="primary" onClick={salvar} disabled={busy || Boolean(problema) || !emUso}>
             {busy ? 'Salvando...' : 'Salvar níveis'}

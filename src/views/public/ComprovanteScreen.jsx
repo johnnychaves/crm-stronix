@@ -1,26 +1,23 @@
 import { Fragment, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Check, X } from 'lucide-react';
 import { fmtBRL } from '../../lib/format.js';
 import { formaTexto, nomeDoItem } from '../../lib/financeiro/comprovante.js';
+import { Abrindo, PaginaClara, Recado } from './PorLinkPartes.jsx';
+import { chamar } from '../../lib/chamarPorLink.js';
+import { usePaginaReservada } from '../../hooks/usePaginaReservada.js';
 import './comprovante.css';
 
 // A página PÚBLICA do comprovante do recebimento (/c/<academia>/<id>,
 // Financeiro C, PR 2), aberta pelo link que a recepção manda no WhatsApp, sem
-// login. Desenho A do mockup 2026-12-01-financeiro-c-comprovante.html (o
-// recibo claro, que imprime em A4) e, pelo botão "Cupom 80 mm", o desenho C (o
-// cupom da impressora térmica). Quem decide o que aparece é o servidor
+// login. É o recibo numa folha branca, que imprime em A4, e, pelo botão "Cupom
+// 80 mm", o cupom da impressora térmica. Quem decide o que aparece é o servidor
 // (api/_comprovantePublico.js): a página só desenha. O título da aba não leva
 // o nome do aluno, porque o histórico do navegador da recepção guarda o título.
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
 const numero = (centavos) => ((Number(centavos) || 0) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ddmmaaaa = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
 const FOLHA = { a4: '@page { size: A4; margin: 16mm; }', cupom: '@page { size: 80mm auto; margin: 3mm; }' };
-
-async function chamar(body) {
-  const r = await fetch('/api/tenant-resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const dados = await r.json().catch(() => ({}));
-  return { status: r.status, ...dados };
-}
 
 function Cancelado({ c }) {
   if (c.status !== 'cancelado') return null;
@@ -38,15 +35,15 @@ function NotasDoRecibo({ notas }) {
   if (notas.length === 1) {
     return (
       <>
-        <div><dt>Nota fiscal</dt><dd className="num">NFS-e nº {notas[0].numero}</dd></div>
-        {notas[0].verificacao && <div><dt>Código de verificação</dt><dd className="num cpv-codigo">{notas[0].verificacao}</dd></div>}
+        <div><dt>Nota fiscal</dt><dd>NFS-e nº {notas[0].numero}</dd></div>
+        {notas[0].verificacao && <div><dt>Código de verificação</dt><dd className="cpv-codigo">{notas[0].verificacao}</dd></div>}
       </>
     );
   }
   return (
     <div className="cpv-notas">
       <dt>Notas fiscais (NFS-e)</dt>
-      <dd className="num">
+      <dd>
         {notas.map((n) => (
           n.pdf
             ? <a key={n.numero} href={n.pdf} target="_blank" rel="noopener noreferrer">nº {n.numero}</a>
@@ -57,6 +54,7 @@ function NotasDoRecibo({ notas }) {
   );
 }
 
+// O valor e a situação em cima, e a conta que chega nele embaixo do picote.
 function Recibo({ info }) {
   const c = info.comprovante;
   const cancelado = c.status === 'cancelado';
@@ -64,11 +62,12 @@ function Recibo({ info }) {
     <article className="cpv-recibo">
       <header className="cpv-topo">
         <div className="cpv-logo">{info.logoUrl ? <img src={info.logoUrl} alt={info.academia} /> : <b>{info.academia}</b>}</div>
-        <div className="cpv-cod">Comprovante<b>{c.codigo}</b></div>
+        <span className={`ur-selo${cancelado ? ' grave' : ''}`} aria-hidden="true">{cancelado ? <X /> : <Check />}</span>
+        <h1>{cancelado ? 'Pagamento desfeito' : 'Pagamento recebido'}</h1>
+        <p className="cpv-total"><span>{cancelado ? 'Total' : 'Total pago'}</span><b><Total c={c} /></b></p>
+        <p className="cpv-quem">{c.aluno}{c.plano && <><br />{c.plano}</>}</p>
+        <Cancelado c={c} />
       </header>
-      <Cancelado c={c} />
-      <h1>{cancelado ? 'Pagamento desfeito' : 'Pagamento recebido'}</h1>
-      <p className="cpv-quem">{[c.aluno, c.plano].filter(Boolean).join(' · ')}</p>
       <div className="cpv-linhas">
         {c.itens.map((i, n) => (
           <Fragment key={n}>
@@ -77,23 +76,23 @@ function Recibo({ info }) {
                 {nomeDoItem(i, c.comContrato)}
                 {i.vencimento && <small>{`${i.vencimento <= c.data ? 'venceu' : 'vence'} em ${ddmmaaaa(i.vencimento)}`}</small>}
               </span>
-              <b className="num">{brl(i.valorCentavos)}</b>
+              <b>{brl(i.valorCentavos)}</b>
             </div>
-            {i.multaCentavos > 0 && <div className="ln ac"><span>Multa</span><b className="num">{brl(i.multaCentavos)}</b></div>}
-            {i.jurosCentavos > 0 && <div className="ln ac"><span>Juros</span><b className="num">{brl(i.jurosCentavos)}</b></div>}
+            {i.multaCentavos > 0 && <div className="ln"><span>Multa</span><b>{brl(i.multaCentavos)}</b></div>}
+            {i.jurosCentavos > 0 && <div className="ln"><span>Juros</span><b>{brl(i.jurosCentavos)}</b></div>}
           </Fragment>
         ))}
         {c.dispensado && <div className="ln"><span>Multa e juros dispensados</span></div>}
       </div>
-      <div className="cpv-total"><span>{cancelado ? 'Total' : 'Total pago'}</span><b className="num"><Total c={c} /></b></div>
       <dl className="cpv-meta">
         <div><dt>Forma</dt><dd>{formaTexto(c)}</dd></div>
         <div><dt>Data</dt><dd>{ddmmaaaa(c.data)}</dd></div>
-        {c.autorizacao && <div><dt>Autorização</dt><dd className="num">{c.autorizacao}</dd></div>}
-        {c.nsu && <div><dt>NSU</dt><dd className="num">{c.nsu}</dd></div>}
+        {c.autorizacao && <div><dt>Autorização</dt><dd>{c.autorizacao}</dd></div>}
+        {c.nsu && <div><dt>NSU</dt><dd>{c.nsu}</dd></div>}
         {c.recebidoPorNome && <div><dt>Recebido por</dt><dd>{c.recebidoPorNome}</dd></div>}
         {info.local && <div><dt>Academia</dt><dd>{info.local}</dd></div>}
         <NotasDoRecibo notas={c.notas || []} />
+        <div><dt>Comprovante</dt><dd>{c.codigo}</dd></div>
       </dl>
     </article>
   );
@@ -146,27 +145,17 @@ export function ComprovanteScreen({ slug, id }) {
     return () => { cancelado = true; };
   }, [slug, id]);
 
-  // O comprovante leva o nome do aluno: nenhum buscador indexa a página.
-  useEffect(() => {
-    const meta = document.createElement('meta');
-    meta.name = 'robots';
-    meta.content = 'noindex';
-    document.head.appendChild(meta);
-    return () => meta.remove();
-  }, []);
+  // O comprovante leva o nome do aluno, e o histórico do navegador guarda o título.
+  usePaginaReservada(info?.found ? `Comprovante · ${info.academia}` : 'Comprovante');
 
-  useEffect(() => {
-    document.title = info?.found ? `Comprovante · ${info.academia}` : 'Comprovante';
-  }, [info]);
-
-  if (!info) return <main className="cpv cpv-msg"><p role="status">Abrindo o comprovante…</p></main>;
+  if (!info) return <PaginaClara><Abrindo>Abrindo o comprovante…</Abrindo></PaginaClara>;
   if (!info.found) {
     const [titulo, texto] = info.limite
       ? ['Muitas tentativas.', 'Aguarde um momento e abra o link de novo.']
       : info.falhou
         ? ['Não deu para abrir agora.', 'Tente de novo em instantes.']
         : ['Não encontramos este comprovante.', 'Confira o link com a recepção da academia.'];
-    return <main className="cpv cpv-msg"><h1>{titulo}</h1><p>{texto}</p></main>;
+    return <PaginaClara><Recado titulo={titulo} texto={texto} /></PaginaClara>;
   }
 
   // O botão do cupom troca a página e imprime na mesma hora: o flushSync põe o
@@ -179,24 +168,26 @@ export function ComprovanteScreen({ slug, id }) {
   const notas = info.comprovante.notas || [];
   const pdfDaNota = notas.length === 1 ? notas[0].pdf : null;
   return (
-    <main className="cpv" data-formato={formato}>
-      <style>{FOLHA[formato]}</style>
-      {formato === 'cupom' ? <Cupom info={info} /> : <Recibo info={info} />}
-      <div className="cpv-acoes">
+    <PaginaClara info={info} topo={false}>
+      <div className="cpv" data-formato={formato}>
+        <style>{FOLHA[formato]}</style>
+        {formato === 'cupom' ? <Cupom info={info} /> : <Recibo info={info} />}
+        <p className="cpv-pe">Comprovante gerado pelo STRONIX Gestão</p>
+      </div>
+      <div className="ur-acao cpv-acoes">
         {formato === 'cupom' ? (
           <>
-            <button type="button" className="pri" onClick={() => window.print()}>Imprimir cupom</button>
-            <button type="button" onClick={() => setFormato('a4')}>Ver o recibo</button>
+            <button type="button" className="ur-btn" onClick={() => window.print()}>Imprimir cupom</button>
+            <button type="button" className="ur-btn texto" onClick={() => setFormato('a4')}>Ver o recibo</button>
           </>
         ) : (
           <>
-            <button type="button" className="pri" onClick={() => window.print()}>Imprimir ou salvar PDF</button>
-            <button type="button" onClick={imprimirCupom}>Cupom 80 mm</button>
-            {pdfDaNota && <a href={pdfDaNota} target="_blank" rel="noopener noreferrer">Baixar a nota fiscal</a>}
+            <button type="button" className="ur-btn" onClick={() => window.print()}>Imprimir ou salvar PDF</button>
+            <button type="button" className="ur-btn texto" onClick={imprimirCupom}>Cupom 80 mm</button>
+            {pdfDaNota && <a className="ur-btn texto" href={pdfDaNota} target="_blank" rel="noopener noreferrer">Baixar a nota fiscal</a>}
           </>
         )}
       </div>
-      <p className="cpv-pe">Comprovante gerado pelo Stronilead</p>
-    </main>
+    </PaginaClara>
   );
 }

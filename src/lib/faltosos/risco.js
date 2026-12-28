@@ -158,3 +158,9 @@ export function medidoTexto(calculadoEm, hojeDia) {
   if (!diaValido(calculadoEm)) return '';
   return calculadoEm === hojeDia ? 'Medido hoje de manhã' : `Medido em ${dataCurta(calculadoEm, hojeDia)}`;
 }
+
+// "Risco alto · −67%" ou "Risco médio · aluno novo".
+export const riscoTexto = (risco) => {
+  const nivel = risco.nivel === 'alto' ? 'Risco alto' : 'Risco médio';
+  return risco.tipo === 'novo' ? `${nivel} · aluno novo` : `${nivel} · −${risco.queda}%`;
+};

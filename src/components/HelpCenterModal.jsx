@@ -96,7 +96,7 @@ export function HelpCenterModal({ open, onClose }) {
           <div className="min-w-0">
             <DialogTitle className="font-display text-[16px] font-bold tracking-tight leading-none">Central de ajuda</DialogTitle>
             <DialogDescription className="text-[12px] text-muted-foreground mt-1">
-              Como o Stronilead funciona, do lead à renovação
+              Como o sistema funciona, do lead à renovação
             </DialogDescription>
           </div>
         </div>

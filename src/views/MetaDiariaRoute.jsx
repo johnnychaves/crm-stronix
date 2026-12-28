@@ -1,5 +1,7 @@
 // Decide qual Meta diária aparece: a do consultor (DailyGoalView), a do
-// professor logado, ou a de um professor escolhido pelo gestor no seletor.
+// professor logado, ou a de um professor escolhido pelo gestor no seletor. Na
+// STRONIX Gestão, a do consultor sai no visual novo (views/meta), com as mesmas
+// regras; a do professor só existe lá, porque o papel depende do módulo.
 import { useMemo } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useScreenParams } from '../hooks/useScreenParams.js';
@@ -14,10 +16,11 @@ import { ACTIONS, can, isMetaParticipant, soDaAula } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { firstName } from '../lib/guardian.js';
 import { DailyGoalView } from './DailyGoalView.jsx';
-import { ProfessorMetaScreen } from '../components/dailygoal/professor/ProfessorMetaScreen.jsx';
 import { SeletorDeMeta } from '../components/dailygoal/professor/SeletorDeMeta.jsx';
-
-const saudacaoDe = (d) => (d.getHours() < 12 ? 'Bom dia' : d.getHours() < 18 ? 'Boa tarde' : 'Boa noite');
+import { ehGestao } from '../lib/produto.js';
+import { Escolha } from './lista/filtros.jsx';
+import { MetaDoProfessorGestao } from './meta/MetaDoProfessorGestao.jsx';
+import { MetaGestao } from './meta/MetaGestao.jsx';
 
 function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, listenersActive, seletor = null }) {
   const toast = useToast();
@@ -44,10 +47,9 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
     }
   };
   return (
-      <ProfessorMetaScreen
+      <MetaDoProfessorGestao
         now={now}
         live={listenersActive}
-        saudacao={saudacaoDe(now)}
         nomeVisto={nomeVisto}
         gestorVendo={gestorVendo}
         professorLigado={Boolean(professorId)}
@@ -100,16 +102,21 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
     return <MetaDoProfessor key={meu || 'sem'} db={db} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} />;
   }
   const profsNoSeletor = podeVerProf ? ativos : [];
-  const escolha = profsNoSeletor.length > 0 || consultores.length > 0
-    ? (
-      <SeletorDeMeta
-        professores={profsNoSeletor}
-        consultores={consultores}
-        valor={prof ? `p:${prof}` : consultor ? `c:${consultor}` : ''}
-        onEscolher={(e) => setParams({ prof: e?.tipo === 'professor' ? e.id : null, consultor: e?.tipo === 'consultor' ? e.id : null })}
-      />
-    )
-    : null;
+  const gestao = ehGestao(appUser?.tenantModules);
+  const Consultor = gestao ? MetaGestao : DailyGoalView;
+  const valor = prof ? `p:${prof}` : consultor ? `c:${consultor}` : '';
+  const escolher = (e) => setParams({ prof: e?.tipo === 'professor' ? e.id : null, consultor: e?.tipo === 'consultor' ? e.id : null });
+  const escolha = !(profsNoSeletor.length > 0 || consultores.length > 0) ? null : gestao ? (
+    <Escolha
+      rotulo="Ver a Meta de" padrao="" valor={valor}
+      onValor={(id) => escolher(id ? { tipo: id[0] === 'p' ? 'professor' : 'consultor', id: id.slice(2) } : null)}
+      itens={[
+        { id: '', name: 'Minha meta' },
+        ...consultores.map((c) => ({ id: `c:${c.id}`, name: c.nome, nota: 'Consultor' })),
+        ...profsNoSeletor.map((p) => ({ id: `p:${p.id}`, name: p.nome, nota: 'Professor' })),
+      ]}
+    />
+  ) : <SeletorDeMeta professores={profsNoSeletor} consultores={consultores} valor={valor} onEscolher={escolher} />;
   if (prof) {
     const nome = ativos.find((p) => p.id === prof)?.nome || '';
     return <MetaDoProfessor key={prof} db={db} appUser={appUser} professorId={prof} nomeVisto={firstName(nome) || nome} gestorVendo listenersActive={listenersActive} seletor={escolha} />;
@@ -117,5 +124,5 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
   // O seletor fica no mesmo lugar nas duas Metas: dentro do cabeçalho, à
   // direita. Na do consultor, antes da faixa do topo, ele ficava coberto.
   const vendo = consultor ? (usersList || []).find((u) => u?.id === consultor) || null : null;
-  return <DailyGoalView key={vendo?.id || 'eu'} {...dailyGoalProps} seletor={escolha} vendo={vendo} paramsCtx={ctx} />;
+  return <Consultor key={vendo?.id || 'eu'} {...dailyGoalProps} seletor={escolha} vendo={vendo} paramsCtx={ctx} />;
 }

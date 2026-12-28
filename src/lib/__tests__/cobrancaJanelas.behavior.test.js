@@ -18,9 +18,8 @@ vi.mock('../financeiro/titulosWrites.js', () => ({
   })),
   receberTitulos: vi.fn(async () => {}),
 }));
-vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
-  ReferrerPicker: ({ onSelect, papel }) => h('button', { type: 'button', 'data-papel': papel, onClick: () => onSelect({ id: 'l9', name: 'Paula Teixeira' }) }, 'Escolher Paula'),
-}));
+const paula = { id: 'l9', name: 'Paula Teixeira', whatsapp: '51999990000' };
+vi.mock('../../hooks/useLeadSearch.js', () => ({ useLeadSearch: ({ query }) => ({ candidates: query ? [paula] : [], loading: false }) }));
 
 const writes = await import('../financeiro/titulosWrites.js');
 const { TrocarVencimentoModal } = await import('../../modals/TrocarVencimentoModal.jsx');
@@ -54,11 +53,11 @@ afterEach(async () => {
 
 const dialogo = () => document.body.querySelector('[role="dialog"]');
 const botao = (texto) => [...dialogo().querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
-const status = () => dialogo().querySelector('[role="status"]').textContent;
+const status = () => dialogo().querySelector('footer [role="status"]').textContent;
 const alerta = () => dialogo().querySelector('[role="alert"]')?.textContent || '';
 const campo = (rotulo) => {
   const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim().startsWith(rotulo));
-  return l ? document.getElementById(l.htmlFor) : null;
+  return l ? l.control : null;
 };
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const esperar = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); };
@@ -78,7 +77,7 @@ describe('Trocar vencimento', () => {
   it('mostra o vencimento de hoje, pede a data e o motivo, e grava', async () => {
     const onDone = vi.fn();
     await abrir({ onDone });
-    expect(dialogo().textContent).toContain('Clube+ Flow · Parcela 3 de 10, R$ 273,90');
+    expect(dialogo().textContent).toContain('Carla Menezes · Clube+ Flow · Parcela 3 de 10, R$ 273,90');
     expect(dialogo().textContent).toContain('10/11/2026');
     expect(status()).toBe('Escolha o novo vencimento.');
     expect(desligado(botao('Trocar'))).toBe(true);
@@ -107,11 +106,19 @@ describe('Trocar vencimento', () => {
     expect(desligado(botao('Trocar'))).toBe(false);
   });
 
+  it('os dias a mais contam de hoje na parcela que já venceu, e o antes e o depois aparecem', async () => {
+    await abrir();
+    expect(dialogo().textContent).not.toContain('Ela sai do atraso');
+    await clicar(botao('7 dias'));
+    expect(campo('Passa a vencer em').value).toBe('2026-12-06');
+    expect(dialogo().textContent).toContain('06/12/2026');
+    expect(dialogo().textContent).toContain('Ela sai do atraso');
+  });
+
   it('o vencimento de hoje é a descrição do campo da data nova, sem rótulo solto', async () => {
     await abrir();
-    expect(dialogo().textContent).not.toContain('Vence hoje em');
     const desc = document.getElementById(campo('Passa a vencer em').getAttribute('aria-describedby'));
-    expect(desc.textContent).toContain('Vence em');
+    expect(desc.textContent).toContain('Venceu em');
     expect(desc.textContent).toContain('10/11/2026');
   });
 });
@@ -122,15 +129,18 @@ describe('Renegociar', () => {
   const r7 = { id: 'r7', contratoId: 'k1', rotulo: '7 de 10', ordem: 7, valorCentavos: 12088, vencimento: '2027-01-15', status: 'aberto' };
   const abrir = (extra = {}) => montar(h(RenegociarModal, { db: {}, lead, appUser, contrato, titulos: [r7, r6, r5], marcados: ['r5', 'r6'], agora: AGORA, onClose: vi.fn(), onDone: vi.fn(), ...extra }));
 
+  const mais = () => dialogo().querySelector('[aria-label="Mais uma parcela"]');
+  const parcela = (n) => [...dialogo().querySelectorAll('[aria-label="Parcelas que entram"] button')].find((b) => b.textContent.startsWith(`Parcela ${n}`));
+  const caixa = (n) => parcela(n).getAttribute('aria-pressed');
+
   it('lista as parcelas com as marcadas, e o total começa na soma e acompanha a seleção', async () => {
     await abrir();
-    const caixa = (rotulo) => campo(rotulo).getAttribute('aria-checked');
-    expect(caixa('Parcela 5 de 10')).toBe('true');
-    expect(caixa('Parcela 6 de 10')).toBe('true');
-    expect(caixa('Parcela 7 de 10')).toBe('false');
-    expect(dialogo().textContent).toContain('Parcela 5 de 10 · venceu 15/11');
+    expect(caixa('5 de 10')).toBe('true');
+    expect(caixa('6 de 10')).toBe('true');
+    expect(caixa('7 de 10')).toBe('false');
+    expect(dialogo().textContent).toContain('Parcela 5 de 10 Venceu 15/11');
     expect(campo('Novo total').value).toBe('241,76');
-    await clicar(campo('Parcela 7 de 10'));
+    await clicar(parcela('7 de 10'));
     expect(campo('Novo total').value).toBe('362,64');
   });
 
@@ -150,8 +160,10 @@ describe('Renegociar', () => {
     expect(status()).toBe('');
     await escrever(campo('Novo total'), '200,00');
     expect(status()).toBe('Desconto de R$ 41,76 na renegociação.');
-    await escrever(campo('Em quantas'), '3');
-    expect(campo('Em quantas').selectedOptions[0].textContent).toBe('3x (R$ 66,68 e 2x de R$ 66,66)');
+    await clicar(mais());
+    await clicar(mais());
+    expect(dialogo().textContent).toContain('3x (R$ 66,68 e 2x de R$ 66,66)');
+    expect(dialogo().textContent).toContain('De 29/11/2026 até 29/01/2027.');
     await clicar(botao('Renegociar'));
     const pedido = writes.renegociar.mock.calls[0][0];
     expect(pedido).toMatchObject({ totalCentavos: 20000, vezes: 3, primeiroVencimento: '2026-11-29', motivo: 'Ficou desempregado em novembro' });
@@ -166,12 +178,12 @@ describe('Renegociar', () => {
     await clicar(botao('Renegociar'));
     await esperar();
     expect(alerta()).toBe('Essa parcela mudou.');
-    await escrever(campo('Em quantas'), '2');
+    await clicar(mais());
     expect(alerta()).toBe('');
     await clicar(botao('Renegociar'));
     await esperar();
     expect(alerta()).toBe('Essa parcela mudou.');
-    await escrever(campo('Primeiro vencimento'), '2026-12-05');
+    await escrever(dialogo().querySelector('[aria-label="Primeiro vencimento"]'), '2026-12-05');
     expect(alerta()).toBe('');
     writes.renegociar.mockReset();
   });
@@ -186,7 +198,7 @@ describe('Renegociar', () => {
 describe('Nova cobrança', () => {
   const contratos = [contrato, { id: 'k2', leadId: 'l1', planName: 'Flex antigo', status: 'cancelado' }, { id: 'k3', leadId: 'outro', planName: 'De outra pessoa', status: 'ativo' }];
   const abrir = (extra = {}) => montar(h(NovaCobrancaModal, { db: {}, lead, appUser, contratos, agora: AGORA, onClose: vi.fn(), onDone: vi.fn(), ...extra }));
-  const opcao = (texto) => [...dialogo().querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === texto) || null;
+  const opcao = (texto) => [...dialogo().querySelectorAll('[aria-label="Entra onde?"] button')].find((x) => x.textContent.startsWith(texto)) || null;
 
   it('oferece os contratos do cliente que não estão cancelados, e a avulsa', async () => {
     await abrir();
@@ -194,25 +206,17 @@ describe('Nova cobrança', () => {
     expect(opcao('Avulsa, sem contrato')).not.toBeNull();
     expect(opcao('Flex antigo')).toBeNull();
     expect(opcao('De outra pessoa')).toBeNull();
+    expect(status()).toBe('Informe o valor.');
+    await escrever(campo('Valor'), '100');
     expect(status()).toBe('Escolha de qual contrato é a cobrança.');
-  });
-
-  it('sem cliente, a busca trata quem foi escolhido como cliente, e não como indicador', async () => {
-    await abrir({ lead: null });
-    expect(dialogo().querySelector('[data-papel]')?.getAttribute('data-papel')).toBe('cliente');
-  });
-
-  it('com o cliente, o foco abre no primeiro contrato', async () => {
-    await abrir();
-    expect(document.activeElement).toBe(opcao('Clube+ Flow'));
   });
 
   it('o duplo clique lança uma vez só', async () => {
     await abrir();
     await clicar(opcao('Avulsa, sem contrato'));
-    await escrever(campo('Descrição'), 'Camiseta');
+    await escrever(campo('Do que é?'), 'Camiseta');
     await escrever(campo('Valor'), '8000');
-    const b = botao('Lançar');
+    const b = botao('Só lançar');
     await act(async () => { b.click(); b.click(); });
     await esperar();
     expect(writes.lancarCobranca).toHaveBeenCalledTimes(1);
@@ -222,25 +226,24 @@ describe('Nova cobrança', () => {
     const onDone = vi.fn();
     await abrir({ onDone });
     await clicar(opcao('Avulsa, sem contrato'));
-    expect(status()).toBe('Escreva a descrição.');
-    expect(campo('Rótulo')).toBeNull();
-    await escrever(campo('Descrição'), 'Reavaliação física');
-    expect(status()).toBe('Informe o valor.');
     await escrever(campo('Valor'), '6900');
     expect(campo('Valor').value).toBe('69,00');
+    expect(status()).toBe('Diga do que é a cobrança.');
+    expect(campo('Detalhe, se precisar')).toBeNull();
+    await escrever(campo('Do que é?'), 'Reavaliação física');
     expect(status()).toBe('');
-    await clicar(botao('Lançar'));
+    await clicar(botao('Só lançar'));
     expect(writes.lancarCobranca.mock.calls[0][0]).toMatchObject({ contratoId: null, descricao: 'Reavaliação física', valorCentavos: 6900, vencimento: '2026-11-29', lead: { id: 'l1' } });
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('no contrato, pede o rótulo', async () => {
     await abrir();
-    await clicar(opcao('Clube+ Flow'));
-    expect(status()).toBe('Escreva o rótulo.');
-    await escrever(campo('Rótulo'), 'Diferença');
     await escrever(campo('Valor'), '5000');
-    await clicar(botao('Lançar'));
+    await clicar(opcao('Clube+ Flow'));
+    expect(status()).toBe('Diga do que é a cobrança.');
+    await escrever(campo('Do que é?'), 'Diferença');
+    await clicar(botao('Só lançar'));
     expect(writes.lancarCobranca.mock.calls[0][0]).toMatchObject({ contratoId: 'k1', rotulo: 'Diferença', valorCentavos: 5000 });
   });
 
@@ -248,7 +251,7 @@ describe('Nova cobrança', () => {
     const onDone = vi.fn();
     await abrir({ onDone });
     await clicar(opcao('Avulsa, sem contrato'));
-    await escrever(campo('Descrição'), 'Camiseta');
+    await escrever(campo('Do que é?'), 'Camiseta');
     await escrever(campo('Valor'), '8000');
     await clicar(botao('Lançar e receber'));
     await esperar();
@@ -263,7 +266,8 @@ describe('Nova cobrança', () => {
   it('sem cliente, começa pela busca do cliente', async () => {
     await abrir({ lead: null });
     expect(status()).toBe('Escolha o cliente.');
-    await clicar(botao('Escolher Paula'));
+    await escrever(dialogo().querySelector('[role="combobox"]'), 'Paula');
+    await act(async () => { dialogo().querySelector('[role="option"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); });
     expect(dialogo().textContent).toContain('Paula Teixeira');
     // Os contratos de Paula (l9): nenhum, então só a avulsa.
     expect(opcao('Clube+ Flow')).toBeNull();

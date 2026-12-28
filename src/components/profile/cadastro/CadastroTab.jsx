@@ -1,24 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { zapMatchKey } from '../../../../api/_zapPhone.js';
 import { LOCKED_HINT, capFirst, headlineOf, isComplete, missingOf, readSectionForm, sectionIssue, shortcutFieldOf } from '../../../lib/cadastroSections.js';
-import { avisoDaFicha } from '../../../lib/cadastroObrigatorio.js';
 import { computeCompleteness, readClientRegistration } from '../../../lib/clientRegistration.js';
 import { firstName } from '../../../lib/guardian.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import { findDuplicateLeadRemote } from '../../../hooks/useDuplicateLead.js';
+import { whatsappDeOutroLead } from '../../../hooks/useCadastro.js';
 import { CadastroSection } from './CadastroSection.jsx';
 import { SectionForm } from './CadastroForms.jsx';
 import { CompletenessRing } from './CompletenessRing.jsx';
 
 // A aba Cadastro da ficha. Abre na leitura: anel com a porcentagem, os itens
-// que faltam como atalhos e os cartões das seções. Uma seção abre por vez; cada uma lê
+// que faltam como atalhos e quatro cartões. Uma seção abre por vez; cada uma lê
 // o lead quando abre e entrega o formulário dela ao onSave(sectionId, form), que
 // grava só as chaves da seção (cadastroWrites.js). O onSave devolve false quando
 // não gravou, e a seção continua aberta com o que foi digitado.
-//
-// `gestao` põe a seção Rotina de treino, e `obrigatorio` ({ config, quem, hoje,
-// catalogos }) é o Cadastro obrigatório da academia: aqui ele só avisa.
 //
 // `request` ({ sectionId, field, at }) abre a seção e o campo pedidos ("Fez 18
 // anos"). A aba fica montada quando escondida, para o texto digitado não sumir
@@ -37,7 +32,7 @@ import { CompletenessRing } from './CompletenessRing.jsx';
 // na seção que a pediu, se ela ainda estiver aberta. A falha que chega depois
 // aparece no aviso, sem reabrir a seção.
 let openSeq = 0;
-export function CadastroTab({ lead, db, request = null, gestao = false, obrigatorio = null, onSave }) {
+export function CadastroTab({ lead, db, request = null, onSave }) {
   const toast = useToast();
   const [open, setOpenState] = useState(() => (request?.sectionId ? { id: request.sectionId, n: `pedido-${request.at}` } : null));
   const [form, setForm] = useState(() => (request?.sectionId ? readSectionForm(lead, request.sectionId) : null));
@@ -72,7 +67,6 @@ export function CadastroTab({ lead, db, request = null, gestao = false, obrigato
   const whole = useMemo(() => readClientRegistration(lead), [lead]);
   const pct = computeCompleteness(whole);
   const missing = missingOf(whole);
-  const aviso = obrigatorio ? avisoDaFicha(obrigatorio.config, obrigatorio.quem, whole, obrigatorio) : null;
   const busy = editing !== null;
 
   // Pedido novo do cabeçalho, lido no render (sem effect e sem remontar a aba).
@@ -114,16 +108,11 @@ export function CadastroTab({ lead, db, request = null, gestao = false, obrigato
     let after = { id, field: null };
     let saved = false;
     try {
-      if (id === 'identidade' && zapMatchKey(form.whatsapp) !== zapMatchKey(lead.whatsapp)) {
-        // Conferência fresca: o aviso do campo tem debounce, e o número pode ter
-        // virado de outro lead com a seção aberta.
-        const dup = await findDuplicateLeadRemote({ db, phoneDigits: String(form.whatsapp || '').replace(/\D/g, ''), excludeId: lead.id });
-        if (dup) {
-          const ownerLabel = dup.consultantName ? ` (consultor: ${dup.consultantName})` : '';
-          toast.warning(`Esse WhatsApp já é de outro lead: ${dup.name}${ownerLabel}.`);
-          after = { id, field: 'whatsapp' };
-          return;
-        }
+      const aviso = id === 'identidade' ? await whatsappDeOutroLead({ db, lead, whatsapp: form.whatsapp }) : null;
+      if (aviso) {
+        toast.warning(aviso);
+        after = { id, field: 'whatsapp' };
+        return;
       }
       saved = (await onSave(id, form)) !== false;
     } catch (e) {
@@ -172,11 +161,6 @@ export function CadastroTab({ lead, db, request = null, gestao = false, obrigato
                 ? 'Clique em um item para preencher agora.'
                 : 'Preencha o dado que falta na seção Identidade.'}
           </p>
-          {aviso && (
-            <p data-slot="obrigatorios-que-faltam" className="mt-1.5 text-[13px] text-amber-700 dark:text-amber-300">
-              {aviso.texto}{aviso.onde && ` ${aviso.onde}`}
-            </p>
-          )}
           {missing.length > 0 && (
             <div role="group" aria-label="Dados que faltam" className="mt-3 flex flex-wrap gap-1.5">
               {missing.map((m) => (
@@ -201,7 +185,7 @@ export function CadastroTab({ lead, db, request = null, gestao = false, obrigato
           vão no meio. A quebra é pelo espaço da aba, e não pela janela. */}
       <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">{card('identidade')}{card('emergencia')}</div>
-        <div className="flex min-w-0 flex-col gap-4">{card('endereco')}{gestao && card('rotina')}{card('pessoais')}</div>
+        <div className="flex min-w-0 flex-col gap-4">{card('endereco')}{card('pessoais')}</div>
       </div>
     </div>
   );

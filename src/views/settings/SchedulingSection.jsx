@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { BookOpen, Building2, Dumbbell, MapPin, Pencil, Plus, X } from 'lucide-react';
-import { collection, doc, addDoc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import { appId, LEADS_PATH, CONFIG_PATH, CONFIG_GENERAL_ID, MODALITIES_PATH, UNITS_PATH } from '../../lib/firebase.js';
-import { commitOpsInChunks } from '../../lib/funnels.js';
-import { leadsWhere } from '../../lib/settingsLeads.js';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { appId, CONFIG_PATH, CONFIG_GENERAL_ID } from '../../lib/firebase.js';
+import { ITENS_DO_CADASTRO } from '../../lib/itensDoCadastro.js';
+import { useItensDoCadastro } from '../../hooks/useItensDoCadastro.js';
 import { getLeadAppointmentDate } from '../../lib/leads.js';
 import { normalizeTrialClassOptions } from '../../lib/leadStatus.js';
 import { cn } from '../../lib/utils.js';
@@ -85,14 +85,12 @@ function TrialPackageCard({ pack, onRemove }) {
   );
 }
 
-// `title` e `hint` são do trilho do Stronix 2.0, em que a seção vira
-// Modalidades e unidades. Os tipos de freepass moram na tela Contratos.
 function SchedulingSection({
-  db, modalities, units, trialClassOptions, freepassOn = false, leads, onLeadsChanged,
-  title = 'Agendamento', hint = 'O que o consultor escolhe ao marcar uma visita ou aula experimental.',
+  db, modalities, units, trialClassOptions, leads, onLeadsChanged,
 }) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
+  const itens = useItensDoCadastro({ db, onLeadsChanged, confirmar: ({ titulo }) => window.confirm(titulo) });
 
   const [modalityDialog, setModalityDialog] = useState(null); // null | {modality}
   const [modName, setModName] = useState('');
@@ -106,9 +104,7 @@ function SchedulingSection({
   const [packInput, setPackInput] = useState('');
 
   const options = useMemo(() => normalizeTrialClassOptions(trialClassOptions || []), [trialClassOptions]);
-  // Com o módulo, quem diz quantas aulas são é o freepass: o painel sai, mas o
-  // trialClassOptions salvo fica, porque a ponte do Stronizap ainda o confere.
-  const packages = useMemo(() => (freepassOn ? [] : trialShares(leads, options)), [freepassOn, leads, options]);
+  const packages = useMemo(() => trialShares(leads, options), [leads, options]);
 
   // Montada sob demanda (render não toca no SDK do Firestore).
   const configRef = () => doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH, CONFIG_GENERAL_ID);
@@ -122,74 +118,11 @@ function SchedulingSection({
   };
 
   const saveModality = async () => {
-    const trimmed = modName.trim();
-    if (!trimmed) { toast.warning('Informe o nome da modalidade.'); return; }
-    const editingId = modalityDialog?.modality?.id || null;
-    const dup = (modalities || []).some(m => m.id !== editingId && (m.name || '').trim().toLowerCase() === trimmed.toLowerCase());
-    if (dup) { toast.warning(`A modalidade "${trimmed}" já existe.`); return; }
-
-    setSaving(true);
-    try {
-      if (editingId) {
-        const old = modalityDialog.modality;
-        await setDoc(
-          doc(db, 'artifacts', appId, 'public', 'data', MODALITIES_PATH, editingId),
-          { name: trimmed, color: modColor, updatedAt: serverTimestamp() },
-          { merge: true }
-        );
-        // A modalidade fica gravada por NOME no lead — renomear sem cascata
-        // deixaria os agendamentos antigos apontando pra um nome que sumiu.
-        if (old.name !== trimmed) {
-          // Lidos na hora: a lista da tela é uma foto da abertura.
-          const affected = await leadsWhere(db, 'appointmentModality', '==', old.name);
-          if (affected.length > 0) {
-            await commitOpsInChunks(db, affected.map(l => ({
-              ref: doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, l.id),
-              data: { appointmentModality: trimmed }
-            })), 400);
-            onLeadsChanged?.(); // a contagem "N leads" sai da lista da tela
-          }
-        }
-        toast.success('Modalidade atualizada.');
-      } else {
-        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', MODALITIES_PATH), {
-          name: trimmed, color: modColor, order: (modalities || []).length,
-          createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-        });
-        toast.success('Modalidade criada.');
-      }
-      setModalityDialog(null);
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar a modalidade.');
-    } finally {
-      setSaving(false);
-    }
+    const ok = await itens.salvar(ITENS_DO_CADASTRO.modalidade, modalities, { id: modalityDialog?.modality?.id || null, nome: modName, campos: { color: modColor } });
+    if (ok) setModalityDialog(null);
   };
-
   const deleteModality = async (m) => {
-    let inUse;
-    try {
-      inUse = (await leadsWhere(db, 'appointmentModality', '==', m.name)).length;
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível conferir se a modalidade está em uso. Tente de novo.');
-      return;
-    }
-    if (inUse > 0) {
-      toast.warning(`A modalidade "${m.name}" está em uso por ${inUse} ${inUse === 1 ? 'lead' : 'leads'}. Não é possível excluí-la.`);
-      return;
-    }
-    if (!window.confirm(`Excluir a modalidade "${m.name}"?`)) return;
-    try {
-      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', MODALITIES_PATH, m.id));
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível excluir a modalidade.');
-      return;
-    }
-    setModalityDialog(null);
-    toast.success('Modalidade excluída.');
+    if (await itens.excluir(ITENS_DO_CADASTRO.modalidade, m)) setModalityDialog(null);
   };
 
   // --- Unidades ------------------------------------------------------------
@@ -201,71 +134,11 @@ function SchedulingSection({
   };
 
   const saveUnit = async () => {
-    const trimmed = unitName.trim();
-    if (!trimmed) { toast.warning('Informe o nome da unidade.'); return; }
-    const editingId = unitDialog?.unit?.id || null;
-    const dup = (units || []).some(u => u.id !== editingId && (u.name || '').trim().toLowerCase() === trimmed.toLowerCase());
-    if (dup) { toast.warning(`A unidade "${trimmed}" já existe.`); return; }
-
-    setSaving(true);
-    try {
-      if (editingId) {
-        const old = unitDialog.unit;
-        await setDoc(
-          doc(db, 'artifacts', appId, 'public', 'data', UNITS_PATH, editingId),
-          { name: trimmed, address: unitAddr.trim(), updatedAt: serverTimestamp() },
-          { merge: true }
-        );
-        if (old.name !== trimmed) {
-          const affected = await leadsWhere(db, 'appointmentUnit', '==', old.name);
-          if (affected.length > 0) {
-            await commitOpsInChunks(db, affected.map(l => ({
-              ref: doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, l.id),
-              data: { appointmentUnit: trimmed }
-            })), 400);
-            onLeadsChanged?.();
-          }
-        }
-        toast.success('Unidade atualizada.');
-      } else {
-        await addDoc(collection(db, 'artifacts', appId, 'public', 'data', UNITS_PATH), {
-          name: trimmed, address: unitAddr.trim(), order: (units || []).length,
-          createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-        });
-        toast.success('Unidade criada.');
-      }
-      setUnitDialog(null);
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar a unidade.');
-    } finally {
-      setSaving(false);
-    }
+    const ok = await itens.salvar(ITENS_DO_CADASTRO.unidade, units, { id: unitDialog?.unit?.id || null, nome: unitName, campos: { address: unitAddr.trim() } });
+    if (ok) setUnitDialog(null);
   };
-
   const deleteUnit = async (u) => {
-    let inUse;
-    try {
-      inUse = (await leadsWhere(db, 'appointmentUnit', '==', u.name)).length;
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível conferir se a unidade está em uso. Tente de novo.');
-      return;
-    }
-    if (inUse > 0) {
-      toast.warning(`A unidade "${u.name}" está em uso por ${inUse} ${inUse === 1 ? 'lead' : 'leads'}. Não é possível excluí-la.`);
-      return;
-    }
-    if (!window.confirm(`Excluir a unidade "${u.name}"?`)) return;
-    try {
-      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', UNITS_PATH, u.id));
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível excluir a unidade.');
-      return;
-    }
-    setUnitDialog(null);
-    toast.success('Unidade excluída.');
+    if (await itens.excluir(ITENS_DO_CADASTRO.unidade, u)) setUnitDialog(null);
   };
 
   // --- Pacotes de aula experimental ---------------------------------------
@@ -302,8 +175,8 @@ function SchedulingSection({
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
-        title={title}
-        hint={hint}
+        title="Agendamento"
+        hint="O que o consultor escolhe ao marcar uma visita ou aula experimental."
       />
 
       <div className="grid gap-3.5 lg:grid-cols-2 items-start">
@@ -368,15 +241,7 @@ function SchedulingSection({
         </SettingsPanel>
       </div>
 
-      {/* Com o Stronix 2.0, os horários de aula experimental e de visita moram na
-          Grade de horários (Johnny, 10/12/2026), numa grade de cada tipo. */}
-      {freepassOn && (
-        <p className="rounded-xl bg-muted px-4 py-3 text-[13px] text-muted-foreground">
-          Os horários da aula experimental e da visita ficam na Grade de horários: crie uma grade e escolha para que ela é.
-        </p>
-      )}
-
-      {!freepassOn && <SettingsPanel
+      <SettingsPanel
         icon={<BookOpen size={16} />}
         iconTone="brand"
         title="Aulas experimentais"
@@ -393,8 +258,7 @@ function SchedulingSection({
             className="justify-center"
           />
         </div>
-      </SettingsPanel>}
-
+      </SettingsPanel>
 
       <FormDialog
         open={Boolean(modalityDialog)}
@@ -402,7 +266,7 @@ function SchedulingSection({
         title={modalityDialog?.modality ? `Editar ${modalityDialog.modality.name}` : 'Nova modalidade'}
         description="A modalidade aparece ao agendar uma aula experimental e classifica o professor."
         submitLabel={modalityDialog?.modality ? 'Salvar' : 'Criar modalidade'}
-        submitting={saving}
+        submitting={itens.saving}
         onSubmit={saveModality}
         footerLeft={modalityDialog?.modality && (
           <button
@@ -432,7 +296,7 @@ function SchedulingSection({
         title={unitDialog?.unit ? `Editar ${unitDialog.unit.name}` : 'Nova unidade'}
         description="Unidades aparecem ao agendar uma visita."
         submitLabel={unitDialog?.unit ? 'Salvar' : 'Criar unidade'}
-        submitting={saving}
+        submitting={itens.saving}
         onSubmit={saveUnit}
         footerLeft={unitDialog?.unit && (
           <button

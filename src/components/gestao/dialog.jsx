@@ -2,12 +2,16 @@ import { XIcon } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "@/lib/utils"
+import { QuemAbriu, useQuemAbriu, useVoltaDoFoco } from "@/hooks/useVoltaDoFoco"
 import { Button } from "@/components/gestao/button"
 
-function Dialog({
-  ...props
-}) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+function Dialog({ ...props }) {
+  const de = useQuemAbriu(props.open)
+  return (
+    <QuemAbriu value={de}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </QuemAbriu>
+  )
 }
 
 function DialogTrigger({
@@ -43,13 +47,15 @@ function DialogOverlay({
 
 function DialogContent({
   className,
+  overlayClassName,
   children,
   showCloseButton = true,
   ...props
 }) {
+  const devolverOFoco = useVoltaDoFoco(props.onCloseAutoFocus)
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
@@ -57,6 +63,7 @@ function DialogContent({
           className
         )}
         {...props}
+        onCloseAutoFocus={devolverOFoco}
       >
         {children}
         {showCloseButton && (

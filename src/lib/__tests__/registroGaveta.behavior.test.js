@@ -4,7 +4,7 @@
 // até a primeira gravada), mostra o antes e o depois na linha fechada, abre o
 // detalhe no clique, filtra pela busca e diz quando a leitura falhou. A leitura
 // é um dublê do useRegistroDaFicha.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -13,6 +13,9 @@ vi.mock('../../hooks/useRegistroDaFicha.js', () => ({ useRegistroDaFicha: () => 
 const dispensas = vi.hoisted(() => []);
 vi.mock('../rotinasWrites.js', () => ({ dismissIntro: (args) => { dispensas.push(args); return Promise.resolve(); } }));
 const { RegistroGaveta } = await import('../../components/profile/registro/RegistroGaveta.jsx');
+const { RegistroDaFicha } = await import('../../views/ficha/RegistroDaFicha.jsx');
+// As duas telas usam o useRegistroGeral: cada caso roda nas duas.
+const TELAS = [['Stronilead', RegistroGaveta], ['Gestão', RegistroDaFicha]];
 const { legadoDaInteracao, legadoDaLinhaDoTempo, filtrarRegistro, linhasDoRegistro, pessoasDoRegistro, linhasParaCsv } = await import('../registroLeitura.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -31,12 +34,12 @@ const interacoes = [
   { id: 'i4', text: 'Anotação qualquer', type: 'note', createdAt: new Date('2026-11-01T12:00:00Z') },
 ];
 
-let root; let host;
+let root; let host; let Tela = RegistroGaveta;
 function montar(props = {}) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root.render(h(RegistroGaveta, { open: true, onOpenChange: () => {}, db: {}, lead, interactions: interacoes, ...props })));
+  act(() => root.render(h(Tela, { open: true, onOpenChange: () => {}, db: {}, lead, interactions: interacoes, ...props })));
 }
 afterEach(() => { act(() => root?.unmount()); host?.remove(); document.body.innerHTML = ''; });
 
@@ -70,7 +73,8 @@ describe('a leitura', () => {
   });
 });
 
-describe('a gaveta', () => {
+describe.each(TELAS)('a gaveta (%s)', (_nome, tela) => {
+  beforeEach(() => { Tela = tela; });
   it('mostra as linhas por mês, com o antes e o depois, e abre o detalhe no clique', () => {
     leitura.estado = { linhas: [gravada], erro: false };
     montar();
@@ -117,6 +121,7 @@ describe('a gaveta', () => {
 });
 
 describe('no Stronilead (sem o Stronix 2.0)', () => {
+  beforeEach(() => { Tela = RegistroGaveta; });
   it('esconde o trancamento e o Financeiro, gravados ou lidos da Linha do tempo', () => {
     const trancada = { ...gravada, id: 'r0', tipo: 'contrato_trancado', titulo: 'Contrato trancado', mudancas: [], dias: null, motivo: 'Viagem', em: new Date('2026-12-01T13:00:00Z') };
     const antigas = [
@@ -144,7 +149,10 @@ describe('no Stronilead (sem o Stronix 2.0)', () => {
 // O tutorial em balões (Johnny, 11/12/2026: "igual como é feito no STRONIX
 // Coach"): abre sozinho na primeira vez, Esc fecha só ele e grava o "já viu";
 // quem já viu abre pelo "Como usar".
-describe('o tutorial do Registro geral', () => {
+describe.each(TELAS)('o tutorial do Registro geral (%s)', (nome, tela) => {
+  // O "já viu" fica na memória da sessão, por pessoa: cada tela tem a sua.
+  const novato = { id: `u-novo-${nome}` };
+  beforeEach(() => { Tela = tela; });
   afterEach(() => { vi.useRealTimers(); dispensas.length = 0; });
   const passeio = () => document.querySelector('[data-slot="passeio"]');
   const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
@@ -152,7 +160,7 @@ describe('o tutorial do Registro geral', () => {
   it('abre sozinho na primeira vez, anda pelos passos, e o Esc fecha só ele e grava a marca', () => {
     vi.useFakeTimers();
     leitura.estado = { linhas: [gravada], erro: false };
-    montar({ appUser: { id: 'u-novo' }, gestao: false });
+    montar({ appUser: novato, gestao: false });
     expect(passeio()).toBeNull();
     act(() => { vi.advanceTimersByTime(700); });
     expect(passeio()).not.toBeNull();
@@ -165,7 +173,7 @@ describe('o tutorial do Registro geral', () => {
     act(() => { passeio().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     expect(passeio()).toBeNull();
     expect(document.body.textContent).toContain('Mariana Couto');
-    expect(dispensas).toEqual([{ db: {}, userId: 'u-novo', introId: 'registro-geral' }]);
+    expect(dispensas).toEqual([{ db: {}, userId: novato.id, introId: 'registro-geral' }]);
   });
 
   it('quem já viu não vê de novo sozinho, mas abre pelo "Como usar"', () => {

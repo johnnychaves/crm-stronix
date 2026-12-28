@@ -23,15 +23,15 @@ const PERMITIDOS = {
   'lib/rotinas.js': 'o Gestor não segue modelo de rotina (é o tipo da pessoa)',
   'lib/carreiraConsultor.js': 'o Gestor não tem perfil de consultor (é o tipo da pessoa)',
   'views/settings/PaceSection.jsx': 'rótulo "(gestor)" ao lado do nome',
-  'views/settings/TeamAccessSection.jsx': 'o Gestor não é excluído por aqui',
+  'hooks/useEquipe.js': 'o Gestor não é excluído por aqui',
   'views/loja/LojaGestao.jsx': 'só o Gestor liga e desliga a emissão de notas fiscais (o servidor confere)',
   'lib/financeiro/permissoes.js': 'só o Gestor vê quem assina o STRONIX Fit (Johnny, 25/12/2026; o servidor confere)',
   'views/clube/ClubeView.jsx': 'só o Gestor liga e desliga o Clube de recompensas, como na Loja (as regras conferem)',
   'views/settings/equipe/CadastrarPessoa.jsx': 'quem não é gestor cadastra só no perfil Consultor (PR 4c)',
   'views/settings/equipe/DarAcessoDialog.jsx': 'quem não é gestor dá acesso só no perfil Consultor (PR 4c)',
   'views/settings/equipe/EditarAcessoDialog.jsx': 'o papel do Gestor não se troca por aqui',
-  'views/settings/equipe/FichaAcesso.jsx': 'o acesso do Gestor não se tira por aqui',
-  'views/dashboard/DashboardGerencialView.jsx': 'rótulo "Gestor · também vende"',
+  'lib/equipe/equipe.js': 'o acesso do Gestor não se tira por aqui',
+  'hooks/useGerencial.js': 'rótulo "Gestor · também vende"',
   'views/inicio/InicioView.jsx': 'os números do Início do Gestor',
 };
 

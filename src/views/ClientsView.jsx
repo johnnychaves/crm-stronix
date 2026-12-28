@@ -1,37 +1,20 @@
-import { useMemo, useState } from 'react';
-import { GraduationCap, Layers, SlidersHorizontal, TrendingDown } from 'lucide-react';
-import { isClientLead } from '../lib/leads.js';
-import { ehTeste } from '../lib/clienteTeste.js';
-import { ACTIONS, can, isSeller } from '../lib/acesso.js';
-import { LIST_PAGE_SIZE } from '../lib/leadStatus.js';
-import { usePagedLeads } from '../hooks/usePagedLeads.js';
-import { useScreenParams } from '../hooks/useScreenParams.js';
-import { SEM_CONTRATO, RISCOS } from '../lib/screenParams.js';
-import { MODULES, hasModule } from '../lib/modules.js';
-import { clientsAllQuerySpec } from '../lib/leadQueries.js';
-import { LEADS_PATH } from '../lib/firebase.js';
-import { deriveLeadContractStatus, CONTRACT_STATUS, CONTRACT_STATUS_LABEL } from '../lib/contracts.js';
-import { getSafeDateOrNull } from '../lib/dates.js';
+// Clientes do Stronilead. As regras moram no useClientes, o mesmo da tela da
+// STRONIX Gestão (views/clientes/ClientesGestao.jsx): aqui fica só o desenho.
+import { GraduationCap, Layers, SlidersHorizontal } from 'lucide-react';
+import { ACTIONS, can } from '../lib/acesso.js';
+import { SEM_CONTRATO } from '../lib/screenParams.js';
+import { CONTRACT_STATUS } from '../lib/contracts.js';
 import { vigenciaOf } from '../lib/clientsList.js';
 import { cn } from '@/lib/utils';
-import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
+import { STATUS_LABEL, STATUS_OPTIONS, useClientes } from '../hooks/useClientes.js';
 import { LeadLink } from '../components/nav/AppLink.jsx';
 import { Avatar } from '../components/ui/Avatar.jsx';
 import { Btn } from '../components/ui/Btn.jsx';
 import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover.jsx';
 import { FOCUS_RING } from '../components/focusRing.js';
 import { ContactPhone } from '../components/profile/ContactPhone.jsx';
-import { RiscoPilula } from '../components/profile/RiscoPilula.jsx';
 import { FilterBar } from './dashboard/DashFilterBar.jsx';
 import { ConsultoresControl, MultiControl } from './relatorios/RelatoriosToolbar.jsx';
-
-// Status "vivo" do CLIENTE a partir do resumo denormalizado no lead. Legados
-// (Venda antiga sem contrato) não têm endsAt → 'sem_contrato'. O sentinela vem
-// do screenParams porque é ele quem lê e escreve a situação no endereço: duas
-// escritas do mesmo literal, e um dia o filtro do endereço deixa de casar com
-// a lista sem ninguém reclamar.
-const clientStatus = (lead, now, threshold) =>
-  deriveLeadContractStatus(lead, now, threshold) || SEM_CONTRATO;
 
 // Valor do contrato SEMPRE em BRL com centavos (R$ 199,00). O fmtBRL global é
 // inteiro de propósito (painel usa valores redondos), então formatamos aqui.
@@ -59,27 +42,10 @@ const STATUS_FILL = {
   [CONTRACT_STATUS.CANCELADO]:'bg-rose-500',
   [SEM_CONTRATO]:             'bg-slate-300 dark:bg-slate-600'
 };
-const STATUS_LABEL = { ...CONTRACT_STATUS_LABEL, [SEM_CONTRATO]: 'Sem contrato' };
-
-// Ordem das situações na faixa da carteira, na legenda e no filtro.
-const STATUS_OPTIONS = [
-  CONTRACT_STATUS.ATIVO,
-  CONTRACT_STATUS.A_VENCER,
-  CONTRACT_STATUS.AGENDADO,
-  CONTRACT_STATUS.TRANCADO,
-  CONTRACT_STATUS.VENCIDO,
-  CONTRACT_STATUS.CANCELADO,
-  SEM_CONTRATO
-];
-
 // Colunas da lista: o cabeçalho e cada linha usam a mesma grade. Sem largura
 // mínima de propósito: com o menu lateral aberto o conteúdo é estreito, e o
 // texto que não cabe é cortado em vez de estourar a linha.
 const GRID = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_112px_minmax(0,1.5fr)_100px]';
-// Com o Stronix 2.0 entra a coluna Risco, com a largura da pílula mais longa.
-const GRID_RISCO = 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_112px_minmax(0,1.5fr)_100px_172px]';
-
-const RISCO_ITENS = Object.freeze(RISCOS.map((id) => ({ id, name: id === 'alto' ? 'Alto' : 'Médio' })));
 
 // Anel de situação do contrato em volta do avatar, mesmo padrão do perfil do
 // aluno (RingAvatar): verde = Ativo, metade âmbar e metade verde = A vencer,
@@ -185,7 +151,7 @@ function CarteiraCard({ counts, total, selected, onToggle, onClear }) {
   );
 }
 
-function ClientRow({ c, st, now, riscoOn }) {
+function ClientRow({ c, st, now }) {
   const consultantFirst = (c.consultantName || '').trim().split(/\s+/)[0] || '';
   const hasValue = Number.isFinite(Number(c.currentContractValue)) && c.currentContractValue != null;
   const vg = vigenciaOf(c, st, now);
@@ -195,7 +161,7 @@ function ClientRow({ c, st, now, riscoOn }) {
       draggable={false}
       className={cn(
         'grid grid-cols-1 gap-2 md:gap-4 md:items-center px-4 md:px-6 py-3 border-b border-slate-100 dark:border-neutral-800 last:border-b-0 cursor-pointer bg-white dark:bg-neutral-900 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition-colors outline-none focus-visible:bg-slate-50 dark:focus-visible:bg-white/[0.03] focus-visible:ring-inset focus-visible:anel-foco',
-        riscoOn ? GRID_RISCO : GRID
+        GRID
       )}
     >
       {/* Cliente */}
@@ -241,101 +207,16 @@ function ClientRow({ c, st, now, riscoOn }) {
         {hasValue ? fmtBRLValor(c.currentContractValue) : <span className="text-muted-foreground">—</span>}
       </div>
 
-      {/* Risco de abandono: a pílula é um span, porque a linha inteira é link. */}
-      {riscoOn && <div className="min-w-0">{c.risco && <RiscoPilula risco={c.risco} clienteSince={c.clienteSince} />}</div>}
     </LeadLink>
   );
 }
 
 function ClientsView({ appUser, usersList, db }) {
-  const { contractThresholdDays } = useGeneralConfig();
-  // Responsável por cliente é quem vende. O professor não é dono de lead
-  // (isSeller, em src/lib/acesso.js), então fica fora do filtro e do endereço.
-  const sellers = useMemo(() => (usersList || []).filter(isSeller), [usersList]);
-
-  // Situação e responsável vêm do endereço. O filtro de responsável é de toda
-  // a equipe, como o do gestor (decisão do Johnny, 07/10/2026), então o link
-  // com responsável abre igual para quem receber. O filtro de plano fica fora
-  // desta entrega, porque o dado guarda o nome do plano e não o id.
-  // O risco de abandono (coluna e filtro) é do Stronix 2.0.
-  const riscoOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
-  const paramsCtx = useMemo(() => ({
-    users: sellers, situacoes: STATUS_OPTIONS, podeResp: true, respPadrao: [], riscoOn,
-  }), [sellers, riscoOn]);
-  const [{ status: statusFilters, resp: consultantFilters, risco: riscoFilters }, setParams] = useScreenParams('clientes', paramsCtx);
-  const [planFilters, setPlanFilters] = useState([]);         // plano (multi)
-  const [visibleCount, setVisibleCount] = useState(LIST_PAGE_SIZE);
-
-  // Fonte dos clientes (E1b): query própria em vez do prop global de leads.
-  // clientsAllQuerySpec traz TODOS os leads com lifecycleBucket=='cliente' de
-  // uma vez (getDocs, SEM orderBy — ver leadQueries). Não é ao vivo: ao trocar
-  // de aba a tela remonta e refaz o fetch. Paginação real fica pro H.
-  const spec = useMemo(() => clientsAllQuerySpec(), []);
-  const { items: clientDocs, loading: clientsLoading } = usePagedLeads({
-    db, path: LEADS_PATH, spec, specKey: 'clientes-all', enabled: !!db,
-  });
-  // Clientes = matriculados. Leads 'Venda' legados também entram (aparecem como
-  // "Sem contrato"); a timeline é preservada (mesmo doc). Rede de segurança
-  // (D4): lifecycleBucket=='cliente' é, por construção, exatamente isClientLead
-  // (ver deriveLeadBucket) — refiltra client-side pra casar a semântica da aba
-  // mesmo se algum doc vier com bucket divergente. Refiltro sai na PR G.
-  const clientes = useMemo(
-    () => (clientDocs || []).filter(l => isClientLead(l)),
-    [clientDocs]
-  );
-
-  // Um relógio só por carga: o selo da situação e o texto da vigência de cada
-  // linha saem do mesmo instante, então nunca discordam (a lista não é ao vivo).
-  const now = useMemo(() => new Date(), [clientes, contractThresholdDays]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Cada cliente com a situação do contrato, calculada uma vez por carga.
-  const withStatus = useMemo(
-    () => clientes.map((c) => ({ c, st: clientStatus(c, now, contractThresholdDays) })),
-    [clientes, now, contractThresholdDays]
-  );
-
-  // Planos distintos presentes nos clientes (para o filtro de plano).
-  const planItems = useMemo(() => {
-    const set = new Set();
-    clientes.forEach(c => { if (c.currentPlanName) set.add(c.currentPlanName); });
-    return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR')).map((p) => ({ id: p, name: p }));
-  }, [clientes]);
-  // Plano escolhido que deixou de existir na lista (os clientes dele mudaram de
-  // plano) sai do filtro, em vez de esvaziar a lista sem aparecer na pílula.
-  const planSel = useMemo(() => planFilters.filter((p) => planItems.some((i) => i.id === p)), [planFilters, planItems]);
-
-  // A carteira que a faixa conta: o que passa pelo responsável e pelo plano, e
-  // ainda não pela situação. Assim os números dizem quanto de cada situação
-  // sobra no recorte, e escolher uma situação não zera as outras.
-  const base = useMemo(() => withStatus.filter(({ c }) => (
-    (consultantFilters.length === 0 || consultantFilters.includes(c.consultantId))
-    && (planSel.length === 0 || planSel.includes(c.currentPlanName))
-    && (riscoFilters.length === 0 || riscoFilters.includes(c.risco?.nivel))
-  )), [withStatus, consultantFilters, planSel, riscoFilters]);
-
-  // Os números não contam o cliente de teste (clienteTeste.js), que continua na
-  // lista para dar para testar.
-  const baseQueConta = useMemo(() => base.filter(({ c }) => !ehTeste(c)), [base]);
-  const counts = useMemo(() => {
-    const out = {};
-    baseQueConta.forEach(({ st }) => { out[st] = (out[st] || 0) + 1; });
-    return out;
-  }, [baseQueConta]);
-
-  const filtered = useMemo(() => {
-    // Ordena por vencimento mais próximo primeiro; quem não tem vai ao fim.
-    const endOf = (c) => getSafeDateOrNull(c.currentContractEndsAt)?.getTime() ?? Infinity;
-    return base
-      .filter(({ st }) => statusFilters.length === 0 || statusFilters.includes(st))
-      .sort((a, b) => endOf(a.c) - endOf(b.c));
-  }, [base, statusFilters]);
-
-  const visible = filtered.slice(0, visibleCount);
-
-  const toggleStatus = (s) => setParams((v) => ({ status: v.status.includes(s) ? v.status.filter(x => x !== s) : [...v.status, s] }));
-  const hasActiveFilters = statusFilters.length + consultantFilters.length + planSel.length + riscoFilters.length > 0;
-  // O ponto do botão do celular só fala dos filtros que moram no balão.
-  const hasPillFilters = consultantFilters.length + planSel.length + riscoFilters.length > 0;
+  const {
+    sellers, planItems, planSel, setPlanFilters, setParams, statusFilters, consultantFilters, toggleStatus,
+    hasActiveFilters, hasPillFilters, now, base, counts, total, filtered, visible, mostrarMais,
+    contaFiltrados, contaTodos, loadingFirst,
+  } = useClientes({ appUser, usersList, db });
 
   // Pílulas da barra, as mesmas do Pipeline, dos painéis e dos Relatórios.
   // `compact` é o balão do celular, onde cada controle ocupa a largura toda.
@@ -354,20 +235,12 @@ function ClientsView({ appUser, usersList, db }) {
           items={planItems} value={planSel} onValue={setPlanFilters} compact={compact}
         />
       )}
-      {riscoOn && (
-        <MultiControl
-          label="Risco" icon={TrendingDown} noun="riscos" allText="Todos" allLabel="Todos os clientes"
-          items={RISCO_ITENS} value={riscoFilters} onValue={(ids) => setParams({ risco: ids })} compact={compact}
-        />
-      )}
     </>
   );
 
-  const loadingFirst = clientsLoading && clientes.length === 0;
-  const clientesQueContam = clientes.filter((c) => !ehTeste(c)).length;
   const subline = loadingFirst
     ? 'Carregando clientes…'
-    : `${hasActiveFilters ? `${filtered.filter(({ c }) => !ehTeste(c)).length} de ${clientesQueContam}` : clientesQueContam} clientes, do vencimento mais próximo ao mais distante`;
+    : `${hasActiveFilters ? `${contaFiltrados} de ${contaTodos}` : contaTodos} clientes, do vencimento mais próximo ao mais distante`;
 
   return (
     <div className="-m-4 md:-m-8 h-[calc(100%+2rem)] md:h-[calc(100%+4rem)] flex flex-col animate-fade-in">
@@ -409,7 +282,7 @@ function ClientsView({ appUser, usersList, db }) {
           {(base.length > 0 || statusFilters.length > 0) && (
             <CarteiraCard
               counts={counts}
-              total={baseQueConta.length}
+              total={total}
               selected={statusFilters}
               onToggle={toggleStatus}
               onClear={() => setParams({ status: [] })}
@@ -418,8 +291,8 @@ function ClientsView({ appUser, usersList, db }) {
 
           {/* Lista em cartão */}
           <div className="bg-white dark:bg-neutral-900 border border-border rounded-[18px] overflow-hidden shadow-card">
-            <div className={cn('hidden md:grid md:gap-4 h-11 items-center px-6 border-b border-slate-100 dark:border-neutral-800 text-[12.5px] font-medium text-muted-foreground', riscoOn ? GRID_RISCO : GRID)}>
-              <span>Cliente</span><span>Plano</span><span>Situação</span><span>Vigência</span><span className="text-right">Valor</span>{riscoOn && <span>Risco</span>}
+            <div className={cn('hidden md:grid md:gap-4 h-11 items-center px-6 border-b border-slate-100 dark:border-neutral-800 text-[12.5px] font-medium text-muted-foreground', GRID)}>
+              <span>Cliente</span><span>Plano</span><span>Situação</span><span>Vigência</span><span className="text-right">Valor</span>
             </div>
 
             {loadingFirst ? (
@@ -437,13 +310,13 @@ function ClientsView({ appUser, usersList, db }) {
                 )}
               </div>
             ) : (
-              visible.map(({ c, st }) => <ClientRow key={c.id} c={c} st={st} now={now} riscoOn={riscoOn} />)
+              visible.map(({ c, st }) => <ClientRow key={c.id} c={c} st={st} now={now} />)
             )}
           </div>
 
-          {filtered.length > visibleCount && (
+          {filtered.length > visible.length && (
             <div className="flex justify-center">
-              <Btn kind="soft" onClick={() => setVisibleCount(n => n + LIST_PAGE_SIZE)}>
+              <Btn kind="soft" onClick={mostrarMais}>
                 Carregar mais ({visible.length} de {filtered.length})
               </Btn>
             </div>

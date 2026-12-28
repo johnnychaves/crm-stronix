@@ -141,6 +141,11 @@ const mousedown = async (el) => {
 };
 const aba = (comeco) => [...document.body.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith(comeco));
 const pilula = (comeco) => [...document.body.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.startsWith(comeco));
+// O quadro mostra o número; a conta mora na gaveta que abre no toque.
+const gaveta = async (nome) => {
+  await click([...byLabel('Números do plano de carreira').querySelectorAll('button')].find((b) => b.textContent === nome));
+  return document.body.querySelector('[role="dialog"]').textContent;
+};
 const alunos = () => [...document.body.querySelectorAll('[aria-label="Carteira do professor"] li')].map((li) => li.querySelector('.truncate').textContent);
 
 describe('o que cada papel vê', () => {
@@ -181,20 +186,19 @@ describe('o que cada papel vê', () => {
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
     expect(placar.textContent).toContain('Trilha Professor, Júnior');
-    expect(placar.textContent).toMatch(/Para Pleno: /);
+    expect(await gaveta('Renovação da carteira')).toMatch(/Para Pleno: /);
   });
 
   it('o placar mostra a renovação e a conversão, e NPS e aderência sem dados', async () => {
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
-    expect(placar.textContent).toContain('6 de 9 contratos renovaram');
     // Júnior com 67% contra a meta de 45%, e conversão de 53% contra a
     // academia (45%): os dois na meta.
     expect(placar.textContent).toContain('Na meta do Júnior');
-    expect(placar.textContent).toContain('8 de 15 pessoas se matricularam');
     expect(placar.textContent).not.toContain('Abaixo da meta');
     expect(placar.textContent).toContain('Sem pesquisa ainda');
     expect(placar.textContent).toContain('Sem dados ainda');
+    expect(await gaveta('Renovação da carteira')).toContain('6 de 9 contratos renovaram');
   });
 });
 
@@ -253,8 +257,8 @@ describe('a carteira', () => {
     s.conversao = { professor: { vieram: 7, matricularam: 2, taxa: 29 }, academia: { vieram: 21, matricularam: 6, taxa: 29 }, passa: false, incompleto: false };
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
-    expect(placar.textContent).toContain('7 pessoas');
     expect(placar.textContent).toContain('Abaixo da meta do Júnior');
+    expect(await gaveta('Conversão em matrícula')).toContain('7 pessoas');
   });
 
   it('o trancado mostra Trancado, e não um vencimento que já passou', async () => {
@@ -383,8 +387,8 @@ describe('a pesquisa dos alunos no perfil', () => {
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
     expect(placar.textContent).toContain('9,33');
-    expect(placar.textContent).toContain('83% deram 9 ou 10');
     expect(placar.textContent).toContain('Na meta do Júnior');
+    expect(await gaveta('Nota dos alunos')).toContain('83% deram 9 ou 10');
   });
 
   it('a aba NPS: o gestor vê quem respondeu; o professor, só os totais', async () => {
@@ -446,12 +450,12 @@ describe('a aderência no perfil', () => {
     await render('/acad/carreira/professor/p2/aderencia');
     const placar = byLabel('Números do plano de carreira');
     expect(placar.textContent).toContain('67%');
-    expect(placar.textContent).toContain('Período em andamento');
     expect(document.body.textContent).toContain('25/01 a 29/01');
     expect(document.body.textContent).toContain('janeiro a junho de 2027');
-    await click(button('Ver quem chamar'));
+    await click(document.body.querySelector('button[aria-label^="Ver quem chamar"]'));
     expect(document.body.textContent).toContain('Não vieram');
     expect(document.body.textContent).toContain('Rita Souza');
+    expect(await gaveta('Aderência às aulas')).toContain('Período em andamento');
   });
 
   it('antes da primeira importação, sem dados', async () => {

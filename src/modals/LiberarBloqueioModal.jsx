@@ -1,16 +1,16 @@
 // O Liberar por alguns dias do bloqueio por inadimplência, na ficha e no
 // relatório Clientes bloqueados. A parcela continua vencida: quando o prazo passa, o
 // cliente volta a ficar bloqueado sozinho.
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { LockOpen } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { ChoiceChips, PopupButton, PopupLabel, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
-import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { LIBERAR_DIAS, MOTIVO_DO_LIBERAR_MAX, problemaDoLiberar, textoDoBloqueio } from '../lib/bloqueioInadimplencia.js';
 import { liberarBloqueio } from '../lib/bloqueioInadimplenciaWrites.js';
 import { ddmm, somarDias } from '../lib/faltosos/dias.js';
-import { cn } from '../lib/utils.js';
+import { CampoDaJanela, Pilulas } from '../views/ficha/CamposDaJanela.jsx';
+import { Grupo, JanelaDaFicha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
 
-const OPCOES = LIBERAR_DIAS.map((n) => ({ id: String(n), label: n === 1 ? '1 dia' : `${n} dias` }));
+const OPCOES = LIBERAR_DIAS.map((n) => [String(n), n === 1 ? '1 dia' : `${n} dias`]);
 
 export function LiberarBloqueioModal({ db, lead, appUser, bloqueio, hoje, onClose }) {
   const toast = useToast();
@@ -19,8 +19,6 @@ export function LiberarBloqueioModal({ db, lead, appUser, bloqueio, hoje, onClos
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const enviando = useRef(false);
-  const prazoId = useId();
-  const motivoId = useId();
   const ate = somarDias(hoje, Number(prazo));
   const problema = problemaDoLiberar({ ate, motivo, hoje });
 
@@ -43,39 +41,31 @@ export function LiberarBloqueioModal({ db, lead, appUser, bloqueio, hoje, onClos
   };
 
   return (
-    <PopupShell
-      title="Liberar por alguns dias"
-      lead={lead}
-      context={textoDoBloqueio(bloqueio)}
-      busy={busy}
-      onClose={() => onClose(false)}
-      hint={erro || problema}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={() => onClose(false)} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy || Boolean(problema)}>{busy ? 'Liberando...' : `Liberar até ${ddmm(ate)}`}</PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo="Liberar por alguns dias"
+      sub={[lead.name, textoDoBloqueio(bloqueio)].filter(Boolean).join(' · ')}
+      assunto="tranquilo"
+      Icone={LockOpen}
+      botao={`Liberar até ${ddmm(ate)}`}
+      falta={problema}
+      salvando={busy}
+      salvandoTexto="Liberando…"
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={() => onClose(false)}
+      onFechar={() => onClose(false)}
     >
-      <div>
-        <PopupLabel id={prazoId}>Por quanto tempo</PopupLabel>
-        <ChoiceChips options={OPCOES} value={prazo} onChange={setPrazo} labelledBy={prazoId} autoFocusSelected />
-      </div>
-      <div>
-        <PopupLabel htmlFor={motivoId}>Motivo</PopupLabel>
-        <textarea
-          id={motivoId}
-          rows={2}
-          maxLength={MOTIVO_DO_LIBERAR_MAX}
-          value={motivo}
-          onChange={(e) => { setErro(''); setMotivo(e.target.value); }}
+      <Grupo titulo="Por quanto tempo">
+        <Pilulas nome="Por quanto tempo" itens={OPCOES} valor={prazo} onMudar={setPrazo} className="p-3" />
+      </Grupo>
+      <div data-falta={!motivo.trim() || undefined}>
+        <CampoDaJanela
+          nome="Motivo" Como="textarea" rows={2} maxLength={MOTIVO_DO_LIBERAR_MAX}
+          value={motivo} onChange={(e) => { setErro(''); setMotivo(e.target.value); }}
           placeholder="Ex.: vai pagar na sexta"
-          className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')}
         />
       </div>
-      <p className="text-[13px] leading-snug text-muted-foreground">
-        A parcela continua vencida. Depois de {ddmm(ate)}, se ela não for paga, o bloqueio volta sozinho.
-      </p>
-    </PopupShell>
+      <Muda nome="A parcela continua vencida">Depois de {ddmm(ate)}, se ela não for paga, o bloqueio volta sozinho.</Muda>
+    </JanelaDaFicha>
   );
 }

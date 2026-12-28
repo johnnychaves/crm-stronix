@@ -1,9 +1,8 @@
-// O Registro geral da ficha (Stronix 2.0): a gaveta enxuta que abre pelo
+// O Registro geral da ficha no Stronilead: a gaveta enxuta que abre pelo
 // "Mais ações" do cabeçalho. Uma linha por registro (quando, o quê, o antes e
 // o depois, quem), e o detalhe no clique. Lê stronix_registro só com a gaveta
 // aberta e junta o que veio de antes, lido da Linha do tempo. Só leitura:
 // ninguém edita nem apaga (src/lib/registro.js, firestore.rules).
-import { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarRange, ChevronDown, Download, HelpCircle, Layers, Lock, Search, User, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet.jsx';
@@ -11,15 +10,9 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu.jsx';
-import { useRegistroDaFicha } from '../../../hooks/useRegistroDaFicha.js';
-import {
-  CATEGORIA, CATEGORIAS_DA_GAVETA, COLUNAS_DO_CSV, PERIODOS_REGISTRO, diaMes, filtrarRegistro, horaMin,
-  juntarRegistro, legadoDaLinhaDoTempo, linhasDoRegistro, linhasParaCsv, pessoasDoRegistro, porMes,
-} from '../../../lib/registroLeitura.js';
-import { diasTexto, ehDoTrancamento } from '../../../lib/registro.js';
-import { downloadCsv, toCsv } from '../../../lib/csvExport.js';
-import { dismissIntro } from '../../../lib/rotinasWrites.js';
-import { REGISTRO_TUTORIAL_ID, marcarTutorialVistoNaSessao, passosDoRegistro, registroTutorialVisto } from '../../../lib/registroTutorial.js';
+import { resumoDe, useRegistroGeral } from '../../../hooks/useRegistroGeral.js';
+import { CATEGORIA, PERIODOS_REGISTRO, diaMes, horaMin, porMes } from '../../../lib/registroLeitura.js';
+import { diasTexto } from '../../../lib/registro.js';
 import { Passeio } from '../../tutorial/Passeio.jsx';
 
 const ON = 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/50 dark:bg-brand-500/15 dark:text-brand-300';
@@ -84,7 +77,7 @@ function Filtros({ f, pessoas, categorias }) {
           <Pilula label="Período" icon={CalendarRange} active={f.periodo !== 'tudo'} text={PERIODOS_REGISTRO.find((p) => p.id === f.periodo)?.nome} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className={cn('w-52', MENU)}>
-          <DropdownMenuRadioGroup value={f.periodo} onValueChange={f.setPeriodo}>
+          <DropdownMenuRadioGroup value={f.periodo} onValueChange={f.mudarPeriodo}>
             {PERIODOS_REGISTRO.map((p) => <DropdownMenuRadioItem key={p.id} value={p.id}>{p.nome}</DropdownMenuRadioItem>)}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
@@ -108,15 +101,6 @@ function Filtros({ f, pessoas, categorias }) {
       )}
     </div>
   );
-}
-
-// O resumo da linha fechada: a primeira mudança, ou a primeira linha, ou o alvo.
-function resumoDe(e) {
-  const m = e.mudancas?.[0];
-  if (m) return { antes: m.antes, depois: m.depois, extra: e.mudancas.length > 1 ? `+${e.mudancas.length - 1}` : null };
-  const l = e.linhas?.[0];
-  if (l) return { texto: `${l.rotulo}: ${l.valor}` };
-  return e.alvo ? { texto: e.alvo } : null;
 }
 
 function Item({ e, aberto, onToggle, primeiro = false }) {
@@ -176,75 +160,14 @@ function Item({ e, aberto, onToggle, primeiro = false }) {
   );
 }
 
-function useFiltros() {
-  const [cats, setCats] = useState([]);
-  const [periodo, setPeriodo] = useState('tudo');
-  const [pessoa, setPessoa] = useState('');
-  const [busca, setBusca] = useState('');
-  const ativos = (cats.length ? 1 : 0) + (periodo !== 'tudo' ? 1 : 0) + (pessoa ? 1 : 0) + (busca ? 1 : 0);
-  const limpar = () => { setCats([]); setPeriodo('tudo'); setPessoa(''); setBusca(''); };
-  return { cats, setCats, periodo, setPeriodo, pessoa, setPessoa, busca, setBusca, ativos, limpar };
-}
-
 // `onCloseFocus` devolve o foco a quem abriu (o botão Mais ações): o item do
 // menu que abriu a gaveta já não existe quando ela fecha.
-// `gestao`: a academia tem o Stronix 2.0. Sem ele (o Stronilead) não há
-// Financeiro nem trancamento: a categoria some do filtro e as linhas de
-// trancamento, gravadas antes ou lidas da Linha do tempo, não aparecem.
-// O tutorial em balões (registroTutorial.js) abre sozinho na primeira vez,
-// depois que a lista chegou e a gaveta terminou de entrar; o "Como usar" o
-// mostra de novo. `appUser` diz se a pessoa já viu e grava a marca.
+// A leitura, os filtros e o tutorial moram no useRegistroGeral.
 export function RegistroGaveta({ open, onOpenChange, db, lead, interactions, podeExportar = false, onCloseFocus, gestao = true, appUser = null }) {
-  const { linhas, erro } = useRegistroDaFicha({ db, leadId: lead?.id, active: open });
-  const f = useFiltros();
-  const [aberto, setAberto] = useState(null);
-  // O foco abre no título (a busca não pega o foco sozinha). O id do título é
-  // do Radix, que liga a gaveta ao nome dela: não o troque.
-  const tituloRef = useRef(null);
-  const todas = useMemo(() => {
-    if (!linhas) return null;
-    const gravadas = linhasDoRegistro(linhas);
-    const tudo = juntarRegistro(gravadas, legadoDaLinhaDoTempo(interactions || [], gravadas));
-    return gestao ? tudo : tudo.filter((r) => !ehDoTrancamento(r.tipo) && r.categoria !== 'financeiro');
-  }, [linhas, interactions, gestao]);
-  const categorias = useMemo(() => (gestao ? CATEGORIAS_DA_GAVETA : CATEGORIAS_DA_GAVETA.filter((c) => c.id !== 'financeiro')), [gestao]);
-  const { cats, periodo, pessoa, busca } = f;
-  const lista = useMemo(() => (todas ? filtrarRegistro(todas, { cats, periodo, pessoa, busca }) : []), [todas, cats, periodo, pessoa, busca]);
-  const pessoas = useMemo(() => pessoasDoRegistro(todas || []), [todas]);
-
-  const [passo, setPasso] = useState(null);
-  const [jaViu, setJaViu] = useState(() => registroTutorialVisto(appUser));
-  const prontaParaTutorial = open && Boolean(todas) && !erro;
-  useEffect(() => {
-    if (!prontaParaTutorial || jaViu) return undefined;
-    // Espera a gaveta terminar de deslizar (500 ms): antes disso as caixas
-    // ainda andam e a luz acenderia fora do lugar.
-    const t = window.setTimeout(() => setPasso((p) => (p == null ? 0 : p)), 600);
-    return () => window.clearTimeout(t);
-  }, [prontaParaTutorial, jaViu]);
-  const passos = useMemo(() => passosDoRegistro({
-    gestao, temRegistro: Boolean(todas?.length), temLinha: lista.length > 0, podeExportar,
-  }), [gestao, todas, lista.length, podeExportar]);
-  const fecharTutorial = () => {
-    setPasso(null);
-    tituloRef.current?.focus();
-    if (jaViu) return;
-    setJaViu(true);
-    marcarTutorialVistoNaSessao(appUser);
-    if (db && appUser?.id) dismissIntro({ db, userId: appUser.id, introId: REGISTRO_TUTORIAL_ID }).catch(() => {});
-  };
-  const mudarAberta = (aberta) => {
-    if (!aberta) setPasso(null);
-    onOpenChange?.(aberta);
-  };
-
-  const exportar = () => {
-    const hoje = new Date().toISOString().slice(0, 10);
-    downloadCsv(`registro-geral-${hoje}.csv`, toCsv(linhasParaCsv(lista), COLUNAS_DO_CSV));
-  };
-
-  const descricao = !todas ? (erro ? 'Não deu para ler o registro.' : 'Lendo o registro…')
-    : `${lead?.name || 'Cliente'} · ${f.ativos ? `${lista.length} de ${todas.length}` : todas.length} ${todas.length === 1 ? 'registro' : 'registros'}`;
+  const {
+    f, categorias, pessoas, todas, lista, erro, aberto, abrir, descricao, exportar,
+    tituloRef, passos, passo, setPasso, fecharTutorial, mudarAberta, seguraEsc,
+  } = useRegistroGeral({ open, onOpenChange, db, lead, interactions, podeExportar, gestao, appUser });
 
   return (
     <Sheet open={open} onOpenChange={mudarAberta}>
@@ -253,7 +176,7 @@ export function RegistroGaveta({ open, onOpenChange, db, lead, interactions, pod
         className="w-full gap-0 p-0 sm:max-w-[460px]"
         onOpenAutoFocus={(e) => { e.preventDefault(); tituloRef.current?.focus(); }}
         onCloseAutoFocus={(e) => { if (onCloseFocus) { e.preventDefault(); onCloseFocus(); } }}
-        onEscapeKeyDown={(e) => { if (passo != null && passos[passo]) e.preventDefault(); }}
+        onEscapeKeyDown={seguraEsc}
       >
         <header className="flex flex-col gap-3 border-b border-border px-5 pt-5 pb-3">
           <div className="pr-8">
@@ -286,7 +209,7 @@ export function RegistroGaveta({ open, onOpenChange, db, lead, interactions, pod
               <h3 className="sticky top-0 z-10 bg-background py-1.5 text-[12px] font-semibold text-muted-foreground first-letter:uppercase">{g.k}</h3>
               <ol>
                 {g.itens.map((e) => (
-                  <Item key={e.id} e={e} primeiro={e.id === lista[0]?.id} aberto={aberto === e.id} onToggle={() => setAberto(aberto === e.id ? null : e.id)} />
+                  <Item key={e.id} e={e} primeiro={e.id === lista[0]?.id} aberto={aberto === e.id} onToggle={() => abrir(e.id)} />
                 ))}
               </ol>
             </section>

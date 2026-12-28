@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
+import { Button } from '../../components/gestao/button.jsx';
+import { Input } from '../../components/gestao/input.jsx';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/gestao/popover.jsx';
+import { RadioGroup, RadioGroupOption } from '../../components/gestao/radio-group.jsx';
 import { fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../../lib/dates.js';
 
 // "Trilha e nível" do perfil, só do gestor (spec 2026-11-26, "Menu
@@ -11,10 +13,8 @@ import { fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../../l
 // nível novo começa em hoje. A data nunca é depois de hoje, porque o nível vale
 // assim que grava. Trocar a trilha pede o nível de novo. Quem grava é a tela:
 // onSalvar({ trilhaId, nivel, desde }) devolve true quando gravou.
-const PILULA = 'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold transition-colors';
-const ESCOLHIDA = 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300';
-const LIVRE = 'border-border bg-card text-muted-foreground hover:text-foreground';
-const LINK = 'rounded text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
+const PILULA = 'inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted px-3.5 text-[14px] font-medium transition-colors data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground pointer-coarse:min-h-11';
+const ROTULO = 'text-[14px] font-semibold';
 
 // `rotulo` troca o texto do botão (a aba Pessoas das Configurações usa "Mudar
 // nível" e "Pôr na trilha"); sem ele, vale o de sempre.
@@ -70,51 +70,35 @@ export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, nivelDesde = null
 
   return (
     <Popover open={aberto} onOpenChange={abrir}>
-      <PopoverTrigger className={LINK}>{rotulo ?? (atual && temNivel ? 'Trilha e nível' : 'Definir trilha e nível')}</PopoverTrigger>
-      <PopoverContent align="start" className="w-[340px] p-4">
-        <form onSubmit={salvar} className="flex flex-col gap-3.5">
+      <PopoverTrigger asChild><Button variant="secondary">{rotulo ?? (atual && temNivel ? 'Trilha e nível' : 'Definir trilha e nível')}</Button></PopoverTrigger>
+      <PopoverContent align="start" className="w-[340px] max-w-[calc(100vw-2rem)] p-5">
+        <form onSubmit={salvar} className="flex flex-col gap-4">
           <div>
-            <p id="carreira-trilha" className="mb-2 text-[13px] font-semibold">Trilha</p>
+            <p id="carreira-trilha" className={cn('mb-2', ROTULO)}>Trilha</p>
             <RadioGroup aria-labelledby="carreira-trilha" value={trilha} onValueChange={trocarTrilha} className="flex flex-wrap gap-2">
               {opcoes.map((t) => (
-                <RadioGroupOption key={t.id} value={t.id} className={cn(PILULA, t.id === trilha ? ESCOLHIDA : LIVRE)}>
+                <RadioGroupOption key={t.id} value={t.id} className={PILULA}>
                   {t.nome}
-                  {t.id === sugeridaId && <span className="rounded-full bg-accent-50 px-1.5 text-[11px] font-semibold text-accent-600 dark:bg-accent-500/15 dark:text-accent-400">sugerida</span>}
+                  {t.id === sugeridaId && <span className="text-[13px] font-normal opacity-80">sugerida</span>}
                 </RadioGroupOption>
               ))}
             </RadioGroup>
           </div>
           {escolhida && (
             <div>
-              <p id="carreira-nivel" className="mb-2 text-[13px] font-semibold">Nível</p>
+              <p id="carreira-nivel" className={cn('mb-2', ROTULO)}>Nível</p>
               <RadioGroup aria-labelledby="carreira-nivel" value={escolha} onValueChange={setEscolha} className="flex flex-wrap gap-2">
-                {escolhida.niveis.map((n) => (
-                  <RadioGroupOption key={n.id} value={n.id} className={cn(PILULA, n.id === escolha ? ESCOLHIDA : LIVRE)}>
-                    {n.nome}
-                  </RadioGroupOption>
-                ))}
+                {escolhida.niveis.map((n) => <RadioGroupOption key={n.id} value={n.id} className={PILULA}>{n.nome}</RadioGroupOption>)}
               </RadioGroup>
             </div>
           )}
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+          <label className={cn('flex flex-col gap-2', ROTULO)}>
             Desde
-            <input
-              type="date"
-              value={data}
-              max={hoje}
-              onChange={(e) => setDataEscolhida(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-[13px] font-normal outline-none focus-visible:anel-foco"
-            />
+            <Input type="date" value={data} max={hoje} onChange={(e) => setDataEscolhida(e.target.value)} className="font-normal" />
           </label>
           <div className="flex items-center justify-between gap-3">
-            <p role="status" className="text-[12.5px] text-muted-foreground">{falta}</p>
-            <button
-              type="submit"
-              disabled={Boolean(falta) || salvando}
-              className="h-9 flex-none rounded-lg bg-brand-600 px-3.5 text-[13px] font-semibold text-white outline-none hover:bg-brand-700 focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
-            >
-              {salvando ? 'Salvando…' : 'Salvar'}
-            </button>
+            <p id="carreira-falta" role="status" className="text-[14px] text-muted-foreground">{falta}</p>
+            <Button type="submit" size="lg" aria-disabled={Boolean(falta) || salvando || undefined} aria-describedby="carreira-falta">{salvando ? 'Salvando…' : 'Salvar'}</Button>
           </div>
         </form>
       </PopoverContent>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// As duas saídas da gaveta de lançamento (Stronix 2.0) e a gravação: "Lançar e receber
+// As duas saídas da janela Lançar contrato da STRONIX Gestão e a gravação: "Receber
 // depois" grava e fecha, "Receber agora" grava e abre o recebimento, o duplo clique grava
 // uma vez, a falha aparece no rodapé em role="alert", e o X continua ligado durante o envio
 // (o onDone chega com stale: true). Os mesmos contratos de gravação do ContractModal.
@@ -7,6 +7,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import {
+  avisoDeErro, botao, campoDesconto, chave, clicar, data, digitar, escolherPlano, irAte, jeito, ligado, motivo as botaoDoMotivo, porVezes, status,
+} from './fixtures/passosDoLancar.js';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 const hoisted = vi.hoisted(() => ({ receber: null }));
@@ -45,15 +48,15 @@ async function montar({ props = {}, contratos = [], onDone = vi.fn(), onClose = 
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  const gaveta = (fechar) => h(LancarContratoGaveta, { appUser, db: {}, lead, mode: 'matricula', usersList: [], onClose: fechar, onDone, ...props });
-  // `controlado`: quem abre fecha, como as telas: o onClose desmonta a gaveta.
+  const janela = (fechar) => h(LancarContratoGaveta, { appUser, db: {}, lead, mode: 'matricula', usersList: [], onClose: fechar, onDone, ...props });
+  // `controlado`: quem abre fecha, como as telas: o onClose desmonta a janela.
   const Tela = () => {
     const [aberta, setAberta] = useState(true);
-    return aberta ? gaveta(() => { onClose(); setAberta(false); }) : null;
+    return aberta ? janela(() => { onClose(); setAberta(false); }) : null;
   };
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { planos, contratos, adicionais: catalogo, modalities: [] } },
-      controlado ? h(Tela) : gaveta(onClose))));
+      controlado ? h(Tela) : janela(onClose))));
   });
   return { onDone, onClose };
 }
@@ -66,40 +69,27 @@ afterEach(async () => {
   hoisted.receber = null;
 });
 
-const campo = () => document.body.querySelector('[role="combobox"]');
-const opcoes = () => [...document.body.querySelectorAll('[role="option"]')];
-const botao = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t) || null;
-const botaoCom = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes(t)) || null;
-const clicar = async (el) => { await act(async () => { el.click(); }); };
-const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-const digitar = async (el, v) => { await act(async () => { setValor.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }); };
-const rodape = () => document.body.querySelector('[data-slot="lancar-rodape"]');
-const statusDoRodape = () => document.body.querySelector('[data-slot="lancar-status"]').textContent;
-const jeito = (nome) => [...document.body.querySelectorAll('[role="radiogroup"][aria-label="Como o cliente vai pagar"] [role="radio"]')].find((r) => r.textContent.startsWith(nome));
-const depois = () => botao('Lançar e receber depois');
+const depois = () => botao('Receber depois');
 const agora = () => botao('Receber agora');
 const argumentos = () => commitMatricula.mock.calls[0][0];
 
 async function irAParcelas({ desconto = null, adicional = false, motivo = null } = {}) {
-  await clicar(campo());
-  await digitar(campo(), 'Flow');
-  await clicar(opcoes()[0]);
-  if (adicional) await clicar(botaoCom('Incluir Musculação'));
-  await clicar(botao('Continuar'));
-  await clicar(botao('Continuar'));
+  await escolherPlano('Flow');
+  if (adicional) await clicar(chave('Incluir Musculação'));
+  await irAte('valor');
   if (desconto) {
-    await clicar(document.body.querySelector('[role="switch"][aria-label="Dar desconto"]'));
-    await digitar(document.body.querySelector('[data-slot="desconto-campo"] input'), desconto.valor);
-    if (desconto.motivo) await clicar(botao(desconto.motivo));
-  } else if (motivo) await clicar(botao(motivo));
-  await clicar(botao('Configurar parcelas'));
+    await clicar(chave('Dar desconto'));
+    await digitar(campoDesconto(), desconto.valor);
+    if (desconto.motivo) await clicar(botaoDoMotivo(desconto.motivo));
+  } else if (motivo) await clicar(botaoDoMotivo(motivo));
+  await irAte('pagamento');
 }
 
-describe('Lançar e receber depois', () => {
+describe('Receber depois', () => {
   it('grava o plano com desconto, os adicionais e os títulos, e fecha com onDone({ stale: false })', async () => {
     const { onDone } = await montar();
     await irAParcelas({ desconto: { valor: '10', motivo: 'Campanha' }, adicional: true });
-    expect(depois().disabled).toBe(false);
+    expect(ligado(depois())).toBe(true);
     await clicar(depois());
     expect(commitMatricula).toHaveBeenCalledTimes(1);
     const a = argumentos();
@@ -130,12 +120,8 @@ describe('Lançar e receber depois', () => {
 
   it('plano sem agenda em nenhuma modalidade grava agendaRegra {}', async () => {
     await montar();
-    await clicar(campo());
-    await digitar(campo(), 'Livre');
-    await clicar(opcoes()[0]);
-    await clicar(botao('Continuar'));
-    await clicar(botao('Continuar'));
-    await clicar(botao('Configurar parcelas'));
+    await escolherPlano('Livre');
+    await irAte('pagamento');
     await clicar(depois());
     expect(argumentos().contractExtra.agendaRegra).toEqual({});
   });
@@ -150,8 +136,8 @@ describe('Lançar e receber depois', () => {
   it('parcelado: os títulos somam o total, com o resto dos centavos na primeira', async () => {
     await montar();
     await irAParcelas();
-    await clicar(jeito('Parcelado'));
-    await clicar(document.body.querySelector('button[aria-label="Mais uma parcela"]'));
+    await jeito('Parcelado');
+    await porVezes(3);
     await clicar(depois());
     const t = argumentos().titulos;
     expect(t.map((x) => x.rotulo)).toEqual(['1 de 3', '2 de 3', '3 de 3']);
@@ -159,11 +145,12 @@ describe('Lançar e receber depois', () => {
     expect(t.reduce((s, x) => s + x.valorCentavos, 0)).toBe(276000);
   });
 
-  it('sem valor a receber, só a primeira saída existe e nenhum título é gravado', async () => {
+  it('sem valor a receber, a saída é uma só, Lançar contrato, e nenhum título é gravado', async () => {
     await montar();
     await irAParcelas({ desconto: { valor: '100', motivo: 'Campanha' } });
     expect(agora()).toBeNull();
-    await clicar(depois());
+    expect(depois()).toBeNull();
+    await clicar(botao('Lançar contrato'));
     expect(argumentos().titulos).toEqual([]);
     expect(argumentos().value).toBe(0);
   });
@@ -171,13 +158,13 @@ describe('Lançar e receber depois', () => {
   it('parcela com problema desliga as duas saídas e o rodapé diz o motivo; clicar não grava', async () => {
     await montar();
     await irAParcelas();
-    await clicar(jeito('Parcelado'));
-    await clicar(document.body.querySelector('button[aria-label="Mais uma parcela"]'));
-    const datas = [...document.body.querySelectorAll('[data-slot="parcela-linha"] input[type="date"]')];
-    await digitar(datas[2], '2026-12-11');
-    expect(depois().disabled).toBe(true);
-    expect(agora().disabled).toBe(true);
-    expect(statusDoRodape()).toBe('As datas precisam seguir a ordem das parcelas.');
+    await jeito('Parcelado');
+    await porVezes(3);
+    await clicar(botao('Ver as 3 parcelas'));
+    await digitar(data('3 de 3'), '2026-12-11');
+    expect(ligado(depois())).toBe(false);
+    expect(ligado(agora())).toBe(false);
+    expect(status()).toBe('As datas precisam seguir a ordem das parcelas.');
     await clicar(depois());
     expect(commitMatricula).not.toHaveBeenCalled();
   });
@@ -187,7 +174,7 @@ describe('Receber agora', () => {
   it('grava e abre o recebimento com o primeiro título e os outros; o onDone só roda quando ele fecha', async () => {
     const { onDone } = await montar();
     await irAParcelas();
-    await clicar(jeito('Parcelado'));
+    await jeito('Parcelado');
     await clicar(agora());
     expect(commitMatricula).toHaveBeenCalledTimes(1);
     expect(onDone).not.toHaveBeenCalled();
@@ -222,31 +209,30 @@ describe('o envio', () => {
     await irAParcelas();
     await clicar(depois());
     expect(document.body.querySelector('[inert]')).not.toBeNull();
-    expect(statusDoRodape()).toBe('Gravando…');
-    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(status()).toBe('Gravando…');
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
     expect(onClose).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Descartar este lançamento?');
     await act(async () => { soltar(); });
   });
 
-  it('a falha aparece no rodapé em role="alert", na hora, e a gaveta volta a ser editável', async () => {
+  it('a falha aparece no rodapé em role="alert", na hora, e a janela volta a ser editável', async () => {
     commitMatricula.mockRejectedValueOnce(new Error('sem rede'));
     const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { onDone } = await montar();
     await irAParcelas();
     await clicar(depois());
-    const alerta = rodape().querySelector('[role="alert"]');
-    expect(alerta.textContent).toBe('Não foi possível salvar. Tente novamente.');
+    expect(avisoDeErro().textContent).toBe('Não foi possível salvar. Tente novamente.');
     expect(toast.error).toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
     expect(document.body.querySelector('[inert]')).toBeNull();
-    expect(depois().disabled).toBe(false);
+    expect(ligado(depois())).toBe(true);
     // Mexer em qualquer campo tira o aviso; a nova tentativa grava.
-    await clicar(jeito('Parcelado'));
-    expect(rodape().querySelector('[role="alert"]')).toBeNull();
+    await jeito('Parcelado');
+    expect(avisoDeErro()).toBeNull();
     // Voltar ao mesmo estado de quando falhou não traz o aviso de volta.
-    await clicar(jeito('À vista'));
-    expect(rodape().querySelector('[role="alert"]')).toBeNull();
+    await jeito('À vista');
+    expect(avisoDeErro()).toBeNull();
     await clicar(depois());
     expect(commitMatricula).toHaveBeenCalledTimes(2);
     erro.mockRestore();
@@ -258,7 +244,7 @@ describe('o envio', () => {
     const { onDone } = await montar({ controlado: true });
     await irAParcelas();
     await clicar(agora());
-    await clicar(document.body.querySelector('button[aria-label="Fechar"]'));
+    await clicar(botao('Fechar'));
     await act(async () => { soltar(); });
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledWith({ stale: true });
@@ -271,7 +257,7 @@ describe('o envio', () => {
     const { onDone, onClose } = await montar({ controlado: true });
     await irAParcelas();
     await clicar(depois());
-    await clicar(document.body.querySelector('button[aria-label="Fechar"]'));
+    await clicar(botao('Fechar'));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.body.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => { soltar(); });

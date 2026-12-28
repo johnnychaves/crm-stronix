@@ -73,7 +73,7 @@ describe('STRONIX Pay do gestor', () => {
   it('com o Coach ligado, o STRONIX Fit é uma aba, com o mês no cabeçalho e sem o filtro de consultor', async () => {
     const abas = () => [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.replace(/\d.*/, ''));
     const rerender = await montar({ aba: 'fit', appUser: { ...GESTOR, tenantCoach: true } });
-    expect(document.querySelector('h2').textContent).toBe('STRONIX Pay');
+    expect(document.querySelector('h1').textContent).toBe('STRONIX Pay');
     expect(abas()).toEqual(['Resumo', 'Pagamentos', 'Links', 'Recorrentes', 'STRONIX Fit', 'Repasses']);
     expect(texto()).toContain('Janeiro de 2027');
     expect(botao('Consultor')).toBeNull();

@@ -4,9 +4,7 @@
 // dobro), mostra os adicionais do contrato e os que o plano aceita, avisa do que
 // o plano não aceita mais sem tirar sozinho e grava o que sobra.
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { fonteDaFicha } from './fixtures/fonteDaFicha.js';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
@@ -56,7 +54,11 @@ const texto = (el) => el.textContent.replace(/\s/g, ' ');
 const botao = (rotulo) => [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === rotulo) || null;
 const clicar = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); }); };
 const campoAdicional = () => document.body.querySelector('input[aria-label="Valor por mês, Musculação"]');
-const campoValor = () => [...document.querySelectorAll('input[type="text"]')].find((i) => !i.getAttribute('aria-label'));
+// Com o módulo abre a janela da Gestão; sem ele, a do Stronilead.
+const campoValor = () => document.querySelector('input[aria-label="Valor do plano"]') || [...document.querySelectorAll('input[type="text"]')].find((i) => !i.getAttribute('aria-label'));
+const chave = (nome) => [...document.querySelectorAll('[role="switch"]')].find((el) => el.closest('label, div')?.textContent.includes(nome));
+const tirarMusculacao = () => clicar(chave('Musculação'));
+const travado = () => botao('Salvar correção').getAttribute('aria-disabled') === 'true';
 const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
 const digitar = async (input, t) => { await act(async () => { setValor.call(input, t); input.dispatchEvent(new Event('input', { bubbles: true })); }); };
 const gravado = () => {
@@ -77,8 +79,8 @@ describe('o Corrigir com adicional', () => {
   it('mostra os adicionais do contrato e o valor inicial é o do plano, sem o adicional', async () => {
     await montar();
     expect(campoAdicional().value).toBe('9,90');
-    expect(campoValor().value).toBe('2760,00');
-    expect(texto(document.body)).toContain('Plano R$ 2.760,00 + adicional R$ 118,80 = total do contrato R$ 2.878,80.');
+    expect(campoValor().value).toBe('2.760,00');
+    expect(texto(document.body)).toContain('Total do contratoR$ 2.878,80');
   });
 
   it('salvar sem mexer não muda o valor do contrato (o adicional não conta em dobro)', async () => {
@@ -115,21 +117,22 @@ describe('o Corrigir com adicional', () => {
     await montar({ planos: [{ ...flow, modalityIds: ['m-pil', 'm-musc'] }] });
     const msg = 'Musculação já está incluída neste plano. Tire o adicional para seguir.';
     expect(texto(document.body)).toContain(msg);
-    expect(botao('Salvar correção').disabled).toBe(true);
-    expect(texto(document.querySelector('[data-slot="edit-footer"]'))).toContain(msg);
-    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
-    expect(botao('Salvar correção').disabled).toBe(false);
+    expect(travado()).toBe(true);
+    await clicar(botao('Salvar correção'));
+    expect(commitContractPatch).not.toHaveBeenCalled();
+    await tirarMusculacao();
+    expect(travado()).toBe(false);
   });
 
   it('ao tirar o adicional que o plano não oferece mais, o foco vai para o plano', async () => {
     await montar({ planos: [{ ...flow, adicionaisAceitos: [] }] });
-    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
-    expect(document.activeElement.tagName).toBe('SELECT');
+    await tirarMusculacao();
+    expect(document.activeElement).toBe(botao('Trocar'));
   });
 
   it('tirar o adicional e salvar grava o contrato sem ele e com o valor do plano', async () => {
     await montar();
-    await clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+    await tirarMusculacao();
     await clicar(botao('Salvar correção'));
     const w = gravado();
     expect(w.contractPatch.adicionais).toEqual([]);
@@ -139,11 +142,11 @@ describe('o Corrigir com adicional', () => {
 
   it('mudar o preço do adicional pede o motivo, mesmo sem desconto no plano', async () => {
     await montar();
-    await digitar(campoAdicional(), '5');
+    await digitar(campoAdicional(), '5,00');
     expect(texto(document.body)).toContain('Motivo do preço do adicional');
     await clicar(botao('Salvar correção'));
     expect(commitContractPatch).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledWith('Escolha o motivo do preço do adicional.');
+    expect(texto(document.body)).toContain('Escolha o motivo do preço do adicional.');
     await clicar(botao('Campanha'));
     await clicar(botao('Salvar correção'));
     const w = gravado();
@@ -156,7 +159,7 @@ describe('o Corrigir com adicional', () => {
     const simples = { ...contrato, adicionais: undefined, value: 2760, listValue: 2760 };
     await montar({ contract: simples });
     expect(campoAdicional()).toBe(null);
-    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.includes('Incluir Musculação')));
+    await clicar(chave('Musculação'));
     expect(campoAdicional().value).toBe('9,90');
     await clicar(botao('Salvar correção'));
     const w = gravado();
@@ -170,7 +173,7 @@ describe('o Corrigir com adicional', () => {
 describe('o Corrigir refaz as parcelas em aberto', () => {
   const parcela = (id, extra = {}) => ({ id, contratoId: 'k1', leadId: 'l1', valorCentavos: 143940, status: 'aberto', vencimento: `2026-12-1${id.slice(1)}`, rotulo: `${id.slice(1)} de 2`, ordem: Number(id.slice(1)), ...extra });
   const bloco = () => document.body.querySelector('[data-slot="parcelas-correcao"]');
-  const tirar = () => clicar(document.body.querySelector('button[aria-label="Tirar Musculação"]'));
+  const tirar = () => tirarMusculacao();
   // O Corrigir pede o motivo quando o preço muda; escolhe o primeiro se ele aparecer.
   const salvar = async () => {
     const motivo = botao(DISCOUNT_REASONS[0]);
@@ -209,7 +212,7 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
     await montar({ titulos: [parcela('t1', { status: 'pago' })] });
     // Plano de R$ 2.760 para R$ 2.880: o total sobe R$ 120,00.
     await digitar(campoValor(), '2.880,00');
-    expect(texto(bloco())).toContain('Nova');
+    expect(texto(bloco())).toContain('Parcela nova');
     const venc = document.body.querySelector('input[aria-label="Vencimento da parcela nova"]');
     expect(venc.value).toBe('2026-11-30');
     await salvar();
@@ -240,19 +243,19 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
     await digitar(venc, '2026-11-29');
     await salvar();
     expect(commitContractPatch).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledWith('O vencimento da parcela nova não pode ser antes de hoje.');
+    expect(texto(document.body)).toContain('O vencimento da parcela nova não pode ser antes de hoje.');
   });
 
   it('com as parcelas ainda carregando, o Salvar fica desligado e o rodapé diz por quê', async () => {
     await montar({ titulos: null, titulosCarregando: true });
-    expect(botao('Salvar correção').disabled).toBe(true);
-    expect(texto(document.querySelector('[data-slot="edit-footer"]'))).toContain('Carregando as parcelas…');
+    expect(travado()).toBe(true);
+    expect(texto(document.body)).toContain('Carregando as parcelas…');
   });
 
   it('com a leitura das parcelas que falhou, o Salvar fica desligado e o rodapé diz que não deu para ler', async () => {
     await montar({ titulos: null, titulosCarregando: true, titulosErro: true });
-    expect(botao('Salvar correção').disabled).toBe(true);
-    expect(texto(document.querySelector('[data-slot="edit-footer"]'))).toContain('Não deu para ler as parcelas. Recarregue a página.');
+    expect(travado()).toBe(true);
+    expect(texto(document.body)).toContain('Não deu para ler as parcelas. Recarregue a página.');
   });
 
   it('sem o módulo, o carregamento das parcelas não trava o Salvar', async () => {
@@ -262,7 +265,7 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
   });
 
   it('a ficha avisa o modal enquanto as parcelas não chegaram, pela mesma condição com que as lê', () => {
-    const ficha = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../views/LeadProfileView.jsx'), 'utf8');
+    const ficha = fonteDaFicha();
     const modal = ficha.slice(ficha.indexOf('<ContractEditModal'), ficha.indexOf('/>', ficha.indexOf('<ContractEditModal')));
     expect(modal).toContain('titulosCarregando={financeiroOn && titulos === null}');
   });
@@ -272,6 +275,6 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
     await montar({ titulos: [parcela('t1'), parcela('t2')] });
     await tirar();
     await salvar();
-    expect(toast.error).toHaveBeenCalledWith('As parcelas mudaram. Feche e abra de novo.');
+    expect(document.querySelector('[role="alert"]').textContent).toContain('As parcelas mudaram. Feche e abra de novo.');
   });
 });

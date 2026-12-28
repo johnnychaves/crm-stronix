@@ -54,3 +54,26 @@ export function coresDaCena(value) {
   const texto = contrastRatio(cor, '#FFFFFF') >= contrastRatio(cor, PAGE_BG) ? '#FFFFFF' : PAGE_BG;
   return { cor, sobre: readableOn(cor), texto };
 }
+
+// O botão das páginas claras por link (contrato, cartão e comprovante), com o texto a
+// 4,5:1. Elas só existem na STRONIX Gestão: sem cor da academia, vale o laranja de lá.
+// Cor média escurece até o branco se ler; cor muito clara fica como é, com texto escuro.
+const DA_GESTAO = '#CF480F';
+const INK = '#1D1D1F';
+function accentOnLight(hex) {
+  let c = hex;
+  for (let i = 0; i < 24 && contrastRatio(c, '#FFFFFF') < 4.5; i += 1) {
+    c = `#${[0, 1, 2].map((k) => Math.round(channel(c, k) * 0.96).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+  }
+  return c;
+}
+export function coresClaras(value) {
+  const accent = normalizeAccent(value) || DA_GESTAO;
+  const clara = contrastRatio(accent, '#FFFFFF') < 2.4;
+  const bot = clara ? accent : accentOnLight(accent);
+  const noEscuro = accentOnDark(bot, '#000000', 3);
+  return {
+    '--ur-bot': bot, '--ur-bot-ink': clara ? INK : '#FFFFFF', '--ur-link': clara ? INK : bot,
+    '--ur-bot-e': noEscuro, '--ur-bot-ink-e': clara ? INK : '#FFFFFF', '--ur-link-e': accentOnDark(accent, '#1C1C1E'),
+  };
+}

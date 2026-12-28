@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // src/lib/__tests__/receberAcrescimo.behavior.test.js
 // Multa e juros no Receber (spec 2026-12-01-financeiro-c, Parte 1; desenho 1 do
-// mockup): a linha no bloco do valor, a chave que dispensa com motivo, o
+// mockup): a linha no passo do valor, a chave que dispensa com motivo, o
 // total com o acréscimo e o Ver recebimento. O receberTitulos é um dublê.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 import { desligado } from './fixtures/desligado.js';
+import { botaoDoReceber as botaoReceber, campo, clicar, confirmar, digitar, escolherForma as forma, irPara, opcao, passoAtual } from './fixtures/passosDoReceber.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn(async () => ({})), desfazerRecebimento: vi.fn(async () => {}) }));
 vi.mock('../financeiro/comprovantesWrites.js', () => ({ buscarComprovanteDoTitulo: vi.fn(async () => null), gerarComprovante: vi.fn(async () => null) }));
@@ -36,19 +37,9 @@ const receber = (financeiro) => montar(h(ReceberTitulosModal, { db: {}, lead, ap
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
 
 const corpo = () => document.body.textContent;
-const campo = (rotulo) => {
-  const label = [...document.body.querySelectorAll('label')].find((l) => l.textContent.trim() === rotulo);
-  return label ? document.getElementById(label.htmlFor) : null;
-};
-const botaoReceber = () => document.body.querySelector('[data-slot="receber"]');
-const motivo = () => document.body.querySelector('select[aria-label="Por que não cobrar?"]');
-const escolher = async (select, valor) => { await act(async () => { select.value = valor; select.dispatchEvent(new Event('change', { bubbles: true })); }); };
-const clicar = async (el) => { await act(async () => { el.click(); }); };
-const digitar = async (input, texto) => {
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  await act(async () => { set.call(input, texto); input.dispatchEvent(new Event('input', { bubbles: true })); });
-};
-const forma = async (nome) => clicar([...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === nome));
+const chave = () => bloco().querySelector('[role="switch"]');
+const motivo = (nome) => clicar(opcao(nome));
+const dataDoPagamento = async (dia) => { await clicar(opcao('Outro dia')); await digitar(campo('Data do recebimento'), dia); };
 const status = () => document.body.querySelector('[role="status"]').textContent;
 const bloco = () => document.body.querySelector('[data-slot="acrescimo"]');
 
@@ -59,7 +50,7 @@ describe('Receber: multa e juros', () => {
     expect(bloco().textContent).toContain('R$ 5,48');
     expect(bloco().textContent).toContain('Juros (1% ao mês, 25 dias)');
     expect(bloco().textContent).toContain('R$ 2,28');
-    expect(campo('Cobrar multa e juros').getAttribute('aria-checked')).toBe('true');
+    expect(chave().getAttribute('aria-checked')).toBe('true');
     expect(campo('Valor recebido').value).toBe('281,66');
     expect(corpo()).not.toContain('sem juros nem multa');
   });
@@ -67,7 +58,7 @@ describe('Receber: multa e juros', () => {
   it('recebe com o acréscimo', async () => {
     await receber();
     await forma('Pix ou depósito');
-    await clicar(botaoReceber());
+    await confirmar();
     const arg = receberTitulos.mock.calls[0][0];
     expect(arg.recebimento.valorCentavos).toBe(28166);
     expect(arg).toMatchObject({ cobrarAcrescimo: true, config: expect.objectContaining({ multaPercent: 2, jurosMesPercent: 1 }) });
@@ -77,37 +68,38 @@ describe('Receber: multa e juros', () => {
 
   it('desligar a chave pede o motivo e tira o acréscimo do total', async () => {
     await receber();
-    await clicar(campo('Cobrar multa e juros'));
+    await clicar(chave());
     expect(campo('Valor recebido').value).toBe('273,90');
-    await forma('Pix ou depósito');
     expect(status()).toBe('Escreva por que não cobrar a multa e os juros.');
-    await escolher(motivo(), 'Primeira vez');
+    expect(desligado(botaoReceber())).toBe(true);
+    await motivo('Primeira vez');
     expect(status()).toBe('');
-    await clicar(botaoReceber());
+    await forma('Pix ou depósito');
+    await confirmar();
     expect(receberTitulos.mock.calls[0][0]).toMatchObject({ cobrarAcrescimo: false, motivoDispensa: 'Primeira vez' });
     expect(receberTitulos.mock.calls[0][0].recebimento.valorCentavos).toBe(27390);
   });
 
   it('"Outro motivo" abre o campo livre, e é o texto dele que se grava', async () => {
     await receber();
-    await clicar(campo('Cobrar multa e juros'));
-    await forma('Dinheiro');
-    await escolher(motivo(), 'Outro motivo');
+    await clicar(chave());
+    await motivo('Outro motivo');
     expect(status()).toBe('Escreva por que não cobrar a multa e os juros.');
-    await digitar(document.body.querySelector('[aria-label="Escreva o motivo"]'), '  Sistema fora do ar ');
-    await clicar(botaoReceber());
+    await digitar(campo('Escreva o motivo'), '  Sistema fora do ar ');
+    await forma('Dinheiro');
+    await confirmar();
     expect(receberTitulos.mock.calls[0][0].motivoDispensa).toBe('Sistema fora do ar');
     expect(corpo()).toContain('Dispensados: Sistema fora do ar');
   });
 
   it('ligar a chave de novo esquece o motivo', async () => {
     await receber();
-    await clicar(campo('Cobrar multa e juros'));
-    await escolher(motivo(), 'Primeira vez');
-    await clicar(campo('Cobrar multa e juros'));
-    expect(motivo()).toBe(null);
+    await clicar(chave());
+    await motivo('Primeira vez');
+    await clicar(chave());
+    expect(opcao('Primeira vez')).toBe(null);
     await forma('Dinheiro');
-    await clicar(botaoReceber());
+    await confirmar();
     expect(receberTitulos.mock.calls[0][0]).toMatchObject({ cobrarAcrescimo: true, motivoDispensa: '' });
   });
 
@@ -120,18 +112,18 @@ describe('Receber: multa e juros', () => {
   it('o acréscimo conta até a data do recebimento: pago dentro da tolerância, sem multa', async () => {
     await receber({ ...CFG, toleranciaDias: 3 });
     expect(campo('Valor recebido').value).toBe('281,66');
-    await digitar(campo('Dia do pagamento'), '2026-11-07');
+    await dataDoPagamento('2026-11-07');
     expect(bloco()).toBe(null);
     expect(campo('Valor recebido').value).toBe('273,90');
     await forma('Pix ou depósito');
-    await clicar(botaoReceber());
+    await confirmar();
     expect(receberTitulos.mock.calls[0][0].recebimento).toMatchObject({ data: '2026-11-07', valorCentavos: 27390 });
   });
 
   it('a data do recebimento mais cedo diminui os juros e o valor acompanha', async () => {
     await receber();
     // Pago em 06/11: 1 dia. Juros 1% ao mês de R$ 273,90 por 1 dia = R$ 0,09.
-    await digitar(campo('Dia do pagamento'), '2026-11-06');
+    await dataDoPagamento('2026-11-06');
     expect(bloco().textContent).toContain('R$ 0,09');
     expect(campo('Valor recebido').value).toBe('279,47');
   });
@@ -149,16 +141,15 @@ describe('Receber: configuração do Financeiro ainda não lida', () => {
 
   it('carregando: o Receber fica desligado e o rodapé diz por quê', async () => {
     await comModulo({ multaPercent: 0, jurosMesPercent: 0, toleranciaDias: 0, pronta: false, erro: false });
-    await forma('Pix ou depósito');
     expect(status()).toBe('Carregando multa e juros…');
     expect(desligado(botaoReceber())).toBe(true);
-    await clicar(botaoReceber());
+    await irPara('conferir');
+    expect(passoAtual()).toBe('valor');
     expect(receberTitulos).not.toHaveBeenCalled();
   });
 
   it('com erro de leitura: desligado e pede para recarregar', async () => {
     await comModulo({ multaPercent: 0, jurosMesPercent: 0, toleranciaDias: 0, pronta: true, erro: true });
-    await forma('Pix ou depósito');
     expect(status()).toBe('Não deu para ler multa e juros. Recarregue a página.');
     expect(desligado(botaoReceber())).toBe(true);
   });

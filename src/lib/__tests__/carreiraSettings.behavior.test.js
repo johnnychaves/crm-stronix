@@ -101,7 +101,7 @@ const digitar = async (el, v) => {
 };
 
 describe('a lista das trilhas', () => {
-  it('um cartão por trilha, com o link, para quem e as pessoas, e as arquivadas recolhidas', async () => {
+  it('uma linha por trilha, com o link, os níveis e as pessoas, e as arquivadas embaixo', async () => {
     await render('/acad/configuracoes/carreira');
     expect(cartoes().map((a) => a.getAttribute('href'))).toEqual([
       '/acad/configuracoes/carreira/professor',
@@ -109,14 +109,12 @@ describe('a lista das trilhas', () => {
       '/acad/configuracoes/carreira/consultor',
     ]);
     const [professor, estagiario, consultor] = cartoes();
-    expect(professor.textContent).toContain('Para professores formados, 3 pessoas');
-    expect(professor.textContent).toContain('Avaliação em dezembro');
-    expect(professor.textContent).toContain('4 números contam');
-    expect(estagiario.textContent).toContain('Para estagiários, 1 pessoa');
-    expect(estagiario.textContent).toContain('Avaliação em junho e dezembro');
-    expect(consultor.textContent).toContain('Para consultores, ninguém');
-    expect(document.body.querySelector('summary').textContent).toBe('Arquivadas (1)');
-    expect(document.body.textContent).toContain('Pilates teste');
+    expect(professor.textContent).toBe('ProfessorJúnior, Pleno, Sênior3 pessoas');
+    expect(estagiario.textContent).toContain('1 pessoa');
+    expect(consultor.textContent).toContain('Ninguém');
+    const arquivadas = document.body.querySelector('section[aria-label="Arquivadas"]');
+    expect(arquivadas.textContent).toContain('Pilates teste');
+    expect(arquivadas.querySelector('a')).toBeNull();
   });
 
   it('o id que não existe e a trilha arquivada caem na lista', async () => {

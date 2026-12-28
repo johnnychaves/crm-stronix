@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createElement as h, act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { digitarReais } from '../digitarReais.js';
+import { NumeroGrande, CampoNaLinha } from '../../views/ficha/CamposDaJanela.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,11 +17,16 @@ function Campo({ inicial }) {
   const [valor, setValor] = useState(inicial);
   return h('input', { value: valor, onChange: (e) => setValor(digitarReais(e)) });
 }
-async function montar(inicial) {
+// Os dois campos de dinheiro das janelas da Gestão, que entregam o texto já com a máscara.
+const daJanela = (Peca) => function CampoDaGestao({ inicial }) {
+  const [valor, onMudar] = useState(inicial);
+  return h(Peca, { nome: 'Valor', valor, onMudar });
+};
+async function montar(inicial, Peca = Campo) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => { root.render(h(Campo, { inicial })); });
+  await act(async () => { root.render(h(Peca, { inicial })); });
   return container.querySelector('input');
 }
 afterEach(async () => {
@@ -54,6 +60,13 @@ describe('digitarReais', () => {
     expect(el.value).toBe('2.782,70');
     await teclas(el, ['Backspace', '9']);
     expect(el.value).toBe('2.982,70');
+  });
+
+  it.each([['NumeroGrande', NumeroGrande], ['CampoNaLinha', CampoNaLinha]])('o %s das janelas da Gestão também guarda o cursor', async (_, Peca) => {
+    const el = await montar('2.882,70', daJanela(Peca));
+    el.setSelectionRange(3, 3);
+    await teclas(el, ['Backspace', '7']);
+    expect(el.value).toBe('2.782,70');
   });
 
   it('digitar do zero e apagar no fim continuam como antes', async () => {

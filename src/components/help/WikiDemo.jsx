@@ -247,26 +247,6 @@ function Body({ name }) {
         </Screen>
       );
 
-    case 'backfill':
-      return (
-        <Screen>
-          <div className="text-[9px] font-bold text-slate-500 dark:text-slate-400 mb-2">Indicações sem dono</div>
-          <div className="flex items-center gap-1.5 rounded-lg bg-white dark:bg-neutral-800 border border-slate-200 dark:border-white/10 px-1.5 py-1.5">
-            <span className="size-5 rounded-full bg-brand-600 text-white grid place-items-center text-[8px] font-bold">R</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[9px] font-semibold text-slate-700 dark:text-slate-200 truncate">Rafael Moura</span>
-              <span className="block text-[7.5px] text-slate-400">Cadastrado em 12/05 · Negociação</span>
-            </span>
-            <span className="relative h-5 w-[86px] rounded-md border border-slate-200 dark:border-white/10 grid place-items-center text-[8px] text-slate-400 shrink-0">
-              <span style={A('wdSwap')}>Quem indicou?</span>
-              <span className="absolute inset-0 grid place-items-center rounded-md bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 font-semibold" style={A('wdPop')}>
-                ✓ Maria Silva
-              </span>
-            </span>
-          </div>
-        </Screen>
-      );
-
     default:
       return null;
   }

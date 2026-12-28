@@ -10,7 +10,7 @@ const ler = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 
 
 describe('os dois cadastros de lead usam o mesmo montador', () => {
   it('o Novo lead grava só o montador e as duas datas do servidor', () => {
-    const modal = ler('../../modals/AddLeadModal.jsx');
+    const modal = ler('../../hooks/useNovoLead.js');
     // Do "await addDoc(" até a linha que só fecha a chamada.
     const chamada = /await addDoc\(([\s\S]*?)\n\s*\);/.exec(modal);
     expect(chamada).not.toBeNull();

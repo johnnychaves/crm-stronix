@@ -9,13 +9,15 @@
 import { vigentesMaisRecentesAt } from '../../metas/medir.js';
 import { getSafeDateOrNull } from '../../dates.js';
 import { diaEmBrasilia, diaValido, diasEntre, hojeEmBrasilia, maiorDia, somarDias } from '../../faltosos/dias.js';
+import { DIAS_SEM_VIR } from '../../riscoNaLista.js';
 import { applyCut, cutCode, cutLabelOf, fmtDate } from '../leads/base.js';
 import {
   nomesDosClientes, linhaDoCliente, passaNosFiltros, cortesDoCliente, porPlano, porConsultor, porProfessor, porTempo, porNome,
   dataDoDia, celulasDoCliente, COLUNAS_DO_CLIENTE, COLUNAS_DE_QUEM_CUIDA,
 } from './comum.js';
 
-export const DIAS_SEM_VIR = 7;
+export { DIAS_SEM_VIR };
+
 const FAIXAS = Object.freeze([
   Object.freeze({ id: '8-a-14', name: '8 a 14 dias', ate: 14, tone: undefined }),
   Object.freeze({ id: '15-a-30', name: '15 a 30 dias', ate: 30, tone: 'amber' }),

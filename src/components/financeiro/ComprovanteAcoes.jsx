@@ -3,17 +3,17 @@
 // link (nunca enviada sozinha), e Imprimir, que abre a página pública em outra
 // aba. Ficam no fim do Receber e no Ver recebimento. A mensagem vai para o
 // contato do aluno (contactOf): no menor, o responsável. Os dois botões têm
-// 44 px de altura (h-11), o alvo de toque do app. Na janela Recebimento o
-// `grande` deixa o Enviar como botão principal, na largura que sobra.
+// 44 px de altura (h-11), o alvo de toque do app. O `gestao` é o visual das
+// janelas Receber e Recebimento.
 import { Printer } from 'lucide-react';
 import { ConversarMenu } from '../profile/ConversarMenu.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { cn } from '../../lib/utils.js';
 import { contactOf, firstName, stronizapHref, whatsappHref } from '../../lib/guardian.js';
 import { linkDoComprovante, mensagemDoComprovante } from '../../lib/financeiro/comprovante.js';
-import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_CONVERSAR, BOTAO_GRANDE } from '../../views/financeiro/estilos.js';
+import { BOTAO_CONTORNO, BOTAO_CONVERSAR } from '../../views/financeiro/estilos.js';
 
-export function ComprovanteAcoes({ lead, appUser, comprovante, grande = false }) {
+export function ComprovanteAcoes({ lead, appUser, comprovante, gestao = false }) {
   const toast = useToast();
   // A academia é a gravada no comprovante (o appId de quem gravou), e não a do appUser.
   const link = linkDoComprovante(comprovante.tenantId, comprovante.id, appUser?.tenantModules);
@@ -30,18 +30,20 @@ export function ComprovanteAcoes({ lead, appUser, comprovante, grande = false })
     <ConversarMenu
       rotulo={rotulo}
       triggerClassName={className}
-      contentClassName="z-[220]"
+      contentClassName={cn('z-[220]', gestao && 'gestao')}
       onWhatsapp={() => abrir(whatsappHref(contato.phone, mensagem))}
       onStronizap={appUser?.tenantZap ? () => abrir(stronizapHref(contato.phone, mensagem)) : null}
     />
   );
   const imprimir = () => window.open(link, '_blank', 'noopener,noreferrer');
-  if (grande) {
+  // No visual da Gestão, os botões das janelas Receber e Recebimento.
+  if (gestao) {
+    const base = 'flex h-11 flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background';
     return (
-      <>
-        {enviar(contato.viaGuardian ? 'Enviar ao responsável' : 'Enviar ao aluno', cn(BOTAO_CHEIO, BOTAO_GRANDE, 'min-w-0 flex-1 px-2.5'))}
-        <button type="button" onClick={imprimir} aria-label="Imprimir" className={cn(BOTAO_CONTORNO, BOTAO_GRANDE, 'px-3.5')}><Printer size={17} aria-hidden="true" /><span className="max-[400px]:hidden">Imprimir</span></button>
-      </>
+      <div className="flex flex-auto flex-wrap gap-2">
+        {enviar(contato.viaGuardian ? 'Enviar ao responsável' : 'Enviar o comprovante', cn(base, 'bg-primary text-primary-foreground hover:bg-primary/90'))}
+        <button type="button" onClick={imprimir} className={cn(base, 'bg-secondary text-secondary-foreground hover:bg-secondary/80')}><Printer className="size-[18px]" aria-hidden="true" />Imprimir</button>
+      </div>
     );
   }
   return (

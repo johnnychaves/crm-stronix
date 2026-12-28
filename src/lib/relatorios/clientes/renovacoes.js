@@ -31,7 +31,7 @@ export const RENOVACOES_COLUMNS = Object.freeze([
 ]);
 
 function coorte(ctx, names, { start, end, asOf }, filtro) {
-  return renewalCohort(ctx.contracts, { start, end, asOf, graceDays: ctx.graceDays, leadsById: ctx.leadsById })
+  return renewalCohort(ctx.contracts, { start, end, asOf, graceDays: ctx.graceDays, leadsById: ctx.leadsById, nomeDoMotivo: ctx.nomeDoMotivo })
     .map((x) => {
       const r = linhaDoCliente(x.contract, { ctx, names, ate: ctx.now });
       return {
@@ -51,7 +51,7 @@ const resumo = (rows) => summarizeCohort(rows.map((r) => ({ outcome: r.outcome, 
 // Cada linha das abas: quantos vencem, quantos renovaram e a taxa dos decididos.
 const comTaxa = (linhas, rows, campo) => linhas.map((l) => {
   const s = resumo(rows.filter((r) => r[campo] === l.id));
-  return { ...l, leads: s.cohort, enrolled: s.counts.renew, conv: s.rate };
+  return { ...l, leads: s.cohort, decided: s.decided, enrolled: s.counts.renew, conv: s.rate };
 });
 
 export function ultimoContatoTexto(contato, now) {

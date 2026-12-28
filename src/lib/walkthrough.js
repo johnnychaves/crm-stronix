@@ -47,7 +47,7 @@ export const WALKTHROUGH_STEPS = [
     eyebrow: 'Passo 5 · Renovação',
     title: 'Acompanhe e renove',
     desc: 'Perto do vencimento o contrato vira “A vencer” na ficha e uma tarefa cai na Meta Diária. Renove ou cancele em um clique.',
-    tip: 'Dica: cadastre seus planos e dores em Configurações → Catálogos para deixar a captação e a matrícula completas.',
+    tip: 'Dica: cadastre seus planos e dores em Configurações para deixar a captação e a matrícula completas.',
   },
 ];
 

@@ -62,7 +62,9 @@ export function perdasReport(ctx, { period, cmp = null, userIds = [], funnelId =
     ? STAGE_NO_BASE_TEXT
     : lossStageOf(l, { moves: index.moves, start: period.start, end: period.end }));
 
-  const byReason = countRows(leads, lossReasonOf, (id) => id, 'motivo');
+  const reasonOf = (l) => lossReasonOf(l, ctx.nomeDoMotivo);
+
+  const byReason = countRows(leads, reasonOf, (id) => id, 'motivo');
   const byStage = stageBase === 'none' ? [] : countRows(leads, stageOf, (id) => id, 'etapa');
   const bySource = countRows(leads, names.sourceName, (id) => id, 'origem');
   const byOwner = countRows(leads, names.ownerKey, names.ownerName, 'consultor', (id) => ({ note: names.ownerNote(id) }));
@@ -73,14 +75,14 @@ export function perdasReport(ctx, { period, cmp = null, userIds = [], funnelId =
       id: l.id,
       lead: l,
       name: l.name || 'Sem nome',
-      reason: lossReasonOf(l),
+      reason: reasonOf(l),
       stage: stageOf(l),
       lostAt,
       days: calendarDaysBetween(lostAt, ctx.now),
       source: names.sourceName(l),
       owner: names.ownerLabel(l),
       cuts: [
-        cutCode('motivo', lossReasonOf(l)),
+        cutCode('motivo', reasonOf(l)),
         cutCode('etapa', stageOf(l)),
         cutCode('origem', names.sourceName(l)),
         cutCode('consultor', names.ownerKey(l)),

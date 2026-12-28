@@ -1,19 +1,25 @@
 import { cn } from '@/lib/utils';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { ConversarMenu } from '../../components/profile/ConversarMenu.jsx';
-import { Avatar } from '../../components/ui/Avatar.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { contactOf, stronizapHref, whatsappHref } from '../../lib/guardian.js';
 import { semNotaTexto } from '../../lib/pesquisasTela.js';
+import { CONVERSAR, NOME } from '../financeiro/aparencia.js';
+import { Foto } from '../financeiro/pecas.jsx';
 import { notaTexto } from '../professores/criterios.js';
-import { Nota } from '../professores/NotaDaAcademia.jsx';
-import { BOTAO_PEQUENO } from './estilos.js';
+import { tomDaNota } from '../professores/npsTexto.js';
 
 // As peças que mais de uma aba das Pesquisas usa.
 
-export const NotaDoProfessor = ({ linha, className = 'text-[18px]' }) => (linha.nota == null
-  ? <span className="text-[12.5px] text-muted-foreground">{semNotaTexto(linha.progresso)}</span>
-  : <b className={cn('num font-display font-bold', className)}>{notaTexto(linha.nota)}</b>);
+const COR_DA_NOTA = { p: 'text-tranquilo-texto', n: 'text-atencao-texto', x: 'text-grave-texto' };
+export function Nota({ valor }) {
+  if (!Number.isInteger(valor)) return <span className="text-muted-foreground">–</span>;
+  return <span className={cn('text-[17px] leading-6 font-semibold tabular-nums', COR_DA_NOTA[tomDaNota(valor)])}>{valor}</span>;
+}
+
+export const NotaDoProfessor = ({ linha, className = 'text-[17px]' }) => (linha.nota == null
+  ? <span className="text-[13px] text-muted-foreground">{semNotaTexto(linha.progresso)}</span>
+  : <b className={cn('font-semibold tabular-nums', className)}>{notaTexto(linha.nota)}</b>);
 
 const diaCurto = (ms) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
 
@@ -23,20 +29,17 @@ const diaCurto = (ms) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digi
 export function Comentario({ item, professor, cliente, comAcademia, curto = false, appUser }) {
   const de = !item.professorId ? 'sem professor' : professor?.nome ? `com ${professor.nome}` : 'professor removido';
   return (
-    <li className={cn('flex gap-3 border-t border-border first:border-t-0 max-sm:flex-wrap', curto ? 'py-3 first:pt-1' : 'px-4 py-4 sm:px-[22px]')}>
-      <span aria-hidden="true" className="flex-none"><Avatar name={item.nome} photoUrl={cliente?.photoUrl ?? null} size={34} /></span>
+    <li className="flex gap-x-3 gap-y-1.5 border-b border-border py-3 last:border-b-0 max-sm:flex-wrap">
+      <Foto lead={cliente} nome={item.nome} className={cn(curto && 'max-sm:hidden')} />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 text-[13.5px]">
-          <LeadLink leadId={item.leadId} className="rounded font-semibold outline-none hover:text-brand-700 hover:underline focus-visible:anel-foco dark:hover:text-brand-300">{item.nome}</LeadLink>
-          <span className="text-[12.5px] text-muted-foreground">{de}{item.ms != null && ` · ${diaCurto(item.ms)}`}</span>
-        </div>
-        <p className={cn('m-0 mt-1 text-foreground/85 [overflow-wrap:anywhere]', curto ? 'line-clamp-2 text-[13px]' : 'whitespace-pre-line text-[14px] leading-relaxed')}>{item.texto}</p>
+        <p className="text-[14px] leading-5"><LeadLink leadId={item.leadId} className={cn(NOME, 'text-[15px]')}>{item.nome}</LeadLink> <span className="text-muted-foreground">{de}{item.ms != null && `, ${diaCurto(item.ms)}`}</span></p>
+        <p className={cn('mt-0.5 text-[15px] leading-[22px] [overflow-wrap:anywhere]', curto ? 'line-clamp-2' : 'whitespace-pre-line')}>{item.texto}</p>
+        {!curto && item.grupo === 'baixa' && cliente && <div className="mt-2"><Conversar cliente={cliente} appUser={appUser} /></div>}
       </div>
-      <div className={cn('flex flex-none items-start max-sm:w-full max-sm:pl-[46px]', curto ? 'gap-2' : 'gap-x-5 gap-y-3 max-sm:flex-wrap')}>
-        {!curto && item.grupo === 'baixa' && cliente && <span className="max-sm:order-last"><Conversar cliente={cliente} appUser={appUser} /></span>}
-        <span className="grid w-[74px] justify-items-center gap-0.5 text-[11.5px] text-muted-foreground"><Nota valor={item.atendimento} />Atendimento</span>
-        {comAcademia && <span className="grid w-[56px] justify-items-center gap-0.5 text-[11.5px] text-muted-foreground"><Nota valor={item.academia} />Academia</span>}
-      </div>
+      <dl className={cn('flex shrink-0 items-start gap-4 text-center text-[13px] leading-[18px] text-muted-foreground max-sm:basis-full max-sm:text-left max-sm:[&>div]:flex-row-reverse max-sm:[&>div]:items-center max-sm:[&>div]:gap-1.5', !curto && 'max-sm:pl-12')}>
+        <div className="flex flex-col-reverse"><dt>{curto ? 'Prof.' : 'Atendimento'}</dt><dd><Nota valor={item.atendimento} /></dd></div>
+        {comAcademia && <div className="flex flex-col-reverse"><dt>Academia</dt><dd><Nota valor={item.academia} /></dd></div>}
+      </dl>
     </li>
   );
 }
@@ -50,9 +53,7 @@ function Conversar({ cliente, appUser }) {
   };
   return (
     <ConversarMenu
-      align="end"
-      triggerClassName={BOTAO_PEQUENO}
-      onWhatsapp={() => abrir(whatsappHref(contato.phone))}
+      triggerClassName={CONVERSAR} contentClassName="gestao" onWhatsapp={() => abrir(whatsappHref(contato.phone))}
       onStronizap={appUser?.tenantZap ? () => abrir(stronizapHref(contato.phone)) : null}
     />
   );

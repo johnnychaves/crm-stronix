@@ -90,7 +90,7 @@ describe('aba Notas fiscais', () => {
 
   it('desligada depois de usada, a aba continua com o que saiu', async () => {
     await montar({ nf: { ...LIGADA, ligada: false } });
-    expect(document.body.querySelector('h2').textContent).toBe('Notas fiscais');
+    expect(document.body.querySelector('h1').textContent).toBe('Notas fiscais');
     expect(texto()).toContain('Nº 482');
   });
 
@@ -223,6 +223,14 @@ describe('aba Notas fiscais', () => {
     s.pagos = [{ id: 'p1', leadId: 'l1', contratoId: 'k1', status: 'pago', valorCentavos: 9000, recebimento: { valorCentavos: 9000, forma: 'Dinheiro', data: '2026-12-10' } }];
     await montar();
     expect(texto()).toContain('Outros R$ 90,00 entraram sem nota pelo sistema: dinheiro R$ 90,00.');
+  });
+
+  it('no meio da frase, a forma perde a maiúscula e a marca STRONIX Fit não', async () => {
+    const pago = (id, forma, x) => ({ id, leadId: 'l1', contratoId: 'k1', status: 'pago', valorCentavos: 3990, recebimento: { valorCentavos: 3990, forma, data: '2026-12-10' }, ...x });
+    s.pagos = [pago('p1', 'Dinheiro'), pago('fit-1', 'Cartão', { contratoId: null, origem: 'fit' })];
+    await montar();
+    expect(texto()).toContain('dinheiro R$ 39,90');
+    expect(texto()).toContain('STRONIX Fit R$ 39,90');
   });
 
   it('a leitura que falha diz isso, sem fingir um mês vazio', async () => {

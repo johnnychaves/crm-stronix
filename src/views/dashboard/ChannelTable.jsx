@@ -5,6 +5,7 @@
 // embaixo.
 import { cn } from '../../lib/utils.js';
 import { fmtNum } from '../../lib/format.js';
+import { dicaDoCanal } from '../../lib/crm/faixas.js';
 import { pct } from '../../lib/crm/stats.js';
 import { ChartMark } from './ChartMark.jsx';
 import { CrmCard, DashedNote, ReadText, Swatch } from './CrmParts.jsx';
@@ -30,7 +31,6 @@ export function ChannelTable({ rows, read }) {
   const list = (rows || []).map((r) => ({ ...r, conv: pct(r.enrolled, r.leads) }));
   const max = Math.max(1, ...list.map((r) => r.leads));
   const convLabel = (r) => (r.conv == null ? '—' : `${r.conv}%`);
-  const tipOf = (r) => `${r.name}: ${fmtNum(r.leads)} ${r.leads === 1 ? 'lead novo' : 'leads novos'}, ${fmtNum(r.enrolled)} ${r.enrolled === 1 ? 'matriculou' : 'matricularam'}${r.conv == null ? '' : ` (${r.conv}%)`}`;
   const legend = (
     <div className="hidden flex-none items-center gap-3 sm:flex">
       <Swatch className={cn('w-[18px] rounded', VOLUME)}>leads</Swatch>
@@ -53,7 +53,7 @@ export function ChannelTable({ rows, read }) {
           {list.map((r) => (
             <div key={r.name} className={cn(GRID, 'hidden h-9 border-t md:grid', RULE)}>
               <span className="truncate text-[12.5px] font-medium">{r.name}</span>
-              <Bar row={r} max={max} tip={tipOf(r)} className="h-3.5" radius="rounded-[7px]" />
+              <Bar row={r} max={max} tip={dicaDoCanal(r)} className="h-3.5" radius="rounded-[7px]" />
               <span className="num text-right text-[12.5px] font-semibold">{fmtNum(r.leads)}</span>
               <span className={cn('num text-right text-[12.5px] font-semibold', GREEN_TEXT)}>{fmtNum(r.enrolled)}</span>
               <span className={cn('num text-right text-[12.5px] font-bold', r.conv != null && GREEN_TEXT)}>{convLabel(r)}</span>
@@ -69,7 +69,7 @@ export function ChannelTable({ rows, read }) {
                     <span className={cn('font-semibold', r.conv != null && GREEN_TEXT)}>{convLabel(r)}</span>
                   </span>
                 </div>
-                <Bar row={r} max={max} tip={tipOf(r)} className="mt-1 h-3" radius="rounded-md" />
+                <Bar row={r} max={max} tip={dicaDoCanal(r)} className="mt-1 h-3" radius="rounded-md" />
               </div>
             ))}
           </div>

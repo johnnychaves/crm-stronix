@@ -169,7 +169,7 @@ export const AREAS = Object.freeze([
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
   area('carreira', 'Carreira', [], [A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR]),
   area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA]),
-  area('mensagens', 'Mensagens automáticas', [], [A.MENSAGENS_MONTAR]),
+  area('mensagens', 'Automações', [], [A.MENSAGENS_MONTAR]),
   area('feed', 'Feed da academia', [], [A.FEED_POSTAR]),
   area('pesquisas', 'Pesquisas dos alunos', [], [A.PESQUISAS_MONTAR]),
   area('clube', 'Clube de recompensas', [], [A.CLUBE_ENTREGAR, A.CLUBE_MONTAR]),
@@ -247,8 +247,10 @@ export function alcanceDe(user, areaId) {
 
 // As permissões que abrem alguma seção de Configurações (spec 2026-12-01, PRs
 // 4b e 4c). O settingsRail.test.js confere que todo `perm` do trilho está aqui.
+// CFG_MANUTENCAO fica de fora: ela só vale para Importar clientes, que é da
+// sessão assumida, e quem só tem ela abriria uma tela vazia.
 export const PERMS_DE_CONFIG = Object.freeze([
-  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
+  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
 ]);
 export const podeConfigurar = (user) => isGestor(user) || PERMS_DE_CONFIG.some((p) => can(user, p));

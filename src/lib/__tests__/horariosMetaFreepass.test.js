@@ -24,7 +24,7 @@ vi.mock('../../lib/freepassMetaWrites.js', async (importOriginal) => ({
 
 const { RescheduleModal } = await import('../../modals/RescheduleModal.jsx');
 const { AulasPlanner } = await import('../../components/profile/AulasPlanner.jsx');
-const { AgendaDoProfessor } = await import('../../components/dailygoal/professor/AgendaDoProfessor.jsx');
+const { AgendaDoProfessor } = await import('../../views/meta/MetaDoProfessorGestao.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -191,6 +191,6 @@ describe('aula com vários professores', () => {
       now, nomeVisto: 'Bia', gestorVendo: false, idDoProfessor: 'p2',
       aulas: [{ id: 'a1', leadId: 'l1', leadName: 'Mateus Brandão', modality: 'Pilates', status: 'agendada', scheduledFor: new Date(2026, 9, 16, 9, 0), ...aula }],
     }));
-    expect(document.body.textContent).toContain('Pilates · com Carlos');
+    expect(document.body.textContent).toContain('Pilates com Carlos');
   });
 });

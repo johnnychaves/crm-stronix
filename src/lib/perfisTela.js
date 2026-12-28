@@ -28,7 +28,7 @@ export const SOBRE_A_AREA = Object.freeze({
   relatorios: ['Os relatórios de leads.', 'Relatórios'],
   carreira: ['O plano de carreira, o perfil de cada pessoa da equipe e a importação dos faltosos.', 'Carreira'],
   agenda: ['Agenda diária, Grade de horários e Ocupação.', 'Agenda'],
-  mensagens: ['As mensagens automáticas aos alunos, por app, WhatsApp e e-mail.', 'Mensagens'],
+  mensagens: ['As mensagens automáticas aos alunos, por app, WhatsApp e e-mail.', 'Automações'],
   feed: ['As postagens no Feed do app do aluno e os comentários dos alunos.', 'Feed'],
   pesquisas: ['As pesquisas com os alunos: a nota da academia, a de cada professor e os comentários, com o nome de quem escreveu. O menu só aparece com as Pesquisas ligadas na Loja.', 'Pesquisas'],
   clube: ['O Clube de recompensas do app do aluno: entregar os prêmios na recepção e montar os prêmios e as regras. O menu só aparece com o Clube ligado na Loja.', 'Clube'],
@@ -90,7 +90,7 @@ export function menuDoPerfil(r) {
   if (tem(ACTIONS.TELA_OCUPACAO)) itens.push(['Ocupação', false]);
   if (tem(ACTIONS.ROTINAS_MONTAR)) itens.push(['Rotinas', false]);
   if (tem(ACTIONS.CARREIRA_EQUIPE)) itens.push(['Carreira', false]);
-  if (tem(ACTIONS.MENSAGENS_MONTAR)) itens.push(['Mensagens', false]);
+  if (tem(ACTIONS.MENSAGENS_MONTAR)) itens.push(['Automações', false]);
   if (tem(ACTIONS.FEED_POSTAR)) itens.push(['Feed', false]);
   if (porId.config.acoes.some(tem) || tem(ACTIONS.CARREIRA_EQUIPE) || tem(ACTIONS.FALTOSOS_IMPORTAR)) itens.push(['Configurações', false]);
   return itens.map(([nome, soVe]) => ({ nome, soVe }));
@@ -107,6 +107,19 @@ export function resumoDoPerfil(r) {
     coach: nomeDoCoach(r.coach),
   };
 }
+
+export const pessoasTexto = (n) => (n === 1 ? '1 pessoa' : `${n} pessoas`);
+
+// O perfil em uma linha, na lista e embaixo do nome.
+export function fraseDoPerfil(r) {
+  const { ligadas, total, atende, coach } = resumoDoPerfil(r);
+  const areas = ligadas === 0 ? 'Nenhuma área ligada' : `${ligadas} de ${total} áreas`;
+  return [areas, atende && 'atende leads', r.coach && r.coach !== 'off' && `${coach} no Coach`].filter(Boolean).join(', ');
+}
+
+// O perfil pedido no endereço, ainda sem conferir se existe: a casca das
+// Configurações precisa saber que há um aberto antes de os perfis chegarem.
+export const PERFIL_NOVO = 'novo';
 
 const idsDaArea = (area) => [...area.telas, ...area.acoes];
 

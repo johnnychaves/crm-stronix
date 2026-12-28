@@ -5,6 +5,7 @@
 import { cn } from '../../lib/utils.js';
 import { fmtNum } from '../../lib/format.js';
 import { TASK_ROWS } from '../../lib/operacional/routine.js';
+import { eixoDaBase } from '../../lib/operacional/topo.js';
 import { baseBalance, forgottenMilestone, reasonColor, unitColumns, UNITS_MAX } from '../../lib/operacional/view.js';
 import { Band } from './Band.jsx';
 import { ChartMark } from './ChartMark.jsx';
@@ -147,21 +148,12 @@ export function MilestonesBand({ items }) {
 }
 
 // ---------- A base no mês: evolução de 6 meses e o balanço do mês ----------
-const NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
-
 function TrendChart({ points, running }) {
   const W = 620; const L = 44; const R = 572; const T = 30; const B = 196;
   const vals = points.map((p) => p.value);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const step = NICE.find((s) => (max - min) / s <= 4) || 10000;
-  // A base nunca é negativa: com tudo zerado, o eixo começa em 0, e não em -1.
-  const lo = Math.max(0, Math.floor(min / step) * step - (min % step === 0 ? step : 0));
-  const hi = Math.ceil(max / step) * step + (max % step === 0 ? step : 0);
+  const { lo, hi, grid } = eixoDaBase(vals);
   const y = (v) => B - ((v - lo) / (hi - lo)) * (B - T);
   const x = (i) => L + (i * (R - L)) / Math.max(points.length - 1, 1);
-  const grid = [];
-  for (let g = lo; g <= hi; g += step) grid.push(g);
   const pts = points.map((p, i) => [x(i), y(p.value)]);
   const path = (list) => list.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
   const solid = running ? pts.slice(0, -1) : pts;

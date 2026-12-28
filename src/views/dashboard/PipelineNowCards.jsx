@@ -4,6 +4,7 @@
 // em andamento; no mês fechado a tela mostra o cartão tracejado no lugar.
 import { TriangleAlert } from 'lucide-react';
 import { fmtNum } from '../../lib/format.js';
+import { leituraDaCarteira } from '../../lib/crm/faixas.js';
 import { plural } from '../../lib/crm/format.js';
 import { ChartMark } from './ChartMark.jsx';
 import { CrmCard, DashedNote, ReadText } from './CrmParts.jsx';
@@ -19,9 +20,7 @@ export function PipelineNowCard({ now, funnelName, personName }) {
     if (!byFunnel) return `Etapa ${r.name}: ${what}`;
     return r.id ? `Funil ${r.name}: ${what}` : `${r.name}: ${what}`;
   };
-  const read = byFunnel
-    ? 'Etapa de funis diferentes não soma, então em Todos os funis a carteira aparece por funil. Escolha um funil na barra de cima para ver a fila por etapa.'
-    : `Leads abertos no funil ${funnelName} agora, de qualquer safra. Não é o mês: é a fila que existe neste instante.`;
+  const read = leituraDaCarteira(funnelName);
   return (
     <CrmCard title={byFunnel ? 'Em jogo por funil' : 'Em jogo por etapa'} hint={hint}>
       <div className="flex flex-col gap-2.5 px-[18px] pb-4 pt-3.5">

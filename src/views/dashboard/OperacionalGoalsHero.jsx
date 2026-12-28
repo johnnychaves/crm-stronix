@@ -20,7 +20,7 @@
 //   onPick   (id) => void
 import { Fragment } from 'react';
 import { cn } from '../../lib/utils.js';
-import { fmtNum } from '../../lib/format.js';
+import { dicaDaMeta, dicaDaProspeccao, escalaDaProspeccao, falaDaMeta, falaDaProspeccao, textoDaMeta, textoDaProspeccao } from '../../lib/operacional/topo.js';
 import { DashHelpTip } from './DashPrimitives.jsx';
 
 export const META_HELP = 'Dias com meta batida ÷ dias de meta do mês. O dia conta como batido quando a pessoa zera as tarefas da Meta Diária. No mês em andamento só entram os dias já fechados; hoje aparece com um anel.';
@@ -119,9 +119,7 @@ function Axis({ axis }) {
 function MetaDot({ cell, name }) {
   if (cell.state === 'future') return <span aria-hidden="true" className="size-1 justify-self-center rounded-full bg-white/20" />;
   const today = cell.state === 'today';
-  const title = today
-    ? `${name}, hoje: ${cell.hit ? 'já bateu' : 'ainda não bateu'}`
-    : `${name}, dia ${cell.day}: ${cell.hit ? 'bateu' : 'não bateu'}`;
+  const title = dicaDaMeta(cell, name);
   return (
     <span
       aria-hidden="true"
@@ -141,7 +139,7 @@ function MetaRows({ rows, axis, picked, onPick }) {
     <div className={GRID} style={gridOf(axis.length)}>
       {rows.map((r) => {
         const m = r.meta;
-        const said = m && m.pct != null ? `${r.name}: bateu a meta em ${fmtNum(m.done)} de ${fmtNum(m.total)} dias, ${m.pct}%` : `${r.name}: meta sem número`;
+        const said = falaDaMeta(r);
         return (
           <Fragment key={r.id}>
             <NameButton row={r} said={said} picked={picked} onPick={onPick} />
@@ -164,7 +162,7 @@ function ProspCell({ cell, target, vMax, name }) {
   const h = Math.max(2, Math.round((Math.min(v, vMax) / vMax) * 30));
   const line = Math.round((target / vMax) * 30);
   return (
-    <span aria-hidden="true" title={`${name}, dia ${cell.day}: ${fmtNum(v)} ${v === 1 ? 'ação' : 'ações'}${today ? ' até agora' : ''} (alvo ${fmtNum(target)})`} className="relative flex h-full items-end justify-center">
+    <span aria-hidden="true" title={dicaDaProspeccao(cell, target, name)} className="relative flex h-full items-end justify-center">
       <span className="absolute -inset-x-0.5 border-t border-dashed border-white/30" style={{ bottom: line }} />
       <span className={cn('block w-full max-w-[10px] rounded-t-[3px]', today ? BAR_TODAY : v >= target ? BAR_HIT : BAR_LOW)} style={{ height: h }} />
     </span>
@@ -172,15 +170,12 @@ function ProspCell({ cell, target, vMax, name }) {
 }
 
 function ProspRows({ rows, axis, picked, onPick }) {
-  // Uma escala só para todas as linhas: a barra de um compara com a do outro.
-  const vMax = Math.max(1, ...rows.flatMap((r) => (r.prosp?.on ? [r.prosp.dailyTarget * 1.6, ...r.prosp.cells.map((c) => c.value || 0)] : [])));
+  const vMax = escalaDaProspeccao(rows);
   return (
     <div className={GRID} style={gridOf(axis.length)}>
       {rows.map((r) => {
         const p = r.prosp;
-        const said = !p ? `${r.name}: prospecção sem número`
-          : !p.on ? `${r.name}: prospecção desligada`
-            : p.pct == null ? `${r.name}: prospecção sem número` : `${r.name}: ${p.pct}% do alvo de prospecção`;
+        const said = falaDaProspeccao(r);
         return (
           <Fragment key={r.id}>
             <NameButton row={r} said={said} picked={picked} onPick={onPick} />
@@ -212,16 +207,8 @@ function Key({ items }) {
 export function OperacionalGoalsHero({ meta, prosp, rows, axis, running, cmpName, picked, onPick }) {
   const list = rows || [];
   const days = axis || [];
-  const metaValue = meta?.pct != null ? `${meta.pct}%` : '—';
-  const metaSub = meta?.hidden ? 'indisponível'
-    : meta?.pct != null ? `${fmtNum(meta.done)} de ${fmtNum(meta.total)} ${meta.person ? 'dias batidos' : 'dias-pessoa batidos'}` : null;
-  const prospOff = Boolean(prosp && !prosp.on);
-  const prospValue = prospOff ? 'Desligada' : prosp?.pct != null ? `${prosp.pct}%` : '—';
-  const prospSub = prospOff ? 'alvo 0 no cadastro'
-    : !prosp ? null
-      : !running ? `${fmtNum(prosp.done)} de ${fmtNum(prosp.target)} ações até o fim do mês`
-        : prosp.target > 0 ? `${fmtNum(prosp.done)} ações até hoje, alvo de ${fmtNum(prosp.target)} até ontem`
-          : `${fmtNum(prosp.done)} ${prosp.done === 1 ? 'ação' : 'ações'} hoje`;
+  const { valor: metaValue, frase: metaSub } = textoDaMeta(meta);
+  const { desligada: prospOff, valor: prospValue, frase: prospSub } = textoDaProspeccao(prosp, running);
   const showRows = list.length > 0 && days.length > 0;
 
   return (

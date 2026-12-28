@@ -2,10 +2,10 @@
 // categorias. Nada se apaga, só se desliga, porque as contas já lançadas
 // apontam para eles.
 import { useId, useRef, useState } from 'react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.jsx';
-import { Switch } from '../../../components/ui/switch.jsx';
-import { ChoiceChips } from '../../../components/dailygoal/popup/PopupShell.jsx';
-import { Campo } from '../../../components/financeiro/receberPartes.jsx';
+import { Button } from '../../../components/gestao/button.jsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/gestao/sheet.jsx';
+import { Switch } from '../../../components/gestao/switch.jsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/gestao/tabs.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { brl } from '../../../lib/financeiro/telaFinanceiro.js';
@@ -13,9 +13,8 @@ import { LIMITES_DA_CONTA, nomeDaCategoria } from '../../../lib/contasPagar/cont
 import { fraseDoModelo, ordenarModelos, somaPorMes, terminou } from '../../../lib/contasPagar/recorrentes.js';
 import { fornecedorVazio, ordenarFornecedores, problemaDoFornecedor, rascunhoDoFornecedor } from '../../../lib/contasPagar/fornecedores.js';
 import { ligarFornecedor, ligarModelo, novaCategoria, problemaDaCategoria, salvarCategorias, salvarFornecedor } from '../../../lib/contasPagar/cadastrosWrites.js';
-import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_FANTASMA, BOTAO_PEQUENO } from '../estilos.js';
-import { Gaveta } from './partesDaGaveta.jsx';
-import { CAMPO, useGravar } from './useGravar.js';
+import { CampoDaJanela, Pilulas } from '../../ficha/CamposDaJanela.jsx';
+import { useGravar } from './useGravar.js';
 
 const ABAS = [
   { id: 'mensal', nome: 'Todo mês', pode: 'lancar' },
@@ -23,18 +22,18 @@ const ABAS = [
   { id: 'categorias', nome: 'Categorias', pode: 'categorias' },
 ];
 
-const Vazio = ({ children }) => <p className="px-6 py-5 text-[13px] text-muted-foreground">{children}</p>;
-const Erro = ({ children }) => <p role="alert" className="px-6 pt-4 text-[13px] text-rose-700 empty:hidden dark:text-rose-300">{children}</p>;
+const Vazio = ({ children }) => <p className="px-6 py-5 text-[15px] leading-6 text-muted-foreground">{children}</p>;
+const Erro = ({ children }) => <p role="alert" className="px-6 pt-4 text-[14px] text-grave-texto empty:hidden">{children}</p>;
 
 // Uma linha da lista: o nome, o que diz dela, o Editar e a chave.
 function Item({ nome, apoio, ligado, chave = true, busy, onEditar, onLigar }) {
   return (
-    <li className="flex items-center gap-3 border-t border-border px-6 py-3 first:border-t-0">
+    <li className="mx-6 flex min-h-[62px] items-center gap-3 border-b border-border py-2.5 last:border-b-0">
       <span className="min-w-0 flex-1">
-        <span className={cn('block truncate text-[14px] font-semibold', !ligado && 'text-muted-foreground')}>{nome}</span>
-        <span className="num block text-[12.5px] text-muted-foreground empty:hidden">{[!ligado && 'Desligado', apoio].filter(Boolean).join(' · ')}</span>
+        <span className={cn('block truncate text-[15px] font-semibold', !ligado && 'text-muted-foreground')}>{nome}</span>
+        <span className="block text-[14px] leading-5 text-muted-foreground tabular-nums empty:hidden">{[!ligado && 'Desligado', apoio].filter(Boolean).join(' · ')}</span>
       </span>
-      <button type="button" data-editar={nome} onClick={onEditar} aria-label={`Editar ${nome}`} className={BOTAO_PEQUENO}>Editar</button>
+      <Button variant="ghost" data-editar={nome} onClick={onEditar} aria-label={`Editar ${nome}`}>Editar</Button>
       {chave && <Switch checked={ligado} disabled={busy} onCheckedChange={onLigar} aria-label={`${nome}: ligado`} />}
     </li>
   );
@@ -54,7 +53,7 @@ function TodoMes({ db, appUser, hoje, modelos, erroDaLeitura, onEditar, onNova }
       <Erro>{erro}</Erro>
       {modelos.length ? (
         <>
-          <p className="px-6 pt-5 text-[13px] text-muted-foreground">Ligadas, somam <b className="num font-semibold text-foreground">{brl(somaPorMes(modelos, hoje))}</b> por mês.</p>
+          <p className="px-6 pt-5 text-[15px] text-muted-foreground">Ligadas, somam <b className="font-semibold tabular-nums text-foreground">{brl(somaPorMes(modelos, hoje))}</b> por mês.</p>
           <ul className="mt-2">
             {ordenarModelos(modelos).map((m) => (
               <Item key={m.id} nome={m.descricao} apoio={fraseDoModelo(m, hoje)} ligado={m.ativo} chave={!terminou(m, hoje)} busy={busy} onEditar={() => onEditar(m)} onLigar={(v) => ligar(m, v)} />
@@ -62,7 +61,7 @@ function TodoMes({ db, appUser, hoje, modelos, erroDaLeitura, onEditar, onNova }
           </ul>
         </>
       ) : <Vazio>Aluguel, luz, internet: lance uma vez, e a conta aparece sozinha todo mês.</Vazio>}
-      <div className="border-t border-border px-6 py-4"><button type="button" onClick={onNova} className={BOTAO_CONTORNO}>Nova conta de todo mês</button></div>
+      <div className="px-6 py-4"><Button size="lg" variant="secondary" onClick={onNova}>Nova conta de todo mês</Button></div>
     </>
   );
 }
@@ -71,7 +70,6 @@ function FormDoFornecedor({ db, appUser, fornecedor, fornecedores, categorias, o
   const toast = useToast();
   const [r, setR] = useState(() => (fornecedor ? rascunhoDoFornecedor(fornecedor) : fornecedorVazio()));
   const { busy, erro, limparErro, gravar } = useGravar(onFechar);
-  const base = useId();
   const muda = (patch) => { limparErro(); setR((antes) => ({ ...antes, ...patch })); };
   const problema = problemaDoFornecedor(r, fornecedores, fornecedor?.id);
   const salvar = (e) => {
@@ -83,9 +81,7 @@ function FormDoFornecedor({ db, appUser, fornecedor, fornecedores, categorias, o
     });
   };
   const campo = (nome, rotulo, max, props = {}) => (
-    <Campo id={`${base}-${nome}`} rotulo={rotulo} opcional={nome !== 'nome'}>
-      <input id={`${base}-${nome}`} value={r[nome]} maxLength={max} autoComplete="off" onChange={(e) => muda({ [nome]: e.target.value })} className={CAMPO} {...props} />
-    </Campo>
+    <CampoDaJanela nome={nome === 'nome' ? rotulo : `${rotulo} (opcional)`} value={r[nome]} maxLength={max} onChange={(e) => muda({ [nome]: e.target.value })} {...props} />
   );
   return (
     <form onSubmit={salvar} inert={busy || undefined} className="flex flex-col gap-4 px-6 py-5">
@@ -94,13 +90,13 @@ function FormDoFornecedor({ db, appUser, fornecedor, fornecedores, categorias, o
       {campo('contato', 'Contato', LIMITES_DA_CONTA.contato, { placeholder: 'Telefone, e-mail ou nome' })}
       {campo('pix', 'Chave Pix', LIMITES_DA_CONTA.pix)}
       <div>
-        <span id={`${base}-cat`} className="mb-2 block text-[13px] font-medium text-muted-foreground">Categoria de costume (opcional)</span>
-        <ChoiceChips options={categorias.filter((c) => c.ativa || c.id === r.categoriaId).map((c) => ({ id: c.id, label: c.nome }))} value={r.categoriaId} onChange={(v) => muda({ categoriaId: v })} labelledBy={`${base}-cat`} />
+        <h4 className="px-1 pb-1.5 text-[14px] font-semibold">Categoria de costume (opcional)</h4>
+        <Pilulas nome="Categoria de costume" itens={categorias.filter((c) => c.ativa || c.id === r.categoriaId).map((c) => [c.id, c.nome])} valor={r.categoriaId} onMudar={(v) => muda({ categoriaId: v })} />
       </div>
-      <p role="status" className={cn('min-h-[18px] text-[13px]', erro ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>{erro || problema}</p>
+      <p role="status" className={cn('min-h-5 px-1 text-[14px]', erro ? 'text-grave-texto' : 'text-muted-foreground')}>{erro || problema}</p>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onFechar} className={BOTAO_FANTASMA}>Voltar</button>
-        <button type="submit" aria-disabled={busy || Boolean(problema)} className={cn(BOTAO_CHEIO, 'aria-disabled:opacity-60')}>{busy ? 'Gravando…' : 'Salvar'}</button>
+        <Button type="button" size="lg" variant="secondary" onClick={onFechar}>Voltar</Button>
+        <Button type="submit" size="lg" aria-disabled={busy || Boolean(problema)}>{busy ? 'Gravando…' : 'Salvar'}</Button>
       </div>
     </form>
   );
@@ -135,7 +131,7 @@ function Fornecedores({ db, appUser, fornecedores, erroDaLeitura, categorias }) 
           ))}
         </ul>
       ) : <Vazio>Quem você escrever em “Para quem” ao lançar uma conta aparece aqui.</Vazio>}
-      <div className="border-t border-border px-6 py-4"><button type="button" data-novo="" onClick={() => setAberto({ fornecedor: null })} className={BOTAO_CONTORNO}>Novo fornecedor</button></div>
+      <div className="px-6 py-4"><Button size="lg" variant="secondary" data-novo="" onClick={() => setAberto({ fornecedor: null })}>Novo fornecedor</Button></div>
     </div>
   );
 }
@@ -162,18 +158,18 @@ function Categorias({ db, appUser, categorias, pronta, erroDaLeitura }) {
     <form onSubmit={salvar} className="px-6 py-3">
       <label htmlFor={id} className="sr-only">Nome da categoria</label>
       <div className="flex flex-wrap items-center gap-2">
-        <input id={id} autoFocus value={nome} maxLength={LIMITES_DA_CONTA.categoria} autoComplete="off" onChange={(e) => { limparErro(); setNome(e.target.value); }} className={cn(CAMPO, 'min-w-40 flex-1')} />
-        <button type="submit" aria-disabled={busy || Boolean(problema)} className={cn(BOTAO_CHEIO, 'aria-disabled:opacity-60')}>Salvar</button>
-        <button type="button" onClick={() => setAberta(null)} className={BOTAO_FANTASMA}>Voltar</button>
+        <input id={id} autoFocus value={nome} maxLength={LIMITES_DA_CONTA.categoria} autoComplete="off" onChange={(e) => { limparErro(); setNome(e.target.value); }} className="h-11 min-w-40 flex-1 rounded-[14px] bg-muted px-4 text-[16px] outline-none focus-visible:anel-foco" />
+        <Button type="submit" size="lg" aria-disabled={busy || Boolean(problema)}>Salvar</Button>
+        <Button type="button" size="lg" variant="ghost" onClick={() => setAberta(null)}>Voltar</Button>
       </div>
-      <p role="status" className="mt-1.5 min-h-[18px] text-[12.5px] text-muted-foreground">{nome.trim() ? problema : ''}</p>
+      <p role="status" className="mt-1.5 min-h-[18px] text-[13px] text-muted-foreground">{nome.trim() ? problema : ''}</p>
     </form>
   );
   return (
     <>
       <Erro>{erro}</Erro>
       <ul>
-        {categorias.map((c) => (aberta === c.id ? <li key={c.id} className="border-t border-border first:border-t-0">{form}</li> : (
+        {categorias.map((c) => (aberta === c.id ? <li key={c.id} className="border-b border-border">{form}</li> : (
           <Item
             key={c.id}
             nome={c.nome}
@@ -185,8 +181,8 @@ function Categorias({ db, appUser, categorias, pronta, erroDaLeitura }) {
           />
         )))}
       </ul>
-      <div className="border-t border-border">
-        {aberta === 'nova' ? form : <div className="px-6 py-4"><button type="button" onClick={() => abrir(null)} className={BOTAO_CONTORNO}>Nova categoria</button></div>}
+      <div>
+        {aberta === 'nova' ? form : <div className="px-6 py-4"><Button size="lg" variant="secondary" onClick={() => abrir(null)}>Nova categoria</Button></div>}
       </div>
     </>
   );
@@ -197,19 +193,25 @@ export function CadastrosGaveta({ db, appUser, hoje, pode, aba: inicial, recorre
   const [aba, setAba] = useState(() => (abas.some((a) => a.id === inicial) ? inicial : abas[0]?.id));
   const comum = { db, appUser };
   return (
-    <Gaveta titulo="Cadastros" texto="O que se repete, para quem e em que categoria." onClose={onClose}>
-      <Tabs value={aba} onValueChange={setAba} className="flex min-h-0 flex-1 flex-col gap-0">
-        <div className="border-b border-border px-6 py-3">
-          <TabsList aria-label="Cadastros" className="w-full">
-            {abas.map((a) => <TabsTrigger key={a.id} value={a.id}>{a.nome}</TabsTrigger>)}
-          </TabsList>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <TabsContent value="mensal" tabIndex={-1}><TodoMes {...comum} hoje={hoje} modelos={recorrentes.modelos} erroDaLeitura={recorrentes.erro} onEditar={onEditarModelo} onNova={onNovaMensal} /></TabsContent>
-          <TabsContent value="fornecedores" tabIndex={-1}><Fornecedores {...comum} fornecedores={fornecedores.fornecedores} erroDaLeitura={fornecedores.erro} categorias={categorias.categorias} /></TabsContent>
-          <TabsContent value="categorias" tabIndex={-1}><Categorias {...comum} categorias={categorias.categorias} pronta={categorias.pronta} erroDaLeitura={categorias.erro} /></TabsContent>
-        </div>
-      </Tabs>
-    </Gaveta>
+    <Sheet open onOpenChange={(v) => { if (!v) onClose(); }}>
+      <SheetContent data-assunto="ciano" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]">
+        <header className="px-6 pt-6 pb-3">
+          <SheetTitle className="pr-10 text-[22px] font-bold tracking-[-.02em]">Cadastros</SheetTitle>
+          <SheetDescription className="text-[15px]">O que se repete, para quem e em que categoria.</SheetDescription>
+        </header>
+        <Tabs value={aba} onValueChange={setAba} className="min-h-0 flex-1 gap-0">
+          <div className="px-6 pt-1 pb-2">
+            <TabsList aria-label="Cadastros" className="w-full rounded-full group-data-[orientation=horizontal]/tabs:h-10">
+              {abas.map((a) => <TabsTrigger key={a.id} value={a.id} className="rounded-full data-[state=active]:font-semibold data-[state=active]:shadow-sm">{a.nome}</TabsTrigger>)}
+            </TabsList>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <TabsContent value="mensal" tabIndex={-1}><TodoMes {...comum} hoje={hoje} modelos={recorrentes.modelos} erroDaLeitura={recorrentes.erro} onEditar={onEditarModelo} onNova={onNovaMensal} /></TabsContent>
+            <TabsContent value="fornecedores" tabIndex={-1}><Fornecedores {...comum} fornecedores={fornecedores.fornecedores} erroDaLeitura={fornecedores.erro} categorias={categorias.categorias} /></TabsContent>
+            <TabsContent value="categorias" tabIndex={-1}><Categorias {...comum} categorias={categorias.categorias} pronta={categorias.pronta} erroDaLeitura={categorias.erro} /></TabsContent>
+          </div>
+        </Tabs>
+      </SheetContent>
+    </Sheet>
   );
 }

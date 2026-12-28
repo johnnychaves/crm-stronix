@@ -13,9 +13,11 @@ import { Button } from '../components/ui/button.jsx';
 import { ProfileSkeleton } from '../components/ui/Skeleton.jsx';
 import { useProfileLead } from '../hooks/useProfileLead.js';
 import { resolveFichaView } from '../lib/fichaState.js';
+import { ehGestao } from '../lib/produto.js';
 import { backTarget, homeScreenFor, hrefFor } from '../lib/routes.js';
 import { isClientLead } from '../lib/leads.js';
 import { cn } from '../lib/utils.js';
+import { FichaGestao } from './ficha/FichaGestao.jsx';
 import { LeadProfileView } from './LeadProfileView.jsx';
 
 // Moldura dos avisos: ícone, título, texto e botões, centralizados na área da
@@ -118,10 +120,16 @@ export function LeadProfileRoute({
     if (href) navigate(href, { replace: true });
   };
 
-  if (view === 'loading') return <ProfileSkeleton />;
-  if (view !== 'ready') return <FichaPanel view={view} onBack={goBack} onHome={goHome} onRetry={retry} />;
+  // As duas fichas dividem as regras (useFicha); a academia da STRONIX Gestão tem
+  // o desenho novo. A espera e os avisos são os mesmos, com as cores dela.
+  const gestao = ehGestao(appUser?.tenantModules);
+  if (view !== 'ready') {
+    const espera = view === 'loading' ? <ProfileSkeleton /> : <FichaPanel view={view} onBack={goBack} onHome={goHome} onRetry={retry} />;
+    return gestao ? <div className="gestao h-full">{espera}</div> : espera;
+  }
+  const Ficha = gestao ? FichaGestao : LeadProfileView;
   return (
-    <LeadProfileView
+    <Ficha
       key={lead.id}
       lead={lead}
       tab={tab}

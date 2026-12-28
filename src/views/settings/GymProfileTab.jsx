@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Building2, Check } from 'lucide-react';
-import { auth } from '../../lib/firebase.js';
 import { useToast } from '../../contexts/ToastContext.jsx';
-import { EMPTY_PROFILE, buildTenantProfilePayload, readTenantProfile } from '../../lib/gymProfile.js';
+import { usePerfilDaAcademia } from '../../hooks/usePerfilDaAcademia.js';
 import { GymProfileFields } from '../../components/profile/GymProfileFields.jsx';
 import { Btn } from '../../components/ui/Btn.jsx';
 import { GymBrandingCard } from './GymBrandingCard.jsx';
 
 // Página "Perfil da academia" (admin do tenant). Lê/grava via /api/asaas
 // (handleTenantSelf: GET + POST action:'updateProfile'). Os campos + lookups
-// vivem em GymProfileFields; o mapeamento form↔tenant em lib/gymProfile.js.
+// vivem em GymProfileFields, a leitura e a gravação em hooks/usePerfilDaAcademia.js
+// e o mapeamento form↔tenant em lib/gymProfile.js.
 
 // Campos que contam para a completude (complemento e nome fantasia são opcionais).
 const SCORED = [
@@ -35,30 +35,8 @@ function Ring({ pct }) {
 
 function GymProfileTab() {
   const toast = useToast();
-  const [form, setForm] = useState(EMPTY_PROFILE);
-  const [displayName, setDisplayName] = useState('');
-  const [branding, setBranding] = useState({});   // settings.logoFundoEscuroUrl, logoUrl e accentColor
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const { form, trocar: onChange, displayName, branding, estado, saving, save: salvar } = usePerfilDaAcademia();
   const [cpfInvalid, setCpfInvalid] = useState(false);
-  const onChange = (patch) => setForm((s) => ({ ...s, ...patch }));
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const token = await auth.currentUser.getIdToken();
-        const res = await fetch('/api/asaas', { headers: { Authorization: `Bearer ${token}` } });
-        const json = await res.json();
-        if (res.ok) {
-          setForm(readTenantProfile(json));
-          setDisplayName(json.displayName || '');
-          setBranding(json.settings || {});
-        } else { toast.error(json.error || 'Não foi possível carregar o perfil.'); }
-      } catch (e) { console.error('profile load', e); toast.error('Erro ao carregar o perfil.'); }
-      finally { setLoading(false); }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- carrega uma vez ao montar
-  }, []);
 
   const pct = useMemo(() => {
     const filled = SCORED.filter(([k]) => String(form[k] || '').trim()).length;
@@ -66,25 +44,14 @@ function GymProfileTab() {
   }, [form]);
   const missing = useMemo(() => SCORED.filter(([k]) => !String(form[k] || '').trim()).map(([, l]) => l), [form]);
 
-  const save = async () => {
+  const save = () => {
     if (cpfInvalid) { toast.warning('O CPF do responsável é inválido. Corrija antes de salvar.'); return; }
-    setSaving(true);
-    try {
-      const token = await auth.currentUser.getIdToken();
-      const { profile, settings, responsiblePhone } = buildTenantProfilePayload(form);
-      const res = await fetch('/api/asaas', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action: 'updateProfile', profile, settings, responsiblePhone }),
-      });
-      const json = await res.json();
-      if (!res.ok) { toast.error(json.error || 'Não foi possível salvar o perfil.'); return; }
-      toast.success('Perfil da academia salvo!');
-    } catch (e) { console.error('profile save', e); toast.error('Erro ao salvar o perfil.'); }
-    finally { setSaving(false); }
+    salvar();
   };
 
-  if (loading) return <div className="text-center text-[13px] text-slate-400 py-12">Carregando o perfil…</div>;
+  if (estado === 'lendo') return <div className="text-center text-[13px] text-slate-400 py-12">Carregando o perfil…</div>;
+  // Sem a leitura, o formulário viria em branco, e salvar apagaria os dados.
+  if (estado === 'erro') return <p role="alert" className="text-center text-[13px] text-slate-400 py-12">Não deu para ler o perfil da academia. Recarregue a página.</p>;
 
   const cityUf = [form.city, form.state].filter(Boolean).join(' · ');
   return (
