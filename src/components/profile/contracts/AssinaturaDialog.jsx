@@ -1,10 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { AlertTriangle, CheckCircle2, Copy, FileSignature, Lock, Loader2, MessageCircle, Printer, Send } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/dialog.jsx';
+import { useEffect, useRef, useState } from 'react';
+import { FileSignature } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
 import { useAssinaturasDoContrato } from '../../../hooks/useAssinaturasDoContrato.js';
 import { chamarAssinatura } from '../../../hooks/useAssinatura.js';
-import { doc, getDoc } from 'firebase/firestore';
 import { appId, CONTRATO_MODELOS_PATH } from '../../../lib/firebase.js';
 import { origemDosLinks } from '../../../lib/produto.js';
 import { enderecoDaAcademia } from '../../../lib/tenantSlug.js';
@@ -13,86 +11,41 @@ import { shortContractId } from '../../../lib/contractsTab.js';
 import {
   contratoMudouDesde, linhasDosEnvios, linkDaAssinatura, quandoAssinou, textoDoEnvio, versaoParaReenviar,
 } from '../../../lib/contratoModelos/assinatura.js';
-import { DocumentoContrato } from '../../../views/settings/modelosContrato/DocumentoContrato.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import { cn } from '../../../lib/utils.js';
+import { DocumentoContrato } from '../../../views/settings/modelosContrato/DocumentoContrato.jsx';
+import { Aviso, Chave, Grupo, JanelaDaFicha, Linha } from '../../../views/ficha/JanelaDaFicha.jsx';
+import { Button } from '../../gestao/button.jsx';
+import { FolhaDaAssinatura } from './FolhaDaAssinatura.jsx';
 
-// A janela "Assinatura" das opções do contrato (etapa 2 dos modelos de
-// contrato; desenho aprovado pelo Johnny em 14/12/2026). Mostra o registro do
-// assinado (quem, CPF, quando, código, o desenho), com "Ver o contrato" e
+// A janela Assinatura das opções do contrato, no visual da Gestão. Mostra o
+// registro do assinado (quem, CPF, quando, o desenho), com "Ver o contrato" e
 // "Salvar em PDF"; o envio que espera (por onde foi, se abriu, até quando vale
-// e a trava da catraca), com Reenviar; e, quando o modelo ganhou versão nova,
-// "Reenviar com a versão N" (quem assinou fica com a versão dele até assinar a
-// nova). Tudo lido de stronix_assinaturas, que só o servidor grava.
+// e a trava), e Reenviar. Quando o modelo ganhou versão nova, o Reenviar manda
+// a nova, e quem assinou fica com a versão dele até assinar outra. Tudo lido
+// de stronix_assinaturas, que só o servidor grava.
 const fmtDia = (ms) => (ms ? new Date(ms).toLocaleDateString('pt-BR') : '');
-const BOTAO = 'inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[13.5px] font-semibold transition focus-visible:anel-foco disabled:opacity-40 aria-disabled:opacity-50 aria-disabled:cursor-wait';
-const BOTAO_PRI = `${BOTAO} bg-brand-600 text-white hover:bg-brand-700`;
-const BOTAO_SEC = `${BOTAO} border border-border bg-white text-slate-800 hover:border-slate-300 dark:bg-white/[0.04] dark:text-slate-100`;
+const quando = (ms) => (ms ? quandoAssinou(new Date(ms).toISOString()) : '');
+const CANAIS = [['zap', 'WhatsApp', 'Pelo Stronizap'], ['email', 'E-mail', null]];
+const BOTAO = 'h-11';
 
-// A folha impressa (Salvar em PDF): o texto assinado e o registro, num portal
-// no body. O CSS de impressão do index.css esconde o resto da página quando a
-// folha está lá (o mesmo dos relatórios).
-function FolhaImpressa({ linha, onFim }) {
-  const fimRef = useRef(onFim);
-  useEffect(() => { fimRef.current = onFim; });
-  useEffect(() => {
-    const fim = () => fimRef.current();
-    window.addEventListener('afterprint', fim);
-    const t = setTimeout(() => window.print(), 50);
-    return () => { clearTimeout(t); window.removeEventListener('afterprint', fim); };
-  }, []);
-  const a = linha.assinatura;
-  return createPortal(
-    <div data-relatorio-impresso="" className="hidden print:block">
-      <style>{'@page { size: A4; margin: 14mm; }'}</style>
-      <DocumentoContrato blocos={linha.blocos} className="max-w-none px-0 py-0 shadow-none ring-0 sm:px-0 sm:py-0" />
-      {a && (
-        <div className="mt-6 break-inside-avoid rounded-md border border-slate-300 p-4 text-[11pt] text-slate-900">
-          <p className="font-bold">Assinado eletronicamente</p>
-          {a.desenho && <img src={a.desenho} alt="" className="mt-2 h-20 object-contain" />}
-          <p className="mt-2">{a.nome} · CPF {a.cpfFinal} · {quandoAssinou(new Date(a.em).toISOString())} (horário de Brasília)</p>
-          <p>Contrato {linha.codigo}{linha.versao ? ` · versão ${linha.versao}` : ''} · código do texto {String(a.hash || '').slice(0, 16)}</p>
-          <p className="mt-1 text-[9pt] text-slate-600">Assinatura eletrônica com conferência do CPF e da data de nascimento (MP 2.200-2/2001, art. 10, § 2º, e Lei 14.063/2020).</p>
-        </div>
-      )}
-    </div>,
-    document.body,
-  );
-}
-
-function Canais({ canais, onMudar, disabled }) {
-  const id = useId();
-  return (
-    <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13.5px]">
-      {[['email', 'E-mail'], ['zap', 'WhatsApp, pelo Stronizap']].map(([k, nome]) => (
-        <label key={k} htmlFor={`${id}-${k}`} className="inline-flex items-center gap-2">
-          <input id={`${id}-${k}`} type="checkbox" className="size-4 accent-brand-600" checked={canais[k]} disabled={disabled} onChange={(e) => onMudar({ ...canais, [k]: e.target.checked })} />
-          {nome}
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function Assinado({ linha, onVer, verAberto, onImprimir }) {
+function Assinado({ linha, verAberto, onVer, onImprimir }) {
   const a = linha.assinatura;
   return (
-    <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
-      <p className="flex items-center gap-2 text-[15px] font-bold text-emerald-800 dark:text-emerald-300">
-        <CheckCircle2 size={17} aria-hidden="true" />Assinado em {quandoAssinou(new Date(a.em).toISOString())}
-      </p>
-      <dl className="mt-3 grid gap-x-6 gap-y-2 text-[13px] sm:grid-cols-2">
-        <div><dt className="text-muted-foreground">Quem assinou</dt><dd className="font-semibold">{a.nome}{a.papel === 'responsavel' ? ', responsável' : ''}</dd></div>
-        <div><dt className="text-muted-foreground">CPF</dt><dd className="num">{a.cpfFinal}</dd></div>
-        <div><dt className="text-muted-foreground">Contrato</dt><dd className="num">{linha.codigo}{linha.versao ? ` · versão ${linha.versao}` : ''}</dd></div>
-        <div><dt className="text-muted-foreground">Aparelho</dt><dd className="truncate" title={a.aparelho || ''}>{a.aparelho ? a.aparelho.slice(0, 60) : '—'}</dd></div>
-      </dl>
-      {a.desenho && <img src={a.desenho} alt={`Assinatura de ${a.nome}`} className="mt-3 h-16 max-w-full rounded-lg bg-white object-contain p-1" />}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={BOTAO_SEC} onClick={onVer} aria-expanded={verAberto}><FileSignature size={15} aria-hidden="true" />{verAberto ? 'Esconder o contrato' : 'Ver o contrato'}</button>
-        <button type="button" className={BOTAO_SEC} onClick={onImprimir}><Printer size={15} aria-hidden="true" />Salvar em PDF</button>
+    <>
+      <Grupo>
+        <Linha nome="Assinou em">{quando(a.em)}</Linha>
+        <Linha nome="Quem assinou" nota={a.papel === 'responsavel' ? 'Responsável' : null}>{a.nome}</Linha>
+        <Linha nome="CPF">{a.cpfFinal}</Linha>
+        <Linha nome="Texto">{linha.versao ? `Versão ${linha.versao}` : linha.codigo}</Linha>
+        {a.aparelho && <Linha nome="Aparelho"><span className="block max-w-[220px] truncate" title={a.aparelho}>{a.aparelho}</span></Linha>}
+      </Grupo>
+      {a.desenho && <img src={a.desenho} alt={`Assinatura de ${a.nome}`} className="h-20 w-full rounded-2xl bg-white object-contain p-3 ring-1 ring-border" />}
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" size="lg" variant="secondary" className={BOTAO} aria-expanded={verAberto} onClick={onVer}>{verAberto ? 'Esconder' : 'Ver o contrato'}</Button>
+        <Button type="button" size="lg" variant="secondary" className={BOTAO} onClick={onImprimir}>Salvar em PDF</Button>
       </div>
-    </section>
+      {verAberto && <DocumentoContrato blocos={linha.blocos} className="px-5 py-6" />}
+    </>
   );
 }
 
@@ -103,32 +56,29 @@ function Esperando({ linha, link }) {
   };
   const zap = linha.canais.find((c) => c.canal === 'zap');
   const href = zap?.para ? stronizapHref(zap.para, linha.mensagem || link) : null;
+  const venceu = linha.situacao === 'vencido';
   return (
-    <section className="rounded-2xl border border-border p-4">
-      <p className="flex items-center gap-2 text-[15px] font-bold">
-        {linha.situacao === 'vencido' ? <AlertTriangle size={16} className="text-amber-600" aria-hidden="true" /> : <Send size={15} className="text-brand-600" aria-hidden="true" />}
-        {linha.rotulo}
-        {linha.versao ? <span className="text-[13px] font-normal text-muted-foreground">· versão {linha.versao}</span> : null}
-      </p>
-      <ul className="mt-2 flex flex-col gap-1 text-[13px] text-slate-700 dark:text-slate-300">
-        <li>Mandado em {quandoAssinou(linha.enviadoEm ? new Date(linha.enviadoEm).toISOString() : null) || '…'}{linha.enviadoPorNome ? `, por ${linha.enviadoPorNome}` : ''}.</li>
-        {linha.canais.map((c) => <li key={c.canal}>{c.nome}: {c.situacao}{c.para ? ` (${c.para})` : ''}.</li>)}
-        <li>{linha.abertoEm ? `Abriu em ${quandoAssinou(new Date(linha.abertoEm).toISOString())}.` : 'Ainda não abriu o link.'}</li>
-        <li>{linha.situacao === 'vencido' ? `O link venceu em ${fmtDia(linha.expiraEm)}. Reenvie para mandar um novo.` : `O link vale até ${fmtDia(linha.expiraEm)}.`}</li>
-        {linha.bloqueiaEm && (
-          <li className={cn('flex items-center gap-1.5', linha.bloqueado ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-amber-700 dark:text-amber-300')}>
-            <Lock size={13} aria-hidden="true" />
-            {linha.bloqueado ? `Em Clientes bloqueados desde ${fmtDia(linha.bloqueiaEm)}.` : `Sem assinar, entra em Clientes bloqueados em ${fmtDia(linha.bloqueiaEm)}.`}
-          </li>
-        )}
-      </ul>
+    <>
+      <Grupo titulo="Envio">
+        <Linha nome="Mandado em" nota={linha.enviadoPorNome ? `Por ${linha.enviadoPorNome}` : null}>{quando(linha.enviadoEm) || 'Agora'}</Linha>
+        {linha.canais.map((c) => <Linha key={c.canal} nome={c.nome} nota={c.para}>{c.situacao}</Linha>)}
+        <Linha nome="Link" nota={linha.abertoEm ? `Aberto em ${quando(linha.abertoEm)}` : 'Ainda não foi aberto'}>
+          <span className={venceu ? 'font-semibold text-atencao-texto' : ''}>{venceu ? 'Venceu' : 'Vale até'} {venceu ? 'em ' : ''}{fmtDia(linha.expiraEm)}</span>
+        </Linha>
+        {linha.versao ? <Linha nome="Texto">Versão {linha.versao}</Linha> : null}
+      </Grupo>
+      {linha.bloqueiaEm && (
+        <Aviso assunto={linha.bloqueado ? 'grave' : undefined} titulo={linha.bloqueado ? `Em Clientes bloqueados desde ${fmtDia(linha.bloqueiaEm)}` : `Sem assinar, bloqueia em ${fmtDia(linha.bloqueiaEm)}`}>
+          {linha.bloqueado ? 'Sai da lista quando o contrato for assinado.' : 'O cliente entra em Clientes bloqueados nesse dia.'}
+        </Aviso>
+      )}
       {linha.situacao === 'aguardando' && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className={BOTAO_SEC} onClick={copiar}><Copy size={15} aria-hidden="true" />Copiar o link</button>
-          {href && <a href={href} target="_blank" rel="noopener noreferrer" className={BOTAO_SEC}><MessageCircle size={15} aria-hidden="true" />Abrir no Stronizap</a>}
+        <div className="flex flex-wrap gap-2 *:flex-1">
+          <Button type="button" size="lg" variant="secondary" className={BOTAO} onClick={copiar}>Copiar o link</Button>
+          {href && <Button asChild size="lg" variant="secondary" className={BOTAO}><a href={href} target="_blank" rel="noopener noreferrer">Abrir no Stronizap</a></Button>}
         </div>
       )}
-    </section>
+    </>
   );
 }
 
@@ -176,7 +126,6 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
 
   const mandar = async () => {
     if (enviandoRef.current) return;
-    if (!canaisAgora.email && !canaisAgora.zap) { setFalha('Escolha por onde mandar.'); return; }
     enviandoRef.current = true;
     setEnviando(true);
     setFalha('');
@@ -194,76 +143,61 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
     }
   };
 
-  const reenviarTexto = novaVersao ? `Reenviar com a versão ${novaVersao}` : (esperando || assinada) ? (mudou ? 'Reenviar o texto novo' : 'Reenviar') : 'Mandar para assinar';
-  const podeReenviar = podeMandar && temModelo && contrato?.status !== 'cancelado';
+  const podeReenviar = podeMandar && temModelo && contrato?.status !== 'cancelado' && Boolean(linhas);
+  const jaFoi = Boolean(esperando || assinada);
+  const titulo = esperando ? 'Esperando a assinatura' : assinada ? 'Contrato assinado' : 'Assinatura do contrato';
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent
-        overlayClassName="z-[200] bg-slate-900/40 backdrop-blur-[3px] dark:bg-black/60"
-        className="z-[200] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 rounded-[20px] border-border bg-popover p-0 sm:max-w-[640px]"
-      >
-        <div className="border-b border-border px-6 pb-4 pt-5">
-          <DialogTitle className="font-display text-[20px] font-bold tracking-tight">Assinatura do contrato</DialogTitle>
-          <DialogDescription className="num mt-0.5 text-[13px] text-muted-foreground">
-            {contrato?.planName || 'Contrato'} · #{shortContractId(contrato?.id || '')}
-          </DialogDescription>
-        </div>
-        <div className="thin-scroll flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-5">
-          {erro && <p role="alert" className="text-[13.5px] text-rose-700">Não deu para ler as assinaturas. Recarregue a página.</p>}
-          {!erro && !linhas && <p role="status" className="flex items-center gap-2 text-[13.5px] text-muted-foreground"><Loader2 size={15} className="animate-spin" aria-hidden="true" />Lendo…</p>}
-          {linhas && !linhas.length && (
-            <p className="text-[13.5px] text-muted-foreground">
-              {temModelo ? 'Este contrato ainda não foi mandado para assinar.' : 'O contrato vendido não tem modelo para assinar. Escolha um em Configurações, em Planos.'}
-            </p>
-          )}
-          {mudou && (
-            <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-snug text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-              <AlertTriangle size={15} className="mt-px flex-none" aria-hidden="true" />
-              <span>
-                O contrato mudou depois do envio (plano, valor, início ou adicionais).{' '}
-                {esperando ? 'O link mandado tem o texto antigo e não abre mais.' : 'A assinatura que existe é do texto antigo.'}{' '}
-                Reenvie para assinar o texto novo.
-              </span>
-            </div>
-          )}
-          {novaVersao && (assinada || esperando) && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3.5 py-2.5 text-[13px] leading-snug text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
-              <AlertTriangle size={15} className="mt-px flex-none" aria-hidden="true" />
-              <span>O modelo tem a versão {novaVersao}. {assinada ? `Vale a versão ${assinada.versao} assinada até o aluno assinar a nova.` : 'O envio que espera é de uma versão anterior.'}</span>
-            </div>
-          )}
-          {esperando && <Esperando linha={esperando} link={link(esperando)} />}
-          {assinada && <Assinado linha={assinada} verAberto={verAberto} onVer={() => setVerAberto((v) => !v)} onImprimir={() => setImprimindo(assinada)} />}
-          {assinada && verAberto && <DocumentoContrato blocos={assinada.blocos} className="px-5 py-6 sm:px-8 sm:py-8" />}
-          {anteriores.length > 0 && (
-            <details className="rounded-xl border border-border px-4 py-2.5 text-[13px]">
-              <summary className="cursor-pointer font-semibold">Envios anteriores ({anteriores.length})</summary>
-              <ul className="mt-2 flex flex-col gap-1 text-muted-foreground">
-                {anteriores.map((l) => <li key={l.id} className="num">{fmtDia(l.enviadoEm)} · {l.codigo}{l.versao ? ` · versão ${l.versao}` : ''} · {l.rotulo}</li>)}
-              </ul>
-            </details>
-          )}
-          {manual && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2.5 text-[13px] dark:bg-white/[0.04]">
-              <span>Pelo Stronizap não foi sozinho. Mande pela conversa:</span>
-              <a href={stronizapHref(manual.telefone, manual.texto)} target="_blank" rel="noopener noreferrer" className={BOTAO_SEC}><MessageCircle size={15} aria-hidden="true" />Abrir no Stronizap</a>
-            </div>
-          )}
-        </div>
-        {podeReenviar && linhas && (
-          <div className="flex flex-col gap-3 border-t border-border px-6 py-4">
-            <Canais canais={canaisAgora} onMudar={setCanais} disabled={enviando} />
-            <p role="alert" className="min-h-0 text-[13px] font-medium text-rose-700 empty:hidden">{falha}</p>
-            <div className="flex justify-end">
-              <button type="button" className={BOTAO_PRI} onClick={mandar} aria-disabled={enviando || undefined}>
-                <Send size={15} aria-hidden="true" />{enviando ? 'Mandando…' : reenviarTexto}
-              </button>
-            </div>
-          </div>
-        )}
-        {imprimindo && <FolhaImpressa linha={imprimindo} onFim={() => setImprimindo(null)} />}
-      </DialogContent>
-    </Dialog>
+    <JanelaDaFicha
+      titulo={titulo}
+      sub={`${contrato?.planName || 'Contrato'}, ${shortContractId(contrato?.id || '')}`}
+      assunto={esperando || mudou ? 'atencao' : assinada ? 'tranquilo' : 'azul'}
+      Icone={FileSignature}
+      botao={podeReenviar ? (jaFoi ? 'Reenviar' : 'Mandar para assinar') : null}
+      falta={podeReenviar && !canaisAgora.email && !canaisAgora.zap ? 'Escolha por onde mandar.' : ''}
+      salvando={enviando}
+      salvandoTexto="Mandando…"
+      voltar="Fechar"
+      erro={falha || (erro ? 'Não deu para ler as assinaturas. Recarregue a página.' : '')}
+      acima
+      onConfirmar={mandar}
+      onFechar={onClose}
+    >
+      {!erro && !linhas && <p role="status" className="text-[15px] text-muted-foreground">Lendo…</p>}
+      {linhas && !linhas.length && (
+        <p className="text-[15px] leading-6 text-muted-foreground">
+          {temModelo ? 'Este contrato ainda não foi mandado para assinar.' : 'O contrato vendido não tem texto para assinar. Escolha um em Configurações, em Planos.'}
+        </p>
+      )}
+      {mudou && (
+        <Aviso titulo="O contrato mudou depois do envio">
+          {esperando ? 'O link mandado tem o texto antigo e não abre mais.' : 'A assinatura que existe é do texto antigo.'} Reenvie para assinar o texto novo.
+        </Aviso>
+      )}
+      {novaVersao && jaFoi && (
+        <Aviso assunto="azul" titulo={`O texto tem a versão ${novaVersao}`}>
+          {assinada ? `Vale a versão ${assinada.versao}, assinada, até o aluno assinar a nova.` : 'O envio que espera é de uma versão anterior.'} O Reenviar já manda a nova.
+        </Aviso>
+      )}
+      {manual && (
+        <Aviso titulo="O WhatsApp não foi sozinho">
+          Mande pela conversa.{' '}
+          <Button asChild variant="link" className="h-auto p-0 pointer-coarse:min-h-11"><a href={stronizapHref(manual.telefone, manual.texto)} target="_blank" rel="noopener noreferrer">Abrir no Stronizap</a></Button>
+        </Aviso>
+      )}
+      {esperando && <Esperando linha={esperando} link={link(esperando)} />}
+      {assinada && <Assinado linha={assinada} verAberto={verAberto} onVer={() => setVerAberto((v) => !v)} onImprimir={() => setImprimindo(assinada)} />}
+      {podeReenviar && (
+        <Grupo titulo={jaFoi ? 'Reenviar por' : 'Mandar por'} falta={!canaisAgora.email && !canaisAgora.zap}>
+          {CANAIS.map(([id, nome, nota]) => <Chave key={id} nome={nome} nota={nota} ligada={canaisAgora[id]} onMudar={(v) => { setFalha(''); setCanais({ ...canaisAgora, [id]: v }); }} />)}
+        </Grupo>
+      )}
+      {anteriores.length > 0 && (
+        <Grupo titulo="Envios anteriores">
+          {anteriores.map((l) => <Linha key={l.id} nome={fmtDia(l.enviadoEm)} nota={l.versao ? `Versão ${l.versao}` : l.codigo}>{l.rotulo}</Linha>)}
+        </Grupo>
+      )}
+      {imprimindo && <FolhaDaAssinatura linha={imprimindo} onFim={() => setImprimindo(null)} />}
+    </JanelaDaFicha>
   );
 }

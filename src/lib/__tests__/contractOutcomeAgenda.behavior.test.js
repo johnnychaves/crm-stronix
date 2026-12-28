@@ -68,7 +68,7 @@ const clicar = async (rotulo) => {
   await act(async () => { b.click(); });
 };
 // O Stronilead continua com os motivos de antes; a lista única é só da Gestão.
-const cancelar = async (motivo = 'Preço') => { await clicar(motivo); await clicar('Confirmar cancelamento'); };
+const cancelar = async (motivo = 'Preço', botao = 'Cancelar contrato') => { await clicar(motivo); await clicar(botao); };
 
 describe('ContractOutcomeModal: cancelar o contrato tira o aluno das aulas da Agenda', () => {
   beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 8, 30, 10, 0)); });
@@ -140,7 +140,7 @@ describe('ContractOutcomeModal: cancelar o contrato tira o aluno das aulas da Ag
 
   it('sem o módulo, nada da Agenda é lido', async () => {
     await montar({ appUser: semModulo });
-    await cancelar('Financeiro');
+    await cancelar('Financeiro', 'Confirmar cancelamento');
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     expect(aulasDoAluno).not.toHaveBeenCalled();
     expect(cancelarAulasDoContrato).not.toHaveBeenCalled();
@@ -152,15 +152,16 @@ describe('ContractOutcomeModal: cancelar o contrato tira o aluno das aulas da Ag
     const l = { ...lead, currentContractId: 'k2', currentContractStartsAt: renov.startsAt, currentContractEndsAt: renov.endsAt };
     await montar({ contract: renov, contratos: [start, renov], lead: l });
     await clicar('Preço');
-    await clicar('Cancelar renovação');
+    await clicar('Cancelar a renovação');
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     expect(aulasDoAluno).not.toHaveBeenCalled();
   });
 
   it('trancar não mexe na Agenda', async () => {
     await montar({ action: 'trancar' });
+    await clicar('Sem dia marcado');
     await clicar('Viagem');
-    await clicar('Confirmar trancamento');
+    await clicar('Trancar');
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     expect(aulasDoAluno).not.toHaveBeenCalled();
   });

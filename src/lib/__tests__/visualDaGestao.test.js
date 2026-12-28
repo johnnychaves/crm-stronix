@@ -32,6 +32,8 @@ const TELAS_DO_VISUAL_NOVO = [
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
   'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
+  'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'modals/EncerrarRecorrenteModal.jsx', 'modals/FimDaRecorrenciaModal.jsx',
+  'modals/CorrigirGestao.jsx', 'modals/TrocarVencimentoModal.jsx', 'modals/CancelarTituloModal.jsx', 'modals/RenegociarModal.jsx', 'modals/NovaCobrancaModal.jsx', 'modals/LinkPagamentoModal.jsx', 'modals/VerRecebimentoModal.jsx', 'modals/CancelarNotaModal.jsx', 'components/financeiro/NotasDoRecebimento.jsx', 'modals/EncerrarFreepassModal.jsx', 'components/profile/contracts/AssinaturaDialog.jsx', 'modals/AtivarGestao.jsx', 'modals/CartaoDoContratoModal.jsx', 'modals/CartaoDoAlunoModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['filtros', 'pecas'].map((nome) => `views/lista/${nome}.jsx`),
@@ -107,7 +109,7 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
 });
 
 // Os assuntos: a cor de cada um e a força das tintas, lidas do próprio CSS.
-const DE_SLOT = /^(\.dark )?:where\(\.gestao, \.gestao \*\)\[data-slot=(quadro|dialog-content|sheet-content|papel|papel-sombra|papel-codigo)\](:focus)?$/;
+const DE_SLOT = /^(\.dark )?:where\(\.gestao, \.gestao \*\)\[data-slot=(quadro|dialog-content|sheet-content|papel|papel-sombra|papel-codigo|cartao-banco)\](:focus)?$/;
 const DE_ASSUNTO = /:where\(\.gestao, \.gestao \*\)\[data-assunto(?:=([a-z]+))?\]$/;
 const regras = [...css.matchAll(/([^{};]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), variaveis(m[2])]);
 const doAssunto = regras.filter(([s]) => DE_ASSUNTO.test(s)).map(([s, v]) => ({ nome: DE_ASSUNTO.exec(s)[1], noEscuro: s.startsWith('.dark '), v }));

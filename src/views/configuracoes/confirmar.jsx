@@ -28,7 +28,7 @@ export function useConfirmar() {
           <DialogDescription className="text-[15px]">{pedido.frase}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="secondary" size="lg" onClick={() => fechar(false)}>Voltar</Button>
+          <Button variant="secondary" size="lg" onClick={() => fechar(false)}>{pedido.voltar || 'Voltar'}</Button>
           <Button variant={pedido.grave ? 'destructive' : 'default'} size="lg" onClick={() => fechar(true)}>{pedido.botao}</Button>
         </DialogFooter>
       </DialogContent>

@@ -52,18 +52,19 @@ export const Segmento = ({ nome, itens, valor, onMudar }) => (
   </div>
 );
 
-// Uma escolha entre várias palavras curtas, que quebram de linha.
+// Uma escolha entre várias palavras curtas, que quebram de linha. O item é o texto ou
+// [valor, texto]; com `valor` em lista, dá para marcar mais de uma.
 export const Pilulas = ({ nome, itens, valor, onMudar, className }) => (
   <div role="group" aria-label={nome} className={cn('flex flex-wrap gap-2', className)}>
-    {itens.map((texto) => (
+    {itens.map((item) => (Array.isArray(item) ? item : [item, item])).map(([id, texto]) => ({ id, texto, ligada: Array.isArray(valor) ? valor.includes(id) : valor === id })).map(({ id, texto, ligada }) => (
       <button
-        key={texto}
+        key={id}
         type="button"
-        aria-pressed={valor === texto}
-        onClick={() => onMudar(texto)}
+        aria-pressed={ligada}
+        onClick={() => onMudar(id)}
         className={cn(
           'inline-flex min-h-9 items-center rounded-full px-3.5 text-[14px] outline-none transition-colors focus-visible:anel-foco pointer-coarse:min-h-11',
-          valor === texto ? 'bg-marca/14 font-semibold text-marca-texto ring-[1.5px] ring-marca ring-inset' : 'bg-foreground/[.06] hover:bg-foreground/10 dark:bg-foreground/[.11]',
+          ligada ? 'bg-marca/14 font-semibold text-marca-texto ring-[1.5px] ring-marca ring-inset' : 'bg-foreground/[.06] hover:bg-foreground/10 dark:bg-foreground/[.11]',
         )}
       >{texto}</button>
     ))}
@@ -71,7 +72,7 @@ export const Pilulas = ({ nome, itens, valor, onMudar, className }) => (
 );
 
 // A data em palavras, com o calendário do aparelho por cima.
-export function DiaDaJanela({ id, nome, valor, onMudar, hoje, min, max, className }) {
+export function DiaDaJanela({ id, nome, valor, onMudar, hoje, min, max, descrito, className }) {
   const texto = !valor ? 'Escolher' : valor === hoje ? 'Hoje' : valor === somaDias(hoje, -1) ? 'Ontem' : ddmmaaaa(valor);
   return (
     <span className={cn('relative inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-foreground/[.07] px-3.5 text-[15px] font-semibold tabular-nums focus-within:anel-foco hover:bg-foreground/10 dark:bg-foreground/[.12] pointer-coarse:h-11', className)}>
@@ -81,6 +82,7 @@ export function DiaDaJanela({ id, nome, valor, onMudar, hoje, min, max, classNam
         id={id}
         type="date"
         aria-label={nome}
+        aria-describedby={descrito}
         value={valor}
         min={min}
         max={max}
@@ -108,3 +110,26 @@ export function CampoDaJanela({ id: dado, nome, nota, notaCor, className, Como =
     </div>
   );
 }
+
+// Um valor curto numa linha da janela: em reais, com o R$ à vista, ou um número só.
+export const CampoNaLinha = ({ nome, nota, valor, onMudar, prefixo = 'R$', placeholder = '0,00', ...resto }) => (
+  <label className="flex min-h-13 items-center justify-between gap-4 px-4 py-2 text-[15px]">
+    <span className="min-w-0">
+      {nome}
+      {nota && <span className="block text-[13px] leading-[18px] text-muted-foreground">{nota}</span>}
+    </span>
+    <span className={cn('flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-foreground/[.07] px-3.5 has-focus-visible:anel-foco dark:bg-foreground/[.12] pointer-coarse:h-11', prefixo ? 'w-[136px]' : 'w-[88px]')}>
+      {prefixo && <span aria-hidden="true" className="text-muted-foreground">{prefixo}</span>}
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder={placeholder}
+        value={valor}
+        onChange={(e) => onMudar(e.target.value)}
+        className="w-0 min-w-0 flex-1 bg-transparent text-right text-[16px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        {...resto}
+      />
+    </span>
+  </label>
+);

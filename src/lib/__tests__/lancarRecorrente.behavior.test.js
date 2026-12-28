@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import {
+  botao, clicar, escolherPlano, irAte, ligado,
+} from './fixtures/passosDoLancar.js';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 vi.mock('../contractsWrites.js', () => ({
@@ -48,13 +51,7 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 const texto = () => document.body.textContent;
-const botao = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t) || null;
-const clicar = (el) => act(async () => { el.click(); });
-async function ateACobranca() {
-  await clicar(document.body.querySelector('[role="combobox"]'));
-  await clicar(document.body.querySelector('[role="option"]'));
-  for (let i = 0; i < 3; i++) await clicar(botao('Continuar'));
-}
+const ateACobranca = async () => { await escolherPlano('Anual no cartão'); await irAte('pagamento'); };
 
 describe('venda do plano com recorrência', () => {
   it('mostra o combinado e só tem a saída do cartão', async () => {
@@ -66,7 +63,8 @@ describe('venda do plano com recorrência', () => {
     expect(linhas).toContain('Todo dia 24');
     expect(linhas).toContain('24/11/2027');
     expect(linhas).toContain('Não renova');
-    expect(botao('Lançar e receber depois')).toBeNull();
+    expect(botao('Receber depois')).toBeNull();
+    expect(botao('Lançar contrato')).toBeNull();
     expect(botao('Receber agora')).toBeNull();
   });
 
@@ -100,7 +98,7 @@ describe('venda do plano com recorrência', () => {
     await montar();
     await ateACobranca();
     await clicar(botao('Lançar e cadastrar o cartão'));
-    expect(document.body.querySelector('[role="alert"]').textContent).toBe('A Stripe não respondeu. A venda já está gravada.');
+    expect(document.body.querySelector('[role="alert"]').textContent).toContain('A Stripe não respondeu. A venda já está gravada.');
     await clicar(botao('Tentar de novo'));
     expect(texto()).toContain('Peça para Carla apontar a câmera');
     expect(commitMatricula).toHaveBeenCalledTimes(1);
@@ -110,6 +108,8 @@ describe('venda do plano com recorrência', () => {
     await montar({ ...gestor, tenantPay: null });
     await ateACobranca();
     expect(texto()).toContain('Ligue o STRONIX Pay em Configurações para vender este plano.');
-    expect(botao('Lançar e cadastrar o cartão').disabled).toBe(true);
+    expect(ligado(botao('Lançar e cadastrar o cartão'))).toBe(false);
+    await clicar(botao('Lançar e cadastrar o cartão'));
+    expect(commitMatricula).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { FreepassLaunchModal } from '../../modals/FreepassLaunchModal.jsx';
+import { EncerrarFreepassModal } from '../../modals/EncerrarFreepassModal.jsx';
 import { FreepassAulaModal } from '../../modals/FreepassAulaModal.jsx';
 import { reusablePendingAula } from '../../lib/freepassAgendaWrites.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
@@ -19,6 +20,7 @@ import { ContractActivateModal } from '../../modals/ContractActivateModal.jsx';
 import { QuickReferralModal } from '../../modals/QuickReferralModal.jsx';
 import { ComunidadeNomeModal } from '../../modals/ComunidadeNomeModal.jsx';
 import { CartaoDoContratoModal } from '../../modals/CartaoDoContratoModal.jsx';
+import { podeMarcarPedido } from '../../lib/coordenacao.js';
 import { QuerCancelarModal } from '../../modals/QuerCancelarModal.jsx';
 import { Handshake } from 'lucide-react';
 
@@ -37,7 +39,7 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
     handleSaveReferral, handleRemoveReferral, firstName, isClient, reactivateFunnels, referralFunnel,
     titulos, titulosErro, hojeDia, referralEntry, quickReferralOpen, setQuickReferralOpen, querCancelarOpen,
     setQuerCancelarOpen, comunidadeOpen, setComunidadeOpen, contratoDoCartao, currentContract,
-    reloadReferrals,
+    reloadReferrals, querCancelarOn, faltoso, freepassAEncerrar, setFreepassAEncerrar, confirmEndFreepass, leadAulas,
   } = ficha;
 
   return (
@@ -48,6 +50,16 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
         onPicked={handlePhotoPicked}
         onRemove={lead.photoUrl ? handlePhotoRemove : null}
       />
+      {freepassAEncerrar && (
+        <EncerrarFreepassModal
+          nome={lead.name}
+          freepass={freepassAEncerrar}
+          aulas={leadAulas}
+          salvando={loading}
+          onConfirmar={confirmEndFreepass}
+          onFechar={() => setFreepassAEncerrar(null)}
+        />
+      )}
       {reactivateOpen && (
         <ReactivateLeadModal
           lead={lead}
@@ -145,6 +157,8 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
           titulos={financeiroOn ? titulos : null}
           titulosErro={financeiroOn && titulosErro}
           titulosCarregando={financeiroOn && !titulosErro && titulos === null}
+          onConversar={querCancelarOn && !podeMarcarPedido(lead, { estado: faltoso, agora: new Date(), hojeDia })
+            ? () => { setContractAction(null); setQuerCancelarOpen(true); } : null}
           onClose={() => setContractAction(null)}
           onDone={() => setContractAction(null)}
         />

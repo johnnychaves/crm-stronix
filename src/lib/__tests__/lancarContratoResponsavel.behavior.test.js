@@ -7,6 +7,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import {
+  botao, clicar, digitar, escolherPlano, grupo, irAte, ligado, opcao, passo, passoAtual, status,
+} from './fixtures/passosDoLancar.js';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 vi.mock('../contractsWrites.js', () => ({ commitMatricula: vi.fn(async () => ({ titulos: [] })) }));
@@ -46,64 +49,56 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const campo = () => document.body.querySelector('[role="combobox"]');
-const botao = (t) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === t) || null;
-const clicar = async (el) => { await act(async () => { el.click(); }); };
-const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-const digitar = async (el, v) => { await act(async () => { setValor.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }); };
-const trocarSelect = async (el, v) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); }); };
-const statusDoRodape = () => document.body.querySelector('[data-slot="lancar-status"]').textContent;
-const select = () => document.body.querySelector('select[aria-label="Responsável pela venda"]');
-const titulos = () => [...document.body.querySelectorAll('[data-passo]')].map((p) => p.getAttribute('data-passo'));
-const irAoResponsavel = async () => {
-  await clicar(campo());
-  await clicar(document.body.querySelector('[role="option"]'));
-  await clicar(botao('Continuar'));
-  await clicar(botao('Continuar'));
-  await clicar(botao('Configurar parcelas'));
-};
+const VENDA = 'Responsável pela venda';
+const escolhidos = () => [...grupo(VENDA).querySelectorAll('button')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent.trim());
+const campoDoMotivo = () => document.body.querySelector('input[maxlength="200"]');
+const irAoResponsavel = async () => { await escolherPlano('Flow'); await irAte('valor'); };
 
-describe('o passo Responsável pela venda', () => {
-  it('o gestor o tem, entre o Valor e as Parcelas; o consultor não', async () => {
+describe('de quem é a venda', () => {
+  it('o gestor escolhe no passo do valor; o consultor não tem a escolha', async () => {
     await montar(gestor);
-    expect(titulos()).toEqual(['Plano', 'Início', 'Valor e desconto', 'Responsável pela venda', 'Parcelas']);
+    await irAoResponsavel();
+    expect(grupo(VENDA)).not.toBeNull();
     await act(async () => { root.unmount(); });
     root = null;
     document.body.innerHTML = '';
     await montar(carla);
-    expect(titulos()).toEqual(['Plano', 'Início', 'Valor e desconto', 'Parcelas']);
+    await irAoResponsavel();
+    expect(grupo(VENDA)).toBeNull();
   });
 
   it('mostra o dono do lead marcado e quem vende e está ativo, e o aviso de que a venda vai para ele', async () => {
     await montar(gestor);
     await irAoResponsavel();
-    expect(select().value).toBe('ana');
-    expect([...select().options].map((o) => o.textContent)).toEqual(['Ana Souza', 'Bia Lima']);
+    expect([...grupo(VENDA).querySelectorAll('button')].map((b) => b.textContent.trim())).toEqual(['Ana Souza', 'Bia Lima']);
+    expect(escolhidos()).toEqual(['Ana Souza']);
     expect(document.body.textContent).toContain('Esta venda vai para a meta de Ana Souza, responsável pelo lead.');
-    expect(botao('Continuar').disabled).toBe(false);
+    expect(ligado(botao('Continuar'))).toBe(true);
   });
 
-  it('trocar pede o motivo, mostra o aviso âmbar, e voltar ao dono apaga a troca', async () => {
+  it('trocar pede o motivo, diz para quem a venda vai, e voltar ao dono apaga a troca', async () => {
     await montar(gestor);
     await irAoResponsavel();
-    await trocarSelect(select(), 'bia');
+    await clicar(opcao(VENDA, 'Bia Lima'));
     expect(document.body.textContent).toContain('Você está trocando o responsável pela venda: ela sai da meta de Ana Souza e vai para Bia Lima.');
-    expect(botao('Continuar').disabled).toBe(true);
-    expect(statusDoRodape()).toBe('Escreva o motivo da troca do responsável.');
-    await digitar(document.body.querySelector('input[maxlength="200"]'), 'Ana de férias');
-    expect(botao('Continuar').disabled).toBe(false);
-    await trocarSelect(select(), 'ana');
-    expect(document.body.querySelector('input[maxlength="200"]')).toBeNull();
-    expect(botao('Continuar').disabled).toBe(false);
+    expect(status()).toBe('Escreva o motivo da troca do responsável.');
+    expect(ligado(botao('Continuar'))).toBe(false);
+    await clicar(botao('Continuar'));
+    expect(passoAtual()).toBe('valor');
+    await digitar(campoDoMotivo(), 'Ana de férias');
+    expect(ligado(botao('Continuar'))).toBe(true);
+    await clicar(opcao(VENDA, 'Ana Souza'));
+    expect(campoDoMotivo()).toBeNull();
+    expect(ligado(botao('Continuar'))).toBe(true);
   });
 
   it('o responsável e a troca chegam ao commitMatricula', async () => {
     await montar(gestor);
     await irAoResponsavel();
-    await trocarSelect(select(), 'bia');
-    await digitar(document.body.querySelector('input[maxlength="200"]'), 'Ana de férias');
-    await clicar(botao('Continuar'));
-    await clicar(botao('Lançar e receber depois'));
+    await clicar(opcao(VENDA, 'Bia Lima'));
+    await digitar(campoDoMotivo(), 'Ana de férias');
+    await irAte('pagamento');
+    await clicar(botao('Receber depois'));
     const a = commitMatricula.mock.calls[0][0];
     expect(a.responsavel).toEqual({ id: 'bia', name: 'Bia Lima', authUid: 'uid-bia' });
     expect(a.troca).toEqual({ deId: 'ana', deNome: 'Ana Souza', motivo: 'Ana de férias', porId: 'gus', porNome: 'Gustavo Alves' });
@@ -112,29 +107,23 @@ describe('o passo Responsável pela venda', () => {
   it('sem troca, grava o dono do lead e nenhuma troca', async () => {
     await montar(gestor);
     await irAoResponsavel();
-    await clicar(botao('Continuar'));
-    await clicar(botao('Lançar e receber depois'));
+    await irAte('pagamento');
+    await clicar(botao('Receber depois'));
     const a = commitMatricula.mock.calls[0][0];
     expect(a.responsavel).toMatchObject({ id: 'ana', name: 'Ana Souza' });
     expect(a.troca).toBeNull();
   });
 
-  it('o consultor vê só o aviso, dentro do passo Valor, quando a venda é do lead de outra pessoa', async () => {
+  it('o consultor vê só o aviso, no passo do valor, quando a venda é do lead de outra pessoa', async () => {
     await montar(carla);
-    await clicar(campo());
-    await clicar(document.body.querySelector('[role="option"]'));
-    await clicar(botao('Continuar'));
-    await clicar(botao('Continuar'));
-    expect(document.body.querySelector('[data-passo="Valor e desconto"]').textContent).toContain('Esta venda vai para a meta de Ana Souza, responsável pelo lead.');
-    expect(select()).toBeNull();
+    await irAoResponsavel();
+    expect(passo().textContent).toContain('Esta venda vai para a meta de Ana Souza, responsável pelo lead.');
+    expect(grupo(VENDA)).toBeNull();
   });
 
   it('o consultor dono do lead não vê aviso nenhum', async () => {
     await montar({ ...ana, tenantModules: ['faltosos'] });
-    await clicar(campo());
-    await clicar(document.body.querySelector('[role="option"]'));
-    await clicar(botao('Continuar'));
-    await clicar(botao('Continuar'));
+    await irAoResponsavel();
     expect(document.body.textContent).not.toContain('Esta venda vai para a meta');
   });
 });

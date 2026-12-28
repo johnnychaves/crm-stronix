@@ -34,7 +34,7 @@ const lead = {
 };
 
 let root = null;
-async function montar(agora) {
+async function montar(agora, user = appUser) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(agora);
   const container = document.createElement('div');
@@ -43,7 +43,7 @@ async function montar(agora) {
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
       h(GeneralConfigContext.Provider, { value: { planos: [], contratos: [mensal, anual] } },
-        h(ContractActivateModal, { lead, appUser, db: {}, contract: anual, onClose: () => {}, onDone: () => {} }))));
+        h(ContractActivateModal, { lead, appUser: user, db: {}, contract: anual, onClose: () => {}, onDone: () => {} }))));
   });
 }
 afterEach(async () => {
@@ -79,5 +79,25 @@ describe('ContractActivateModal: a regra de início da renovação', () => {
     expect(w.linkedContractId).toBe('k2');
     expect(w.linkedContractPatch).toMatchObject({ shortenedById: 'k3', originalEndsAt: mensal.endsAt });
     expect(w.contractPatch.seamless).toBe(true);
+  });
+});
+
+describe('Ativar agora na Gestão', () => {
+  const daGestao = { ...appUser, tenantModules: ['faltosos'] };
+
+  it('fora da regra de início, diz por que e nem oferece o botão', async () => {
+    await montar(D(2027, 2, 6, 6, 37), daGestao);
+    expect(document.body.textContent).toContain(REGRA);
+    expect(botao('Ativar agora')).toBeUndefined();
+    expect(botao('Fechar')).toBeTruthy();
+  });
+
+  it('diz quantos dias do contrato em uso se perdem e grava uma vez só', async () => {
+    await montar(D(2027, 2, 7, 9, 0), daGestao);
+    expect(document.body.textContent).toContain('os dias já pagos se perdem');
+    const b = botao('Ativar agora');
+    await act(async () => { b.click(); b.click(); });
+    expect(commitContractPatch).toHaveBeenCalledTimes(1);
+    expect(commitContractPatch.mock.calls[0][0]).toMatchObject({ contractId: 'k3', linkedContractId: 'k2', registro: { acao: 'ativar' } });
   });
 });

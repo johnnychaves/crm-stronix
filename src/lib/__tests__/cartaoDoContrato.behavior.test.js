@@ -57,7 +57,7 @@ afterEach(async () => {
 });
 const dialogo = () => document.querySelector('[role="dialog"]');
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
-const opcao = (texto) => [...dialogo().querySelectorAll('[role="radio"]')].find((r) => (r.closest('label') || r).textContent.includes(texto));
+const opcao = (texto) => [...dialogo().querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes(texto));
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const escrever = async (el, valor) => {
   await act(async () => {
@@ -71,19 +71,19 @@ describe('Cartão do contrato', () => {
     await cartao(contrato(ATIVA));
     const t = dialogo().textContent;
     expect(t).toContain('Ativo');
-    expect(t).toContain('Visa final 4242');
+    expect(t).toContain('final 4242');
     expect(t).toMatch(/28\/03, R\$\s?273,90/);
     expect(t).toContain('2 de 5');
     expect(t).toContain('Renova em 24/01/2028');
     expect(t.match(/Aprovada/g)).toHaveLength(2);
-    expect(botao('Trocar cartão')).toBeTruthy();
+    expect(botao('Trocar o cartão')).toBeTruthy();
     expect(botao('Cobrar agora')).toBeNull(); // nada venceu ainda
   });
 
   it('sem cartão: pede o cadastro', async () => {
     await cartao(contrato(null));
     expect(dialogo().textContent).toContain('Sem cartão');
-    expect(botao('Cadastrar cartão')).toBeTruthy();
+    expect(botao('Cadastrar o cartão')).toBeTruthy();
   });
 
   it('recusado: mostra o motivo, e o Tentar agora conta o que o banco respondeu', async () => {
@@ -102,20 +102,20 @@ describe('Cartão do contrato', () => {
 
   it('muda o fim do plano; a recusa do servidor fica na janela, e fechar volta ao cartão', async () => {
     await cartao(contrato(ATIVA));
-    await clicar(botao('Mudar'));
+    await clicar(dialogo().querySelector('[role="switch"]'));
     chamarPay.mockRejectedValueOnce(new Error('Esse contrato já acabou.'));
     await clicar(botao('Desligar a renovação'));
     expect(chamarPay).toHaveBeenCalledWith('pay-rec-renova', { contratoId: 'k1', renova: false });
     expect(dialogo().textContent).toContain('Esse contrato já acabou.');
     await clicar(botao('Desligar a renovação'));
-    expect(botao('Trocar cartão')).toBeTruthy();
+    expect(botao('Trocar o cartão')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it('quem não cancela contrato não muda o fim do plano', async () => {
     await cartao(contrato(ATIVA), { appUser: semCancelar });
-    expect(botao('Mudar')).toBeNull();
-    expect(botao('Trocar cartão')).toBeTruthy();
+    expect(dialogo().querySelector('[role="switch"]')).toBeNull();
+    expect(botao('Trocar o cartão')).toBeTruthy();
   });
 
   it('com as parcelas chegando, não mostra zero', async () => {
@@ -131,34 +131,34 @@ describe('Cancelar o contrato recorrente', () => {
     const t = dialogo().textContent;
     expect(t).toContain('Com aviso prévio de 30 dias');
     expect(t).toContain('23/04/2027');
-    expect(t).toMatch(/Ainda será cobrado2 parcelas, R\$\s?547,80/);
-    expect(t).toMatch(/Deixa de ser cobrado1 parcela, R\$\s?273,90/);
-    expect(botao('Programar encerramento').getAttribute('aria-disabled')).toBe('true');
+    expect(t).toMatch(/Ainda serão cobradas2 parcelasR\$\s?547,80/);
+    expect(t).toMatch(/Deixam de ser cobradas1 parcelaR\$\s?273,90/);
+    expect(botao('Programar o fim').getAttribute('aria-disabled')).toBe('true');
     await clicar(opcao('Ficou longe'));
-    await clicar(botao('Programar encerramento'));
+    await clicar(botao('Programar o fim'));
     expect(chamarPay).toHaveBeenCalledWith('pay-rec-sair', { contratoId: 'k1', sair: true, ate: '2027-04-23', motivo: 'longe', frase: '' });
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('programa outra data, nunca antes dos 30 dias', async () => {
     await cancelar(contrato(ATIVA));
-    await clicar(opcao('Programar outra data'));
+    await clicar(opcao('Em outra data'));
     await clicar(opcao('Ficou longe'));
     const campo = dialogo().querySelector('input[type="date"]');
     await escrever(campo, '2027-04-10');
     expect(dialogo().textContent).toContain('o último dia é a partir de 23/04/2027');
-    expect(botao('Programar encerramento').getAttribute('aria-disabled')).toBe('true');
+    expect(botao('Programar o fim').getAttribute('aria-disabled')).toBe('true');
     await escrever(campo, '2027-05-31');
-    expect(dialogo().textContent).toContain('Deixa de ser cobradoNada');
-    await clicar(botao('Programar encerramento'));
+    expect(dialogo().textContent).toContain('Deixam de ser cobradasNada');
+    await clicar(botao('Programar o fim'));
     expect(chamarPay).toHaveBeenCalledWith('pay-rec-sair', { contratoId: 'k1', sair: true, ate: '2027-05-31', motivo: 'longe', frase: '' });
   });
 
   it('o motivo Outro só programa com a frase', async () => {
     await cancelar(contrato(ATIVA));
     await clicar(opcao('Outro'));
-    expect(botao('Programar encerramento').getAttribute('aria-disabled')).toBe('true');
-    await clicar(botao('Programar encerramento'));
+    expect(botao('Programar o fim').getAttribute('aria-disabled')).toBe('true');
+    await clicar(botao('Programar o fim'));
     expect(chamarPay).not.toHaveBeenCalled();
   });
 
@@ -166,7 +166,7 @@ describe('Cancelar o contrato recorrente', () => {
     await cancelar(contrato(ATIVA));
     await clicar(opcao('Ficou longe'));
     chamarPay.mockRejectedValueOnce(new Error('O contrato mudou. Recarregue a página.'));
-    await clicar(botao('Programar encerramento'));
+    await clicar(botao('Programar o fim'));
     expect(dialogo().textContent).toContain('O contrato mudou.');
     expect(onDone).not.toHaveBeenCalled();
   });
@@ -175,7 +175,7 @@ describe('Cancelar o contrato recorrente', () => {
     await cancelar(contrato(ATIVA));
     await clicar(opcao('Hoje, sem aviso prévio'));
     await clicar(botao('Continuar'));
-    expect(botao('Programar encerramento')).toBeNull();
+    expect(botao('Programar o fim')).toBeNull();
     expect(document.body.textContent).toContain('Cancelar contrato');
     expect(chamarPay).not.toHaveBeenCalled();
   });
@@ -194,7 +194,7 @@ describe('Cancelar o contrato recorrente', () => {
       [contrato(ATIVA), { appUser: { ...gestor, tenantPay: null } }],
     ]) {
       await cancelar(c, extra);
-      expect(document.body.textContent).not.toContain('Quando termina');
+      expect(document.body.textContent).not.toContain('Quando termina?');
       expect(document.body.textContent).toContain('Cancelar contrato');
       await act(async () => { root.unmount(); });
       document.body.innerHTML = '';

@@ -4,18 +4,32 @@
 // grava é o servidor (api/_payRenovacao.js); aqui só se confirma, com as datas
 // e o que muda para o aluno.
 import { useRef, useState } from 'react';
+import { CalendarX, RefreshCw, Undo2 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { PopupButton, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { chamarPay } from '../lib/pay/chamarPay.js';
 import { avisoDoContrato } from '../lib/pay/recorrencia.js';
+import { JanelaDaFicha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
 
 const data = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 
-// Um texto por ação: o título, o botão, o pedido ao servidor e o aviso de feito.
+// Um texto por ação: o título, o que muda, o botão, o pedido ao servidor e o
+// aviso de feito.
 const ACOES = {
-  renovar: { titulo: 'Renovar sozinho', botao: 'Ligar a renovação', acao: 'pay-rec-renova', extra: { renova: true }, feito: 'Renovação automática ligada.' },
-  naoRenovar: { titulo: 'Não renovar', botao: 'Desligar a renovação', acao: 'pay-rec-renova', extra: { renova: false }, feito: 'Renovação automática desligada.' },
-  desfazer: { titulo: 'Desfazer o encerramento', botao: 'Desfazer', acao: 'pay-rec-sair', extra: { sair: false }, feito: 'Encerramento desfeito. O contrato continua.' },
+  renovar: {
+    titulo: 'Renovar sozinho', Icone: RefreshCw, assunto: 'tranquilo', botao: 'Ligar a renovação',
+    acao: 'pay-rec-renova', extra: { renova: true }, feito: 'Renovação automática ligada.', nome: 'Quando o plano acabar',
+    texto: (fimDia, contrato) => `${fimDia ? `Em ${data(fimDia)}, o` : 'No fim, o'} plano começa de novo sozinho, no preço que estiver valendo. O aluno recebe o aviso com o valor ${avisoDoContrato(contrato)} dias antes.`,
+  },
+  naoRenovar: {
+    titulo: 'Não renovar', Icone: CalendarX, assunto: 'atencao', botao: 'Desligar a renovação',
+    acao: 'pay-rec-renova', extra: { renova: false }, feito: 'Renovação automática desligada.', nome: 'Quando o plano acabar',
+    texto: (fimDia) => `O contrato segue até ${fimDia ? data(fimDia) : 'o fim'}, com as cobranças de sempre. Depois disso, nada mais é cobrado, e o aluno volta para a lista de renovações da equipe.`,
+  },
+  desfazer: {
+    titulo: 'Desfazer o encerramento', Icone: Undo2, assunto: 'azul', botao: 'Desfazer',
+    acao: 'pay-rec-sair', extra: { sair: false }, feito: 'Encerramento desfeito. O contrato continua.', nome: 'O contrato continua',
+    texto: (fimDia) => `Ele volta a valer até ${fimDia ? data(fimDia) : 'o fim'}, com todas as parcelas no cartão.`,
+  },
 };
 
 // `tipo` é uma chave de ACOES. `fimDia` é o fim do contrato em AAAA-MM-DD.
@@ -43,37 +57,19 @@ export function FimDaRecorrenciaModal({ tipo, lead, contrato, fimDia, onClose })
   };
 
   return (
-    <PopupShell
-      title={a.titulo}
-      lead={lead}
-      context={contrato.planName || null}
-      busy={busy}
-      onClose={onClose}
-      hint={erro}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy}>
-            {busy ? 'Salvando...' : a.botao}
-          </PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo={a.titulo}
+      sub={[lead?.name, contrato.planName].filter(Boolean).join(', ')}
+      assunto={a.assunto}
+      Icone={a.Icone}
+      botao={a.botao}
+      salvando={busy}
+      erro={erro}
+      acima
+      onConfirmar={confirmar}
+      onFechar={onClose}
     >
-      {tipo === 'renovar' && (
-        <p className="text-[13.5px] leading-snug">
-          {fimDia ? `Em ${data(fimDia)}, o` : 'No fim, o'} plano começa de novo sozinho, no preço que estiver valendo. O aluno recebe o aviso com o valor {avisoDoContrato(contrato)} dias antes.
-        </p>
-      )}
-      {tipo === 'naoRenovar' && (
-        <p className="text-[13.5px] leading-snug">
-          O contrato segue até {fimDia ? data(fimDia) : 'o fim'}, com as cobranças de sempre. Depois disso, nada mais é cobrado, e o aluno volta para a lista de renovações da equipe.
-        </p>
-      )}
-      {tipo === 'desfazer' && (
-        <p className="text-[13.5px] leading-snug">
-          O contrato volta a valer até {fimDia ? data(fimDia) : 'o fim'}, com todas as parcelas no cartão.
-        </p>
-      )}
-    </PopupShell>
+      <Muda nome={a.nome}>{a.texto(fimDia, contrato)}</Muda>
+    </JanelaDaFicha>
   );
 }

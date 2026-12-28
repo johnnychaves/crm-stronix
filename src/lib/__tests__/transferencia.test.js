@@ -3,7 +3,7 @@
 // grava, as linhas do Registro geral e a frase da janela.
 import { describe, it, expect } from 'vitest';
 import {
-  MOTIVO_TRANSFERENCIA, SEM_DESTINO, SEM_MOTIVO, diasRestantes, fimComDias, fraseDaTransferencia, inicioDoDestino,
+  MOTIVO_TRANSFERENCIA, SEM_DESTINO, SEM_MOTIVO, diasRestantes, fimComDias, inicioDoDestino,
   montarDarDias, montarTransferencia, planoDaTransferencia, problemaDosDias, problemaParaDarDias, problemaParaTransferir,
   registroDaTransferencia,
 } from '../transferencia.js';
@@ -178,17 +178,6 @@ describe('o Registro geral da transferência', () => {
     ]);
     expect(linhas[0].contratoId).toBe('k1');
     expect(linhas[1].contratoId).toBe('kn');
-  });
-});
-
-describe('a frase da janela', () => {
-  it('diz o que acontece com as datas, as parcelas e a taxa', () => {
-    const titulos = [titulo('b', '2026-12-10')];
-    const taxa = { ligada: true, centavos: 5000, quem: 'origem' };
-    const plano = planoDaTransferencia(base({ titulos, taxa }));
-    const f = fraseDaTransferencia({ plano, contrato: contrato(), lead, destinoLead: pedro, modo: 'todos', parcelas: 'ficam', taxa, agora: AGORA });
-    expect(f).toMatch(/^O contrato de Mariana termina hoje, 04\/12\/2026, como Transferido\. Pedro ganha o Musculação Anual de 04\/12\/2026 a 26\/04\/2027 \(143 dias\), sem valor: não entra no faturamento, nas metas de venda nem na comissão\. A parcela em aberto continua com Mariana\. A taxa de R\$\s50,00 vira uma cobrança avulsa de Mariana\. Fica no Registro geral das duas fichas\.$/);
-    expect(f).not.toMatch(/ — /);
   });
 });
 

@@ -5,31 +5,56 @@
 // encerramento fica na janela de cancelar o contrato. As contas moram em
 // src/lib/pay/recorrencia.js, e tudo o que grava passa pelo servidor.
 import { useState } from 'react';
-import { Check, CreditCard, X } from 'lucide-react';
+import { CreditCard } from 'lucide-react';
+import { BandeiraMarca } from '../components/financeiro/MarcasDePagamento.jsx';
 import { cn } from '../lib/utils.js';
 import { fmtBRL } from '../lib/format.js';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { PopupButton, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { ACTIONS, can } from '../lib/acesso.js';
 import { getSafeDateOrNull } from '../lib/dates.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { payLigado } from '../lib/pay/link.js';
 import { chamarPay } from '../lib/pay/chamarPay.js';
 import {
-  REC_STATUS, andamento, cartaoTexto, fimDoPlanoTexto, parcelaDaVez, passosDaRecusa, proximaCobranca, renovaDoContrato, seloDoCartao,
+  REC_STATUS, andamento, fimDoPlanoTexto, parcelaDaVez, passosDaRecusa, proximaCobranca, renovaDoContrato, seloDoCartao,
   situacaoDaRecorrencia, ultimasCobrancas,
 } from '../lib/pay/recorrencia.js';
+import { Aviso, Chave, Grupo, JanelaDaFicha, Linha } from '../views/ficha/JanelaDaFicha.jsx';
 import { CartaoDoAlunoModal } from './CartaoDoAlunoModal.jsx';
 import { FimDaRecorrenciaModal } from './FimDaRecorrenciaModal.jsx';
 
 const ddmm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
 const valorTexto = (centavos) => fmtBRL(centavos / 100);
-const SELO = {
-  verde: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  ambar: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-  vermelho: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
-  cinza: 'bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300',
-};
+// O tom da situação (seloDoCartao) no assunto do tema da Gestão.
+const ASSUNTO = { verde: 'tranquilo', ambar: 'atencao', vermelho: 'grave', cinza: 'neutro' };
+const TEXTO = { verde: 'text-tranquilo-texto', ambar: 'text-atencao-texto', vermelho: 'text-grave-texto', cinza: 'text-muted-foreground' };
+
+// O cartão como o aluno o vê: bandeira, final, nome e validade. Sem cartão, o
+// espaço dele, vazio.
+const CartaoDesenhado = ({ cartao, sub }) => (
+  <div className="flex flex-col items-center gap-3 py-1">
+    {cartao ? (
+      <div data-slot="cartao-banco" className="flex aspect-[1.586] w-[232px] max-w-full flex-col justify-between rounded-[18px] p-4 text-white">
+        <span className="flex items-start justify-between text-[14px] font-semibold">
+          <span>{cartao.bandeira || 'Cartão'}</span>
+          <BandeiraMarca bandeira={cartao.bandeira || 'Outra'} />
+        </span>
+        <span>
+          <span className="block text-[17px] tracking-[.12em] tabular-nums"><span aria-hidden="true">•••• </span><span className="sr-only">final </span>{cartao.final}</span>
+          <span className="mt-1 flex justify-between gap-3 text-[13px]">
+            <span className="min-w-0 truncate">{cartao.titular}</span>
+            {cartao.venceEm && <span className="shrink-0 tabular-nums"><span className="sr-only">vale até </span>{cartao.venceEm.slice(5)}/{cartao.venceEm.slice(2, 4)}</span>}
+          </span>
+        </span>
+      </div>
+    ) : (
+      <div className="grid aspect-[1.586] w-[232px] max-w-full place-items-center rounded-[18px] border border-dashed border-border bg-muted">
+        <CreditCard aria-hidden="true" className="size-8 text-muted-foreground" strokeWidth={1.6} />
+      </div>
+    )}
+    {sub && <p className="text-center text-[14px] text-muted-foreground tabular-nums">{sub}</p>}
+  </div>
+);
 
 // `titulos` null é a leitura das parcelas ainda chegando.
 export function CartaoDoContratoModal({ contrato, titulos, titulosErro = false, lead, appUser, comAcoes, onClose }) {
@@ -74,9 +99,7 @@ export function CartaoDoContratoModal({ contrato, titulos, titulosErro = false, 
     }
   };
 
-  const vale = rec.cartao?.venceEm ? `vale até ${rec.cartao.venceEm.slice(5)}/${rec.cartao.venceEm.slice(0, 4)}` : '';
-  const sub = rec.cartaoId
-    ? [rec.cartao?.titular, vale].filter(Boolean).join(', ')
+  const sub = rec.cartaoId ? null
     : rec.linkAte ? (rec.linkAte < hoje ? `O link venceu em ${ddmm(rec.linkAte)}` : `Link enviado, vale até ${ddmm(rec.linkAte)}`) : 'O aluno ainda não cadastrou';
   const dados = [
     prox && rec.status !== REC_STATUS.BLOQUEADA && [
@@ -84,69 +107,52 @@ export function CartaoDoContratoModal({ contrato, titulos, titulosErro = false, 
       `${rec.cartaoId ? ddmm(prox.dia) : 'Ao cadastrar'}, ${valorTexto(prox.valorCentavos)}`,
     ],
     ultima && ['Última tentativa', ultima.dia],
-    ['Parcelas pagas', `${pagas} de ${total}`],
-    ['No fim do plano', fimDoPlanoTexto(contrato, fimDia), mudaFim ? (renovaDoContrato(contrato) ? 'naoRenovar' : 'renovar') : null],
+    ['Já cobradas', `${pagas} de ${total}`],
   ].filter(Boolean);
   const aviso = rec.status === REC_STATUS.BLOQUEADA || contrato.status === 'trancado' ? situacao.texto
     : rec.semRenovacao ? 'O plano saiu de venda, então não renova sozinho.' : '';
 
+  const renova = renovaDoContrato(contrato);
+  const fimTexto = fimDoPlanoTexto(contrato, fimDia);
+
   return (
-    <PopupShell
-      title="Cartão"
-      lead={lead}
-      context={contrato.planName || null}
-      busy={cobrando}
-      onClose={onClose}
-      actions={recebe ? (
-        <>
-          {podeCobrar && <PopupButton kind="ghost" onClick={cobrar} disabled={cobrando}>{cobrando ? 'Cobrando…' : parado ? 'Tentar agora' : 'Cobrar agora'}</PopupButton>}
-          <PopupButton data-autofocus="" onClick={() => setJanela('cartao')} disabled={cobrando}>{rec.cartaoId ? 'Trocar cartão' : 'Cadastrar cartão'}</PopupButton>
-        </>
-      ) : <PopupButton kind="ghost" onClick={onClose}>Fechar</PopupButton>}
+    <JanelaDaFicha
+      titulo="Cartão do plano"
+      sub={[lead?.name, contrato.planName].filter(Boolean).join(', ')}
+      assunto={ASSUNTO[selo.tom]}
+      Icone={CreditCard}
+      botao={recebe ? (rec.cartaoId ? 'Trocar o cartão' : 'Cadastrar o cartão') : null}
+      segundo={podeCobrar ? { texto: parado ? 'Tentar agora' : 'Cobrar agora', onClick: cobrar } : null}
+      salvando={cobrando}
+      salvandoTexto="Cobrando…"
+      voltar="Fechar"
+      onConfirmar={() => setJanela('cartao')}
+      onFechar={onClose}
     >
-      <div className="flex items-center gap-3">
-        <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', SELO[selo.tom])}><CreditCard size={19} aria-hidden="true" /></span>
-        <div className="min-w-0 flex-1">
-          <p className="num text-[15px] font-semibold leading-tight">{rec.cartaoId ? cartaoTexto(rec.cartao) : 'Nenhum cartão'}</p>
-          {sub && <p className="num mt-0.5 text-[12.5px] text-muted-foreground">{sub}</p>}
-        </div>
-        <span role="status" className={cn('inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12.5px] font-semibold', SELO[selo.tom])}>
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{selo.texto}
-        </span>
-      </div>
-      {aviso && <PopupNote>{aviso}</PopupNote>}
-      {titulos ? (
-        <dl className="divide-y divide-border rounded-[14px] border border-border">
-          {dados.map(([rotulo, valor, muda]) => (
-            <div key={rotulo} className="flex items-baseline justify-between gap-3 px-3.5 py-2.5 text-[13.5px]">
-              <dt className="text-muted-foreground">{rotulo}</dt>
-              <dd className="num text-right font-semibold">
-                {valor}
-                {muda && <button type="button" aria-label="Mudar o que acontece no fim do plano" onClick={() => setJanela(muda)} className="ml-2.5 rounded-md text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-[#9FBCFF]">Mudar</button>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p className="text-[13.5px] text-muted-foreground">{titulosErro ? 'Não deu para ler as parcelas. Recarregue a página.' : 'Lendo as parcelas…'}</p>
-      )}
+      <CartaoDesenhado cartao={rec.cartaoId ? rec.cartao || {} : null} sub={sub} />
+      {aviso && <Aviso assunto={ASSUNTO[selo.tom]}>{aviso}</Aviso>}
+      <Grupo>
+        <Linha nome="Situação"><span role="status" className={cn('font-semibold', TEXTO[selo.tom])}>{selo.texto}</span></Linha>
+        {titulos ? (
+          <>
+            {dados.map(([rotulo, valor]) => <Linha key={rotulo} nome={rotulo}><span className="font-semibold tabular-nums">{valor}</span></Linha>)}
+            {mudaFim
+              ? <Chave nome="Renovar quando acabar" nota={fimTexto} ligada={renova} onMudar={() => setJanela(renova ? 'naoRenovar' : 'renovar')} />
+              : <Linha nome="No fim do plano"><span className="font-semibold tabular-nums">{fimTexto}</span></Linha>}
+          </>
+        ) : (
+          <p className="px-4 py-3.5 text-[14px] text-muted-foreground">{titulosErro ? 'Não deu para ler as parcelas. Recarregue a página.' : 'Lendo as parcelas…'}</p>
+        )}
+      </Grupo>
       {cobrancas.length > 0 && (
-        <div>
-          <h3 className="mb-1 text-[13px] font-semibold">Últimas cobranças</h3>
-          <ul>
-            {cobrancas.map((c) => (
-              <li key={c.id} className="flex items-center gap-2.5 py-1.5 text-[13.5px]">
-                <span className={cn('grid size-5 shrink-0 place-items-center rounded-full', SELO[c.ok ? 'verde' : 'vermelho'])}>
-                  {c.ok ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : <X size={12} strokeWidth={3} aria-hidden="true" />}
-                </span>
-                <span className="num w-11 shrink-0 text-muted-foreground">{ddmm(c.dia)}</span>
-                <span className="min-w-0 flex-1">{c.texto}</span>
-                <span className="num font-semibold">{valorTexto(c.valorCentavos)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <Grupo titulo="Últimas cobranças">
+          {cobrancas.map((c) => (
+            <Linha key={c.id} nome={<span className="tabular-nums">{ddmm(c.dia)}</span>} nota={<span className={c.ok ? 'text-tranquilo-texto' : 'text-grave-texto'}>{c.texto}</span>}>
+              <span className="font-semibold tabular-nums">{valorTexto(c.valorCentavos)}</span>
+            </Linha>
+          ))}
+        </Grupo>
       )}
-    </PopupShell>
+    </JanelaDaFicha>
   );
 }

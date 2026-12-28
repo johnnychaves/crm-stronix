@@ -131,6 +131,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   // existe com o Stronix 2.0 e para quem vende.
   const financeiroOn = freepassOn && isSeller(appUser);
   const [freepassOpen, setFreepassOpen] = useState(false);
+  const [freepassAEncerrar, setFreepassAEncerrar] = useState(null);
   const canIndicar = can(appUser, ACTIONS.INDICACAO_CADASTRAR);
   // Última trava dos handlers. O botão já some, mas a ação não pode passar
   // por outro caminho.
@@ -462,14 +463,19 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
       setLoading(false);
     }
   };
-  const endFreepass = async (fp) => {
+  // O Encerrar freepass pergunta antes, na janela EncerrarFreepassModal.
+  const endFreepass = (fp) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
     if (!canFreepass) { negarAcesso(); return; }
-    const nome = String(lead.name || '').split(' ')[0];
-    if (!window.confirm(`Encerrar o freepass ${fp.typeName}? ${nome} deixa de aparecer como Visitante.`)) return;
+    setFreepassAEncerrar(fp);
+  };
+  const confirmEndFreepass = async () => {
+    const fp = freepassAEncerrar;
+    if (!fp || loading) return;
     setLoading(true);
     try {
       await writeFreepassEnd({ db, lead, appUser, freepass: fp, existing: activeFreepassesOf(lead, freepasses ?? [], new Date()) });
+      setFreepassAEncerrar(null);
       toast.success('Freepass encerrado.');
     } catch (e) {
       console.error(e);
@@ -1341,7 +1347,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     photoMenuOpen, setPhotoMenuOpen, photoBusy, handlePhotoPicked, handlePhotoRemove, referrerDialogOpen,
     setReferrerDialogOpen, exclusaoBarrada, setExclusaoBarrada, referrerPick, setReferrerPick,
     timelineFilter, setTimelineFilter, showSystem, setShowSystem, timelineQuery, setTimelineQuery, contact,
-    handleWhatsApp, handleStronizap, handleDelete, handleWin, openFreepass, confirmFreepass, endFreepass,
+    handleWhatsApp, handleStronizap, handleDelete, handleWin, openFreepass, confirmFreepass, endFreepass, freepassAEncerrar, setFreepassAEncerrar, confirmEndFreepass,
     canCardSchedule, remarcarAula, agendarAula, saveAulaMove, handleRenew, openContractAction,
     openContractEdit, openActivate, contractById, confirmLoss, handlePhaseConfirm, handleReactivate,
     referralWaHref, copyReferralLink, handleSaveReferral, handleRemoveReferral, contextEdit, setContextEdit,

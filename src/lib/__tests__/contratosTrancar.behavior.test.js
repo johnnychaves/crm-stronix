@@ -52,6 +52,7 @@ afterEach(async () => {
 
 const texto = () => document.body.textContent;
 const botao = (rotulo) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === rotulo);
+const travado = (rotulo) => botao(rotulo).getAttribute('aria-disabled') === 'true';
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const campoMotivo = () => document.getElementById('tranca-motivo-acima');
 const digitar = async (input, valor) => {
@@ -62,14 +63,16 @@ const digitar = async (input, valor) => {
 describe('Trancar com a regra do contrato', () => {
   it('sem data, vai até o limite: mostra o que resta e quando volta sozinho', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra, pausedDaysTotal: 30, pauseHistory: [{}] }) });
+    await clicar(botao('Sem dia marcado'));
     expect(texto()).toContain('Limite do contrato: 90 dias, em até 2 vezes');
     expect(texto()).toContain('2ª vez de 2');
     expect(texto()).toContain('Volta sozinho em 08/02/2027');
     expect(texto()).toContain('Este trancamento pode usar os 60 dias que restam. É a última vez.');
     expect(campoMotivo()).toBeNull();
-    expect(botao('Confirmar trancamento').disabled).toBe(false);
+    expect(travado('Trancar')).toBe(true);
     await clicar(botao('Viagem'));
-    await clicar(botao('Confirmar trancamento'));
+    expect(travado('Trancar')).toBe(false);
+    await clicar(botao('Trancar'));
     const { contractPatch, interactionText } = commitContractPatch.mock.calls[0][0];
     expect(contractPatch).toMatchObject({ status: 'trancado', voltaDia: '2027-02-08', voltaTipo: 'limite' });
     expect(interactionText).toContain('Sem data de volta: volta sozinho em 08/02/2027, no fim do limite.');
@@ -78,12 +81,11 @@ describe('Trancar com a regra do contrato', () => {
 
   it('com data de volta: o atalho marca a data e a linha do tempo diz quando volta', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra }) });
-    await clicar(botao('Com data de volta'));
     await clicar(botao('30 dias'));
-    expect(texto()).toContain('30 dias trancado');
+    expect(texto()).toContain('30 dias parado');
     expect(texto()).toContain('Depois deste, restam 60 dias e 1 vez de trancamento.');
     await clicar(botao('Saúde ou lesão'));
-    await clicar(botao('Confirmar trancamento'));
+    await clicar(botao('Trancar'));
     const { contractPatch, interactionText } = commitContractPatch.mock.calls[0][0];
     expect(contractPatch).toMatchObject({ status: 'trancado', voltaDia: '2027-01-09', voltaTipo: 'data' });
     expect(interactionText).toContain('Volta marcada para 09/01/2027.');
@@ -93,32 +95,28 @@ describe('Trancar com a regra do contrato', () => {
     await montar({ contract: contrato({ trancamentoRegra: regra, pausedDaysTotal: 20, pauseHistory: [{}, {}] }) });
     expect(texto()).toContain('Este contrato já usou as 2 vezes de trancamento.');
     expect(campoMotivo()).toBeNull();
-    expect(botao('Confirmar trancamento').disabled).toBe(true);
-    await clicar(botao('Viagem'));
-    await clicar(botao('Confirmar trancamento'));
-    expect(commitContractPatch).not.toHaveBeenCalled();
+    expect(botao('Trancar')).toBeUndefined();
+    expect(texto()).toContain('Não dá para trancar.');
   });
 
   it('a volta depois do limite barra o consultor e diz até quando pode', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra, pausedDaysTotal: 70, pauseHistory: [{}] }) });
-    await clicar(botao('Com data de volta'));
     await digitar(document.getElementById('volta-dia'), '2027-01-09');
     expect(texto()).toContain('Passa 10 dias do limite. A volta pode ser até 30/12/2026.');
-    expect(botao('Confirmar trancamento').disabled).toBe(true);
+    expect(travado('Trancar')).toBe(true);
   });
 
   it('o gestor passa do limite com o motivo, que vai para a linha do tempo', async () => {
     await montar({ appUser: gestor, contract: contrato({ trancamentoRegra: regra, pausedDaysTotal: 90, pauseHistory: [{}] }) });
     expect(texto()).toContain('Este contrato já usou os 90 dias de trancamento.');
-    expect(campoMotivo()).toBeTruthy();
-    expect(botao('Confirmar trancamento').disabled).toBe(true);
-    await clicar(botao('Com data de volta'));
+    expect(travado('Trancar')).toBe(true);
     await clicar(botao('15 dias'));
     await clicar(botao('Viagem'));
-    expect(botao('Confirmar trancamento').disabled).toBe(true);
+    expect(travado('Trancar')).toBe(true);
+    expect(texto()).toContain('Escreva por que vai passar do limite.');
     await digitar(campoMotivo(), 'Cirurgia com atestado');
-    expect(botao('Confirmar trancamento').disabled).toBe(false);
-    await clicar(botao('Confirmar trancamento'));
+    expect(travado('Trancar')).toBe(false);
+    await clicar(botao('Trancar'));
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     const { interactionText, contractPatch, registro } = commitContractPatch.mock.calls[0][0];
     expect(contractPatch.status).toBe('trancado');
@@ -131,15 +129,36 @@ describe('Trancar com a regra do contrato', () => {
     await montar({ appUser: gestor, contract: contrato({ trancamentoRegra: { permite: false, maxDias: null, maxVezes: null } }) });
     expect(texto()).toContain('Este contrato não permite trancamento.');
     expect(campoMotivo()).toBeNull();
-    expect(botao('Confirmar trancamento').disabled).toBe(true);
+    expect(botao('Trancar')).toBeUndefined();
+  });
+
+  it('abre pedindo o dia da volta e o motivo, um de cada vez', async () => {
+    await montar({ contract: contrato({ trancamentoRegra: regra }) });
+    expect(texto()).toContain('Escolha o dia da volta.');
+    await clicar(botao('Trancar'));
+    await clicar(botao('15 dias'));
+    expect(texto()).toContain('Escolha o motivo.');
+    await clicar(botao('Trancar'));
+    expect(commitContractPatch).not.toHaveBeenCalled();
+  });
+
+  it('a gravação que falha fica dita na janela, com tudo como estava', async () => {
+    commitContractPatch.mockRejectedValueOnce(new Error('offline'));
+    await montar({ contract: contrato({ trancamentoRegra: regra }) });
+    await clicar(botao('15 dias'));
+    await clicar(botao('Viagem'));
+    await clicar(botao('Trancar'));
+    expect(document.querySelector('[role="alert"]').textContent).toBe('Não foi possível salvar. Tente de novo.');
+    expect(travado('Trancar')).toBe(false);
   });
 
   it('sem regra, tranca sem limite e sem data de volta', async () => {
     await montar({ contract: contrato({ pausedDaysTotal: 400, pauseHistory: [{}, {}, {}] }) });
     expect(texto()).not.toContain('de trancamento.');
-    expect(texto()).toContain('Fica trancado até alguém reativar.');
+    await clicar(botao('Sem dia marcado'));
+    expect(texto()).toContain('Fica trancado até alguém reativar');
     await clicar(botao('Viagem'));
-    await clicar(botao('Confirmar trancamento'));
+    await clicar(botao('Trancar'));
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     const { interactionText, contractPatch } = commitContractPatch.mock.calls[0][0];
     expect(interactionText).not.toContain('limite');
@@ -161,18 +180,17 @@ describe('Trancar só em dia', () => {
     expect(texto()).toContain('venceu em 10/11/2026');
     expect(botao('Receber parcela')).toBeTruthy();
     expect(campoMotivo()).toBeNull();
-    expect(botao('Confirmar trancamento').disabled).toBe(true);
+    expect(botao('Trancar')).toBeUndefined();
   });
 
   it('parcela em aberto que vence hoje não barra, e o adiamento leva as do trancamento em diante', async () => {
     const titulos = [parcela('t0', '2026-12-05', { status: 'pago' }), parcela('t1', '2026-12-10'), parcela('t2', '2027-01-10', { trocasVencimento: [{ de: 'x' }] })];
     await montar({ contract: contrato({ trancamentoRegra: regra }), titulos });
-    await clicar(botao('Com data de volta'));
     await clicar(botao('30 dias'));
     expect(texto()).toContain('Adiar as parcelas em aberto em 30 dias');
     expect(texto()).toContain('A de 10/12 passa para 09/01.');
     await clicar(botao('Viagem'));
-    await clicar(botao('Confirmar trancamento'));
+    await clicar(botao('Trancar'));
     const { contractPatch, titulosAdiados } = commitContractPatch.mock.calls[0][0];
     expect(contractPatch.adiamento).toEqual({ dias: 30, ids: ['t1', 't2'] });
     expect(titulosAdiados).toEqual([
@@ -183,9 +201,10 @@ describe('Trancar só em dia', () => {
 
   it('desmarcado o adiamento, as parcelas ficam', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra }), titulos: [parcela('t1', '2026-12-20')] });
-    await clicar(document.querySelector('[role="checkbox"]'));
+    await clicar(botao('Sem dia marcado'));
+    await clicar(document.querySelector('[role="switch"]'));
     await clicar(botao('Viagem'));
-    await clicar(botao('Confirmar trancamento'));
+    await clicar(botao('Trancar'));
     const { contractPatch, titulosAdiados } = commitContractPatch.mock.calls[0][0];
     expect(contractPatch.adiamento).toBeNull();
     expect(titulosAdiados).toEqual([]);
@@ -194,7 +213,7 @@ describe('Trancar só em dia', () => {
   it('com as parcelas ainda chegando, espera', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra }), titulosCarregando: true });
     expect(texto()).toContain('Lendo as parcelas do cliente');
-    expect(botao('Confirmar trancamento').disabled).toBe(true);
+    expect(travado('Trancar')).toBe(true);
   });
 });
 
@@ -202,11 +221,10 @@ describe('Trancamento marcado e contato da volta', () => {
   it('data futura marca o trancamento, sem trancar agora', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra }) });
     await digitar(document.getElementById('tranca-dia'), '2026-12-20');
-    await clicar(botao('Com data de volta'));
     await clicar(botao('30 dias'));
     expect(texto()).toContain('O contrato segue ativo até 19/12/2026. Tranca sozinho em 20/12/2026 e volta sozinho em 19/01/2027.');
     await clicar(botao('Viagem'));
-    await clicar(botao('Marcar trancamento'));
+    await clicar(botao('Marcar'));
     const { contractPatch, interactionText, registro, leadPatch } = commitContractPatch.mock.calls[0][0];
     expect(contractPatch.status).toBeUndefined();
     expect(contractPatch).toMatchObject({ trancaMarcadaDia: '2026-12-20', trancaMarcada: { voltaDia: '2027-01-19', voltaTipo: 'data', motivo: 'Viagem' } });
@@ -218,10 +236,9 @@ describe('Trancamento marcado e contato da volta', () => {
 
   it('sem próximo contato, o dono recebe a tarefa no dia da volta, às 9h de Brasília', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra }) });
-    await clicar(botao('Com data de volta'));
     await clicar(botao('15 dias'));
     await clicar(botao('Viagem'));
-    await clicar(botao('Confirmar trancamento'));
+    await clicar(botao('Trancar'));
     const { leadPatch } = commitContractPatch.mock.calls[0][0];
     expect(leadPatch.nextFollowUp.toISOString()).toBe('2026-12-25T12:00:00.000Z');
     expect(leadPatch).toMatchObject({ currentContractStatus: 'trancado', nextFollowUpNote: 'Volta do trancamento', nextFollowUpOwnerId: null });
@@ -229,8 +246,9 @@ describe('Trancamento marcado e contato da volta', () => {
 
   it('com próximo contato marcado, não mexe nele', async () => {
     await montar({ contract: contrato({ trancamentoRegra: regra }), leadExtra: { nextFollowUp: D(2026, 12, 12, 10), nextFollowUpType: 'Ligação' } });
+    await clicar(botao('Sem dia marcado'));
     await clicar(botao('Viagem'));
-    await clicar(botao('Confirmar trancamento'));
+    await clicar(botao('Trancar'));
     expect(commitContractPatch.mock.calls[0][0].leadPatch).toEqual({ currentContractStatus: 'trancado' });
   });
 });
@@ -244,6 +262,7 @@ describe('Mudar a volta e desfazer', () => {
 
   it('mudar a volta move as parcelas adiadas pela diferença', async () => {
     await montar({ contract: trancado(), action: 'mudarVolta', titulos: [t1] });
+    expect(travado('Mudar a volta')).toBe(true);
     await digitar(document.getElementById('volta-dia'), '2027-01-09');
     await clicar(botao('Mudar a volta'));
     const { contractPatch, titulosAdiados, interactionText, registro } = commitContractPatch.mock.calls[0][0];
@@ -255,9 +274,9 @@ describe('Mudar a volta e desfazer', () => {
 
   it('desfazer pede o motivo e devolve tudo como antes', async () => {
     await montar({ appUser: gestor, contract: trancado(), action: 'desfazer', titulos: [t1] });
-    expect(botao('Desfazer trancamento').disabled).toBe(true);
+    expect(travado('Desfazer')).toBe(true);
     await digitar(document.getElementById('tranca-desfazer-motivo'), 'Lançado no contrato errado');
-    await clicar(botao('Desfazer trancamento'));
+    await clicar(botao('Desfazer'));
     const { contractPatch, leadPatch, titulosAdiados, interactionText, registro } = commitContractPatch.mock.calls[0][0];
     expect(contractPatch).toEqual({ status: 'ativo', pausedAt: null, pauseReason: null, voltaDia: null, voltaTipo: null, pauseNote: null, adiamento: null });
     expect(leadPatch).toEqual({ currentContractStatus: 'ativo' });

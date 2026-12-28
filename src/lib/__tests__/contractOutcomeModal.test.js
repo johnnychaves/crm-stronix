@@ -107,8 +107,9 @@ describe('ContractOutcomeModal: em que contrato age', () => {
 
     it('sem contrato recebido, age no último contrato do resumo', async () => {
       await montar({ lead: leadCom(start), contract: null, contratos: [], action: 'trancar' });
+      await clicar('Sem dia marcado');
       await clicar('Viagem');
-      await clicar('Confirmar trancamento');
+      await clicar('Trancar');
       const w = gravado();
       expect(w.contractId).toBe('k1');
       expect(w.leadPatch).toEqual({ currentContractStatus: 'trancado' });
@@ -198,9 +199,11 @@ describe('ContractOutcomeModal: em que contrato age', () => {
 
     it('trancar avisa que a renovação continua marcada e que os dias que sobram correm junto com ela; grava só o bloco', async () => {
       await montar({ lead, contract: start, contratos: [start, flow], action: 'trancar' });
-      expect(texto()).toContain('Sem data, o contrato fica trancado até alguém reativar. O término anda pelos dias parados. A renovação (Plano Flow) continua marcada para 12/10/2026. Se o contrato ainda estiver trancado nesse dia, os dias que sobram dele correm junto com ela.');
+      await clicar('Sem dia marcado');
+      expect(texto()).toContain('A renovação (Plano Flow) continua marcada para 12/10/2026. Se o contrato ainda estiver trancado nesse dia, os dias que sobram dele correm junto com ela.');
+      await clicar('Sem dia marcado');
       await clicar('Viagem');
-      await clicar('Confirmar trancamento');
+      await clicar('Trancar');
       const w = gravado();
       expect(w.contractId).toBe('k1');
       expect(w.contractPatch).toEqual({
@@ -256,6 +259,7 @@ describe('ContractOutcomeModal: em que contrato age', () => {
     it('sem nome do plano, a renovação aparece sem parênteses', async () => {
       const semNome = { ...flow, planName: null };
       await montar({ lead: leadCom(semNome), contract: start, contratos: [start, semNome], action: 'trancar' });
+      await clicar('Sem dia marcado');
       expect(texto()).toContain('A renovação continua marcada para 12/10/2026. Se o contrato ainda estiver trancado nesse dia, os dias que sobram dele correm junto com ela.');
       expect(texto()).not.toContain('(Plano');
     });

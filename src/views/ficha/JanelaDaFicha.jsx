@@ -14,18 +14,22 @@ const CAIXA = 'rounded-[20px] bg-muted';
 // `falta` é o texto do que ainda falta: o botão fica apagado, e o clique nele
 // leva o foco ao primeiro controle do bloco marcado com data-falta. `acima` é da
 // janela que abre em cima de uma gaveta. A gravação que falha escreve o `erro`.
-export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho = 'normal', botao, onConfirmar, falta = '', nota = null, voltar = 'Voltar', onVoltar, salvando = false, salvandoTexto = 'Salvando…', erro = '', acima = false, slot, onFechar, children }) {
+// `segundo` ({ texto, onClick }) é a outra saída, ao lado da principal e com a mesma
+// exigência. Durante a gravação só o X fecha: Esc e o clique fora ficam parados.
+export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho = 'normal', botao, onConfirmar, falta = '', nota = null, voltar = 'Voltar', onVoltar, segundo = null, acoes = null, salvando = false, salvandoTexto = 'Salvando…', erro = '', acima = false, slot, onFechar, children }) {
   const corpoRef = useRef(null);
-  const confirmar = () => {
+  const tentar = (agir) => {
     if (salvando) return;
-    if (falta) { corpoRef.current?.querySelector('[data-falta] :is(button, input):not(:disabled)')?.focus(); return; }
-    onConfirmar();
+    if (falta) { corpoRef.current?.querySelector('[data-falta] :is(button, input, textarea):not(:disabled)')?.focus(); return; }
+    agir();
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onFechar(); }}>
       <DialogContent
         data-assunto={assunto}
         overlayClassName={acima ? 'z-[200]' : undefined}
+        onEscapeKeyDown={(e) => { if (salvando) e.preventDefault(); }}
+        onInteractOutside={(e) => { if (salvando) e.preventDefault(); }}
         onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
         className={cn(
           'flex max-h-[calc(100dvh-32px)] flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:z-10',
@@ -46,13 +50,15 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
           </div>
         </header>
         {/* relative: o que é só para leitor de tela fica preso aqui, senão a janela inteira rola. */}
-        <div ref={corpoRef} inert={salvando} className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-6 sm:px-6">{children}</div>
+        <div ref={corpoRef} data-corpo inert={salvando} className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-6 sm:px-6">{children}</div>
         {erro && <p role="alert" data-assunto="grave" className="border-t bg-tinta px-5 py-3 text-[14px] leading-5 font-medium text-assunto-texto sm:px-6">{erro}</p>}
         <footer className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-6">
           <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? salvandoTexto : falta || nota}</p>
-          <div className="flex gap-2 max-sm:w-full sm:ml-auto">
-            <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>
-            <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={confirmar}>{botao}</Button>
+          {acoes}
+          <div className="flex flex-wrap gap-2 max-sm:w-full sm:ml-auto sm:justify-end">
+            {voltar && <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>}
+            {segundo && <Button type="button" size="lg" variant="outline" className="px-5 max-sm:h-11 max-sm:flex-1" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(segundo.onClick)}>{segundo.texto}</Button>}
+            {botao && <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(onConfirmar)}>{botao}</Button>}
           </div>
         </footer>
       </DialogContent>
@@ -160,11 +166,28 @@ export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = fa
 
 export const ACESA = 'bg-marca/14 text-marca-texto ring-[1.5px] ring-marca ring-inset';
 
+// Um item que se marca, com o valor ao lado: a parcela que entra, onde a cobrança cai.
+export const Marcar = ({ nome, nota, notaClasse = 'text-muted-foreground', valor, ligada, onClick }) => (
+  <button
+    type="button"
+    aria-pressed={ligada}
+    onClick={onClick}
+    className={cn('flex min-h-14 items-center gap-3 rounded-[16px] border px-3.5 py-2 text-left outline-none hover:bg-foreground/[.04] focus-visible:anel-foco', ligada && cn('border-transparent hover:bg-marca/14', ACESA))}
+  >
+    <Redondo ligado={ligada} />
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-[15px] leading-5 font-medium">{nome}</span>{' '}
+      {nota && <span className={cn('block text-[13px] leading-[18px]', notaClasse)}>{nota}</span>}
+    </span>{' '}
+    {valor && <span className="shrink-0 text-[15px] font-semibold tabular-nums">{valor}</span>}
+  </button>
+);
+
 // O que muda depois de confirmar: antes, seta e depois.
 export const Muda = ({ nome, de, para, children }) => (
   <section className="rounded-[20px] bg-tinta px-4 py-3.5" aria-live="polite">
     <p className="text-[13px] font-semibold text-assunto-texto">{nome}</p>
-    <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[19px] leading-7 font-semibold tracking-tight tabular-nums">
+    {para && <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[19px] leading-7 font-semibold tracking-tight tabular-nums">
       {de && (
         <>
           <span className="text-[17px] font-normal text-muted-foreground"><span className="sr-only">De </span>{de}</span>
@@ -172,13 +195,13 @@ export const Muda = ({ nome, de, para, children }) => (
         </>
       )}
       <span>{para}</span>
-    </p>
+    </p>}
     {children && <p className="mt-1.5 text-[14px] leading-5">{children}</p>}
   </section>
 );
 
-export const Aviso = ({ titulo, children }) => (
-  <section data-assunto="atencao" role="status" className="rounded-[20px] bg-tinta px-4 py-3.5 text-[14px] leading-5">
+export const Aviso = ({ titulo, assunto = 'atencao', children }) => (
+  <section data-assunto={assunto} role="status" className="rounded-[20px] bg-tinta px-4 py-3.5 text-[14px] leading-5">
     {titulo && <p className="text-[15px] font-semibold text-assunto-texto">{titulo}</p>}
     <div>{children}</div>
   </section>
