@@ -13,11 +13,9 @@
 //   cmpName   nome do mês comparado
 import { cn } from '../../lib/utils.js';
 import { fmtNum } from '../../lib/format.js';
-import { pct } from '../../lib/crm/stats.js';
+import { passosDaSafra, SAFRA_HELP } from '../../lib/crm/faixas.js';
 import { ChartMark } from './ChartMark.jsx';
 import { DashHelpTip } from './DashPrimitives.jsx';
-
-export const SAFRA_HELP = 'Safra é a turma de leads cadastrados no mês, acompanhada até hoje. Cada passo é cumulativo e sobre a mesma turma, então a conta nunca passa de 100%. Um lead que agendou, faltou e matriculou depois conta em agendou e em matriculou, não em compareceu.';
 
 // Matrícula sai em verde, como no resto dos painéis; os outros passos, em azul.
 function Step({ name, count, width, hint, green = false }) {
@@ -52,12 +50,7 @@ export function CrmHero({ cohort, monthName, delta, cmpName }) {
     { name: 'em jogo', one: 'em jogo', count: cohort?.open || 0, fill: 'bg-[#7FA0FF]' },
     { name: 'perdidos', one: 'perdido', count: cohort?.lost || 0, fill: 'bg-[#FB7185]' }
   ].map((o) => ({ ...o, word: o.count === 1 ? o.one : o.name }));
-  const steps = has ? [
-    { name: 'Cadastraram', count: leads, width: 100, hint: `${pct(cohort.sched, leads)}% dos cadastros agendaram` },
-    { name: 'Agendaram', count: cohort.sched, width: pct(cohort.sched, leads), hint: `${pct(cohort.came, cohort.sched) ?? 0}% dos agendados compareceram` },
-    { name: 'Compareceram', count: cohort.came, width: pct(cohort.came, leads), hint: `${pct(cohort.cameEnrolled ?? 0, cohort.came) ?? 0}% de quem veio matriculou` },
-    { name: 'Matricularam', count: cohort.enrolled, width: pct(cohort.enrolled, leads), hint: null, green: true }
-  ] : [];
+  const steps = passosDaSafra(cohort);
 
   return (
     <section className="grid grid-cols-1 items-center gap-8 rounded-[22px] bg-ink-900 bg-[radial-gradient(900px_340px_at_90%_-30%,#22357a_0,transparent_60%)] px-6 py-8 text-white md:px-9 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]">

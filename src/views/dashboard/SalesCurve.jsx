@@ -4,7 +4,8 @@
 // marcadores no mesmo dia dizem quanto cada mês tinha vendido até ali.
 //
 // SVG puro, sem biblioteca, e com texto equivalente em aria-label.
-import { fmtMoney, fmtMoneyShort } from './dashTokens.js';
+import { contasDaCurva } from '../../lib/gerencial/curva.js';
+import { fmtMoneyShort } from './dashTokens.js';
 
 const W = 590;
 const H = 226;
@@ -12,12 +13,6 @@ const L = 46;
 const R = 566;
 const TOP = 28;
 const BOTTOM = 196;
-
-// Teto do eixo: o maior valor, arredondado para cima em degraus de 50 mil.
-function niceMax(max) {
-  const step = max > 200000 ? 100000 : 50000;
-  return Math.max(step, Math.ceil(max / step) * step);
-}
 
 // Props:
 //   days     quantos dias tem o mês exibido
@@ -29,29 +24,15 @@ function niceMax(max) {
 //   prevName nome do mês comparado, para a legenda
 //   curName  nome do mês exibido
 export function SalesCurve({ days, cur, prev, prevAtCut = null, cutDay, curName, prevName }) {
-  const curVals = cur || [];
-  // A linha do mês comparado passa pelo mesmo ponto do marcador.
-  // O eixo é o do mês exibido: o comparado mais longo (outubro contra
-  // novembro) para no último dia dele, e o mais curto (fevereiro contra março)
-  // para no último dia que tem. O ponto do marcador é o da pílula (prevAtCut).
-  const prevDays = (prev || []).slice(0, days);
-  const prevAt = Math.min(cutDay, prevDays.length) - 1;
-  const prevVals = prevDays.map((v, i) => (i === prevAt && prevAtCut != null ? prevAtCut : v));
-  const top = niceMax(Math.max(1, ...curVals.filter((v) => v != null), ...prevVals.filter((v) => v != null)));
+  const { curVals, prevVals, prevAt, top, lastCur, lastPrev, dayTicks, closed, summary } = contasDaCurva({ days, cur, prev, prevAtCut, cutDay, curName, prevName });
   const x = (d) => L + ((d - 1) / Math.max(1, days - 1)) * (R - L);
   const y = (v) => BOTTOM - (v / top) * (BOTTOM - TOP);
   const line = (vals) => vals
     .map((v, i) => (v == null ? null : `${i === 0 || vals[i - 1] == null ? 'M' : 'L'}${x(i + 1).toFixed(1)} ${y(v).toFixed(1)}`))
     .filter(Boolean)
     .join(' ');
-  const lastCur = curVals[cutDay - 1] ?? 0;
-  const lastPrev = prev ? prevVals[prevAt] : null;
   const area = `${line(curVals)} L${x(cutDay).toFixed(1)} ${y(0)} L${x(1).toFixed(1)} ${y(0)} Z`;
   const ticks = [0, top / 2, top];
-  const dayTicks = [1, 5, 10, 15, 20, 25, 30].filter((d) => d <= days);
-  const closed = cutDay >= days;
-  const upTo = closed ? 'no mês' : `até o dia ${cutDay}`;
-  const summary = `Venda acumulada em ${curName}: ${fmtMoney(lastCur)} ${upTo}.${prev ? ` ${prevName}: ${fmtMoney(lastPrev ?? 0)} ${closed ? 'no mês' : 'no mesmo dia'}.` : ''}`;
 
   return (
     <div>

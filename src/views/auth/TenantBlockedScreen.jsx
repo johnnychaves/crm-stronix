@@ -1,5 +1,6 @@
 import { Ban, Clock, ExternalLink } from 'lucide-react';
 import { SurgeMark, StronileadWordmark } from '../../components/brand/SurgeMark.jsx';
+import { MarcaDaTela } from '../../components/brand/MarcaDaTela.jsx';
 
 // Tela de bloqueio quando a academia está suspensa ou com trial expirado.
 // O usuário autenticou, mas a organização não está liberada. No atraso, o
@@ -26,8 +27,10 @@ function TenantBlockedScreen({ reason, onLogout, isAdmin = false, invoiceUrl = n
     <div className="min-h-screen bg-paper-50 dark:bg-ink-950 flex flex-col items-center justify-center p-6 text-center">
       <div className="w-full max-w-md rounded-3xl border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] shadow-card-lg p-8">
         <div className="flex items-center justify-center gap-2 mb-6">
-          <SurgeMark size={26} />
-          <StronileadWordmark className="text-[18px] text-gray-900 dark:text-white" />
+          <MarcaDaTela className="h-10">
+            <SurgeMark size={26} />
+            <StronileadWordmark className="text-[18px] text-gray-900 dark:text-white" />
+          </MarcaDaTela>
         </div>
         <span className={`mx-auto mb-4 w-14 h-14 rounded-2xl grid place-items-center ${danger ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-accent-50 text-accent-500 dark:bg-accent-500/10'}`}>
           <Icon className="w-7 h-7" />

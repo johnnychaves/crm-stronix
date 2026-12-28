@@ -59,8 +59,8 @@ const LISTAS_DE_QUEM_VENDE = [
   'hooks/useKanbanBoard.js',
   'hooks/useLeads.js',
   'hooks/useCompromissos.js',
-  'views/dashboard/DashboardOperacionalView.jsx',
-  'views/dashboard/DashboardCrmView.jsx',
+  'hooks/useOperacional.js',
+  'hooks/usePainelCrm.js',
   'hooks/useTransferencia.js',
   'views/settings/ImportClientsSection.jsx',
   // Já passam pelo isSeller desde as Tasks 6 e 8.
