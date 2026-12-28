@@ -98,6 +98,7 @@ async function info(req, res) {
       academia: tenant.displayName || slug,
       // A página tem fundo escuro: o logo de sempre é o ícone da indicação, em fundo branco.
       logoUrl: tenant.settings?.logoFundoEscuroUrl || tenant.settings?.logoUrl || null,
+      cor: tenant.settings?.accentColor || null,
       professor: { nome: primeiroNome(professor.nome), photoUrl: professor.photoUrl || null, modalidades },
       pesquisa: pesquisa ? { perguntas: perguntasDoAluno(pesquisa, professor) } : null,
     });

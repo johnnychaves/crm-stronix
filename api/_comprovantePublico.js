@@ -112,6 +112,7 @@ export async function handleComprovante(req, res) {
       academia: tenant.displayName || slug,
       // A folha é branca: vale o logo de fundo claro.
       logoUrl: s.logoUrl || null,
+      cor: s.accentColor || null,
       // Só a cidade e a UF, que já são públicas. Rua e número moram no
       // subdocumento privado da academia (decisão 6 do plano).
       local: [s.city, s.state].filter(Boolean).join(' - ') || null,

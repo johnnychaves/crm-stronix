@@ -64,7 +64,7 @@ beforeEach(() => {
   sentry.erros = [];
   banco.docs.set(`tenants/${T}`, {
     displayName: 'Academia Teste', modules: ['faltosos'],
-    settings: { logoUrl: 'https://x/logo.png', logoFundoEscuroUrl: 'https://x/escuro.png', city: 'Porto Alegre', state: 'RS' },
+    settings: { logoUrl: 'https://x/logo.png', logoFundoEscuroUrl: 'https://x/escuro.png', accentColor: '#EA5636', city: 'Porto Alegre', state: 'RS' },
   });
   banco.docs.set(CAMINHO, COMP);
 });
@@ -84,6 +84,7 @@ describe('comprovante-info', () => {
       found: true,
       academia: 'Academia Teste',
       logoUrl: 'https://x/logo.png',
+      cor: '#EA5636',
       local: 'Porto Alegre - RS',
       comprovante: {
         codigo: 'REC-20261201-AB12', status: 'valido', aluno: 'Mariana Teste', plano: 'Clube+ Start', comContrato: true,

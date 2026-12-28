@@ -3,7 +3,9 @@ import {
   FORMAS, QUADRO, alvosDaCena, alvosDoEnvio, avancar, estadoInicial,
 } from '../../lib/indicacaoPecas.js';
 
-// O desenho das duas peças das páginas de indicação, num canvas atrás da página.
+// O desenho das duas peças das páginas de indicação e da pesquisa do professor, num
+// canvas atrás da página. `marca` troca a inicial da segunda peça (na pesquisa, a nota), e `foto` toma o lugar do nome
+// e da inicial na primeira. A foto que não carrega deixa o nome.
 // É enfeite: some para o leitor de tela, e tudo o que ele mostra também está em texto.
 // As peças ficam no centro do `palcoRef`, o espaço vazio que a página reserva.
 
@@ -15,7 +17,7 @@ const CX = QUADRO.w / 2;
 const CY = QUADRO.h / 2;
 const entre01 = (v) => Math.min(1, Math.max(0, v));
 
-export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = '', nascimento = 0, pronto = 0, cor, corSobre }) {
+export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = '', marca = null, foto = null, nascimento = 0, pronto = 0, cor, corSobre }) {
   const canvasRef = useRef(null);
   const props = useRef(null);
   const pedirQuadro = useRef(null);
@@ -24,7 +26,7 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
     const antes = props.current;
     // Quando o passo de agora começou: conta a abertura do convite e o envio.
     const desde = antes?.step === step ? antes.desde : performance.now();
-    props.current = { step, forma, aluno, amigo, nascimento, pronto, cor, corSobre, desde };
+    props.current = { step, forma, aluno, amigo, marca, foto, nascimento, pronto, cor, corSobre, desde };
     pedirQuadro.current?.();
   });
 
@@ -39,7 +41,21 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
 
     const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)');
     const contornos = new Map();
-    const estado = estadoInicial(alvosDaCena(props.current.step, { segundos: 0 }));
+    const fotos = new Map();
+    const fotoPronta = (url) => {
+      if (!url) return null;
+      if (!fotos.has(url)) {
+        const img = new Image();
+        img.onload = () => pedirQuadro.current?.();
+        img.src = url;
+        fotos.set(url, img);
+      }
+      const img = fotos.get(url);
+      return img.complete && img.naturalWidth > 0 ? img : null;
+    };
+    const alvosDe = (p, segundos) => ({ ...alvosDaCena(p.step, { nascimento: p.nascimento, pronto: p.pronto, segundos }), foto: fotoPronta(p.foto) ? 1 : 0 });
+    let ultimaFoto = null;
+    const estado = estadoInicial(alvosDe(props.current, 0));
     const comeco = performance.now();
     let anterior = comeco;
     let quadro = 0;
@@ -56,7 +72,7 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
     };
 
     const desenhar = (t) => {
-      const { forma: nomeDaForma, aluno: a, amigo: b, cor: tinta, corSobre: sobre } = props.current;
+      const { forma: nomeDaForma, aluno: a, amigo: b, marca: m, cor: tinta, corSobre: sobre } = props.current;
       const f = FORMAS[nomeDaForma];
       if (!contornos.has(nomeDaForma)) contornos.set(nomeDaForma, new Path2D(f.d));
       const peca = contornos.get(nomeDaForma);
@@ -109,16 +125,30 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
         pecas(sobre, sobre);
         g.restore();
       }
+      // A foto em cima da peça, também depois que a cor toma a tela.
+      const semFoto = 1 - entre01(e('foto'));
+      ultimaFoto = fotoPronta(props.current.foto) || ultimaFoto;
+      if (ultimaFoto && semFoto < 0.98) {
+        const { naturalWidth: fw, naturalHeight: fh } = ultimaFoto;
+        const lado = Math.min(fw, fh);
+        const raio = f.foto.r * u;
+        g.save();
+        g.translate(x, y); g.rotate(e('giro')); g.translate((f.foto.x - CX) * u, (f.foto.y - CY) * u); g.rotate(-e('giro'));
+        g.globalAlpha = 1 - semFoto;
+        g.beginPath(); g.arc(0, 0, raio, 0, Math.PI * 2); g.clip();
+        g.drawImage(ultimaFoto, (fw - lado) / 2, (fh - lado) / 3, lado, lado, -raio, -raio, raio * 2, raio * 2);
+        g.restore();
+      }
       const { x: lx, y: ly, largura: cabe } = f.letra;
       // O nome comprido diminui até caber na peça.
       g.font = `700 100px ${FONTE}`;
       const largura = g.measureText(a).width || 1;
       const corpo = Math.min(330 * u, 54, (cabe * u * 100) / largura);
-      letra(a, lx, ly, corpo, e('nome') * 2 - 1);
-      letra(a.slice(0, 1).toUpperCase(), lx, ly, 300 * u, e('inicial') * 2 - 1);
+      letra(a, lx, ly, corpo, (e('nome') * 2 - 1) * semFoto);
+      letra(a.slice(0, 1).toUpperCase(), lx, ly, 300 * u, (e('inicial') * 2 - 1) * semFoto);
       const [ox, oy] = [(e('ax') + respiro) * QUADRO.w, (e('ay') + respiro) * QUADRO.w];
       // A letra do amigo é branca sobre o preto e muda de cor na parte que já encheu.
-      const doAmigo = [b.slice(0, 1).toUpperCase() || '?', QUADRO.w - lx + ox, QUADRO.h - ly + oy, 300 * u, e('inicial') * 2 - 1];
+      const doAmigo = [m || b.slice(0, 1).toUpperCase() || '?', QUADRO.w - lx + ox, QUADRO.h - ly + oy, 300 * u, e('inicial') * 2 - 1];
       const nivel = y + (QUADRO.h - f.topo - (f.alto + 10) * cheio - CY + oy) * u;
       const faixa = (de, ate, tom) => {
         g.save(); g.beginPath(); g.rect(0, de, w, Math.max(0, ate - de)); g.clip(); letra(...doAmigo, tom); g.restore();
@@ -133,7 +163,7 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
       const p = props.current;
       // Com movimento reduzido não há abertura nem envio: vale o fim de cada passo.
       const segundos = reduzido.matches ? Infinity : (agora - p.desde) / 1000;
-      const alvos = alvosDaCena(p.step, { nascimento: p.nascimento, pronto: p.pronto, segundos });
+      const alvos = alvosDe(p, segundos);
       if (reduzido.matches) {
         // Movimento reduzido: vai direto ao fim e só redesenha quando algo muda.
         Object.assign(estado, estadoInicial(alvos));

@@ -151,6 +151,7 @@ const respostaDaPagina = (l, slug, hoje) => ({
   found: true,
   academia: l.tenant.displayName || slug,
   logoUrl: l.tenant.settings?.logoUrl || null,
+  logoEscuroUrl: l.tenant.settings?.logoFundoEscuroUrl || null,
   cor: l.tenant.settings?.accentColor || null,
   ...paginaDoCartao({ contrato: l.contrato, titulos: l.titulos, cartaoDoc: l.cartao, hoje, primeiroNome: primeiroNome(l.lead?.name) }),
 });

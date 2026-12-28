@@ -543,7 +543,7 @@ Critérios do plano de carreira do professor (renovação da carteira, NPS, conv
   - As leituras e a gravação moram em `api/_npsDados.js`, usado pela página e pelo app do aluno (`api/_coachNps.js`), então uma pessoa responde uma vez só, por qualquer um dos dois (`via: 'link'` ou `'app'`). O `nps-info` já manda as perguntas com o nome e a da academia por último (id `academia`).
   - Gravação: resposta (`{pesquisaId}_{leadId}`, sem CPF) e totais numa transação; o `create` recusa a segunda resposta. Notas inteiras de 0 a 10, comentário até 500. Campo `website` preenchido responde sucesso sem gravar.
   - Limites: `nps-info` 60 por IP a cada 5 min; `nps-check` e `nps-answer` 60 por IP a cada 10 min e 150 por link por hora. Conferência e resposta levam no mínimo 1,2 s (`NPS_MIN_MS`). Erro inesperado sobe como `nps <ação> falhou (<código>)`; o `verificar:sentry` planta um CPF.
-  - Página em `src/views/public/AvaliarScreen.jsx` com `avaliar.css` (tudo em `.avl`), logo de fundo escuro da academia (`settings.logoFundoEscuroUrl`, senão `logoUrl`), fontes Saira e Barlow.
+  - Página em `src/views/public/AvaliarScreen.jsx`, no padrão do link de indicação (Johnny, 28/12/2026): as duas peças do `PecasDaIndicacao.jsx`, uma com a foto de quem dá a aula (ou o nome, quando não há foto; pedido do Johnny no mesmo dia) e a outra enchendo com a nota (cenas `nota` e `resumo` do `indicacaoPecas.js`). `avaliar.css` só tem a régua e o resumo. Logo de fundo escuro da academia (`settings.logoFundoEscuroUrl`, senão `logoUrl`) e a cor dela.
 - **Aderência na tela.** Presenças de `stronix_presencas/{leadId}_{AAAA-MM}` (importação da Next Fit ou catraca). Documentos semanais antigos sem `mes` ficam fora. O `useProfessoresDados` lê a janela pelo `mes` com um mês a mais de cada lado e fica com as semanas que começam dentro dela. Cada pedaço tem o rótulo das próprias datas (`pedacoTexto`). O `aderenciaPorSemana` devolve `umaIds` e `nenhumaIds` ("Ver quem chamar"). O número da lista e do placar sai do `aderenciaDaTrilha` (`src/lib/carreira/professor.js`): anual pelo `aderenciaResumo`, semestral pelo `aderenciaSomada`.
 
 ## Plano de carreira
@@ -1677,6 +1677,16 @@ O trabalho feito e a saúde da base, por mês de competência. Spec em `docs/sup
 - **O lead indicado é o de sempre**: funil Indicações, `referredBy*`, `referralVia: 'link'`, consultor do aluno.
 - **Antes de ligar numa academia**, rode `scripts/cobertura-link-indicacao.js <tenantId>` (só leitura) e corrija o que ele listar.
 - O `npm run verificar:sentry` planta um CPF e uma data de nascimento.
+
+## Páginas abertas por link (contrato, cartão e comprovante)
+
+As três só existem na STRONIX Gestão e são da mesma família das páginas de indicação: o CSS é o `universalReferral.css` mais o `porLink.css` (classe `ur-claro`), e a casca, o `PorLinkPartes.jsx`.
+
+- Seguem o claro ou o escuro do celular de quem abre, e não o tema do app. Por isso o servidor manda os dois logos (`logoUrl` e `logoEscuroUrl`). A folha do contrato, o quadro de assinar e o comprovante são papel: brancos nos dois.
+- O botão leva a cor da academia, escurecida até o texto se ler (`coresClaras`, em `src/lib/accentColor.js`); sem cor cadastrada, o laranja da Gestão.
+- O erro aparece junto do botão fixo do rodapé, para não ficar fora da tela.
+- O que não vai para o papel leva `ur-nao-imprime`. O recibo imprime em A4 e o cupom em 80 mm.
+- Testes: `assinarScreen.behavior`, `cartaoScreen.behavior`, `comprovanteScreen.behavior`, `avaliarScreen.behavior` e `accentColor`.
 
 ## Identidade visual da academia
 

@@ -38,7 +38,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  document.head.querySelectorAll('link[data-avaliar-fontes]').forEach((l) => l.remove());
 });
 
 const abrir = async () => {
@@ -83,11 +82,11 @@ describe('a página pública da pesquisa', () => {
     await abrir();
     expect(container.textContent).toContain('Avalie o atendimento de Bruno e a academia');
     await enviarCpf('529.982.247-25');
-    expect(container.textContent).toContain('Avaliando o atendimento de Bruno');
+    expect(container.textContent).toContain('Atendimento de Bruno');
     await darNota(9);
     await clicar(botao('Próxima'));
-    expect(container.textContent).toContain('Avaliando a academia Academia Teste');
-    expect(container.querySelector('.pontas').textContent).toContain('com certeza');
+    expect(container.querySelector('.ur-sobre').textContent).toBe('Academia Teste');
+    expect(container.querySelector('.ur-pontas').textContent).toContain('com certeza');
     await darNota(6);
     await clicar(botao('Continuar'));
     await clicar(botao('Enviar resposta'));

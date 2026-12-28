@@ -1,5 +1,5 @@
 // O quadro onde a pessoa desenha a assinatura com o dedo, a caneta ou o mouse
-// (pointer events). Avisa `onChange(dataUrl | null)` a cada traço terminado: o
+// (pointer events), só na página pública do contrato (o estilo é o porLink.css). Avisa `onChange(dataUrl | null)` a cada traço terminado: o
 // PNG do desenho, já cortado nas bordas, ou null quando está vazio.
 import { useEffect, useRef, useState } from 'react';
 
@@ -105,33 +105,24 @@ export function QuadroDeAssinatura({ onChange, desabilitado = false, rotulo = 'Q
     onChange?.(null);
   };
 
+  // O papel é branco também no escuro: a tinta que vai gravada é escura.
   return (
-    <div className="flex flex-col gap-2">
-      <div className="relative rounded-xl border-2 border-dashed border-slate-300 bg-white">
+    <div>
+      <div className="ur-quadro">
         <canvas
           ref={canvas}
           role="img"
           aria-label={rotulo}
-          className="block h-[180px] w-full touch-none select-none"
           onPointerDown={comecar}
           onPointerMove={mover}
           onPointerUp={terminar}
           onPointerCancel={terminar}
           onPointerLeave={terminar}
         />
-        {vazio && (
-          <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[14px] text-slate-400">
-            Desenhe aqui com o dedo
-          </span>
-        )}
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 bottom-9 border-b border-slate-300" />
+        {vazio && <p>Desenhe aqui com o dedo</p>}
+        <i aria-hidden="true" />
       </div>
-      <button
-        type="button"
-        onClick={limpar}
-        disabled={vazio || desabilitado}
-        className="self-end rounded-lg px-3 py-1.5 text-[13px] font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
-      >
+      <button type="button" onClick={limpar} disabled={vazio || desabilitado} className="ur-link ur-limpar">
         Limpar e desenhar de novo
       </button>
     </div>
