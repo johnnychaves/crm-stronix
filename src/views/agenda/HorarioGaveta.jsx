@@ -1,6 +1,6 @@
 // A gaveta de um horário de aula experimental ou de visita, na vista
 // "Experimentais e visitas" da Agenda diária. Segue a gaveta das aulas
-// (AulaGaveta), pela regra do Johnny para toda a agenda (10/12/2026): abre ao
+// (da Gestão, gestao/GavetaDaAula.jsx), pela regra do Johnny para toda a agenda (10/12/2026): abre ao
 // lado, cada pessoa com o círculo das iniciais, a barra de pesquisa já aberta
 // para pôr alguém (sem botão embaixo) e o Cancelar para tirar a pessoa.
 //
@@ -37,7 +37,7 @@ export function HorarioGaveta({ aberto, appUser, db, agora, listenersActive = tr
   } = useHorarioAberto({ aberto, appUser, db, agora });
 
   return (
-    // A gaveta ao lado, como a das aulas (AulaGaveta): sem fundo escuro e
+    // A gaveta ao lado, como a das aulas: sem fundo escuro e
     // sem prender o foco, para o quadro continuar clicável (Johnny, 10/12/2026).
     <Sheet open modal={false} onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent

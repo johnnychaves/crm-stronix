@@ -37,7 +37,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
-const ANA = { id: 'u2', name: 'Ana Consultora', role: 'consultant', tenantId: 'acad', authUid: 'auth-2', tenantModules: ['faltosos'] };
+const ANA = { id: 'u2', name: 'Ana Consultora', role: 'consultant', tenantId: 'acad', authUid: 'auth-2', introsDismissed: { 'novidade-registro-geral': true }, tenantModules: ['faltosos'] };
 const BIA = { ...ANA, id: 'u3', name: 'Bia Souza', authUid: 'auth-3' };
 const GESTOR = { ...ANA, id: 'u1', name: 'Gil Gestor', role: 'admin', authUid: 'auth-1' };
 const LEAD = { id: 'l1', name: 'Rafaela Souza', whatsapp: '11988887777', status: 'Novo', createdAt: new Date(2026, 8, 1), tags: [], consultantId: 'u2', consultantName: 'Ana Consultora' };
