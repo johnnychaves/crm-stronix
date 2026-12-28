@@ -5,7 +5,7 @@
 // fluxo não seguia; (2) a lista do "Quem indicou?" abria atrás do resumo do passo
 // de baixo. O modal é renderizado de verdade em jsdom (o Sheet vai para um
 // portal) e clicado; o Firestore e os hooks de busca são dublês.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
@@ -33,9 +33,12 @@ vi.mock('../../components/profile/ReferrerPicker.jsx', () => ({
     return renderInput ? renderInput({ type: 'text', value: text, onChange: (e) => onText(e.target.value), onKeyDown: () => {} }) : null;
   },
 }));
+// Na Gestão, o "Quem indicou?" é a busca das janelas da ficha.
+vi.mock('../../views/ficha/PessoaDaJanela.jsx', () => ({ linhaDaPessoa: () => null, PessoaDaJanela: ({ onEscolher }) => { hoisted.onSelect = onEscolher; return null; } }));
 const { addDoc } = await import('firebase/firestore');
 const { configDoCadastro } = await import('../cadastroObrigatorio.js');
 const { AddLeadModal } = await import('../../modals/AddLeadModal.jsx');
+const { NovoLeadGestao } = await import('../../modals/NovoLeadGestao.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O Switch do Radix mede o tamanho com ResizeObserver, que o jsdom não tem.
@@ -80,7 +83,7 @@ async function montar({ modalidades = null, fontes = null, onClose = () => {}, c
   const perfil = { leadHref: (id) => `/t/ficha/${id}`, from: null, openProfile: () => {} };
   const modal = h(MemoryRouter, null,
     h(LeadProfileContext.Provider, { value: perfil },
-      h(AddLeadModal, { ...props, ...(fontes ? { sources: fontes } : {}), onClose, onCreated: () => {} })));
+      h(Gaveta, { ...props, ...(fontes ? { sources: fontes } : {}), onClose, onCreated: () => {} })));
   const comConfig = modalidades || cadastro ? h(GeneralConfigContext.Provider, { value: { modalities: modalidades || [], cadastro } }, modal) : modal;
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast }, comConfig));
@@ -111,7 +114,9 @@ const digitar = async (input, valor) => {
 };
 const clicar = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); }); };
 const editar = (titulo) => botoes().find((b) => b.textContent.includes(titulo) && b.textContent.includes('Editar'));
-const fechar = () => gaveta().querySelector('button[aria-label="Fechar"]');
+const fechar = () => botoes().find((b) => (b.getAttribute('aria-label') || b.textContent) === 'Fechar');
+// No Stronilead o botão que não pode agir é `disabled`; na Gestão, `aria-disabled`.
+const apagado = (rotulo) => { const b = botao(rotulo); return b.disabled || b.getAttribute('aria-disabled') === 'true'; };
 const telefones = () => [...gaveta().querySelectorAll('input[type="tel"]')];
 const chaveMenor = () => gaveta().querySelector('[role="switch"]');
 const teclar = async (el, init) => {
@@ -132,25 +137,31 @@ async function tudoPreenchido() {
   await clicar(opcao('Novo'));
 }
 
+// As duas gavetas dividem o useNovoLead: cada caso roda nas duas.
+let Gaveta = null;
+let DOR = null; // o nome do passo da dor em cada uma
+describe.each([['Stronilead', () => AddLeadModal, 'Dor'], ['STRONIX Gestão', () => NovoLeadGestao, 'Objetivo']])('%s', (_, qual, dor) => {
+beforeEach(() => { Gaveta = qual(); DOR = dor; });
+
 describe('Novo lead em etapas', () => {
   it('cada passo libera o próximo e, no fim, o botão acende com o foco nele', async () => {
     await montar();
     expect(anuncio()).toBe('Passo 1 de 5: WhatsApp.');
-    expect(botao('Cadastrar lead').disabled).toBe(true);
-    expect(rodape()).toBe('Falta WhatsApp, nome, origem, dor e funil.');
+    expect(apagado('Cadastrar lead')).toBe(true);
+    expect(rodape()).toBe(`Falta WhatsApp, nome, origem, ${DOR.toLowerCase()} e funil.`);
 
     await ateAOrigem();
     expect(anuncio()).toBe('Passo 3 de 5: Como chegou.');
     await clicar(opcao('Instagram'));
-    expect(anuncio()).toBe('Passo 4 de 5: Dor.');
+    expect(anuncio()).toBe(`Passo 4 de 5: ${DOR}.`);
     await clicar(opcao('Emagrecer'));
     expect(anuncio()).toBe('Passo 5 de 5: Onde entra.');
     expect(rodape()).toBe('Falta funil.');
-    expect(botao('Cadastrar lead').disabled).toBe(true);
+    expect(apagado('Cadastrar lead')).toBe(true);
     await clicar(opcao('Novo'));
 
     expect(anuncio()).toBe('Todos os passos feitos.');
-    expect(botao('Cadastrar lead').disabled).toBe(false);
+    expect(apagado('Cadastrar lead')).toBe(false);
     expect(document.activeElement).toBe(botao('Cadastrar lead'));
   });
 
@@ -267,7 +278,7 @@ describe('Novo lead em etapas', () => {
     expect(gaveta().textContent).toContain('Fixo na indicação');
     expect(opcao('Digital')).toBeUndefined();
     // Sem o indicador a origem continua aberta: o que falta é quem indicou.
-    expect(rodape()).toBe('Falta quem indicou e dor.');
+    expect(rodape()).toBe(`Falta quem indicou e ${DOR.toLowerCase()}.`);
 
     // Voltar para uma origem comum devolve o funil padrão para escolher de novo.
     await clicar(opcao('Passante'));
@@ -280,17 +291,17 @@ describe('Novo lead em etapas', () => {
     await montar();
     await ateAOrigem();
     await clicar(opcao('Instagram'));
-    expect(anuncio()).toBe('Passo 4 de 5: Dor.');
+    expect(anuncio()).toBe(`Passo 4 de 5: ${DOR}.`);
 
     await clicar(editar('Como chegou'));
     expect(anuncio()).toBe('Passo 3 de 5: Como chegou.');
     await clicar(opcao('Passante'));
 
-    expect(anuncio()).toBe('Passo 4 de 5: Dor.');
+    expect(anuncio()).toBe(`Passo 4 de 5: ${DOR}.`);
     expect(opcao('Instagram')).toBeUndefined();
     expect(opcao('Emagrecer')).toBeTruthy();
     expect(gaveta().textContent).toContain('Passante');
-    expect(rodape()).toBe('Falta dor e funil.');
+    expect(rodape()).toBe(`Falta ${DOR.toLowerCase()} e funil.`);
   });
 
   it('voltar num passo de escolha com tudo preenchido fecha no clique e leva o foco ao botão', async () => {
@@ -303,8 +314,8 @@ describe('Novo lead em etapas', () => {
     expect(opcao('Instagram')).toBeUndefined();
     expect(document.activeElement).toBe(botao('Cadastrar lead'));
 
-    await clicar(editar('Dor'));
-    expect(anuncio()).toBe('Passo 4 de 5: Dor.');
+    await clicar(editar(DOR));
+    expect(anuncio()).toBe(`Passo 4 de 5: ${DOR}.`);
     await clicar(opcao('Reabilitação'));
     expect(anuncio()).toBe('Todos os passos feitos.');
     expect(document.activeElement).toBe(botao('Cadastrar lead'));
@@ -343,7 +354,7 @@ describe('Novo lead em etapas', () => {
     expect(gaveta().textContent).toContain('Mariana Costa');
     expect(gaveta().textContent).toContain('Em conversa · responsável Ana');
     expect(gaveta().querySelector('a[href="/t/ficha/lead-9"]')?.textContent).toContain('Abrir ficha');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(apagado('Continuar')).toBe(true);
     expect(rodape()).toBe('Esse número já tem cadastro.');
     expect(anuncio()).toBe('Passo 1 de 5: WhatsApp.');
   });
@@ -463,7 +474,7 @@ describe('Novo lead em etapas', () => {
     await ateAOrigem();
     await clicar(opcao('Indicação'));
     await act(async () => { hoisted.onSelect({ id: 'c1', name: 'Carla Menezes' }); });
-    expect(anuncio()).toBe('Passo 4 de 5: Dor.');
+    expect(anuncio()).toBe(`Passo 4 de 5: ${DOR}.`);
     await clicar(opcao('Emagrecer'));
     expect(anuncio()).toBe('Todos os passos feitos.');
 
@@ -482,10 +493,10 @@ describe('Novo lead em etapas', () => {
       await ateAOrigem();
       expect(anuncio()).toBe('Passo 3 de 5: Como chegou.');
       expect(gaveta().textContent).toContain('Nenhuma origem cadastrada');
-      expect(rodape()).toBe('Falta origem, dor e funil.');
+      expect(rodape()).toBe(`Falta origem, ${DOR.toLowerCase()} e funil.`);
 
       await clicar(botao('Continuar sem origem'));
-      expect(anuncio()).toBe('Passo 4 de 5: Dor.');
+      expect(anuncio()).toBe(`Passo 4 de 5: ${DOR}.`);
       expect(gaveta().textContent).toContain('Sem origem');
       await clicar(opcao('Emagrecer'));
       await clicar(opcao('Novo'));
@@ -497,7 +508,7 @@ describe('Novo lead em etapas', () => {
       await montar();
       await ateAOrigem();
       await clicar(opcao('Indicação de empresa'));
-      expect(anuncio()).toBe('Passo 4 de 5: Dor.');
+      expect(anuncio()).toBe(`Passo 4 de 5: ${DOR}.`);
       expect(gaveta().textContent).not.toContain('Fixo na indicação');
       await clicar(opcao('Emagrecer'));
       expect(opcao('Digital')).toBeTruthy();
@@ -630,7 +641,7 @@ describe('Novo lead com o Cadastro obrigatório', () => {
     await clicar(opcao('Emagrecer'));
     await clicar(botao('Pular'));
     await clicar(opcao('Novo'));
-    expect(botao('Cadastrar lead').disabled).toBe(false);
+    expect(apagado('Cadastrar lead')).toBe(false);
   });
 
   it('o que não é obrigatório dá para pular', async () => {
@@ -640,7 +651,7 @@ describe('Novo lead com o Cadastro obrigatório', () => {
     await clicar(botao('Pular'));
     await clicar(botao('Pular'));
     await clicar(opcao('Novo'));
-    expect(botao('Cadastrar lead').disabled).toBe(false);
+    expect(apagado('Cadastrar lead')).toBe(false);
   });
 
   it('modalidade obrigatória não dá para pular, e o horário vira um passo', async () => {
@@ -664,15 +675,46 @@ describe('Novo lead com o Cadastro obrigatório', () => {
     await ateAOrigem();
     await clicar(opcao('Instagram'));
     await clicar(opcao('Emagrecer'));
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(apagado('Continuar')).toBe(true);
     await digitar(campo('cpf'), '52998224725');
     await digitar(campo('cep'), '90570080');
     expect(campo('street').value).toBe('Rua Padre Chagas');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(apagado('Continuar')).toBe(true);
     await digitar(campo('number'), '215');
     await clicar(botao('Continuar'));
     await clicar(opcao('Novo'));
     await clicar(botao('Cadastrar lead'));
     expect(addDoc.mock.calls[0][1]).toMatchObject({ cpf: '529.982.247-25', address: { cep: '90570-080', street: 'Rua Padre Chagas', number: '215', city: 'Porto Alegre', state: 'RS' } });
+  });
+});
+});
+
+describe('Novo lead da STRONIX Gestão', () => {
+  beforeEach(() => { Gaveta = NovoLeadGestao; });
+  const foco = () => document.activeElement;
+
+  it('o botão que ainda não pode agir leva ao que falta, sem cadastrar', async () => {
+    await montar();
+    await digitar(telefones()[0], '5198');
+    chaveMenor().focus();
+    await clicar(botao('Cadastrar lead'));
+    expect(foco()).toBe(telefones()[0]);
+    chaveMenor().focus();
+    await clicar(botao('Continuar'));
+    expect(foco()).toBe(telefones()[0]);
+    expect(anuncio()).toBe('Passo 1 de 5: WhatsApp.');
+    expect(addDoc).not.toHaveBeenCalled();
+  });
+
+  it('o objetivo tem esse nome no passo, no que falta e no comprovante', async () => {
+    await montar();
+    await ateAOrigem();
+    await clicar(opcao('Instagram'));
+    expect(rodape()).toBe('Falta objetivo e funil.');
+    await clicar(opcao('Emagrecer'));
+    await clicar(opcao('Novo'));
+    await clicar(botao('Cadastrar lead'));
+    expect(gaveta().textContent).toContain('ObjetivoEmagrecer');
+    expect(gaveta().textContent).not.toMatch(/\bDor\b/);
   });
 });

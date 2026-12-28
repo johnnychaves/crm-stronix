@@ -36,9 +36,34 @@ export const signupFlow = ({ isMinor = false, withModality = false, withHorario 
 // `done` é { [passo]: boolean }. Devolve o primeiro passo não feito ou null.
 export const firstOpenStep = (flow, done) => flow.find((id) => !done[id]) ?? null;
 
-// "WhatsApp, nome e dor", na ordem dos passos. Vazio quando nada falta.
-export function missingText(flow, done) {
-  const names = flow.filter((id) => !done[id]).map((id) => SIGNUP_STEP_TEXT[id]);
+// "WhatsApp, nome e dor", na ordem dos passos. Vazio quando nada falta. `textos`
+// troca o nome de um passo na tela que o chama de outro jeito.
+export function missingText(flow, done, textos = {}) {
+  const names = flow.filter((id) => !done[id]).map((id) => textos[id] || SIGNUP_STEP_TEXT[id]);
   if (names.length < 2) return names.join('');
   return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
 }
+
+// O título e a frase de cada passo. Com o menor de idade, o número e o nome mudam de dono.
+export const STEP_TITLE = {
+  contato: (minor) => (minor ? 'WhatsApp do responsável' : 'WhatsApp'),
+  nome: (minor) => (minor ? 'Nome do aluno' : 'Nome'),
+  responsavel: () => 'Responsável',
+  origem: () => 'Como chegou',
+  dor: () => 'Dor',
+  modalidade: () => 'Modalidade de interesse',
+  horario: () => 'Melhor horário',
+  dados: (minor) => (minor ? 'Dados do aluno' : 'Dados da pessoa'),
+  funil: () => 'Onde entra',
+};
+export const STEP_HINT = {
+  contato: 'Comece pelo número. Se a pessoa já existe, você descobre antes de digitar o resto.',
+  nome: 'Como a pessoa se apresentou.',
+  responsavel: 'Quem responde pelo aluno. É com essa pessoa que o time vai falar.',
+  origem: 'De onde veio esse contato?',
+  dor: 'O que a pessoa quer resolver?',
+  modalidade: 'Qual treino a pessoa quer fazer?',
+  horario: 'Quando ela consegue treinar?',
+  dados: 'O que a academia pede para cadastrar.',
+  funil: 'Em qual funil e etapa o lead aparece no Pipeline.',
+};
