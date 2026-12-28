@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { lerNumero, numeroParaTexto } from './carreiraTexto.js';
 
-// O campo das metas e do tempo mínimo (mockup A): a unidade mora dentro dele
-// ("45 % ou mais", "R$ 12 mil"), e o campo em branco fica tracejado com "sem
+// O campo das metas e do tempo mínimo: a unidade mora dentro dele
+// ("45 % ou mais", "R$ 12 mil"), e o campo em branco diz "sem
 // meta". O texto digitado fica aqui, e o rascunho recebe o número: null quando
 // vazio, NaN quando não é número. `escala` mostra o valor dividido (vendas em
 // mil reais) e devolve multiplicado. Quando o valor muda por fora (Descartar),
@@ -29,9 +29,8 @@ export function CampoNumero({ valor, onValor, antes, depois, escala = 1, rotulo,
   return (
     <label
       className={cn(
-        'inline-flex h-10 items-center gap-1 rounded-[11px] border bg-card px-2 transition-colors focus-within:border-foreground focus-within:anel-foco motion-reduce:transition-none',
-        emBranco ? 'border-dashed border-border bg-muted/30' : 'border-border',
-        invalido && 'border-grave/30',
+        'inline-flex h-10 items-center gap-1 rounded-xl bg-muted px-2.5 focus-within:anel-foco pointer-coarse:h-11',
+        invalido && 'ring-1 ring-grave',
         className,
       )}
     >
@@ -44,7 +43,7 @@ export function CampoNumero({ valor, onValor, antes, depois, escala = 1, rotulo,
         aria-invalid={invalido || undefined}
         onChange={mudar}
         className={cn(
-          'border-0 bg-transparent p-0 text-right text-[16px] font-semibold tabular-nums outline-none placeholder:text-[13px] placeholder:font-medium placeholder:text-muted-foreground/70',
+          'border-0 bg-transparent p-0 text-right text-[16px] font-semibold tabular-nums outline-none placeholder:text-[13px] placeholder:font-medium placeholder:text-muted-foreground',
           emBranco && vazio ? 'w-[54px]' : escala > 1 ? 'w-12' : 'w-10',
         )}
       />

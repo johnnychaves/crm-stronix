@@ -197,7 +197,7 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
             </label>
             {lido.info && (
               <div className="flex items-center gap-2.5 rounded-2xl bg-muted/70 px-3 py-2 text-[13px] text-foreground">
-                <FileText size={16} aria-hidden className="shrink-0 text-blue-600 dark:text-blue-400" />
+                <FileText size={16} aria-hidden className="shrink-0 text-muted-foreground" />
                 <span className="min-w-0 truncate"><b>{lido.info}</b></span>
               </div>
             )}

@@ -10,11 +10,10 @@ import { TrilhaNivelPopover } from '../../professores/TrilhaNivelPopover.jsx';
 // pode entrar, com o "Pôr na trilha". Cada ação grava na hora, no cadastro da
 // pessoa, e não depende do Salvar trilha. `trilha` é a gravada, porque os
 // níveis do rascunho ainda não existem para ninguém.
-const CARTAO = 'overflow-hidden rounded-[18px] border border-border bg-card';
-const LINHA = 'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-5 py-3 text-[14px] last:border-b-0';
-const TIRAR = 'rounded text-[14px] font-semibold text-muted-foreground outline-none hover:text-grave-texto hover:underline focus-visible:anel-foco';
+const LINHA = 'flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[62px] border-b border-border py-2.5 text-[14px] last:border-b-0';
+const TIRAR = 'rounded text-[14px] font-medium text-muted-foreground outline-none hover:text-grave-texto hover:underline focus-visible:anel-foco';
 // Na própria linha de quem não é gestor, no lugar dos botões.
-const SO_O_GESTOR = 'text-[13px] text-muted-foreground';
+const SO_O_GESTOR = 'text-[14px] text-muted-foreground';
 const TEXTO_SO_O_GESTOR = 'É você. Só o gestor muda o seu nível.';
 
 function ondeEsta(p, trilhas) {
@@ -43,7 +42,7 @@ function Pessoa({ quem: pessoa, trilha, podeMudar, onGravar, onTirar }) {
   };
   return (
     <li className={LINHA}>
-      <b className="min-w-[160px] flex-1 font-semibold">{pessoa.nome || 'Sem nome'}</b>
+      <b className="min-w-[160px] flex-1 text-[16px] font-medium">{pessoa.nome || 'Sem nome'}</b>
       <SeloDoNivel nome={nivel?.nome ?? null} desde={desde} />
       {!podeMudar && <span className={SO_O_GESTOR}>{TEXTO_SO_O_GESTOR}</span>}
       {podeMudar && (
@@ -79,31 +78,31 @@ function Pessoa({ quem: pessoa, trilha, podeMudar, onGravar, onTirar }) {
 export function TrilhaPessoas({ trilha, trilhas, equipe, podeMudar = () => true, onGravar, onTirar }) {
   const { naTrilha, deFora } = equipe;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex max-w-[780px] flex-col gap-9">
       <section aria-labelledby="pessoas-na-trilha">
-        <h2 id="pessoas-na-trilha" className="mb-2 text-[15px] font-semibold">
+        <h2 id="pessoas-na-trilha" className="mb-1.5 text-[17px] font-semibold tracking-[-.01em]">
           Na trilha <span className="text-muted-foreground">({naTrilha.length})</span>
         </h2>
         {naTrilha.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border p-5 text-[14px] text-muted-foreground">Ninguém nesta trilha ainda. Ponha alguém pela lista de baixo.</p>
+          <p className="py-4 text-[15px] text-muted-foreground">Ninguém nesta trilha ainda. Ponha alguém pela lista de baixo.</p>
         ) : (
-          <ul aria-label="Pessoas na trilha" className={`${CARTAO} m-0 list-none p-0`}>
+          <ul aria-label="Pessoas na trilha" className="m-0 list-none p-0">
             {naTrilha.map((p) => <Pessoa key={p.id} quem={p} trilha={trilha} podeMudar={podeMudar(p)} onGravar={onGravar} onTirar={onTirar} />)}
           </ul>
         )}
-        <p className="mt-2 text-[13px] text-muted-foreground">Cada mudança grava na hora, no cadastro da pessoa.</p>
+        <p className="mt-2 text-[14px] text-muted-foreground">Cada mudança grava na hora, no cadastro da pessoa.</p>
       </section>
 
       {deFora.length > 0 && (
         <section aria-labelledby="pessoas-de-fora">
-          <h2 id="pessoas-de-fora" className="mb-2 text-[15px] font-semibold">
+          <h2 id="pessoas-de-fora" className="mb-1.5 text-[17px] font-semibold tracking-[-.01em]">
             Pode entrar <span className="text-muted-foreground">({deFora.length})</span>
           </h2>
-          <ul aria-label="Pessoas que podem entrar na trilha" className={`${CARTAO} m-0 list-none p-0`}>
+          <ul aria-label="Pessoas que podem entrar na trilha" className="m-0 list-none p-0">
             {deFora.map((p) => (
               <li key={p.id} className={LINHA}>
-                <b className="min-w-[160px] flex-1 font-semibold">{p.nome || 'Sem nome'}</b>
-                <span className="text-[13px] text-muted-foreground">{ondeEsta(p, trilhas)}</span>
+                <b className="min-w-[160px] flex-1 text-[16px] font-medium">{p.nome || 'Sem nome'}</b>
+                <span className="text-[14px] text-muted-foreground">{ondeEsta(p, trilhas)}</span>
                 {podeMudar(p) ? (
                   <TrilhaNivelPopover
                     trilhas={[trilha]}

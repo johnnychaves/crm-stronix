@@ -17,7 +17,7 @@ export function PainelDaPrevia({ db, blocos, previa }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <div className="mb-1.5 text-[13px] font-semibold text-foreground">Prévia com o cadastro de</div>
+        <div className="mb-1.5 text-[14px] font-medium text-foreground">Prévia com o cadastro de</div>
         <ReferrerPicker
           db={db}
           value={lead}
@@ -31,7 +31,7 @@ export function PainelDaPrevia({ db, blocos, previa }) {
         {!lead && <p className="mt-1.5 text-[13px] text-muted-foreground">Sem pessoa escolhida, os dados do aluno aparecem como etiqueta.</p>}
       </div>
       <label className="flex flex-col gap-1.5">
-        <span className="text-[13px] font-semibold text-foreground">Com a venda de exemplo</span>
+        <span className="text-[14px] font-medium text-foreground">Com a venda de exemplo</span>
         <select className={FIELD_INPUT} value={plano?.id || ''} onChange={(e) => setPlanoId(e.target.value)} disabled={!lista.length}>
           {!lista.length && <option value="">Nenhum contrato cadastrado</option>}
           {lista.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -39,12 +39,12 @@ export function PainelDaPrevia({ db, blocos, previa }) {
         <span className="text-[13px] text-muted-foreground">Começando hoje, pelo valor de tabela.</span>
       </label>
       {erroPerfil && (
-        <p className="rounded-2xl border border-border bg-muted/60 px-3 py-2 text-[13px] text-muted-foreground">
+        <p className="text-[14px] text-muted-foreground">
           Não deu para ler o Perfil da academia agora, então os dados da academia ficam em vermelho na prévia.
         </p>
       )}
       {lead && faltam.length > 0 && (
-        <div role="status" className="flex items-start gap-2.5 rounded-2xl border border-grave/30 bg-grave/10 px-3 py-2.5 text-[13px] text-grave-texto">
+        <div role="status" className="flex items-start gap-2.5 text-[14px] text-grave-texto">
           <AlertTriangle size={15} className="mt-0.5 shrink-0" />
           <div>
             <b>{faltam.length === 1 ? 'Falta 1 dado' : `Faltam ${faltam.length} dados`}{primeiroNome ? ` para ${primeiroNome}` : ''}: {faltam.map(nomeDoCampo).join(', ')}.</b>
@@ -53,16 +53,16 @@ export function PainelDaPrevia({ db, blocos, previa }) {
         </div>
       )}
       {lead && faltam.length === 0 && usados.length > 0 && (
-        <div role="status" className="flex items-center gap-2 rounded-2xl border border-tranquilo/30 bg-tranquilo/10 px-3 py-2.5 text-[13px] font-semibold text-tranquilo-texto">
+        <div role="status" className="flex items-center gap-2 text-[14px] font-medium text-tranquilo-texto">
           <CheckCircle2 size={15} className="shrink-0" /> Todos os dados do modelo estão preenchidos.
         </div>
       )}
       {usados.length > 0 && (
-        <div className="rounded-2xl border border-border">
+        <div>
           {usados.map((k) => {
             const v = valores[k];
             return (
-              <div key={k} className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-[13px] last:border-b-0">
+              <div key={k} className="flex items-center justify-between gap-2 border-b border-border py-2 text-[14px] last:border-b-0">
                 <span className="text-muted-foreground">{nomeDoCampo(k)}</span>
                 {v === null
                   ? <span className="font-semibold text-grave-texto">Falta</span>

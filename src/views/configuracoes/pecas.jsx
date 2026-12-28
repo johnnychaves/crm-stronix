@@ -3,12 +3,14 @@
 // e a lista. Nenhuma grava sozinha: quem usa diz o que fazer.
 import { useContext, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, Plus, TriangleAlert, X } from 'lucide-react';
+import { ChevronRight, Ellipsis, Plus, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '../../components/gestao/button.jsx';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/gestao/dropdown-menu.jsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/gestao/select.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../../components/gestao/sheet.jsx';
 import { CascaDasConfiguracoes } from '../../components/layout/cascaDaGestao.js';
+import { AppLink } from '../../components/nav/AppLink.jsx';
 import { CAMPO, FOCO } from './estilos.js';
 
 export function Aviso({ children }) {
@@ -116,14 +118,17 @@ export function Pilulas({ itens, valor, mudar, rotulo, grande = false }) {
   );
 }
 
-// Uma linha de lista que abre algo. `antes` é o que vem à esquerda do nome.
-export function LinhaQueAbre({ antes, nome, sub, valor, onClick, children, ...resto }) {
+// Uma linha de lista que abre algo: com `to`, é um link; sem ele, um botão.
+// `antes` é o que vem à esquerda do nome, e `acoes`, o que fica fora do clique
+// (o menu dos três pontinhos).
+export function LinhaQueAbre({ antes, nome, sub, valor, to, onClick, acoes, children, ...resto }) {
+  const Peca = to ? AppLink : 'button';
   return (
-    <li className="border-b border-border last:border-b-0">
-      <button
-        type="button"
+    <li className="flex items-center gap-2 border-b border-border last:border-b-0">
+      <Peca
+        {...(to ? { to } : { type: 'button' })}
         onClick={onClick}
-        className={cn('-mx-3 flex min-h-[62px] w-[calc(100%+1.5rem)] items-center gap-3.5 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-muted motion-reduce:transition-none', FOCO)}
+        className={cn('-mx-3 flex min-h-[62px] min-w-0 flex-1 items-center gap-3.5 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-muted motion-reduce:transition-none', FOCO)}
         {...resto}
       >
         {antes}
@@ -134,8 +139,28 @@ export function LinhaQueAbre({ antes, nome, sub, valor, onClick, children, ...re
         </span>
         {valor && <span className="shrink-0 text-right text-[15px] text-muted-foreground tabular-nums">{valor}</span>}
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </button>
+      </Peca>
+      {acoes}
     </li>
+  );
+}
+
+// O menu dos três pontinhos de uma linha: `itens` com { nome, icone, fazer,
+// grave }. Item vazio sai.
+export function MenuDaLinha({ de, itens }) {
+  const lista = itens.filter(Boolean);
+  if (!lista.length) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-lg" className="-mr-2.5 text-muted-foreground" aria-label={`Opções de ${de}`}><Ellipsis /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        {lista.map(({ nome, icone: Icone, fazer, grave }) => (
+          <DropdownMenuItem key={nome} variant={grave ? 'destructive' : 'default'} onSelect={fazer}><Icone />{nome}</DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

@@ -5,8 +5,8 @@
 // recebe o contrato só muda no Publicar.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowLeft, Bold, Eye, History, Italic,
-  List, ListOrdered, PencilLine, Redo2, Search, Underline, Undo2,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronLeft, Italic,
+  List, ListOrdered, Redo2, Search, Underline, Undo2,
 } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
@@ -19,6 +19,9 @@ import {
 } from '../../../lib/contratoModelos/modelosWrites.js';
 import { useVersoesDoModelo } from '../../../hooks/useModelosDeContrato.js';
 import { FormDialog, SettingsBtn } from '../../configuracoes/bits.jsx';
+import { Aviso, Pilulas } from '../../configuracoes/pecas.jsx';
+import { FOCO, TITULO } from '../../configuracoes/estilos.js';
+import { Button } from '../../../components/gestao/button.jsx';
 import { DocumentoContrato } from './DocumentoContrato.jsx';
 import { BLOCOS_DO_DOCUMENTO, FONTE_DO_DOCUMENTO, PAGINA } from './documentoEstilo.js';
 import { PainelDaPrevia } from './PreviaDoModelo.jsx';
@@ -33,8 +36,7 @@ const dia = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', month: '
 // Escrito por extenso para o Tailwind achar as classes (CLASSE_DO_CAMPO).
 const CAMPO_NO_EDITOR = '[&_.modelo-campo]:mx-0.5 [&_.modelo-campo]:inline-flex [&_.modelo-campo]:items-center [&_.modelo-campo]:rounded-xl [&_.modelo-campo]:bg-muted [&_.modelo-campo]:px-1.5 [&_.modelo-campo]:py-px [&_.modelo-campo]:font-sans [&_.modelo-campo]:text-[13px] [&_.modelo-campo]:font-semibold [&_.modelo-campo]:leading-snug [&_.modelo-campo]:text-foreground [&_.modelo-campo]:ring-1 [&_.modelo-campo]:ring-border [&_.modelo-campo]:select-all';
 
-const BOTAO = 'grid size-8 place-items-center rounded-xl text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:anel-foco';
-const SEG = 'inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold outline-none focus-visible:anel-foco';
+const BOTAO = 'grid size-9 place-items-center rounded-full pointer-coarse:size-11 text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:anel-foco';
 
 function Ferramenta({ titulo, icone: Icone, onAcao }) {
   return (
@@ -61,7 +63,7 @@ function PainelDeCampos({ usados, onInserir, desligado }) {
   const termo = busca.trim().toLocaleLowerCase('pt-BR');
   return (
     <div className="flex flex-col gap-3">
-      <label className="flex h-9 items-center gap-2 rounded-xl border border-border bg-card px-3 text-[14px] text-muted-foreground focus-within:border-foreground">
+      <label className="flex h-10 items-center gap-2 rounded-full bg-muted px-3.5 text-[15px] text-muted-foreground focus-within:anel-foco">
         <Search size={14} aria-hidden />
         <input
           value={busca}
@@ -71,7 +73,7 @@ function PainelDeCampos({ usados, onInserir, desligado }) {
           className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground"
         />
       </label>
-      <p className="text-[13px] leading-snug text-muted-foreground">
+      <p className="text-[14px] leading-snug text-muted-foreground">
         Clique num campo para pôr onde está o cursor. Quando o contrato for enviado, ele vira o dado do aluno, da venda ou da academia.
       </p>
       {GRUPOS_DE_CAMPOS.map((g) => {
@@ -92,10 +94,8 @@ function PainelDeCampos({ usados, onInserir, desligado }) {
                     onClick={() => onInserir(c.id)}
                     aria-label={`Inserir ${c.nome}${usado ? ', já usado no texto' : ''}`}
                     className={cn(
-                      'inline-flex h-[26px] items-center gap-1 rounded-xl px-2 text-[13px] font-semibold ring-1 focus-visible:outline-none focus-visible:anel-foco disabled:opacity-50',
-                      usado
-                        ? 'bg-muted text-foreground ring-border'
-                        : 'bg-card text-foreground ring-border hover:bg-muted',
+                      'inline-flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-medium pointer-coarse:h-11 focus-visible:outline-none focus-visible:anel-foco disabled:opacity-50',
+                      usado ? 'bg-secondary text-muted-foreground' : 'bg-muted text-foreground hover:bg-secondary',
                     )}
                   >
                     {c.nome}
@@ -117,19 +117,19 @@ function PainelDeVersoes({ db, modelo, active, onRestaurar }) {
   if (!versoes) return <p className="text-[13px] text-muted-foreground">Lendo as versões…</p>;
   if (!versoes.length) {
     return (
-      <p className="text-[13px] leading-snug text-muted-foreground">
+      <p className="text-[14px] leading-snug text-muted-foreground">
         Nenhuma versão publicada. Enquanto o modelo é rascunho, nenhum contrato usa esse texto.
       </p>
     );
   }
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13px] leading-snug text-muted-foreground">
+      <p className="text-[14px] leading-snug text-muted-foreground">
         Quem assinou fica com a versão que assinou. Publicar uma nova não muda os contratos já enviados.
       </p>
-      <ul className="flex flex-col rounded-2xl border border-border">
+      <ul className="flex flex-col">
         {versoes.map((v) => (
-          <li key={v.id} className="flex items-center gap-2 border-b border-border px-3 py-2.5 last:border-b-0">
+          <li key={v.id} className="flex items-center gap-2 border-b border-border py-2.5 last:border-b-0">
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold text-foreground">
                 Versão {v.versao}{v.versao === modelo.versao ? <span className="ml-1.5 font-normal text-tranquilo-texto">em uso</span> : null}
@@ -337,69 +337,69 @@ export function EditorDoModelo({ db, appUser, modelo, listaHref, planos, modalit
       : `Versão ${modelo.versao} publicada`;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3.5">
+    <div className="flex flex-col gap-5">
+      <header>
         <AppLink
           to={listaHref}
           onNavigate={() => { if (pendente.current) gravar(); }}
-          className="inline-flex items-center gap-1.5 rounded-xl px-2 py-1 text-[14px] font-semibold text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:anel-foco"
+          className={cn('-ml-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-[15px] text-muted-foreground hover:text-foreground pointer-coarse:h-11', FOCO)}
         >
-          <ArrowLeft size={15} aria-hidden /> Modelos de contrato
+          <ChevronLeft className="size-4" aria-hidden="true" /> Contrato para assinar
         </AppLink>
-        <span aria-hidden className="hidden h-6 w-px bg-border sm:block" />
-        <div className="min-w-0 flex-1">
-          <input
-            value={nome}
-            onChange={(e) => trocarNome(e.target.value)}
-            readOnly={somenteLeitura}
-            aria-label="Nome do modelo"
-            placeholder="Nome do modelo"
-            className="w-full min-w-0 rounded-xl bg-transparent px-1 text-[18px] font-bold leading-tight text-foreground outline-none hover:bg-muted/60 focus:bg-muted/60"
-          />
-          <div className="mt-0.5 px-1 text-[13px] text-muted-foreground" aria-live="polite">
-            {situacao}
-            {!modelo.arquivado && modelo.versao > 0 && temMudanca && <> · <span className="font-semibold text-atencao-texto">mudanças ainda não publicadas</span></>}
-            {linha && <> · {linha}</>}
-          </div>
-        </div>
-        <div role="group" aria-label="Ver" className="inline-flex rounded-full border border-border bg-card p-[3px]">
-          <button type="button" aria-pressed={modo === 'editar'} onClick={() => setModo('editar')} className={cn(SEG, modo === 'editar' ? 'bg-foreground text-background' : 'text-muted-foreground')}>
-            <PencilLine size={14} aria-hidden /> Editar
-          </button>
-          <button type="button" aria-pressed={modo === 'previa'} onClick={() => { if (editorRef.current) setBlocos(lerBlocos(editorRef.current)); setModo('previa'); }} className={cn(SEG, modo === 'previa' ? 'bg-foreground text-background' : 'text-muted-foreground')}>
-            <Eye size={14} aria-hidden /> Prévia
-          </button>
-        </div>
-        {modelo.arquivado ? (
-          <SettingsBtn kind="primary" size={36} onClick={desarquivar}>Desarquivar</SettingsBtn>
-        ) : (
-          <SettingsBtn
-            kind="primary"
-            size={36}
-            aria-disabled={Boolean(problemaDePublicar) || (!temMudanca && modelo.versao > 0)}
-            title={problemaDePublicar || (!temMudanca && modelo.versao > 0 ? 'Nada mudou desde a última versão.' : undefined)}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-            onClick={() => {
-              if (problemaDePublicar) { toast.error(problemaDePublicar); return; }
-              if (!temMudanca && modelo.versao > 0) return;
-              setPublicar(true);
+        <h1 className="sr-only">{nome}</h1>
+        <input
+          value={nome}
+          onChange={(e) => trocarNome(e.target.value)}
+          readOnly={somenteLeitura}
+          aria-label="Nome do modelo"
+          placeholder="Nome do modelo"
+          className={cn(TITULO, 'mt-2 -mx-2 w-[calc(100%+1rem)] min-w-0 rounded-2xl bg-transparent px-2 text-[34px] placeholder:text-muted-foreground/60 max-sm:text-[28px]', !somenteLeitura && 'hover:bg-muted', FOCO)}
+        />
+        <p className="mt-1 text-[16px] text-muted-foreground" aria-live="polite">
+          {situacao}
+          {linha && <>. {linha}</>}
+        </p>
+        {!modelo.arquivado && modelo.versao > 0 && temMudanca && <p className="mt-1 text-[15px]"><Aviso>Tem mudança que ainda não vale. Publique para valer.</Aviso></p>}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <Pilulas
+            rotulo="Ver"
+            valor={modo}
+            itens={[{ id: 'editar', nome: 'Editar' }, { id: 'previa', nome: 'Prévia' }]}
+            mudar={(id) => {
+              if (id === 'previa' && editorRef.current) setBlocos(lerBlocos(editorRef.current));
+              setModo(id);
             }}
-          >
-            Publicar versão {proxima}
-          </SettingsBtn>
-        )}
-      </div>
+          />
+          {modelo.arquivado ? (
+            <Button size="lg" onClick={desarquivar}>Desarquivar</Button>
+          ) : (
+            <Button
+              size="lg"
+              aria-disabled={Boolean(problemaDePublicar) || (!temMudanca && modelo.versao > 0)}
+              title={problemaDePublicar || (!temMudanca && modelo.versao > 0 ? 'Nada mudou desde a última versão.' : undefined)}
+              className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+              onClick={() => {
+                if (problemaDePublicar) { toast.error(problemaDePublicar); return; }
+                if (!temMudanca && modelo.versao > 0) return;
+                setPublicar(true);
+              }}
+            >
+              Publicar versão {proxima}
+            </Button>
+          )}
+        </div>
+      </header>
 
       {modelo.arquivado && (
-        <p className="rounded-2xl border border-border bg-muted/60 px-4 py-3 text-[14px] text-muted-foreground">
+        <p className="text-[15px] text-muted-foreground">
           Este modelo está arquivado e não pode ser editado. Desarquive para mexer no texto.
         </p>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-3">
           {modo === 'editar' && !somenteLeitura && (
-            <div role="toolbar" aria-label="Formatação" className="flex flex-wrap items-center gap-1 rounded-2xl border border-border bg-card px-2 py-1.5">
+            <div role="toolbar" aria-label="Formatação" className="-mx-2 flex flex-wrap items-center gap-1">
               <Ferramenta titulo="Desfazer" icone={Undo2} onAcao={() => comando('undo')} />
               <Ferramenta titulo="Refazer" icone={Redo2} onAcao={() => comando('redo')} />
               <Separador />
@@ -407,7 +407,7 @@ export function EditorDoModelo({ db, appUser, modelo, listaHref, planos, modalit
                 aria-label="Tipo de texto"
                 defaultValue=""
                 onChange={(e) => { const v = e.target.value; e.target.value = ''; if (v) comando('formatBlock', v); }}
-                className="h-8 rounded-xl bg-transparent px-2 text-[14px] font-semibold text-foreground outline-none hover:bg-muted focus-visible:anel-foco"
+                className="h-9 rounded-full bg-transparent px-3 text-[14px] font-medium pointer-coarse:h-11 text-foreground outline-none hover:bg-muted focus-visible:anel-foco"
               >
                 <option value="" disabled>Tipo de texto</option>
                 <option value="<p>">Parágrafo</option>
@@ -447,24 +447,14 @@ export function EditorDoModelo({ db, appUser, modelo, listaHref, planos, modalit
             {modo === 'previa' && <DocumentoContrato blocos={blocos} valores={previa.valores} />}
           </div>
         </div>
-        <aside className="rounded-2xl border border-border bg-card p-4 xl:sticky xl:top-4">
-          <div role="tablist" aria-label="Painel" className="mb-3 flex gap-1 border-b border-border">
-            {[
-              ['campos', modo === 'previa' ? 'Conferência' : 'Campos'],
-              ['versoes', 'Versões'],
-            ].map(([id, rotulo]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={aba === id}
-                onClick={() => setAba(id)}
-                className={cn('-mb-px inline-flex items-center gap-1.5 border-b-2 px-2 pb-2 text-[14px] font-semibold focus-visible:outline-none focus-visible:anel-foco',
-                  aba === id ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground')}
-              >
-                {id === 'versoes' && <History size={13} aria-hidden />}{rotulo}
-              </button>
-            ))}
+        <aside className="xl:sticky xl:top-4">
+          <div className="mb-4">
+            <Pilulas
+              rotulo="Painel"
+              valor={aba}
+              mudar={setAba}
+              itens={[{ id: 'campos', nome: modo === 'previa' ? 'Conferência' : 'Campos' }, { id: 'versoes', nome: 'Versões' }]}
+            />
           </div>
           {aba === 'campos' && modo === 'editar' && <PainelDeCampos usados={usados} onInserir={inserirCampo} desligado={somenteLeitura} />}
           {aba === 'campos' && modo === 'previa' && <PainelDaPrevia db={db} blocos={blocos} previa={previa} />}

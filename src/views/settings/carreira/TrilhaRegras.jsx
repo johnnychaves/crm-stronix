@@ -1,43 +1,28 @@
-import { useId } from 'react';
-import { Calendar, Lock, SlidersHorizontal, User } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/gestao/select.jsx';
 import { NUMEROS, numerosDaBase } from '../../../lib/carreira/numeros.js';
 import { mesesDaAvaliacao } from '../../../lib/carreira/periodo.js';
 import { com, trocarAjuste, trocarBase, trocarFrequencia, trocarSugestao } from '../../../lib/carreira/rascunho.js';
-import { BASE_UI, maiuscula, MESES, NUMERO_UI, periodoTexto } from './carreiraTexto.js';
+import { Bloco } from '../../configuracoes/pecas.jsx';
+import { maiuscula, MESES, NUMERO_UI, periodoTexto } from './carreiraTexto.js';
 import { CampoNumero } from './CampoNumero.jsx';
 
-// A aba Regras da trilha (mockup A): quem segue, quando avalia e como cada
+// A aba Regras da trilha: quem segue, quando avalia e como cada
 // número conta, com o ajuste de cada um.
 // w-fit com max-w-full: do tamanho das opções, e quebra linha quando não cabe.
-const SEG = 'inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-2xl bg-muted p-[3px]';
-const PILULA = 'inline-flex h-8 items-center rounded-xl px-3.5 text-[14px] font-semibold text-muted-foreground data-[state=checked]:bg-card data-[state=checked]:text-foreground data-[state=checked]:shadow-sm';
-// O chip de escolha (vínculo) e o de marcar (modalidades): azul quando escolhido.
-const CHIP = 'inline-flex h-9 items-center rounded-xl border border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=checked]:border-foreground data-[state=checked]:bg-primary data-[state=checked]:text-white aria-pressed:border-foreground aria-pressed:bg-primary aria-pressed:text-white';
+const SEG = 'inline-flex w-fit max-w-full flex-wrap gap-0 rounded-[20px] bg-muted p-[3px]';
+const PILULA = 'inline-flex h-8 items-center rounded-full px-3.5 text-[14px] font-medium text-muted-foreground pointer-coarse:h-11 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm dark:data-[state=checked]:bg-foreground/15';
+// O chip de escolha (vínculo) e o de marcar (modalidades): cheio quando escolhido.
+const CHIP = 'inline-flex h-9 items-center rounded-full bg-muted px-3.5 text-[14px] font-medium text-foreground outline-none hover:bg-muted/70 focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:h-11 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground';
 const AJUSTE = 'mt-2.5 flex flex-wrap items-center gap-2 text-[14px] text-foreground/80';
 const VINCULOS = [['qualquer', 'Qualquer vínculo'], ['formado', 'Formados'], ['estagio', 'Estagiários']];
 
-function Bloco({ icone: Icone, titulo, children }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="@container overflow-hidden rounded-[18px] border border-border bg-card">
-      <h3 id={id} className="flex items-center gap-2.5 border-b border-border px-5 py-4 text-[16px] font-bold">
-        <Icone size={18} aria-hidden="true" className="text-foreground" />
-        {titulo}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 function Regra({ rotulo, ajuda, children }) {
   return (
-    <div className="grid gap-x-7 gap-y-1.5 border-t border-border px-5 py-4 first-of-type:border-t-0 @xl:grid-cols-[220px_minmax(0,1fr)]">
-      <div className="text-[14px] font-semibold">
+    <div className="grid gap-x-7 gap-y-2 border-b border-border py-4 last:border-b-0 @xl:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="text-[16px] font-medium">
         {rotulo}
-        {ajuda && <small className="mt-0.5 block text-[13px] font-medium text-muted-foreground">{ajuda}</small>}
+        {ajuda && <small className="mt-0.5 block text-[14px] font-normal leading-snug text-muted-foreground">{ajuda}</small>}
       </div>
       <div className="grid content-start gap-2.5">{children}</div>
     </div>
@@ -75,12 +60,11 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
   const [primeiro] = mesesDaAvaliacao(trilha);
   const semestral = trilha.frequencia === 'semestral';
   const rotuloDoMes = semestral ? 'Meses da avaliação' : 'Mês da avaliação';
-  const ui = BASE_UI[trilha.base];
   const ligados = numerosDaBase(trilha.base).filter((id) => trilha.numeros[id]?.ligado);
 
   return (
-    <div className="flex flex-col gap-4">
-      <Bloco icone={User} titulo="Quem segue">
+    <div className="max-w-[780px]">
+      <Bloco className="@container" nome="Quem segue">
         <Regra rotulo="Para quem">
           <div className="flex flex-wrap items-center gap-2">
             <RadioGroup aria-label="Para quem" value={trilha.base} onValueChange={(v) => onMudar((t) => trocarBase(t, v))} disabled={baseTravada} className={SEG}>
@@ -88,8 +72,7 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
               <RadioGroupOption value="consultor" className={PILULA}>Consultores</RadioGroupOption>
             </RadioGroup>
             {baseTravada && (
-              <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-muted px-2.5 text-[13px] font-semibold text-muted-foreground">
-                <Lock size={12} aria-hidden="true" />
+              <span className="text-[14px] text-muted-foreground">
                 {trilha.padrao ? 'não muda nas trilhas que vêm prontas' : 'não muda com gente na trilha'}
               </span>
             )}
@@ -120,12 +103,12 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
                 })}
               </div>
             )}
-            <p className="text-[13px] text-muted-foreground">Sem modalidade marcada, a trilha serve para todas.</p>
+            <p className="text-[14px] text-muted-foreground">Sem modalidade marcada, a trilha serve para todas.</p>
           </Regra>
         )}
       </Bloco>
 
-      <Bloco icone={Calendar} titulo="Quando avalia">
+      <Bloco className="@container" nome="Quando avalia">
         <Regra rotulo="Frequência">
           <RadioGroup aria-label="Frequência" value={trilha.frequencia} onValueChange={(v) => onMudar((t) => trocarFrequencia(t, v))} className={SEG}>
             <RadioGroupOption value="anual" className={PILULA}>Uma vez por ano</RadioGroupOption>
@@ -134,7 +117,7 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
         </Regra>
         <Regra rotulo={rotuloDoMes}>
           <Select value={String(primeiro)} onValueChange={(v) => onMudar((t) => com(t, { mes: Number(v) }))}>
-            <SelectTrigger aria-label={rotuloDoMes} className="h-10 w-[240px] rounded-[11px] border-border focus-visible:anel-foco focus-visible:ring-2 focus-visible:ring-ring">
+            <SelectTrigger aria-label={rotuloDoMes} className="h-10 w-[240px] rounded-full border-0 bg-muted px-4 text-[15px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -145,7 +128,7 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
               ))}
             </SelectContent>
           </Select>
-          <p className="text-[13px] text-muted-foreground">{periodoTexto(trilha)}</p>
+          <p className="text-[14px] text-muted-foreground">{periodoTexto(trilha)}</p>
         </Regra>
         {semestral && (
           <Regra rotulo="A renovação olha" ajuda="Seis meses têm poucos vencimentos.">
@@ -157,25 +140,17 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
         )}
       </Bloco>
 
-      <Bloco icone={SlidersHorizontal} titulo="Como cada número conta">
+      <Bloco className="@container" nome="Como cada número conta">
         {ligados.length === 0 && (
-          <p className="px-5 py-4 text-[14px] text-muted-foreground">Nenhum número conta nesta trilha. Ligue um na aba Níveis e metas.</p>
+          <p className="py-4 text-[15px] text-muted-foreground">Nenhum número conta nesta trilha. Ligue um na aba Níveis e metas.</p>
         )}
-        {ligados.map((id) => {
-          const Icone = NUMERO_UI[id].icone;
-          return (
-            <div key={id} className="grid grid-cols-[36px_minmax(0,1fr)] gap-3.5 border-t border-border px-5 py-4 first-of-type:border-t-0">
-              <span aria-hidden="true" className={cn('grid size-9 place-items-center rounded-[11px]', ui.tile)}>
-                <Icone size={18} />
-              </span>
-              <div>
-                <b className="text-[15px] font-semibold">{NUMEROS[id].nome}</b>
-                <p className="mt-0.5 max-w-[72ch] text-[14px] leading-normal text-foreground/80">{NUMERO_UI[id].regra}</p>
-                <Ajuste id={id} trilha={trilha} onMudar={onMudar} />
-              </div>
-            </div>
-          );
-        })}
+        {ligados.map((id) => (
+          <div key={id} className="border-b border-border py-4 last:border-b-0">
+            <h3 className="text-[16px] font-medium">{NUMEROS[id].nome}</h3>
+            <p className="mt-0.5 max-w-[62ch] text-[14px] leading-snug text-muted-foreground">{NUMERO_UI[id].regra}</p>
+            <Ajuste id={id} trilha={trilha} onMudar={onMudar} />
+          </div>
+        ))}
       </Bloco>
     </div>
   );
