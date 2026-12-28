@@ -50,8 +50,10 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
         {erro && <p role="alert" data-assunto="grave" className="border-t bg-tinta px-5 py-3 text-[14px] leading-5 font-medium text-assunto-texto sm:px-6">{erro}</p>}
         <footer className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-6">
           <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? salvandoTexto : falta || nota}</p>
-          <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>
-          <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={confirmar}>{botao}</Button>
+          <div className="flex gap-2 max-sm:w-full sm:ml-auto">
+            <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>
+            <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={confirmar}>{botao}</Button>
+          </div>
         </footer>
       </DialogContent>
     </Dialog>

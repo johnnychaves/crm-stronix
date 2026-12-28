@@ -435,7 +435,7 @@ function Atalhos({ hoje, valor, onEscolher }) {
 }
 
 // Um ou mais professores; "Treina sozinho" não junta com professor.
-function Professores({ titulo = null, lista, valor, nome, onMudar }) {
+export function Professores({ titulo = null, lista, valor, nome, onMudar }) {
   const alternar = (id) => {
     if (valor.includes(id)) onMudar(valor.filter((x) => x !== id));
     else onMudar(id === SOLO_TRAINING ? [id] : [...valor.filter((x) => x !== SOLO_TRAINING), id]);
