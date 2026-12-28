@@ -183,7 +183,8 @@ export function GavetaDoHorario({ aberto, appUser, db, agora, listenersActive = 
       </div>
       {escolhido && (
         <AgendarNesteHorario
-          key={escolhido.id} assunto={assunto} db={db} appUser={appUser} pessoa={escolhido} aberto={aberto} pedido={escolha.pedido} fechado={fechado} ativo={listenersActive} agora={agora}
+          key={escolhido.id}
+          assunto={assunto} db={db} appUser={appUser} pessoa={escolhido} aberto={aberto} pedido={escolha.pedido} fechado={fechado} ativo={listenersActive} agora={agora}
           onFeito={agendou} onCancelar={desistir} onIrParaFicha={levarParaAgendar}
         />
       )}
