@@ -14,7 +14,7 @@ import { GUARDIAN_RELATIONSHIPS, guardianIssue, turnedAdult } from '../lib/guard
 import { phoneNoticeLines } from '../lib/phoneNotice.js';
 import { useGuardianMatches } from '../hooks/useGuardianMatches.js';
 import { GuardianLinkCard, GuardianNameField } from '../components/profile/GuardianLink.jsx';
-import { fromDateInputValue } from '../lib/dates.js';
+import { fromDateInputValue, toDateInputValue } from '../lib/dates.js';
 import { getDefaultFunnel } from '../lib/funnels.js';
 import { getReferralFunnel, getReferralEntryStage, referralSourceOf, REFERRAL_FUNNEL_NAME } from '../lib/referrals.js';
 import { isRenewalFunnel } from '../lib/renewalFunnel.js';
@@ -22,6 +22,10 @@ import { isExpiredFunnel } from '../lib/expiredFunnel.js';
 import { isUpgradeFunnel } from '../lib/upgradeFunnel.js';
 import { commitReferralLink } from '../lib/referralsWrites.js';
 import { signupFlow, firstOpenStep, missingText } from '../lib/leadSignupSteps.js';
+import {
+  campoDoCadastro, HORARIOS, horarioTexto, listaDeCampos, pede, perguntasDoNovoLead, problemaDasPerguntas,
+} from '../lib/cadastroObrigatorio.js';
+import { CamposObrigatorios } from '../components/cadastro/CamposObrigatorios.jsx';
 import { ReferrerPicker } from '../components/profile/ReferrerPicker.jsx';
 import { LeadLink } from '../components/nav/AppLink.jsx';
 import { Switch } from '../components/ui/switch.jsx';
@@ -83,6 +87,8 @@ const STEP_TITLE = {
   origem: () => 'Como chegou',
   dor: () => 'Dor',
   modalidade: () => 'Modalidade de interesse',
+  horario: () => 'Melhor horário',
+  dados: (minor) => (minor ? 'Dados do aluno' : 'Dados da pessoa'),
   funil: () => 'Onde entra',
 };
 const STEP_HINT = {
@@ -91,7 +97,9 @@ const STEP_HINT = {
   responsavel: 'Quem responde pelo aluno. É com essa pessoa que o time vai falar.',
   origem: 'De onde veio esse contato?',
   dor: 'O que a pessoa quer resolver?',
-  modalidade: 'Qual treino a pessoa quer fazer? Dá para pular.',
+  modalidade: 'Qual treino a pessoa quer fazer?',
+  horario: 'Quando ela consegue treinar?',
+  dados: 'O que a academia pede para cadastrar.',
   funil: 'Em qual funil e etapa o lead aparece no Pipeline.',
 };
 
@@ -252,7 +260,7 @@ const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
 // ==========================================================================
 function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, selectedFunnelId, onCreated, dores = [] }) {
   const toast = useToast();
-  const { modalities = [] } = useGeneralConfig();
+  const { modalities = [], cadastro = null } = useGeneralConfig();
   const [loading, setLoading] = useState(false);
   const [saved, setSaved] = useState(false);
   const [createdId, setCreatedId] = useState(null);
@@ -312,6 +320,9 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     sexo: '',
     email: '',
     observation: '',
+    melhorHorario: '',
+    guardianCpf: '',
+    cep: '', street: '', number: '', complement: '', neighborhood: '', city: '', state: '',
   });
   const [form, setForm] = useState(blankForm);
   const [isReferral, setIsReferral] = useState(initialIsReferral);
@@ -429,17 +440,29 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
   const dorOk = form.dor.trim().length > 0;
   const sourceOk = !!form.source && (!isReferral || !!referrer);
 
-  const flow = signupFlow({ isMinor: form.isMinor, withModality: modalities.length > 0 });
+  // O Cadastro obrigatório da Gestão (src/lib/cadastroObrigatorio.js). A
+  // marca diz também o que dá para pular: origem, dor e modalidade.
+  const pedeNoLead = (id) => pede(cadastro, 'lead', id);
+  const podePular = (id) => !!cadastro && !pedeNoLead(id);
+  const hoje = toDateInputValue(new Date());
+  const pedidos = perguntasDoNovoLead(cadastro);
+  const faltaNosDados = problemaDasPerguntas(cadastro, 'lead', pedidos, form, hoje);
+  const flow = signupFlow({
+    isMinor: form.isMinor, withModality: modalities.length > 0, withHorario: pedeNoLead('horario'), withDados: pedidos.length > 0,
+  });
   const stepDone = {
     contato: Boolean(confirmed.contato) && contactValid,
     nome: Boolean(confirmed.nome) && nameOk,
     responsavel: Boolean(confirmed.responsavel) && guardianNameOk,
     // Academia sem origem no catálogo cadastra sem origem, depois do "Continuar
     // sem origem": quem cadastra pode não ter acesso a Configurações para criá-la.
-    origem: (sources || []).length === 0 ? Boolean(confirmed.origem) : sourceOk,
-    dor: dorOk,
+    // O mesmo vale para quem pulou a origem ou a dor que não é obrigatória.
+    origem: (sources || []).length === 0 || (podePular('origem') && !form.source) ? Boolean(confirmed.origem) : sourceOk,
+    dor: dorOk || (podePular('objetivo') && Boolean(confirmed.dor)),
     // Escolher a modalidade ou pular conta como feito: o valor pode ficar vazio.
-    modalidade: Boolean(confirmed.modalidade),
+    modalidade: Boolean(confirmed.modalidade) && (!pedeNoLead('modalidade') || Boolean(form.modalidade)),
+    horario: Boolean(form.melhorHorario),
+    dados: Boolean(confirmed.dados) && !faltaNosDados,
     // Na indicação o destino é fixo e já está feito. Nos outros casos a pessoa
     // confirma a etapa, mesmo com o funil padrão já marcado.
     funil: isReferral || (Boolean(confirmed.funil) && !!form.funnelId && !!form.status),
@@ -490,6 +513,10 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     return { tone: 'ok', text: 'Tudo certo para cadastrar.' };
   })();
 
+  // O campo obrigatório tem passo próprio e sai daqui.
+  const maisDetalhes = `${['etiquetas', !pedeNoLead('nascimento') && 'nascimento', !pedeNoLead('cpf') && 'CPF', !pedeNoLead('email') && 'e-mail']
+    .filter(Boolean).join(', ')} e observação`;
+
   // Problema que mora em "Mais detalhes" abre a seção sozinho.
   const moreOpen = more || (form.isMinor && (adultByDate || sameAsGuardian || Boolean(duplicate) || (phoneTooShort && !pending)));
 
@@ -497,6 +524,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
   const dirty = !saved && Boolean(
     phoneDigits || guardianDigits || form.name.trim() || form.guardianName.trim() || form.source || form.dor
     || form.modalidade || form.tags.length || form.cpf || form.email || form.birthDate || form.observation.trim()
+    || form.melhorHorario || form.cep || form.street || form.number || form.neighborhood || form.guardianCpf
   );
   const dismissDiscard = () => {
     setAskDiscard(false);
@@ -608,6 +636,12 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     </div>
   );
 
+  const pularBtn = (onClick) => (
+    <button
+      type="button" onClick={onClick}
+      className="mt-3 block rounded text-[13px] font-semibold text-slate-500 hover:text-slate-800 hover:underline dark:text-slate-400 dark:hover:text-slate-200 focus-visible:anel-foco"
+    >Pular, ainda não sabe</button>
+  );
   const numberResult = () => {
     if (contactDigits.length === 0) {
       return <p className="text-[13px] text-slate-500 dark:text-slate-400">Digite com o DDD. Eu confiro se a pessoa já está no sistema.</p>;
@@ -743,6 +777,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
             value={form.source} onPick={pickSource}
           />
         )}
+        {(sources || []).length > 0 && podePular('origem') && !isReferral && pularBtn(() => { set({ source: '' }); confirmStep('origem', true); })}
         {isReferral && (
           <div className="mt-4">
             <Label>Quem indicou?</Label>
@@ -753,13 +788,19 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     ),
     dor: () => (
       dores.length > 0 ? (
+        <>
         <Chips
           label="Dor" autoFocusFirst
           options={dores.map((d) => ({ value: d.name }))}
           value={form.dor} onPick={(v) => { set({ dor: v }); setEditing(null); }}
         />
+        {podePular('objetivo') && pularBtn(() => { set({ dor: '' }); confirmStep('dor', true); })}
+        </>
       ) : (
-        <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhuma dor cadastrada. Adicione em Configurações, nas dores.</p>
+        <>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhuma dor cadastrada. Adicione em Configurações, nas dores.</p>
+          {podePular('objetivo') && continueBtn('dor', true, 'Continuar sem dor')}
+        </>
       )
     ),
     modalidade: () => (
@@ -769,10 +810,21 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
           options={modalities.map((m) => ({ value: m.name }))}
           value={form.modalidade} onPick={pickModalidade}
         />
-        <button
-          type="button" onClick={() => pickModalidade('')}
-          className="mt-3 rounded text-[13px] font-semibold text-slate-500 hover:text-slate-800 hover:underline dark:text-slate-400 dark:hover:text-slate-200 focus-visible:anel-foco"
-        >Pular, ainda não sabe</button>
+        {!pedeNoLead('modalidade') && pularBtn(() => pickModalidade(''))}
+      </>
+    ),
+    horario: () => (
+      <Chips
+        label="Melhor horário" autoFocusFirst
+        options={HORARIOS.map((h) => ({ value: h.id, label: h.nome }))}
+        value={form.melhorHorario} onPick={(v) => { set({ melhorHorario: v }); setEditing(null); }}
+      />
+    ),
+    dados: () => (
+      <>
+        <CamposObrigatorios ids={pedidos} opcionais={pedidos.filter((id) => !pedeNoLead(id))} form={form} onChange={set} hoje={hoje} autoFocus ondeLigarMenor="no primeiro passo" />
+        {faltaNosDados && <p className="mt-4 text-right text-[12.5px] text-slate-500 dark:text-slate-400">{faltaNosDados.problema}</p>}
+        {continueBtn('dados', !faltaNosDados)}
       </>
     ),
     // Funil e etapa à vista. Trocar de funil leva a etapa para a primeira dele, e
@@ -811,8 +863,10 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     nome: () => form.name.trim(),
     responsavel: () => `${form.guardianName.trim()}${form.guardianRelation ? ` (${form.guardianRelation})` : ''}`,
     origem: () => (!form.source ? 'Sem origem' : referrer ? `${form.source} · ${referrer.name}` : form.source),
-    dor: () => form.dor,
+    dor: () => form.dor || 'Ainda não sabe',
     modalidade: () => form.modalidade || 'Sem preferência',
+    horario: () => horarioTexto(form.melhorHorario),
+    dados: () => listaDeCampos(pedidos.filter(pedeNoLead).map(campoDoCadastro)),
     funil: () => (isReferral
       ? `${referralFunnel?.name || REFERRAL_FUNNEL_NAME} › ${referralEntry?.name}`
       : `${funnel?.name || ''} › ${form.status}`),
@@ -885,7 +939,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
                 >
                   <ChevronRight size={15} className={cn('text-brand-600 dark:text-brand-300 transition shrink-0', moreOpen && 'rotate-90')} />
                   <span className="text-[13.5px] font-semibold text-brand-700 dark:text-brand-300">Mais detalhes</span>
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-slate-500 dark:text-slate-400">etiquetas, nascimento, CPF, e-mail e observação</span>
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] text-slate-500 dark:text-slate-400">{maisDetalhes}</span>
                 </button>
                 {moreOpen && (
                   <div className="mt-4 flex flex-col gap-4 fade-in">
@@ -920,14 +974,19 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
                     </div>
 
                     <div className="grid grid-cols-2 gap-3.5">
+                      {!pedeNoLead('nascimento') && (
                       <div>
                         <Label hint="opcional">Nascimento</Label>
                         <IconInput type="date" icon={<Calendar size={15} />} value={form.birthDate} onChange={(e) => set({ birthDate: e.target.value })} />
                       </div>
+                      )}
+                      {!pedeNoLead('cpf') && (
                       <div>
                         <Label hint="opcional">CPF</Label>
                         <IconInput icon={<IdCard size={15} />} value={form.cpf} onChange={(e) => set({ cpf: fmtCPF(e.target.value) })} inputMode="numeric" placeholder="000.000.000-00" />
                       </div>
+                      )}
+                      {!pedeNoLead('sexo') && (
                       <div>
                         <Label hint="opcional">Sexo</Label>
                         <Select value={form.sexo} onChange={(e) => set({ sexo: e.target.value })} aria-label="Sexo">
@@ -937,10 +996,13 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
                           <option value="Outro">Outro</option>
                         </Select>
                       </div>
+                      )}
+                      {!pedeNoLead('email') && (
                       <div>
                         <Label hint="opcional">E-mail</Label>
                         <IconInput type="email" icon={<Mail size={15} />} value={form.email} onChange={(e) => set({ email: e.target.value })} placeholder="email@exemplo.com" />
                       </div>
+                      )}
                     </div>
                     {adultByDate && (
                       <div className="flex items-start gap-1.5 text-[11.5px] text-amber-600 dark:text-amber-400">

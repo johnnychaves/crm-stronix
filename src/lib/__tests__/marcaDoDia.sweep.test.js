@@ -13,8 +13,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ler = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
-const META = ler('../../views/DailyGoalView.jsx');
-const MODAL_DO_CONTATO = ler('../../modals/ContactOutcomeModal.jsx');
+const META = ler('../../hooks/useMetaDiaria.js');
+const MODAL_DO_CONTATO = ler('../desfechoDaMeta.js').split('export const VARIANTES_DA_RENOVACAO')[0];
 const REGRA_DO_DESFECHO = ler('../fichaOutcome.js');
 
 // Os handlers `const nome = async (...) => { ... };` da view, cada um até a
@@ -117,7 +117,8 @@ describe('o Reagendar do card só abre o pop-up', () => {
 
   it('o bloco Agora passa a categoria e a tela liga o botão a ele', () => {
     expect(ler('../../components/dailygoal/foco/AgoraCard.jsx')).toContain('onPostpone(lead, slug)');
-    expect(META).toContain('onPostpone={handleRescheduleTask}');
+    expect(ler('../../views/DailyGoalView.jsx')).toContain('onPostpone={handleRescheduleTask}');
+    expect(ler('../../views/meta/MetaGestao.jsx')).toContain('onPostpone: handleRescheduleTask');
     expect(META).not.toContain('handleSnooze');
   });
 });

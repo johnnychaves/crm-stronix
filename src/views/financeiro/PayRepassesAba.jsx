@@ -10,7 +10,7 @@ import { nomeDoMes } from '../../lib/pay/recorrentesTela.js';
 import { Button } from '../../components/gestao/button.jsx';
 import { LinhasDoRepasse } from './LinhaDoRepasse.jsx';
 import { CAIXA, FOCO, NOTA } from './aparencia.js';
-import { Aviso, Bloco, Selo } from './pecas.jsx';
+import { Aviso, Bloco, Icone, Selo } from './pecas.jsx';
 
 const soma = (l, campo) => l.reduce((s, x) => s + x[campo], 0);
 
@@ -69,8 +69,8 @@ export function PayRepassesAba({ conta, hoje, mapas, repasses, onAbrirRepasse })
   const dentroDe = (id) => <DentroDoRepasse dentro={repasses[id]} mapas={mapas} onTentar={() => onAbrirRepasse(id)} />;
   return (
     <div className="flex flex-col gap-8">
-      <p className={cn(CAIXA, 'flex items-start gap-3 px-5 py-4 text-[15px] leading-6')}>
-        <Landmark aria-hidden="true" className="mt-0.5 size-5 flex-none text-assunto-texto" />
+      <p data-assunto="neutro" className={cn(CAIXA, 'flex items-center gap-3 px-5 py-4 text-[15px] leading-6')}>
+        <Icone de={Landmark} assunto="ciano" />
         <span>
           O dinheiro cai sozinho {banco ? `na conta final ${banco.final}${banco.banco ? `, do ${banco.banco}` : ''}` : 'na conta do banco cadastrada na Stripe'}, nos dias úteis. O Pix leva até 2 dias úteis, e o cartão, cerca de 30 dias.
         </span>

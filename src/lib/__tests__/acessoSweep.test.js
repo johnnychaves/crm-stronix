@@ -57,8 +57,8 @@ const codigo = (file) => stripComments(readFileSync(file, 'utf8'));
 // isSeller. Tela nova com lista de pessoas entra aqui.
 const LISTAS_DE_QUEM_VENDE = [
   'hooks/useKanbanBoard.js',
-  'views/LeadsView.jsx',
-  'views/AppointmentTrackingView.jsx',
+  'hooks/useLeads.js',
+  'hooks/useCompromissos.js',
   'views/dashboard/DashboardOperacionalView.jsx',
   'views/dashboard/DashboardCrmView.jsx',
   'hooks/useTransferencia.js',

@@ -15,23 +15,29 @@ export function Selo({ tom, className, children }) {
 // ── Os números do alto ─────────────────────────────────────────────────────
 const ICONES = { bom: Check, aberto: Clock, ruim: TriangleAlert, banco: Landmark, depois: CalendarClock, contrato: FileText, avulsa: Tag, alunos: UsersRound, saiu: UserRoundX, repete: Repeat };
 
-// Cada número é { key, label, valor, sub, tom, icone, marca }. A cor é a da situação, sempre
-// com o ícone e o nome; sem tom, a do assunto da tela.
+// O ícone num círculo na cor do assunto: a única cor do quadro cinza.
+export const Icone = ({ de: Desenho, assunto, className }) => (
+  <span aria-hidden="true" data-assunto={assunto} className={cn('grid size-9 shrink-0 place-items-center rounded-full bg-tinta-forte text-assunto-texto', className)}><Desenho className="size-[18px]" strokeWidth={2.2} /></span>
+);
+
+// Cada número é { key, label, valor, sub, tom, icone, marca }. O quadro é cinza, como os da
+// Meta diária, e só o ícone leva a cor: a da situação ou, sem tom, a do assunto da tela.
+// Na tela estreita cada um é uma linha, com o valor à direita.
 export function Numeros({ numeros, className }) {
   return (
-    <dl className={cn('grid gap-2.5', numeros.length === 4 ? 'grid-cols-2 @3xl:grid-cols-4' : 'grid-cols-1 @lg:grid-cols-3', className)}>
-      {numeros.map((n) => {
-        const Icone = ICONES[n.icone || n.tom] || Wallet;
-        return (
-          <div key={n.key} data-numero={n.key} data-assunto={n.tom ? corDoTom(n.tom) : undefined} className={cn(CAIXA, 'min-w-0 px-4 py-3.5', numeros.length < 4 && '@max-lg:flex @max-lg:items-center @max-lg:justify-between @max-lg:gap-4 @max-lg:py-3')}>
-            <dt className="flex items-center gap-2 text-[14px] leading-5 font-semibold text-assunto-texto">{n.marca || <Icone className="size-4 shrink-0" strokeWidth={2.4} aria-hidden="true" />}<span className="min-w-0">{n.label}</span></dt>
-            <dd className={cn('mt-1.5', numeros.length < 4 && '@max-lg:mt-0 @max-lg:text-right')}>
-              <span className={cn('block text-[21px] leading-7 font-semibold tracking-tight whitespace-nowrap tabular-nums @lg:text-[24px] @lg:leading-8 @3xl:text-[28px]', n.valor === '—' && 'text-muted-foreground')}>{n.valor}</span>
-              <span className={cn(NOTA, 'block @lg:min-h-5')}>{n.sub}</span>
-            </dd>
-          </div>
-        );
-      })}
+    <dl data-assunto="neutro" className={cn('grid grid-cols-1 gap-2.5', numeros.length === 4 ? '@lg:grid-cols-2 @4xl:grid-cols-4' : '@2xl:grid-cols-3', className)}>
+      {numeros.map((n) => (
+        <div key={n.key} data-numero={n.key} className={cn(CAIXA, 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-2.5 @lg:py-3', numeros.length === 4 ? '@lg:grid-cols-[auto_minmax(0,1fr)]' : '@2xl:grid-cols-[auto_minmax(0,1fr)]')}>
+          <dt className="contents">
+            <span className={cn(numeros.length === 4 ? '@lg:row-span-2' : '@2xl:row-span-2')}>{n.marca ? <span className="grid size-9 place-items-center">{n.marca}</span> : <Icone de={ICONES[n.icone || n.tom] || Wallet} assunto={corDoTom(n.tom)} />}</span>
+            <span className="min-w-0 text-[14px] leading-5 font-medium text-muted-foreground">{n.label}</span>
+          </dt>
+          <dd className={cn('min-w-0 text-right', numeros.length === 4 ? '@lg:col-start-2 @lg:text-left' : '@2xl:col-start-2 @2xl:text-left')}>
+            <span className={cn('block text-[20px] leading-7 font-semibold tracking-tight whitespace-nowrap tabular-nums @4xl:text-[24px] @4xl:leading-8', n.valor === '—' && 'text-muted-foreground')}>{n.valor}</span>
+            <span className="block text-[13px] leading-[18px] text-muted-foreground">{n.sub}</span>
+          </dd>
+        </div>
+      ))}
     </dl>
   );
 }

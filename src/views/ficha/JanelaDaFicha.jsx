@@ -1,7 +1,7 @@
 // A casca das janelas da ficha na STRONIX Gestão e as peças que elas dividem: o
 // assunto no alto, o que escolher no meio e um botão principal no pé, com o que
 // falta escrito ao lado. No celular ela sobe do pé da tela.
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 import { Button } from '../../components/gestao/button.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/gestao/dialog.jsx';
@@ -18,6 +18,8 @@ const CAIXA = 'rounded-[20px] bg-muted';
 // exigência. Durante a gravação só o X fecha: Esc e o clique fora ficam parados.
 export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho = 'normal', botao, onConfirmar, falta = '', nota = null, voltar = 'Voltar', onVoltar, segundo = null, acoes = null, salvando = false, salvandoTexto = 'Salvando…', erro = '', acima = false, slot, onFechar, children }) {
   const corpoRef = useRef(null);
+  // Sem gatilho próprio, o Radix deixaria o foco no body ao fechar: ele volta a quem abriu.
+  const [abriu] = useState(() => document.activeElement);
   const tentar = (agir) => {
     if (salvando) return;
     if (falta) { corpoRef.current?.querySelector('[data-falta] :is(button, input, textarea):not(:disabled)')?.focus(); return; }
@@ -30,6 +32,7 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
         overlayClassName={acima ? 'z-[200]' : undefined}
         onEscapeKeyDown={(e) => { if (salvando) e.preventDefault(); }}
         onInteractOutside={(e) => { if (salvando) e.preventDefault(); }}
+        onCloseAutoFocus={(e) => { e.preventDefault(); if (document.activeElement === document.body && abriu?.isConnected) abriu.focus(); }}
         onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
         className={cn(
           'flex max-h-[calc(100dvh-32px)] flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:z-10',
@@ -55,9 +58,11 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
         <footer className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-6">
           <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? salvandoTexto : falta || nota}</p>
           {acoes}
-          {voltar && <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>}
-          {segundo && <Button type="button" size="lg" variant="outline" className="px-5 max-sm:h-11 max-sm:flex-1" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(segundo.onClick)}>{segundo.texto}</Button>}
-          {botao && <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(onConfirmar)}>{botao}</Button>}
+          <div className="flex flex-wrap gap-2 max-sm:w-full sm:ml-auto sm:justify-end">
+            {voltar && <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>}
+            {segundo && <Button type="button" size="lg" variant="outline" className="px-5 max-sm:h-11 max-sm:flex-1" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(segundo.onClick)}>{segundo.texto}</Button>}
+            {botao && <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(onConfirmar)}>{botao}</Button>}
+          </div>
         </footer>
       </DialogContent>
     </Dialog>
@@ -135,8 +140,9 @@ export const Redondo = ({ ligado }) => (
   </span>
 );
 
-// Uma linha grande que escolhe e já leva ao próximo passo.
-export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = false, onClick }) => (
+// Uma linha grande que escolhe e já leva ao próximo passo. Com `fica`, é uma
+// escolha na mesma tela: a apagada mostra o círculo vazio, e não a seta.
+export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = false, fica = false, onClick }) => (
   <button
     type="button"
     aria-pressed={ligada}
@@ -157,7 +163,7 @@ export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = fa
       </span>
       {nota && <span className="block text-[14px] leading-5 text-muted-foreground">{nota}</span>}
     </span>
-    {ligada ? <Redondo ligado /> : !desligada && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+    {ligada || (fica && !desligada) ? <Redondo ligado={ligada} /> : !desligada && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
   </button>
 );
 

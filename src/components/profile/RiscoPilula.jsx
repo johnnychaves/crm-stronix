@@ -6,17 +6,12 @@
 // quando o risco foi medido. `lerMotivo` falso deixa o motivo só no title, para
 // quem já escreve o motivo ao lado (a fila do professor) não ser lido duas vezes.
 import { cn } from '@/lib/utils';
-import { medidoTexto, motivoNaTela } from '../../lib/faltosos/risco.js';
+import { medidoTexto, motivoNaTela, riscoTexto } from '../../lib/faltosos/risco.js';
 import { hojeEmBrasilia } from '../../lib/faltosos/dias.js';
 
 const TOM = {
   alto: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
   medio: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-};
-
-const riscoTexto = (risco) => {
-  const nivel = risco.nivel === 'alto' ? 'Risco alto' : 'Risco médio';
-  return risco.tipo === 'novo' ? `${nivel} · aluno novo` : `${nivel} · −${risco.queda}%`;
 };
 
 export function RiscoPilula({ risco, onClick, className, clienteSince = null, hojeDia = null, lerMotivo = true }) {

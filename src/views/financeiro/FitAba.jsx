@@ -106,7 +106,7 @@ export function FitAba({ db, appUser, active, hoje, mes, filtro, onFiltro, contr
     <div className="flex flex-col gap-7">
       <Numeros numeros={numeros} />
       {!casa && (
-        <p className={cn(CAIXA, 'px-5 py-4 text-[15px] leading-6')}>
+        <p data-assunto="neutro" className={cn(CAIXA, 'px-5 py-4 text-[15px] leading-6')}>
           <b className="font-semibold">O aluno paga direto ao STRONIX Fit, R$ 39,90 por mês.</b> Esse valor não entra no faturamento, na meta nem no caixa da academia.
         </p>
       )}

@@ -45,7 +45,7 @@ const REVISADOS = {
   'src/hooks/useFicha.js': 'registro da aula do assistente',
   'src/lib/agendamentoWrites.js': 'registro da aula do Agendar (ficha e gaveta do horário da Agenda)',
   'src/lib/agendarGestao.js': 'pedido do Agendar da Gestão (professor da aula); quem grava é o agendamentoWrites',
-  'src/views/agenda/AgendarNoHorario.jsx': 'pedido do Agendar da gaveta do horário, grava pelo gravarAgendamento',
+  'src/hooks/useAgendarNoHorario.js': 'pedido do Agendar da gaveta do horário, grava pelo gravarAgendamento',
   'api/_coachEquipe.js': 'a pessoa da equipe que entra no STRONIX Coach, não grava o lead',
   'api/_coachMeta.js': 'lê o professor pedido pela Meta do STRONIX Coach, não grava o lead',
   'api/_coachMetaDados.js': 'lê os faltosos do professor e grava só a tarefa e a interação, não o professor do lead',
@@ -55,7 +55,8 @@ const REVISADOS = {
   'api/_coachProfessor.js': 'pedido de troca de professor do STRONIX Coach, não grava o lead',
   'api/_coachDados.js': 'troca de professor pedida pelo STRONIX Coach (pelo professorChangePatch)',
   'src/views/MetaDiariaRoute.jsx': 'Meta do professor, só lê os faltosos dele (professorId na consulta, nunca grava no lead)',
-  'src/views/DailyGoalView.jsx': 'registro da aula do Remarcar',
+  'src/hooks/useMetaDiaria.js': 'registro da aula do Remarcar',
+  'src/views/meta/RemarcarDaMeta.jsx': 'escolha do professor, gravada pelo useMetaDiaria',
   'api/_zapSchedule.js': 'registro da aula do agendamento pelo Stronizap',
   // Só mostram ou contam.
   'src/hooks/useContexto.js': 'opções e valores da tela',
@@ -70,7 +71,7 @@ const REVISADOS = {
   'src/lib/agenda/gradesWrites.js': 'professor da grade de horários, não o professor do lead',
   'src/lib/agenda/reservas.js': 'professor da aula gravada da Agenda (montarLido), não o professor do lead',
   'src/lib/agenda/semana.js':'professor da aula da Agenda (grade ou aula gravada), não o professor do lead',
-  'src/views/agenda/GradeGaveta.jsx': 'rascunho da grade de horários, não o professor do lead',
+  'src/hooks/useGradeAberta.js': 'rascunho da grade de horários, não o professor do lead',
   // Cadastro da equipe (stronix_users), não o lead.
   'src/lib/teamRoles.js': 'papel da equipe',
   'src/views/settings/equipe/EditarAcessoDialog.jsx': 'papel da equipe',

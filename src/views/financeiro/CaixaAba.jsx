@@ -5,6 +5,7 @@
 // fechamento nem trava do dia.
 // Quem vê o Contas a pagar vê também o que saiu, o saldo e as duas pontas na
 // mesma lista (`saidas`); para os outros a aba é só dos recebimentos.
+import { ArrowDownLeft, ArrowUpRight, Scale } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { getSafeDateOrNull } from '../../lib/dates.js';
 import { brl, ddmmaaaa, descricaoDoTitulo, plural, reaisComSinal, somarDias } from '../../lib/financeiro/telaFinanceiro.js';
@@ -16,18 +17,18 @@ import { rotuloDaParcela, saiuDaConta } from '../../lib/contasPagar/contas.js';
 import { movimentosDoDia, saldoDoDia } from '../../lib/contasPagar/caixa.js';
 import { Passador } from './filtros.jsx';
 import { CAIXA, DINHEIRO, LINHA_DA_TABELA, NOTA, NO_CELULAR, SO_LARGO, TD, TH, TITULO } from './aparencia.js';
-import { LinhaComBarra, Pessoa, Tabela } from './pecas.jsx';
+import { Icone, LinhaComBarra, Pessoa, Tabela } from './pecas.jsx';
 
 const hora = (quando) => getSafeDateOrNull(quando)?.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }) || '';
 
 const Recado = ({ ruim, children }) => <p className={cn('mt-2 text-[14px] leading-5', ruim ? 'text-grave-texto' : 'text-muted-foreground')}>{children}</p>;
 
-// Um quadro do caixa: o nome na cor do assunto, o número grande e as linhas.
-function Quadro({ titulo, assunto, valor, ruim = false, slot, children }) {
+// Um quadro do caixa: cinza, com a cor só no ícone, o número grande e as linhas.
+function Quadro({ titulo, icone, assunto, valor, ruim = false, slot, children }) {
   return (
-    <section aria-label={titulo} data-assunto={assunto} className={cn(CAIXA, 'px-5 py-4')}>
-      <h3 className="text-[14px] leading-5 font-semibold text-assunto-texto">{titulo}</h3>
-      {valor != null && <p data-slot={slot} className={cn('mt-1 text-[26px] leading-8 font-semibold tracking-tight tabular-nums', ruim && 'text-grave-texto')}>{valor}</p>}
+    <section aria-label={titulo} data-assunto="neutro" className={cn(CAIXA, 'px-5 py-4')}>
+      <h3 className="flex items-center gap-3 text-[14px] leading-5 font-medium text-muted-foreground"><Icone de={icone} assunto={assunto} />{titulo}</h3>
+      {valor != null && <p data-slot={slot} className={cn('mt-2 text-[26px] leading-8 font-semibold tracking-tight tabular-nums', ruim && 'text-grave-texto')}>{valor}</p>}
       {children}
     </section>
   );
@@ -40,7 +41,7 @@ const Par = ({ nome, children, slot, forte = false }) => (
 export function CaixaResumo({ caixa, erro = false, titulo = 'Caixa do dia', compacto = false }) {
   const total = caixa?.totalCentavos || 0;
   return (
-    <Quadro titulo={titulo} assunto="tranquilo" valor={total > 0 ? <><span className="sr-only">Total </span>{brl(total)}</> : null}>
+    <Quadro titulo={titulo} icone={ArrowDownLeft} assunto="tranquilo" valor={total > 0 ? <><span className="sr-only">Total </span>{brl(total)}</> : null}>
       {caixa == null && <Recado ruim={erro}>{erro ? 'Não deu para ler o caixa. Recarregue a página.' : 'Carregando o caixa…'}</Recado>}
       {caixa && total === 0 && <Recado>Nenhum recebimento neste dia.</Recado>}
       {total > 0 && (
@@ -92,7 +93,7 @@ function CodigosDoCartao({ r }) {
 function SaidasResumo({ saidas, erro }) {
   const total = saidas?.totalCentavos || 0;
   return (
-    <Quadro titulo="Saídas" assunto="neutro" valor={saidas?.contas.length ? <><span className="sr-only">Total </span>{brl(total)}</> : null}>
+    <Quadro titulo="Saídas" icone={ArrowUpRight} assunto="azul" valor={saidas?.contas.length ? <><span className="sr-only">Total </span>{brl(total)}</> : null}>
       {!saidas && <Recado ruim={erro}>{erro ? 'Não deu para ler as contas pagas. Recarregue a página.' : 'Carregando as saídas…'}</Recado>}
       {saidas && !saidas.contas.length && <Recado>Nenhuma conta paga neste dia.</Recado>}
       {saidas?.contas.length > 0 && <ul className="mt-2">{saidas.porForma.map((f) => <LinhaComBarra key={f.forma} nome={f.forma} valor={brl(f.totalCentavos)} parte={f.totalCentavos / total} />)}</ul>}
@@ -103,7 +104,7 @@ function SaidasResumo({ saidas, erro }) {
 function SaldoResumo({ caixa, saidas, porque, erro }) {
   const saldo = caixa && saidas && !porque ? saldoDoDia(caixa, saidas) : null;
   return (
-    <Quadro titulo="Saldo das contas lançadas" assunto="ciano" slot="saldo" valor={saldo ? reaisComSinal(saldo.totalCentavos) : null} ruim={saldo?.totalCentavos < 0}>
+    <Quadro titulo="Saldo das contas lançadas" icone={Scale} assunto="ciano" slot="saldo" valor={saldo ? reaisComSinal(saldo.totalCentavos) : null} ruim={saldo?.totalCentavos < 0}>
       {porque && <Recado>{porque}</Recado>}
       {!porque && !saldo && <Recado>{erro ? 'Sem as duas pontas, não dá para dizer o saldo.' : 'Carregando o saldo…'}</Recado>}
       {saldo && (

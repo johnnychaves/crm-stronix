@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Camera, ChevronLeft, Trash2, UserCheck, UserMinus } from 'lucide-react';
 import { Button } from '../../../components/gestao/button.jsx';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
-import { PhotoCaptureMenu } from '../../../components/profile/PhotoCaptureMenu.jsx';
+import { FotoDaFicha } from '../../ficha/FotoDaFicha.jsx';
 import { useFotoDaEquipe } from '../../../hooks/useFotoDaEquipe.js';
 import { cn } from '../../../lib/utils.js';
 import { roleLabel } from '../../../lib/acesso.js';
@@ -148,7 +148,7 @@ export function PessoaFicha({ db, appUser, eq, aba, leads, onLeadsChanged }) {
         : aba === 'movimentacoes' ? <Movimentacoes pessoa={pessoa} />
           : <DadosDaPessoa db={db} appUser={appUser} eq={eq} leads={leads} onLeadsChanged={onLeadsChanged} />}
 
-      {fotoAberta && <PhotoCaptureMenu open={fotoAberta} onClose={() => setFotoAberta(false)} onPicked={salvarFoto} onRemove={temFoto ? removerFoto : null} />}
+      {fotoAberta && <FotoDaFicha open={fotoAberta} sub="Aparece na equipe e, para quem dá aula, para os alunos." onClose={() => setFotoAberta(false)} onPicked={salvarFoto} onRemove={temFoto ? removerFoto : null} />}
     </div>
   );
 }

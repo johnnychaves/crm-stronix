@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import { Calendar, Check } from 'lucide-react';
-import { getSafeDateOrNull } from '../lib/dates.js';
-import { logInteraction, logInteractions } from '../lib/interactions.js';
-import { formatHourLabel } from '../lib/format.js';
-import { contactDone, contactReschedule, followUpChannelOf } from '../lib/contactGoal.js';
-import { DAILY_GOAL_CATEGORIES, DAILY_GOAL_CATEGORY_LABEL, goalOwnerFields } from '../lib/leads.js';
-import { overdueDaysOf } from '../lib/dailyGoal.js';
-import { dayRefText, whenFromPreset, whenInstant, whenProblem } from '../lib/whenPicker.js';
+import { DAILY_GOAL_CATEGORIES } from '../lib/leads.js';
+import { whenFromPreset, whenInstant, whenProblem } from '../lib/whenPicker.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { MotivoField, PopupButton, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { StronizapBadge } from '../components/brand/StronizapMark.jsx';
 import { zapProofText } from '../lib/metaFocoTexts.js';
 import { OutcomeCards } from '../components/dailygoal/popup/OutcomeCards.jsx';
 import { WhenPicker } from '../components/dailygoal/popup/WhenPicker.jsx';
+import { contextoDoContato, gravarDesfechoDoContato } from '../lib/desfechoDaMeta.js';
 
 // Pop-up de desfecho da tarefa de contato da Meta Diária (contato de hoje,
 // Atrasado e o Reagendar do Novo lead), na família de pop-ups da Meta
@@ -37,22 +33,6 @@ const FOOTER_LABEL = {
   [OUTCOMES.REAGENDAR]: 'Reagendar'
 };
 
-// A linha de contexto sob o nome: o atraso, a hora do contato de hoje ou o
-// cadastro do lead novo.
-function contextOf(lead, categorySlug, now) {
-  if (categorySlug === DAILY_GOAL_CATEGORIES.ATRASADO) {
-    if (!lead?.nextFollowUp) return 'Sem próximo passo desde o cadastro';
-    const days = overdueDaysOf(lead, now);
-    return `Atrasado, ${days} ${days === 1 ? 'dia' : 'dias'}`;
-  }
-  if (categorySlug === DAILY_GOAL_CATEGORIES.NOVO_24H) {
-    const created = getSafeDateOrNull(lead?.createdAt);
-    return created ? `Lead novo, cadastrado ${dayRefText(created, now)}` : 'Lead novo';
-  }
-  const next = getSafeDateOrNull(lead?.nextFollowUp);
-  return next ? `${followUpChannelOf(lead).type} marcada para ${dayRefText(next, now)}` : DAILY_GOAL_CATEGORY_LABEL[categorySlug] || 'Contato';
-}
-
 // initialOutcome: o desfecho que abre escolhido. O Reagendar do card abre com
 // 'reagendar'; sem ele, abre em "Contato feito".
 function ContactOutcomeModal({ onClose, lead, categorySlug = DAILY_GOAL_CATEGORIES.CONTATO_HOJE, initialOutcome = null, appUser, db, onDone }) {
@@ -69,7 +49,6 @@ function ContactOutcomeModal({ onClose, lead, categorySlug = DAILY_GOAL_CATEGORI
   const [submitting, setSubmitting] = useState(false);
 
   const motivoTrimmed = motivo.trim();
-  const categoryLabel = DAILY_GOAL_CATEGORY_LABEL[categorySlug] || 'Contato';
   const reagendar = outcome === OUTCOMES.REAGENDAR;
   // A prova do contato de hoje pelo Stronizap (zapProofToday, de
   // computeDailyGoalSlots), embaixo de quem é o lead. Só mostra: nada aqui
@@ -88,38 +67,7 @@ function ContactOutcomeModal({ onClose, lead, categorySlug = DAILY_GOAL_CATEGORI
     }
     setSubmitting(true);
     try {
-      if (!reagendar) {
-        // Conclui e limpa o próximo contato num único write (o patch junto da
-        // marca). A marca guarda quem tem o contato agora (goalOwnerFields),
-        // que pode ser o colega que o recebeu, e o crédito fica com essa pessoa
-        // mesmo depois que o próximo contato é limpo ou passa para outra.
-        await logInteraction(db, lead, appUser, {
-          text: `✅ ${categoryLabel} — Meta Diária concluída (contato feito).`,
-          type: 'daily_goal_done',
-          dailyGoalCategory: categorySlug,
-          ...goalOwnerFields(lead, categorySlug)
-        }, contactDone());
-        toast.success('Contato concluído.');
-      } else {
-        // Agenda o próximo toque preservando o canal, conta como reaquecimento
-        // (volumeKind) e registra o motivo.
-        const patch = contactReschedule(lead, at);
-        const { volumeKind } = followUpChannelOf(lead);
-        const dateFmt = `${at.toLocaleDateString('pt-BR')} às ${formatHourLabel(at)}`;
-        // A nota do motivo, a marca e o patch num batch só (logInteractions).
-        await logInteractions(db, lead, appUser, [{
-          text: `Motivo do reagendamento: ${motivoTrimmed} — próximo contato em ${dateFmt}.`,
-          type: 'note'
-        }, {
-          text: `✅ ${categoryLabel} — Meta Diária concluída (contato reagendado para ${dateFmt}).`,
-          type: 'daily_goal_done',
-          dailyGoalCategory: categorySlug,
-          ...goalOwnerFields(lead, categorySlug),
-          volumeKind,
-          rescheduledFor: at
-        }], patch);
-        toast.success(`Contato reagendado para ${dateFmt}.`);
-      }
+      toast.success(await gravarDesfechoDoContato({ db, lead, appUser, categorySlug, at, motivo }));
       onDone && onDone(outcome);
     } catch (err) {
       console.error('ContactOutcomeModal', err);
@@ -133,7 +81,7 @@ function ContactOutcomeModal({ onClose, lead, categorySlug = DAILY_GOAL_CATEGORI
     <PopupShell
       title="Concluir contato"
       lead={lead}
-      context={contextOf(lead, categorySlug, new Date(nowMs))}
+      context={contextoDoContato(lead, categorySlug, new Date(nowMs))}
       proof={prova ? (
         <PopupNote tone="ok" icon={Check}>
           {prova} <StronizapBadge className="ml-0.5 inline-grid align-[-4px]" />

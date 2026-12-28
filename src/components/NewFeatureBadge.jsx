@@ -48,7 +48,7 @@ const TONES = {
   },
 };
 
-function NewFeatureBadge({ until, now = new Date(), tone = 'soft', title, description, children, renderContent, contentClassName, className }) {
+function NewFeatureBadge({ until, now = new Date(), tone = 'soft', title, description, children, renderContent, contentClassName, className, soPonto = false }) {
   const [open, setOpen] = useState(false);
   const gestao = useContext(CascaDaGestao);
   if (!isNewFeatureOn(until, now)) return null;
@@ -70,11 +70,13 @@ function NewFeatureBadge({ until, now = new Date(), tone = 'soft', title, descri
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
             // Área de toque maior que o desenho, para o dedo no celular.
             'after:absolute after:-inset-2',
+            // No submenu a palavra cortaria o nome do item: fica só o ponto.
+            soPonto && 'size-5 justify-center border-0 bg-transparent p-0 hover:bg-transparent dark:bg-transparent',
             className,
           )}
         >
-          <span aria-hidden="true" className={cn('size-1.5 rounded-full', look.dot)} />
-          Novo
+          <span aria-hidden="true" className={cn('size-1.5 rounded-full', look.dot, soPonto && 'block size-2 bg-primary')} />
+          {!soPonto && 'Novo'}
         </button>
       </DialogTrigger>
       <DialogContent className={cn('max-h-[calc(100dvh-2rem)] overflow-y-auto border-border sm:max-w-[480px]', noMenuDaGestao && !renderContent && 'gestao rounded-3xl', contentClassName)}>

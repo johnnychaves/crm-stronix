@@ -11,20 +11,25 @@ export const SIGNUP_STEP_TEXT = {
   origem: 'origem',
   dor: 'dor',
   modalidade: 'modalidade',
+  horario: 'melhor horário',
+  dados: 'dados da pessoa',
   funil: 'funil',
 };
 
 // O funil e a etapa vêm por último: o destino do lead é a resposta final, e a
 // origem Indicação (que trava o funil) já foi escolhida antes. A modalidade de
-// interesse só entra quando a academia tem modalidade cadastrada; a pessoa pode
-// pular, então ela nunca trava o cadastro.
-export const signupFlow = ({ isMinor = false, withModality = false } = {}) => [
+// interesse só entra quando a academia tem modalidade cadastrada, e dá para
+// pular quando ela não é obrigatória. O melhor horário e os dados da pessoa só
+// existem quando o Cadastro obrigatório os pede (cadastroObrigatorio.js).
+export const signupFlow = ({ isMinor = false, withModality = false, withHorario = false, withDados = false } = {}) => [
   'contato',
   'nome',
   ...(isMinor ? ['responsavel'] : []),
   'origem',
   'dor',
   ...(withModality ? ['modalidade'] : []),
+  ...(withHorario ? ['horario'] : []),
+  ...(withDados ? ['dados'] : []),
   'funil',
 ];
 

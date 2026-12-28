@@ -22,11 +22,15 @@ import { ComunidadeNomeModal } from '../../modals/ComunidadeNomeModal.jsx';
 import { CartaoDoContratoModal } from '../../modals/CartaoDoContratoModal.jsx';
 import { podeMarcarPedido } from '../../lib/coordenacao.js';
 import { QuerCancelarModal } from '../../modals/QuerCancelarModal.jsx';
+import { ExcluirCadastro, NaoDaParaExcluir, QuemIndicou, ReativarLead } from '../../views/ficha/JanelasDaPessoa.jsx';
+import { IndicacaoDaFicha } from '../../views/ficha/IndicacaoDaFicha.jsx';
+import { FotoDaFicha } from '../../views/ficha/FotoDaFicha.jsx';
 import { Handshake } from 'lucide-react';
 
 // As janelas que a ficha abre (contrato, freepass, indicação, perda, cartão…).
 // `ficha` é o que o useFicha devolve; as duas telas da ficha montam esta peça.
-// Com `agendaPropria` (a da Gestão), o freepass e a aula dele abrem no AgendarDaFicha.
+// Com `agendaPropria` (a da Gestão), o freepass e a aula dele abrem no AgendarDaFicha, e
+// a foto, a indicação, o reativar e o excluir são as janelas de src/views/ficha/.
 function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, db, agendaPropria = false }) {
   const {
     freepassOn, freepassTypes, modalities, freepasses, pendingAula, financeiroOn, freepassOpen,
@@ -34,17 +38,20 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
     matriculaOpen, setMatriculaOpen, matriculaMode, contractAction, setContractAction, editingContractId,
     setEditingContractId, activatingId, setActivatingId, aulaMove, setAulaMove, plannerDe, closeComposerIn,
     maisAcoesRef, setCartaoId, photoMenuOpen, setPhotoMenuOpen, handlePhotoPicked, handlePhotoRemove,
-    referrerDialogOpen, setReferrerDialogOpen, exclusaoBarrada, setExclusaoBarrada, referrerPick,
+    referrerDialogOpen, setReferrerDialogOpen, exclusaoBarrada, setExclusaoBarrada, excluirOpen, setExcluirOpen, excluirDeVez, referrerPick,
     setReferrerPick, confirmFreepass, saveAulaMove, contractById, confirmLoss, handleReactivate,
     handleSaveReferral, handleRemoveReferral, firstName, isClient, reactivateFunnels, referralFunnel,
     titulos, titulosErro, hojeDia, referralEntry, quickReferralOpen, setQuickReferralOpen, querCancelarOpen,
     setQuerCancelarOpen, comunidadeOpen, setComunidadeOpen, contratoDoCartao, currentContract,
     reloadReferrals, querCancelarOn, faltoso, freepassAEncerrar, setFreepassAEncerrar, confirmEndFreepass, leadAulas,
   } = ficha;
+  const Foto = agendaPropria ? FotoDaFicha : PhotoCaptureMenu;
+  const Reativar = agendaPropria ? ReativarLead : ReactivateLeadModal;
+  const Indicacao = agendaPropria ? IndicacaoDaFicha : QuickReferralModal;
 
   return (
     <>
-      <PhotoCaptureMenu
+      <Foto
         open={photoMenuOpen}
         onClose={() => setPhotoMenuOpen(false)}
         onPicked={handlePhotoPicked}
@@ -61,7 +68,7 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
         />
       )}
       {reactivateOpen && (
-        <ReactivateLeadModal
+        <Reativar
           lead={lead}
           funnels={reactivateFunnels}
           statuses={statuses}
@@ -80,7 +87,7 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
       )}
       {lossModalOpen && !freepassOn && <LossReasonModal lossReasons={lossReasons} onClose={() => setLossModalOpen(false)} onConfirm={confirmLoss} />}
       {quickReferralOpen && (
-        <QuickReferralModal
+        <Indicacao
           db={db}
           appUser={appUser}
           referrer={lead}
@@ -98,7 +105,9 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
         />
       )}
       {querCancelarOpen && <QuerCancelarModal lead={lead} onClose={() => { setQuerCancelarOpen(false); maisAcoesRef.current?.focus(); }} />}
-      {exclusaoBarrada && (
+      {agendaPropria && exclusaoBarrada && <NaoDaParaExcluir nome={lead.name} pendencias={exclusaoBarrada} onFechar={() => { setExclusaoBarrada(null); maisAcoesRef.current?.focus(); }} />}
+      {excluirOpen && <ExcluirCadastro nome={lead.name} cliente={isClient} salvando={loading} onConfirmar={excluirDeVez} onFechar={() => { setExcluirOpen(false); maisAcoesRef.current?.focus(); }} />}
+      {!agendaPropria && exclusaoBarrada && (
         <Dialog open onOpenChange={(o) => { if (!o) setExclusaoBarrada(null); }}>
           <DialogContent className="max-w-[440px] rounded-2xl p-5 gap-0">
             <DialogTitle className="text-[16px] font-bold tracking-tight">
@@ -120,7 +129,13 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
           </DialogContent>
         </Dialog>
       )}
-      {referrerDialogOpen && (
+      {agendaPropria && referrerDialogOpen && (
+        <QuemIndicou
+          db={db} lead={lead} pessoa={referrerPick} onEscolher={setReferrerPick} salvando={loading}
+          onSalvar={handleSaveReferral} onTirar={handleRemoveReferral} onFechar={() => setReferrerDialogOpen(false)}
+        />
+      )}
+      {!agendaPropria && referrerDialogOpen && (
         <Dialog open onOpenChange={(o) => { if (!o) setReferrerDialogOpen(false); }}>
           <DialogContent className="max-w-[440px] rounded-2xl p-5 gap-0">
             <DialogTitle className="text-[16px] font-bold tracking-tight">

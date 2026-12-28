@@ -102,6 +102,7 @@ import { SurgeMark, StronileadWordmark } from './components/brand/SurgeMark.jsx'
 import { TrialBanner, PaymentDueBanner, ImpersonationBanner } from './components/layout/Banners.jsx';
 import { ViewSkeleton } from './components/ui/Skeleton.jsx';
 import { SidebarItem, SidebarGroup, SidebarSubItem, SIDEBAR_EXPANDED_ONLY } from './components/layout/Sidebar.jsx';
+import { GrupoCrm } from './components/layout/GrupoCrm.jsx';
 import { BOTAO_DO_TOPO, CADASTRAR_NO_TOPO, CascaDaGestao, colunaDoMenu, telaComVisualNovo } from './components/layout/cascaDaGestao.js';
 import { TenantBlockedScreen } from './views/auth/TenantBlockedScreen.jsx';
 import { TrialActivationScreen } from './views/auth/TrialActivationScreen.jsx';
@@ -128,8 +129,11 @@ import { KanbanView } from './views/KanbanView.jsx';
 import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
 import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
 import { ClientesGestao } from './views/clientes/ClientesGestao.jsx';
+import { LeadsGestao } from './views/leads/LeadsGestao.jsx';
+import { CompromissosGestao } from './views/leads/CompromissosGestao.jsx';
 import { ConfiguracoesGestao } from './views/configuracoes/ConfiguracoesGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
+import { TrocaDeLeads } from './views/leads/TrocaDeLeads.jsx';
 import { LeadsView } from './views/LeadsView.jsx';
 import { ClientsView } from './views/ClientsView.jsx';
 import { LeadProfileRoute } from './views/LeadProfileRoute.jsx';
@@ -140,7 +144,9 @@ import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
 import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
 import { AgendaView } from './views/agenda/AgendaView.jsx';
-import { OcupacaoView } from './views/agenda/OcupacaoView.jsx';
+import { AgendaGestao } from './views/agenda/gestao/AgendaGestao.jsx';
+import { GradeGestao } from './views/agenda/gestao/GradeGestao.jsx';
+import { OcupacaoGestao } from './views/agenda/gestao/OcupacaoGestao.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
@@ -151,14 +157,12 @@ import { LOJA_NOVO_ATE, novoDaLoja } from './lib/loja.js';
 import { NewFeatureBadge } from './components/NewFeatureBadge.jsx';
 import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';
 import { MensagensView } from './views/mensagens/MensagensView.jsx';
-import { MENSAGENS_NOVO_ATE } from './lib/mensagens/catalogo.js';
 import { FeedView } from './views/feed/FeedView.jsx';
 import { PesquisasView } from './views/pesquisas/PesquisasView.jsx';
-import { CONFIG_PESQUISAS_ID, PESQUISAS_NOVO_ATE, pesquisasLigadas } from './lib/pesquisasLoja.js';
+import { CONFIG_PESQUISAS_ID, pesquisasLigadas } from './lib/pesquisasLoja.js';
 import { ClubeView } from './views/clube/ClubeView.jsx';
-import { CLUBE_NOVO_ATE, CONFIG_CLUBE_ID, configDoClube } from './lib/clube/config.js';
+import { CONFIG_CLUBE_ID, configDoClube } from './lib/clube/config.js';
 import { CONFIG_CADASTRO_ID, configDoCadastro } from './lib/cadastroObrigatorio.js';
-import { FEED_NOVO_ATE } from './lib/feed/postagens.js';
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
@@ -514,8 +518,8 @@ function AppInner() {
   // Valor do GeneralConfigContext (declarado aqui, antes de qualquer early return,
   // para respeitar as regras dos hooks).
   const generalConfigValue = useMemo(
-    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube, cadastro }),
-    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, faltosos, financeiro, pesquisas, clube, cadastro]
+    () => ({ modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, sources, faltosos, financeiro, pesquisas, clube, cadastro }),
+    [modalities, trialClassOptions, freepassTypes, adicionais, units, horariosExperimental, horariosVisita, metaWeekdays, slaOverdueDays, dailyVolumeTarget, planos, contratos, contractThresholdDays, renewalCheckpoints, renewalGraceDays, professores, dores, sources, faltosos, financeiro, pesquisas, clube, cadastro]
   );
   // Seleção de funil persistida POR ACADEMIA (savedFunnelKey). Começa vazia: a
   // academia só é conhecida no login, e é lá que o funil salvo é lido
@@ -1638,10 +1642,6 @@ useEffect(() => {
   const nav = sidebarNav(appUser);
   // Os submenus do Financeiro, com o número do que pede alguém em cada um.
   const itensDoFinanceiro = useMenuFinanceiro({ db, appUser, abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub, contratos, parcelas: avisosNovos.parcelas, notaFiscal: financeiro.notaFiscal, hoje: avisosNovos.hoje, listenersActive });
-  // As Pesquisas só entram no menu depois de ligadas na Loja.
-  const pesquisasNoMenu = nav.pesquisas && pesquisas.ligada;
-  // O Clube também: desligado, só se chega nele pela Loja.
-  const clubeNoMenu = nav.clube && clube.ligada;
   // Funil em que o cadastro rápido nasce: o do endereço quando a tela de lista
   // traz um, e senão o último funil usado. O "Novo lead" do cabeçalho e o da
   // busca global aparecem em qualquer tela, e fora das telas de lista o
@@ -1967,7 +1967,11 @@ useEffect(() => {
                     <SidebarSubItem label="Gerencial" href={menuHref('dashGerencial')} onNavigate={closeDrawer} active={resolvedTab === 'dashGerencial'} />
                   </SidebarGroup>
                 )}
-                {nav.kanban && <SidebarItem icon={<Kanban className="w-[18px] h-[18px]" />} label="Pipeline" href={menuHref('kanban')} onNavigate={closeDrawer} active={activeTab === 'kanban'} />}
+                {/* Na Gestão, o Pipeline, os Leads, as Automações (as mensagens
+                    automáticas), o Clube, o Feed e as Pesquisas moram no
+                    grupo CRM (Johnny, 28/12/2026). */}
+                {gestao && <GrupoCrm nav={nav} ligados={{ clube: clube.ligada, pesquisas: pesquisas.ligada }} tela={activeTab} menuHref={menuHref} onNavigate={closeDrawer} />}
+                {!gestao && nav.kanban && <SidebarItem icon={<Kanban className="w-[18px] h-[18px]" />} label="Pipeline" href={menuHref('kanban')} onNavigate={closeDrawer} active={activeTab === 'kanban'} />}
                 {nav.clientes && <SidebarItem icon={<GraduationCap className="w-[18px] h-[18px]" />} label="Clientes" badge={clientsAVencer > 0 ? clientsAVencer : null} href={menuHref('clientes')} onNavigate={closeDrawer} active={activeTab === 'clientes'} />}
                 {/* O Financeiro é um grupo com um submenu por assunto (Johnny,
                     25/12/2026). A lista e os números são do useMenuFinanceiro. */}
@@ -2010,7 +2014,7 @@ useEffect(() => {
                   </SidebarGroup>
                 )}
                 {nav.meuPerfil && <SidebarItem icon={<IdCard className="w-[18px] h-[18px]" />} label="Minha carreira" href={soDaAula(appUser) ? menuHref('professorPerfil', { profId: appUser.professorId }) : menuHref('consultorPerfil', { profId: appUser.id })} onNavigate={closeDrawer} active={activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />}
-                {nav.leads && (
+                {!gestao && nav.leads && (
                   <SidebarGroup
                     icon={<Users className="w-[18px] h-[18px]" />}
                     label="Leads"
@@ -2032,90 +2036,12 @@ useEffect(() => {
             </>
           )}
 
-          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja || nav.mensagens || nav.feed || pesquisasNoMenu || clubeNoMenu))) && (
+          {(appUser?.superAdmin || (!appUser.superAdminOnly && (nav.professores || nav.rotinas || podeConfigurar(appUser) || nav.loja))) && (
             <>
               <div className={tituloDoMenu}>Administração</div>
               <div className={listaDoMenu}>
                 {nav.professores && (
                   <SidebarItem icon={<Award className="w-[18px] h-[18px]" />} label="Carreira" href={menuHref('professores')} onNavigate={closeDrawer} active={activeTab === 'professores' || activeTab === 'professorPerfil' || activeTab === 'consultorPerfil'} />
-                )}
-                {/* As Pesquisas dos alunos (Johnny, 22/12/2026), logo abaixo da
-                    Carreira: com a permissão pesquisas.montar e só depois de
-                    ligadas na Loja. */}
-                {pesquisasNoMenu && (
-                  <SidebarItem
-                    icon={<ClipboardList className="w-[18px] h-[18px]" />}
-                    label="Pesquisas"
-                    href={menuHref('pesquisas')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'pesquisas'}
-                    novo={isNewFeatureOn(PESQUISAS_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={PESQUISAS_NOVO_ATE}
-                        tone="alert"
-                        title="Pesquisas dos alunos"
-                        description="A nota que os alunos deram para a academia e para cada professor, e o que eles escreveram."
-                      />
-                    ) : null}
-                  />
-                )}
-                {/* O Clube de recompensas (Johnny, 23/12/2026): quem entrega
-                    os prêmios ou cuida deles, e só depois de ligado na Loja. */}
-                {clubeNoMenu && (
-                  <SidebarItem
-                    icon={<Gift className="w-[18px] h-[18px]" />}
-                    label="Clube"
-                    href={menuHref('clube')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'clube'}
-                    novo={isNewFeatureOn(CLUBE_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={CLUBE_NOVO_ATE}
-                        tone="alert"
-                        title="Clube de recompensas"
-                        description="Os alunos juntam pontos por indicar e treinar e trocam por prêmios no app. Aqui você entrega os prêmios e vê os Pix das indicações."
-                      />
-                    ) : null}
-                  />
-                )}
-                {/* Mensagens automáticas aos alunos (proposta aprovada pelo
-                    Johnny em 16/12/2026), com o Stronix 2.0 e a permissão
-                    mensagens.montar. */}
-                {nav.mensagens && (
-                  <SidebarItem
-                    icon={<Send className="w-[18px] h-[18px]" />}
-                    label="Mensagens"
-                    href={menuHref('mensagens')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'mensagens'}
-                    novo={isNewFeatureOn(MENSAGENS_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={MENSAGENS_NOVO_ATE}
-                        tone="alert"
-                        title="Mensagens automáticas"
-                        description="Cobrança, vencimento do contrato, aniversário e outras, saindo sozinhas pelo app, WhatsApp e e-mail. Comece por modelos prontos."
-                      />
-                    ) : null}
-                  />
-                )}
-                {/* Feed da academia no app do aluno (Johnny, 18/12/2026), com o
-                    Stronix 2.0 e a permissão feed.postar. */}
-                {nav.feed && (
-                  <SidebarItem
-                    icon={<Newspaper className="w-[18px] h-[18px]" />}
-                    label="Feed"
-                    href={menuHref('feed')}
-                    onNavigate={closeDrawer}
-                    active={activeTab === 'feed'}
-                    novo={isNewFeatureOn(FEED_NOVO_ATE) ? (
-                      <NewFeatureBadge
-                        until={FEED_NOVO_ATE}
-                        tone="alert"
-                        title="Feed do app do aluno"
-                        description="Poste avisos, fotos e vídeos para os alunos verem no app. Eles curtem e comentam, e você cuida dos comentários aqui."
-                      />
-                    ) : null}
-                  />
                 )}
                 {/* O balão "Novo" das Rotinas, em vermelho, fica no item do
                     menu até o ROTINAS_NOVO_ATE (mockup 2026-10-08, opção C).
@@ -2218,7 +2144,7 @@ useEffect(() => {
               {activeTab === 'agenda' && 'Agenda'}
               {activeTab === 'ocupacao' && 'Ocupação'}
               {activeTab === 'rotinas' && 'Rotinas'}
-              {activeTab === 'mensagens' && 'Mensagens'}
+              {activeTab === 'mensagens' && 'Automações'}
               {activeTab === 'feed' && 'Feed'}
               {activeTab === 'pesquisas' && 'Pesquisas'}
               {activeTab === 'clube' && 'Clube de recompensas'}
@@ -2425,11 +2351,15 @@ useEffect(() => {
                 key={sessionTenant} />}
               {activeTab === 'feed' && <FeedView db={db} appUser={appUser} tenantName={tenantDisplayName} modalities={modalities} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('feed', id)}
                 key={sessionTenant} />}
-              {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+              {activeTab === 'gradeHorarios' && gestao && <GradeGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'agenda' && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'gradeHorarios' && !gestao && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'ocupacao' && <OcupacaoView db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'agenda' && gestao && <AgendaGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'agenda' && !gestao && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'ocupacao' && <OcupacaoGestao db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria
@@ -2444,12 +2374,14 @@ useEffect(() => {
                   dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive, pronto: !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading }}
                 />
               )}
-              {activeTab === 'leads' && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
+              {activeTab === 'leads' && gestao && <LeadsGestao troca={<TrocaDeLeads tela={activeTab} menuHref={menuHref} />} appUser={appUser} interactions={interactions} sources={sources} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'leads' && !gestao && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
               {/* Aulas e Visitas são SOMENTE CONSULTA: não gravam desfecho, então
                   não precisam mais de interactions/statuses (que serviam ao antigo
                   atalho de presença, hoje exclusividade da Meta Diária). */}
-              {activeTab === 'aulas' && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="aula_experimental" />}
-              {activeTab === 'visitas' && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="visita" />}
+              {(activeTab === 'aulas' || activeTab === 'visitas') && gestao && <CompromissosGestao key={activeTab} troca={<TrocaDeLeads tela={activeTab} menuHref={menuHref} />} appUser={appUser} usersList={usersList} db={db} appointmentType={activeTab === 'aulas' ? 'aula_experimental' : 'visita'} />}
+              {activeTab === 'aulas' && !gestao && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="aula_experimental" />}
+              {activeTab === 'visitas' && !gestao && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="visita" />}
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && ehGestao(appUser?.tenantModules) && <RelatoriosGestao db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} />}

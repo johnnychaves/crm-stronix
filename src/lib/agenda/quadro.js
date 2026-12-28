@@ -99,3 +99,16 @@ export function previaDaEdicao(edicao) {
   if (!a || !inteiro(a.duracaoMin) || !inteiro(a.vagas) || !inteiro(a.vagasExperimental)) return [];
   return gerarHorarios(a, edicao.d.horarios);
 }
+
+// A cor do assunto (data-assunto) de cada modalidade na STRONIX Gestão, com os
+// mesmos nomes conhecidos de cima; as outras se revezam. Sem modalidade é azul,
+// a cor da visita.
+const ASSUNTOS = [['pilates', 'ciano'], ['funcional', 'rosa'], ['musculacao', 'roxo']];
+const ASSUNTOS_DA_RESERVA = ['azul', 'laranja', 'ciano', 'rosa', 'roxo'];
+export function assuntoDaModalidade(modalidadeId, modalities) {
+  const lista = Array.isArray(modalities) ? modalities : [];
+  const i = lista.findIndex((m) => m.id === modalidadeId);
+  if (i < 0) return 'azul';
+  const nome = semAcento(lista[i].name);
+  return ASSUNTOS.find(([chave]) => nome.includes(chave))?.[1] || ASSUNTOS_DA_RESERVA[i % ASSUNTOS_DA_RESERVA.length];
+}

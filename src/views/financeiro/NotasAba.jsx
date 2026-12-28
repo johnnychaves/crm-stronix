@@ -49,7 +49,7 @@ function OMes({ mes, mesAtual, onMes, resumo, semNota, onXmls, baixando }) {
         )}
       </div>
 
-      <div className={cn(CAIXA, 'mt-4 px-5 py-5')}>
+      <div data-assunto="neutro" className={cn(CAIXA, 'mt-4 px-5 py-5')}>
         <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <span className="text-[32px] leading-9 font-semibold tracking-tight tabular-nums">{brl(resumo.emitidas.centavos)}</span>
           <span className="text-[15px] text-muted-foreground">em {plural(resumo.emitidas.qtd, 'nota', 'notas')}, de {brl(resumo.totalCentavos)} que {mes < mesAtual ? 'entraram' : 'entram'} em {nomeDoMes(mes)}</span>

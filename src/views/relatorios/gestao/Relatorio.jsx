@@ -144,7 +144,8 @@ export function Relatorio({ secao, conf, mostrado, dados, aux, tituloRef, divisa
         />
         <Pessoas conf={conf} linhas={pessoasDe(conf, r)} aux={aux} todosHref={dados.hrefOf(secao, { lista: true })} />
       </div>
-      {(avisos.length > 0 || rodape) && <p className="mt-10 text-[13px] text-pretty text-muted-foreground">{avisos.join(' ')}{rodape && <> {rodape}</>}</p>}
+      {avisos.length > 0 && <p className="mt-10 text-[13px] text-pretty text-muted-foreground">{avisos.join(' ')}</p>}
+      {rodape && <div className={avisos.length > 0 ? 'mt-1' : 'mt-10'}>{rodape}</div>}
     </>
   );
 }

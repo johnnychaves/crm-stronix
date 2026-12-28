@@ -78,7 +78,7 @@ function Aberto({ secao, naLista, entra, nomeDoGrupo, dados, aux, db, appUser, t
             ) : (
               <Relatorio
                 secao={secao} conf={conf} mostrado={shown} dados={dados} aux={aux} tituloRef={tituloRef} divisao={divisao} onDivisao={onDivisao}
-                rodape={configurar && <AppLink to={configurar} className={cn(TEXTO_LINK, FOCO, 'text-[13px]')}>{report.regra?.ligado ? 'Configurar o bloqueio' : 'Ligar o bloqueio'}</AppLink>}
+                rodape={configurar && <AppLink to={configurar} className={cn('-ml-1 inline-flex h-9 items-center px-1 pointer-coarse:h-11', TEXTO_LINK, FOCO)}>{report.regra?.ligado ? 'Configurar o bloqueio' : 'Ligar o bloqueio'}</AppLink>}
               />
             )}
           </div>

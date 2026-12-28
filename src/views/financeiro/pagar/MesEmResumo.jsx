@@ -2,6 +2,7 @@
 // pagas. É a soma do Caixa do dia no mês inteiro. Só entra a despesa que alguém
 // lançou, e por isso o nome é "Saldo das contas lançadas", e não lucro.
 import { useMemo } from 'react';
+import { Scale } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { brl, plural, reaisComSinal } from '../../../lib/financeiro/telaFinanceiro.js';
 import { caixaDoDia } from '../../../lib/financeiro/cobranca.js';
@@ -9,6 +10,7 @@ import { saidasDoDia, saldoDoDia } from '../../../lib/contasPagar/caixa.js';
 import { nomeDoMes } from '../../../lib/contasPagar/contas.js';
 import { useTitulosPagosDoMes } from '../../../hooks/useTitulosPagosDoMes.js';
 import { CAIXA } from '../aparencia.js';
+import { Icone } from '../pecas.jsx';
 
 const Linha = ({ nome, children }) => (
   <div className="flex items-baseline justify-between gap-3 py-1.5 text-[15px]">
@@ -24,8 +26,8 @@ export function MesEmResumo({ db, mes, pagas, active }) {
   const saldo = entrou && saiu ? saldoDoDia(entrou, saiu) : null;
   // Sem uma das pontas, um traço: nunca zero.
   return (
-    <section aria-label="O mês em resumo" className={cn(CAIXA, 'px-5 py-4')}>
-      <h3 className="text-[14px] font-semibold text-assunto-texto first-letter:uppercase">{nomeDoMes(mes)} em resumo</h3>
+    <section aria-label="O mês em resumo" data-assunto="neutro" className={cn(CAIXA, 'px-5 py-4')}>
+      <h3 className="flex items-center gap-3 text-[14px] leading-5 font-medium text-muted-foreground"><Icone de={Scale} assunto="ciano" /><span className="first-letter:uppercase">{nomeDoMes(mes)} em resumo</span></h3>
       <dl className="mt-1">
         <Linha nome="Entrou, já sem a taxa do cartão">{entrou ? brl(entrou.liquidoCentavos) : '—'}</Linha>
         <Linha nome="Saiu em contas pagas">{saiu ? brl(saiu.totalCentavos) : '—'}</Linha>

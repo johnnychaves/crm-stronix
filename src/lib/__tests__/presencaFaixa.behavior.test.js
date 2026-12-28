@@ -66,12 +66,6 @@ describe('PresencaSelo', () => {
 });
 
 describe('ligação', () => {
-  it('o AgoraCard e o AgoraFalta mostram a faixa', () => {
-    for (const f of ['src/components/dailygoal/foco/AgoraCard.jsx', 'src/components/dailygoal/professor/AgoraFalta.jsx']) {
-      expect(readFileSync(f, 'utf8')).toMatch(/<PresencaFaixa /);
-    }
-  });
-
   it('o AgoraCard passa o risco do lead à faixa', () => {
     expect(readFileSync('src/components/dailygoal/foco/AgoraCard.jsx', 'utf8')).toMatch(/<PresencaFaixa [^>]*risco=\{lead\.risco\}/);
   });

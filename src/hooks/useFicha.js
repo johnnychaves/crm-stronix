@@ -28,7 +28,7 @@ import { canEditLead, isLeadConverted } from '../lib/leads.js';
 import { soDaAula, ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { motivoComFrase } from '../lib/motivos.js';
-import { calendarDaysBetween, getSafeDateOrNull } from '../lib/dates.js';
+import { calendarDaysBetween, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { contactOf, firstName as contactFirstName, stronizapHref, whatsappHref } from '../lib/guardian.js';
 import { hasLiveContract } from '../lib/contracts.js';
 import { isSystemFunnel } from '../lib/funnels.js';
@@ -80,7 +80,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a ficha é a de antes.
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
-  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita, financeiro } = useGeneralConfig();
+  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita, financeiro, cadastro, sources: origens, dores } = useGeneralConfig();
   // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js):
   // valem para todas as academias (Johnny, 10/12/2026). Com algum horário
   // cadastrado, o Agendar aberto lê ao vivo os agendamentos dos próximos dias
@@ -340,6 +340,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   const [referrerDialogOpen, setReferrerDialogOpen] = useState(false);
   // O que impede o Excluir agora (lista do exclusaoDoLead.js), ou null.
   const [exclusaoBarrada, setExclusaoBarrada] = useState(null);
+  const [excluirOpen, setExcluirOpen] = useState(false);
   const [referrerPick, setReferrerPick] = useState(null);
 
   // Timeline filter + search
@@ -380,7 +381,14 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
       return;
     }
     if (pendencias.length) { setExclusaoBarrada(pendencias); return; }
+    // Na Gestão quem pergunta é a janela da ficha (ExcluirCadastro), que chama o excluirDeVez.
+    if (freepassOn) { setExcluirOpen(true); return; }
     if (!window.confirm(`Excluir este ${isClient ? 'cliente' : 'lead'} permanentemente? Não dá pra desfazer.`)) return;
+    await excluirDeVez();
+  };
+
+  const excluirDeVez = async () => {
+    if (!can(appUser, ACTIONS.LEAD_EXCLUIR)) { negarAcesso(); return; }
     // A rota troca a ficha por "Excluindo a ficha…" até terminar. Sem isso, o
     // aviso de doc apagado chega antes do fim e a tela piscaria "excluída".
     onDeleteStart?.();
@@ -1332,7 +1340,16 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     }
   };
 
+  // O que o Cadastro obrigatório ainda pede desta pessoa (só a ficha da Gestão mostra).
+  const cadastroObrigatorio = freepassOn && cadastro ? {
+    config: cadastro,
+    quem: isClient ? 'cliente' : 'lead',
+    hoje: toDateInputValue(new Date()),
+    catalogos: { origem: origens, objetivo: dores, modalidade: modalities, professor: professores },
+  } : null;
+
   return {
+    cadastroObrigatorio,
     interactions, freepassOn, contractThresholdDays, contratos, planos, renewalCheckpoints, freepassTypes,
     modalities, financeiro, horariosOn, freepasses, leadAulas, pendingAula, isReadOnly, canTimeline,
     canEditCadastro, canMudarFase, canPerda, canTrocarResponsavel, canContrato, podeContrato,
@@ -1345,7 +1362,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     irEncaixar, closeComposerIn, composerRef, registroAberto, setRegistroAberto, maisAcoesRef, setCartaoId,
     podeRegistro, headerRef, headerGone, registroRef, savingOutcomeId, flashId, setTimelineLimit,
     photoMenuOpen, setPhotoMenuOpen, photoBusy, handlePhotoPicked, handlePhotoRemove, referrerDialogOpen,
-    setReferrerDialogOpen, exclusaoBarrada, setExclusaoBarrada, referrerPick, setReferrerPick,
+    setReferrerDialogOpen, exclusaoBarrada, setExclusaoBarrada, excluirOpen, setExcluirOpen, excluirDeVez, referrerPick, setReferrerPick,
     timelineFilter, setTimelineFilter, showSystem, setShowSystem, timelineQuery, setTimelineQuery, contact,
     handleWhatsApp, handleStronizap, handleDelete, handleWin, openFreepass, confirmFreepass, endFreepass, freepassAEncerrar, setFreepassAEncerrar, confirmEndFreepass,
     canCardSchedule, remarcarAula, agendarAula, saveAulaMove, handleRenew, openContractAction,

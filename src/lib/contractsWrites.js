@@ -191,6 +191,8 @@ export async function commitContractPatch({
 // contrato atual está em vigor. Padrão: o relógio. `adicionais` são as linhas
 // do adicional de modalidade (o contrato grava a soma, ver buildMatriculaWrites). `titulos` são os títulos do
 // Financeiro (Stronix 2.0), gravados no mesmo lote; sem eles, o lote é o de antes.
+// `leadExtra` são os dados do aluno preenchidos na venda (dadosDaMatricula.js), no
+// mesmo lote. Com professor escolhido ali, a aula que converteu não o troca.
 export async function commitMatricula({
   db,
   lead,
@@ -206,6 +208,7 @@ export async function commitMatricula({
   responsavel = null,
   troca = null,
   adicionais = [],
+  leadExtra = null,
   now = new Date()
 }) {
   const {
@@ -275,6 +278,7 @@ export async function commitMatricula({
   //     retornados por buildMatriculaWrites.
   const leadRef = doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id);
   const leadUpdate = {
+    ...(leadExtra || {}),
     ...leadPatch,
     currentContractId: contractRef.id,
     lastInteractionAt: serverTimestamp(),
@@ -341,7 +345,7 @@ export async function commitMatricula({
   // Histórico de aulas (dual-write best-effort): só na matrícula (não
   // renovação) — atribui a conversão à última aula atendida do lead.
   if (setStatusVenda) {
-    try { await markConvertingAula({ db, leadId: lead.id }); } catch (e) { console.error('markConvertingAula falhou', e); }
+    try { await markConvertingAula({ db, leadId: lead.id, carimbaProfessor: !leadExtra?.professorId }); } catch (e) { console.error('markConvertingAula falhou', e); }
   }
 
   // Os títulos voltam com o id, para o "Confirmar e receber agora" abrir o

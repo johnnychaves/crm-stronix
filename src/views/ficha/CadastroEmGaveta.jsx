@@ -17,6 +17,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useBuscaCep } from '../../hooks/useBuscaCep.js';
 import { useAvisosDaIdentidade, whatsappDeOutroLead } from '../../hooks/useCadastro.js';
 import { isValidCpf } from '../../lib/brazilLookups.js';
+import { avisoDaFicha, DIAS_SEMANA, HORARIOS } from '../../lib/cadastroObrigatorio.js';
 import { CADASTRO_SECTIONS, capFirst, missingOf, readSectionForm, sectionIssue, shortcutFieldOf } from '../../lib/cadastroSections.js';
 import { MARITAL_STATUS_OPTIONS, computeCompleteness, readClientRegistration } from '../../lib/clientRegistration.js';
 import { GUARDIAN_RELATIONSHIPS } from '../../lib/guardian.js';
@@ -74,7 +75,7 @@ function Escolha({ rotulo, nome, form, set, opcoes }) {
           className={cn(ENTRADA, 'mr-0 cursor-pointer appearance-none pr-6 [text-align-last:right] [&>option]:bg-popover [&>option]:text-popover-foreground', !form[nome] && 'text-muted-foreground/70')}
         >
           <option value="">Escolher</option>
-          {opcoes.map((o) => <option key={o}>{o}</option>)}
+          {opcoes.map((o) => (typeof o === 'string' ? { valor: o, nome: o } : o)).map((o) => <option key={o.valor} value={o.valor}>{o.nome}</option>)}
         </select>
         <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-0 size-4 text-muted-foreground" />
       </span>
@@ -184,7 +185,7 @@ const juntar = (base) => Object.assign({}, ...Object.values(base));
 const daSecao = (base, id, form) => Object.fromEntries(Object.keys(base[id]).map((k) => [k, form[k]]));
 const mexidas = (base, form) => Object.keys(base).filter((id) => Object.keys(base[id]).some((k) => base[id][k] !== form[k]));
 
-function Cadastro({ lead, db, campo, onFechar, onSave, perguntar, setPerguntar, mudouRef }) {
+function Cadastro({ lead, db, campo, obrigatorio, onFechar, onSave, perguntar, setPerguntar, mudouRef }) {
   const toast = useToast();
   // O que estava gravado na abertura, por seção, e o formulário inteiro.
   const [base, setBase] = useState(() => lerTudo(lead));
@@ -200,13 +201,15 @@ function Cadastro({ lead, db, campo, onFechar, onSave, perguntar, setPerguntar, 
   const inteiro = { ...readClientRegistration(lead), ...form };
   const faltam = missingOf(inteiro);
   const pct = computeCompleteness(inteiro);
+  // O que as Configurações pedem (Cadastro obrigatório). Só avisa: nunca trava quem já está cadastrado.
+  const aviso = obrigatorio ? avisoDaFicha(obrigatorio.config, obrigatorio.quem, inteiro, obrigatorio) : null;
 
   const salvar = async () => {
     const secoes = mexidas(base, form);
     if (!secoes.length) { onFechar(); return; }
-    const aviso = secoes.map((id) => sectionIssue(id, daSecao(base, id, form))).find(Boolean);
-    if (aviso) {
-      toast.warning(aviso);
+    const impede = secoes.map((id) => sectionIssue(id, daSecao(base, id, form))).find(Boolean);
+    if (impede) {
+      toast.warning(impede);
       if (!String(form.name || '').trim()) focar('name');
       return;
     }
@@ -253,6 +256,9 @@ function Cadastro({ lead, db, campo, onFechar, onSave, perguntar, setPerguntar, 
               ))}
             </div>
           )}
+          {aviso && (
+            <p data-slot="obrigatorios-que-faltam" className="mt-3.5 text-[14px] leading-5 text-atencao-texto">{[aviso.texto, aviso.onde].filter(Boolean).join(' ')}</p>
+          )}
         </section>
 
         <Identidade form={form} set={set} setForm={setForm} lead={lead} db={db} />
@@ -261,6 +267,10 @@ function Cadastro({ lead, db, campo, onFechar, onSave, perguntar, setPerguntar, 
           <Campo rotulo="Nome" nome="emgName" form={form} set={set} />
           <Campo rotulo="Telefone" nome="emgPhone" form={form} set={set} mascara={formatPhone} inputMode="numeric" />
           <Campo rotulo="Parentesco" nome="emgRelation" form={form} set={set} />
+        </Grupo>
+        <Grupo titulo="Rotina de treino">
+          <Escolha rotulo="Melhor horário" nome="melhorHorario" form={form} set={set} opcoes={HORARIOS.map((h) => ({ valor: h.id, nome: h.nome }))} />
+          <Escolha rotulo="Dias por semana" nome="diasSemana" form={form} set={set} opcoes={DIAS_SEMANA.map((n) => ({ valor: String(n), nome: String(n) }))} />
         </Grupo>
         <Grupo titulo="Dados pessoais">
           <Escolha rotulo="Estado civil" nome="maritalStatus" form={form} set={set} opcoes={MARITAL_STATUS_OPTIONS} />
@@ -291,7 +301,7 @@ function Cadastro({ lead, db, campo, onFechar, onSave, perguntar, setPerguntar, 
   );
 }
 
-export function CadastroEmGaveta({ aberta, onFechar, lead, db, request, onSave }) {
+export function CadastroEmGaveta({ aberta, onFechar, lead, db, request, obrigatorio = null, onSave }) {
   const [perguntar, setPerguntar] = useState(false);
   const mudouRef = useRef(false);
   const fechar = () => { setPerguntar(false); mudouRef.current = false; onFechar(); };
@@ -313,7 +323,7 @@ export function CadastroEmGaveta({ aberta, onFechar, lead, db, request, onSave }
           <SheetTitle className="pr-12 text-[22px] leading-tight font-bold tracking-tight">Editar cadastro</SheetTitle>
           <SheetDescription className="mt-1 text-[15px] text-muted-foreground">{lead.name}</SheetDescription>
         </div>
-        <Cadastro lead={lead} db={db} campo={request?.field} onFechar={fechar} onSave={onSave} perguntar={perguntar} setPerguntar={setPerguntar} mudouRef={mudouRef} />
+        <Cadastro lead={lead} db={db} campo={request?.field} obrigatorio={obrigatorio} onFechar={fechar} onSave={onSave} perguntar={perguntar} setPerguntar={setPerguntar} mudouRef={mudouRef} />
       </SheetContent>
     </Sheet>
   );

@@ -37,6 +37,7 @@ vi.mock('firebase/firestore', async (original) => {
 });
 
 const { AgendaView } = await import('../../views/agenda/AgendaView.jsx');
+const { AgendaGestao } = await import('../../views/agenda/gestao/AgendaGestao.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -56,7 +57,7 @@ async function montar({ appUser = STRONILEAD, search = '' } = {}) {
     root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search }] },
       h(ToastContext.Provider, { value: toast },
         h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: [], modalities: MODS, units: [], professores: [] } },
-          h(AgendaView, {
+          h(appUser.tenantModules.length ? AgendaGestao : AgendaView, {
             db: {}, appUser, modalities: MODS, units: [], professores: [],
             contratos: [], planos: [], contratosProntos: true, listenersActive: true,
           })))));
