@@ -26,7 +26,8 @@ vi.mock('../../hooks/useGuardianMatches.js', () => ({
 }));
 
 const { CadastroTab } = await import('../../components/profile/cadastro/CadastroTab.jsx');
-const { readSectionForm } = await import('../cadastroSections.js');
+const { buildSectionPatch, readSectionForm } = await import('../cadastroSections.js');
+const { configDoCadastro, SUGESTAO } = await import('../cadastroObrigatorio.js');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -40,13 +41,13 @@ const LEAD = {
 };
 
 let root = null;
-async function montar({ lead = LEAD, request = null, onSave = vi.fn(async () => true) } = {}) {
+async function montar({ lead = LEAD, request = null, onSave = vi.fn(async () => true), ...props } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast },
-      h(CadastroTab, { lead, db: {}, request, onSave })));
+      h(CadastroTab, { lead, db: {}, request, onSave, ...props })));
   });
   return onSave;
 }
@@ -467,5 +468,44 @@ describe('CadastroTab: acessibilidade', () => {
       campos.forEach((c) => expect(c.getAttribute('autocomplete'), `${rotulo}: ${c.name}`).toBe('off'));
       await clicar(botao('Cancelar'));
     }
+  });
+});
+
+// O Cadastro obrigatório das Configurações, só na STRONIX Gestão.
+describe('Rotina de treino e o que falta do obrigatório', () => {
+  const aviso = () => document.body.querySelector('[data-slot="obrigatorios-que-faltam"]');
+  const config = configDoCadastro(SUGESTAO);
+  const catalogos = { origem: ['Instagram'], objetivo: ['Emagrecer'], modalidade: ['Pilates'], professor: [{ id: 'p1' }] };
+  const obrigatorio = { config, quem: 'cliente', hoje: '2026-12-27', catalogos };
+
+  it('no Stronilead não há rotina nem aviso', async () => {
+    await montar();
+    expect(document.body.textContent).not.toContain('Rotina de treino');
+    expect(aviso()).toBeNull();
+  });
+
+  it('a rotina se edita e grava só os campos dela', async () => {
+    const onSave = await montar({ gestao: true });
+    expect(porLabel('Rotina de treino').textContent).toContain('Falta o melhor horário e os dias por semana');
+    await act(async () => { porLabel('Editar rotina de treino').click(); });
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    for (const [nome, valor] of [['melhorHorario', 'noite'], ['diasSemana', '3']]) {
+      const el = document.body.querySelector(`select[name="${nome}"]`);
+      await act(async () => { setter.call(el, valor); el.dispatchEvent(new Event('change', { bubbles: true })); });
+    }
+    await act(async () => { [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Salvar').click(); });
+    expect(onSave).toHaveBeenCalledWith('rotina', { melhorHorario: 'noite', diasSemana: '3' });
+    expect(buildSectionPatch('rotina', { melhorHorario: 'noite', diasSemana: '3' }, LEAD)).toEqual({ melhorHorario: 'noite', diasSemana: 3 });
+  });
+
+  it('diz o que falta e onde se preenche', async () => {
+    const lead = { ...LEAD, cpf: '529.982.247-25', sexo: 'Feminino', dor: 'Emagrecer', modalidade: 'Pilates', professorId: 'p1', melhorHorario: 'noite' };
+    await montar({ lead, gestao: true, obrigatorio });
+    expect(aviso().textContent).toBe('Faltam os obrigatórios: Origem e dias por semana. Origem se preenche no Contexto comercial, na Linha do tempo.');
+  });
+
+  it('sem campo marcado, não avisa', async () => {
+    await montar({ gestao: true, obrigatorio: { ...obrigatorio, config: configDoCadastro(null) } });
+    expect(aviso()).toBeNull();
   });
 });

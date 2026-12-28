@@ -1,10 +1,10 @@
-import { Briefcase, Check, MapPin, Pencil, Phone, Plus, User } from 'lucide-react';
+import { Briefcase, Check, Clock, MapPin, Pencil, Phone, Plus, User } from 'lucide-react';
 import { CADASTRO_SECTIONS, LOCKED_HINT, sectionStatus, viewRowsOf } from '../../../lib/cadastroSections.js';
 import { cn } from '../../../lib/utils.js';
 import { LeadLink } from '../../nav/AppLink.jsx';
 import { Btn } from '../../ui/Btn.jsx';
 
-const ICONS = { identidade: User, endereco: MapPin, emergencia: Phone, pessoais: Briefcase };
+const ICONS = { identidade: User, endereco: MapPin, emergencia: Phone, pessoais: Briefcase, rotina: Clock };
 
 // Um cartão do Cadastro: cabeçalho com o estado ("Falta RG e sexo" ou
 // "Completo"), a leitura em linhas e, quando a seção está aberta, o formulário
