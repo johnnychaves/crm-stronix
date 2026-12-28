@@ -34,7 +34,7 @@ export function CancelarNotaModal({ lead, nota, onConfirmar, onClose }) {
   return (
     <JanelaDaFicha
       titulo={emitida ? `Cancelar a nota ${seloDaNota(nota).texto.toLowerCase()}` : 'Não emitir esta nota'}
-      sub={[lead?.name, `${detalheDaNota(nota)}. ${brl(nota.valorCentavos)}, ${ddmmaaaa(nota.emitirEm)}`].filter(Boolean).join(' · ')}
+      sub={[lead?.name, detalheDaNota(nota), `${brl(nota.valorCentavos)}, ${ddmmaaaa(nota.emitirEm)}`].filter(Boolean).join(' · ')}
       assunto="grave"
       Icone={FileX}
       botao={emitida ? 'Cancelar nota' : 'Não emitir'}
