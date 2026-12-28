@@ -1,5 +1,5 @@
 // O Início (spec 2026-11-29-inicio): a primeira tela de todos com o Stronix
-// 2.0. No alto, o card escuro com os três números de cada papel; embaixo, as
+// 2.0, no visual da Gestão. No alto, os três números de cada papel; embaixo, as
 // metas do mês (ou a turma do professor) e as notificações do sino.
 //   - Os números saem de src/lib/inicio/numeros.js, das mesmas contas das
 //     outras telas. Os números "de hoje" (tarefas, faltosos e aulas) não têm
@@ -35,9 +35,16 @@ import { usaRecebimento, usaVenda } from '../../lib/comissoes/regras.js';
 import { useClientesDoProfessor } from '../../hooks/useClientesDoProfessor.js';
 import { useFaltososDoProfessor } from '../../hooks/useFaltososDoProfessor.js';
 import { useAulasDeHojeDoProfessor } from '../../hooks/useAulasDeHojeDoProfessor.js';
-import { corDoAnel, pctTexto } from '../settings/metas/metasVisual.js';
+import { pctTexto } from '../settings/metas/metasVisual.js';
 import { useNiveisDaAcademia } from '../../hooks/useNiveisDaAcademia.js';
 import { InicioAvisos, InicioCard, InicioComissao, InicioMetas, InicioTurma } from './InicioPartes.jsx';
+
+// Na ordem dos números de cada papel.
+const ICONES_DO_PAPEL = {
+  gestor: ['alunos', 'novos', 'dinheiro'],
+  consultor: ['alunos', 'novos', 'tarefas'],
+  professor: ['alunos', 'faltosos', 'aulas'],
+};
 
 const saudacaoDe = (d) => (d.getHours() < 12 ? 'Bom dia' : d.getHours() < 18 ? 'Boa tarde' : 'Boa noite');
 const contagem = (v) => Number(v || 0).toLocaleString('pt-BR');
@@ -211,8 +218,7 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
   // O anel mede o caminho até o próximo nível (spec 2026-11-29-niveis-de-meta),
   // e a meta com mais de um nível diz o nível batido e o que falta.
   const doCard = (m, s, texto) => ({
-    id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: s.pctProximo, batida: s.todosBatidos, bateu: Boolean(s.nivelBatido),
-    cor: corDoAnel({ ...s, tipo: m.tipo }, niveis), texto: m.trilha.length > 1 ? texto : null,
+    id: m.id, nome: nomeDaMeta(m, planos), tipo: m.tipo, pct: s.pctProximo, batida: s.todosBatidos, bateu: Boolean(s.nivelBatido), texto: m.trilha.length > 1 ? texto : null,
   });
   const metasDoCard = !medidas ? null : papel === 'gestor'
     ? medidas.map((m) => doCard(m, m, faltaTexto(m)))
@@ -248,13 +254,14 @@ export function InicioView({ db, appUser, usersList = [], tenantId, listenersAct
       : `${pendentes ? `${plural(pendentes, 'aluno faltando', 'alunos faltando')} para chamar` : 'Nenhum faltoso para chamar'} e ${aulas ? plural(aulas, 'aula experimental', 'aulas experimentais') : 'nenhuma aula experimental'} hoje. A lista completa fica na Meta diária.`;
 
   return (
-    <div className="mx-auto flex max-w-[1180px] flex-col gap-4">
+    <div className="gestao @container mx-auto flex max-w-[1180px] flex-col gap-8 bg-background text-foreground">
       <InicioCard
         saudacao={`${saudacaoDe(instante)}${primeiroNome ? `, ${primeiroNome}` : ''}`}
         subtitulo={`${dataTexto[0].toUpperCase()}${dataTexto.slice(1)} · ${sufixo}`}
         numeros={numeros}
+        icones={ICONES_DO_PAPEL[papel]}
       />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-x-10 gap-y-7 @4xl:grid-cols-2">
         {prof ? (
           <InicioTurma
             texto={textoDaTurma}

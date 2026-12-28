@@ -31,7 +31,7 @@ const PERMITIDOS = {
   'views/settings/equipe/DarAcessoDialog.jsx': 'quem não é gestor dá acesso só no perfil Consultor (PR 4c)',
   'views/settings/equipe/EditarAcessoDialog.jsx': 'o papel do Gestor não se troca por aqui',
   'lib/equipe/equipe.js': 'o acesso do Gestor não se tira por aqui',
-  'views/dashboard/DashboardGerencialView.jsx': 'rótulo "Gestor · também vende"',
+  'hooks/useGerencial.js': 'rótulo "Gestor · também vende"',
   'views/inicio/InicioView.jsx': 'os números do Início do Gestor',
 };
 

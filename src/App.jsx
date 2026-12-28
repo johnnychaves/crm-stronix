@@ -125,6 +125,9 @@ import { isPasswordResetPath, clearResetMemory } from './lib/passwordReset.js';
 import { DashboardOperacionalView } from './views/dashboard/DashboardOperacionalView.jsx';
 import { DashboardCrmView } from './views/dashboard/DashboardCrmView.jsx';
 import { DashboardGerencialView } from './views/dashboard/DashboardGerencialView.jsx';
+import { OperacionalGestao } from './views/dashboard/gestao/OperacionalGestao.jsx';
+import { CrmGestao } from './views/dashboard/gestao/CrmGestao.jsx';
+import { GerencialGestao } from './views/dashboard/gestao/GerencialGestao.jsx';
 import { KanbanView } from './views/KanbanView.jsx';
 import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
 import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
@@ -2303,7 +2306,9 @@ useEffect(() => {
             </div>
           ) : (
             <div className="max-w-[1400px] 2xl:max-w-[1600px] mx-auto w-full h-full transition-all duration-300">
-              {/* Operacional: a mesma tela para todos os perfis, por mês de
+              {/* Os três painéis têm as mesmas contas (useOperacional, usePainelCrm e
+                  useGerencial) e dois desenhos: o da Gestão é o visual novo.
+                  Operacional: a mesma tela para todos os perfis, por mês de
                   competência. Base ao vivo = metaLeads (ativos, clientes a vencer e
                   contato de hoje). As interações vão sem filtro: as regras já deixam
                   qualquer membro ler. */}
@@ -2322,17 +2327,23 @@ useEffect(() => {
                   key={sessionTenant}
                 />
               )}
-              {resolvedTab === 'dashOperacional' && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado}
+              {resolvedTab === 'dashOperacional' && gestao && <OperacionalGestao appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado}
+                key={sessionTenant} />}
+              {resolvedTab === 'dashOperacional' && !gestao && <DashboardOperacionalView appUser={appUser} usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {/* CRM: o funil de leads por mês, a mesma tela para todos. A mesma
                   base ao vivo do Operacional (metaLeads e as interações do mês),
                   mais funis e etapas para o filtro de funil e a passagem. */}
-              {resolvedTab === 'dashCrm' && <DashboardCrmView usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} funnels={funnels} statuses={statuses}
+              {resolvedTab === 'dashCrm' && gestao && <CrmGestao usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} funnels={funnels} statuses={statuses}
+                key={sessionTenant} />}
+              {resolvedTab === 'dashCrm' && !gestao && <DashboardCrmView usersList={usersList} liveLeads={metaLeads} interactions={interactions} db={db} listenersActive={listenersActive} funnels={funnels} statuses={statuses}
                 key={sessionTenant} />}
               {/* Gerencial: o dinheiro vendido no mês, a carteira e o risco. Os contratos
                   já chegam pelo useGeneralConfig, então a tela só busca os leads das
                   vendas do mês, para a origem. */}
-              {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
+              {resolvedTab === 'dashGerencial' && gestao && <GerencialGestao usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
+                key={sessionTenant} />}
+              {resolvedTab === 'dashGerencial' && !gestao && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {/* As mesmas regras (useKanbanBoard), dois desenhos: o da Gestão é o visual novo. */}
               {activeTab === 'kanban' && gestao && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}

@@ -5,6 +5,7 @@
 // colunas e perde o número de cima.
 import { cn } from '../../lib/utils.js';
 import { fmtNum } from '../../lib/format.js';
+import { daysRead, FC_HELP, FC_READ, FR_HELP } from '../../lib/crm/faixas.js';
 import { pct } from '../../lib/crm/stats.js';
 import { fmtDuration, fmtDays, plural } from '../../lib/crm/format.js';
 import { DAYS_BUCKETS } from '../../lib/crm/cohort.js';
@@ -12,9 +13,6 @@ import { ChartMark } from './ChartMark.jsx';
 import { DashHelpTip } from './DashPrimitives.jsx';
 import { CrmCard, DashedNote, DeltaPill, ReadText } from './CrmParts.jsx';
 
-const FC_HELP = 'Tempo corrido entre o cadastro do lead e a primeira interação registrada por alguém da equipe. A mediana entra com os leads sem contato há mais de um dia no fim da fila, então ela não fica bonita por esconder quem nunca foi atendido. Quem chegou há menos de um dia e ainda espera fica fora da mediana até o prazo passar.';
-const FC_READ = 'A mediana entra com os leads sem contato há mais de um dia no fim da fila, em vez de calcular só entre quem foi atendido. Lead que espera mais de um dia costuma já ter marcado em outra academia.';
-const FR_HELP = 'Quanto tempo a equipe leva para responder, no Stronizap, a primeira mensagem que o lead manda no dia. Conta só quando a resposta é de uma pessoa, no mesmo dia, e a IA não respondeu antes. Ficam de fora a segunda conversa do dia, a espera que passa da meia-noite e a resposta enviada pelo celular da academia, que não tem autor.';
 const SEGMENT = 'block h-full min-w-[6px] border-r-2 border-white last:border-r-0 dark:border-ink-800';
 const BAR_MAX_PX = 88;
 
@@ -85,17 +83,6 @@ export function FirstContactCard({ fc, delta }) {
       </div>
     </CrmCard>
   );
-}
-
-function daysRead(counts, total) {
-  const fast = counts[0] + counts[1] + counts[2];
-  if (total === 1) {
-    return fast === 1 ? 'A única matrícula do mês fechou em até 7 dias.' : 'A única matrícula do mês levou mais de 7 dias.';
-  }
-  const lead = `${fmtNum(fast)} das ${fmtNum(total)} matrículas ${fast === 1 ? 'fechou' : 'fecharam'} em até 7 dias.`;
-  return fast < total
-    ? `${lead} O resto é acompanhamento longo, o tipo de lead que cai do radar quando ninguém marca o próximo contato.`
-    : lead;
 }
 
 export function DaysToEnrollCard({ dte, delta }) {

@@ -22,6 +22,7 @@ const pecas = Object.fromEntries(readdirSync(PECAS).map((nome) => [nome, readFil
 // Arquivos de src/ que podem usar as peças. Tela nova da Gestão entra aqui com
 // a classe `gestao` na raiz. Tela que o Stronilead também abre não entra.
 const TELAS_DO_VISUAL_NOVO = [
+  'views/inicio/InicioView.jsx', 'views/dashboard/gestao/PainelDaGestao.jsx',
   'views/pipeline/PipelineGestao.jsx',
   'views/clientes/ClientesGestao.jsx', 'views/configuracoes/ConfiguracoesGestao.jsx',
   'views/relatorios/gestao/RelatoriosGestao.jsx',
@@ -32,6 +33,7 @@ const TELAS_DO_VISUAL_NOVO = [
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
+  'views/inicio/InicioPartes.jsx', ...['BarraDoPainel', 'CrmGestao', 'GerencialGestao', 'OperacionalGestao', 'pecas'].map((nome) => `views/dashboard/gestao/${nome}.jsx`),
   'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
   'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'modals/EncerrarRecorrenteModal.jsx', 'modals/FimDaRecorrenciaModal.jsx',
   'modals/QuerCancelarModal.jsx', 'modals/ComunidadeNomeModal.jsx', 'modals/LiberarBloqueioModal.jsx', 'modals/CorrigirGestao.jsx', 'modals/TrocarVencimentoModal.jsx', 'modals/CancelarTituloModal.jsx', 'modals/RenegociarModal.jsx', 'modals/NovaCobrancaModal.jsx', 'modals/LinkPagamentoModal.jsx', 'modals/VerRecebimentoModal.jsx', 'modals/CancelarNotaModal.jsx', 'components/financeiro/NotasDoRecebimento.jsx', 'modals/EncerrarFreepassModal.jsx', 'components/profile/contracts/AssinaturaDialog.jsx', 'modals/AtivarGestao.jsx', 'modals/CartaoDoContratoModal.jsx', 'modals/CartaoDoAlunoModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
