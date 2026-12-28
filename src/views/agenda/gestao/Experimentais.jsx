@@ -55,7 +55,9 @@ function Bandeja({ faixaRef, rotulo, assunto, nome, detalhe, texto, toque, id, f
         {!toque && <span className="mr-1 text-[14px] text-muted-foreground">Ou escolha:</span>}
         <select aria-label="Dia" value={formDia} onChange={(e) => setFormDia(e.target.value)} className={CAMPO}>
           <option value="">Dia</option>
-          {dias.map(({ dia, i }) => <option key={dia} value={dia}>{`${NOMES_DIA[i]}, ${dia.slice(8)}/${dia.slice(5, 7)}`}</option>)}
+          {dias.map(({ dia: d, i }) => (
+            <option key={d} value={d}>{`${NOMES_DIA[i]}, ${d.slice(8)}/${d.slice(5, 7)}`}</option>
+          ))}
         </select>
         <input aria-label="Hora" type="time" step={ENCAIXE_PASSO_MIN * 60} value={formHora} onChange={(e) => setFormHora(e.target.value)} className={CAMPO} />
         <Button type="submit" size="lg" aria-disabled={!formDia || !formHora || undefined}>{botao}</Button>

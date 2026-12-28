@@ -53,7 +53,11 @@ function AdicionarVarios({ add, setAdd, previa, um, varios, addTexto, adicionar 
         {DIAS_DA_SEMANA.map((dia) => {
           const on = add.dias.includes(dia.id);
           return (
-            <button key={dia.id} type="button" aria-pressed={on} onClick={() => setAdd('dias', on ? add.dias.filter((x) => x !== dia.id) : [...add.dias, dia.id])} className={cn('h-10 rounded-xl bg-background text-[14px] font-medium outline-none focus-visible:anel-foco pointer-coarse:h-11 dark:bg-foreground/10', on && ACESA)}>
+            <button
+              key={dia.id} type="button" aria-pressed={on}
+              onClick={() => setAdd('dias', on ? add.dias.filter((x) => x !== dia.id) : [...add.dias, dia.id])}
+              className={cn('h-10 rounded-xl bg-background text-[14px] font-medium outline-none focus-visible:anel-foco pointer-coarse:h-11 dark:bg-foreground/10', on && ACESA)}
+            >
               {dia.curto}
             </button>
           );
