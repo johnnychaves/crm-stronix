@@ -504,7 +504,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
                 type="button"
                 onClick={excluir}
                 disabled={salvando}
-                className="h-9 pointer-coarse:h-11 rounded-xl px-3 text-[14px] font-semibold text-grave-texto outline-none hover:bg-grave/10 focus-visible:anel-foco"
+                className="h-9 pointer-coarse:h-11 rounded-xl px-3 text-[14px] font-semibold text-grave-texto outline-none hover:bg-grave/10 dark:hover:bg-foreground/[.16] focus-visible:anel-foco"
               >
                 Excluir
               </button>

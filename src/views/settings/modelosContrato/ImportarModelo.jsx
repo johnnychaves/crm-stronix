@@ -208,7 +208,7 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
                 {lido.lacunas.map((l) => (
                   <li key={l.n} className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1 truncate text-[14px] text-muted-foreground" style={{ fontFamily: 'Georgia, serif' }}>
-                      …{l.antes} <span className="rounded bg-atencao/10 px-1 font-semibold text-atencao-texto">____</span>
+                      …{l.antes} <span className="rounded bg-atencao/10 dark:bg-foreground/[.12] px-1 font-semibold text-atencao-texto">____</span>
                     </div>
                     <ArrowRight size={14} aria-hidden className="hidden shrink-0 text-muted-foreground sm:block" />
                     <select
@@ -231,7 +231,7 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
           </div>
         )}
 
-        {erro && <p role="alert" className="mx-6 mb-1 rounded-2xl border border-grave/30 bg-grave/10 px-3 py-2 text-[13px] text-grave-texto">{erro}</p>}
+        {erro && <p role="alert" className="mx-6 mb-1 rounded-2xl border border-grave/30 bg-grave/10 dark:bg-foreground/[.12] px-3 py-2 text-[13px] text-grave-texto">{erro}</p>}
 
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-3.5">
           <span className="text-[13px] text-muted-foreground">Dá para pôr outros campos depois, no editor.</span>

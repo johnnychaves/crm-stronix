@@ -59,7 +59,7 @@ export function QuadroDoModelo({ modelo, pessoas, link }) {
       <span className="mt-4 flex min-h-8 items-center gap-2.5 text-[14px]">
         {seguem.length ? (
           <>
-            <span className="flex">{seguem.slice(0, ROSTOS_MAX).map((p, i) => <Foto key={p.id} nome={p.name} className={cn('size-8 ring-2 ring-background', i > 0 && '-ml-2')} />)}</span>
+            <span className="flex">{seguem.slice(0, ROSTOS_MAX).map((p, i) => <Foto key={p.id} nome={p.name} className={cn('size-8 ring-2 ring-background dark:ring-card', i > 0 && '-ml-2')} />)}</span>
             <span className="min-w-0 truncate text-muted-foreground">{namesText(seguem.map((p) => firstName(p.name)))}</span>
           </>
         ) : <Selo tom="aberto">Ninguém segue ainda</Selo>}

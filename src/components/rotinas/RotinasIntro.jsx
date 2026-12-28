@@ -139,7 +139,7 @@ function RotinasIntroCarousel({ close, db, appUser }) {
       <div
         data-ilustracao=""
         aria-hidden="true"
-        className="grid h-auto min-h-[200px] place-items-center overflow-hidden border-b border-border bg-gradient-to-b from-brand-600/[0.08] to-transparent px-4 pb-4 pt-10 sm:h-[250px] sm:py-0"
+        className="grid h-auto min-h-[200px] place-items-center overflow-hidden border-b border-border bg-gradient-to-b from-brand-600/[0.08] to-transparent gestao:dark:from-foreground/[.12] px-4 pb-4 pt-10 sm:h-[250px] sm:py-0"
       >
         <div key={step} className="flex w-full justify-center animate-in fade-in-0 duration-300 motion-reduce:animate-none">
           <Illustration />
@@ -220,7 +220,7 @@ export function RotinasNovo({ db, appUser, ...props }) {
 export function RotinasIntroDialog({ open, onOpenChange, db, appUser, gestao = false }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn(DIALOG_BASE, INTRO_BOX, gestao && 'gestao rounded-[28px] border-transparent sm:max-w-[560px]')}>
+      <DialogContent className={cn(DIALOG_BASE, INTRO_BOX, gestao && 'gestao rounded-[28px] border-transparent dark:bg-card sm:max-w-[560px]')}>
         <RotinasIntroCarousel close={() => onOpenChange(false)} db={db} appUser={appUser} />
       </DialogContent>
     </Dialog>

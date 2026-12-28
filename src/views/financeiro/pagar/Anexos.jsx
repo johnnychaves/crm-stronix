@@ -37,7 +37,7 @@ export function CampoDoArquivo({ rotulo, dica, arquivo, onChange }) {
       <div className="flex min-h-12 items-center gap-2 rounded-[14px] bg-muted py-1.5 pr-2 pl-4">
         <span className="min-w-0 flex-1 truncate text-[15px]">{arquivo ? arquivo.name : <span className="text-muted-foreground">PDF, JPG ou PNG, até 10 MB</span>}</span>
         {arquivo && <span className="flex-none text-[13px] text-muted-foreground tabular-nums">{tamanhoTexto(arquivo.size)}</span>}
-        <Button ref={botao} type="button" variant="secondary" className="bg-background" aria-describedby={id} onClick={() => entrada.current?.click()}>{arquivo ? 'Trocar' : 'Escolher arquivo'}</Button>
+        <Button ref={botao} type="button" variant="secondary" className="bg-background dark:bg-secondary" aria-describedby={id} onClick={() => entrada.current?.click()}>{arquivo ? 'Trocar' : 'Escolher arquivo'}</Button>
         {arquivo && <Button type="button" size="icon" variant="ghost" aria-label="Tirar o arquivo escolhido" onClick={() => { onChange(null); botao.current?.focus(); }}><X aria-hidden="true" /></Button>}
       </div>
       <p aria-live="polite" className={cn('px-1 text-[13px] leading-[18px]', (problema || dica) && 'pt-1.5', problema ? 'text-grave-texto' : 'text-muted-foreground')}>{problema || dica}</p>

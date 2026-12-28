@@ -83,8 +83,8 @@ function LinhaDoLink({ link, pode, onCopiar, onBaixarQr, onGerarLink }) {
         <>
           <span title={semProtocolo} className="block min-w-0 flex-[1_1_220px] truncate text-[14px] text-muted-foreground">{semProtocolo}</span>
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="lg" className="bg-background pointer-coarse:h-11" onClick={onCopiar}><Copy aria-hidden="true" />Copiar link</Button>
-            <Button variant="secondary" size="lg" className="bg-background pointer-coarse:h-11" onClick={onBaixarQr}><QrCode aria-hidden="true" />Baixar QR code</Button>
+            <Button variant="secondary" size="lg" className="bg-background dark:bg-secondary pointer-coarse:h-11" onClick={onCopiar}><Copy aria-hidden="true" />Copiar link</Button>
+            <Button variant="secondary" size="lg" className="bg-background dark:bg-secondary pointer-coarse:h-11" onClick={onBaixarQr}><QrCode aria-hidden="true" />Baixar QR code</Button>
             {pode && (
               <Button ref={gerarRef} variant="ghost" size="lg" className="pointer-coarse:h-11" title="O link antigo para de funcionar" aria-disabled={ocupado || undefined} onClick={gerarOutro}>
                 <RefreshCw aria-hidden="true" />{ocupado ? 'Gerando…' : 'Gerar novo link'}
@@ -93,7 +93,7 @@ function LinhaDoLink({ link, pode, onCopiar, onBaixarQr, onGerarLink }) {
           </div>
         </>
       ) : pode ? (
-        <Button ref={gerarRef} variant="secondary" size="lg" className="bg-background pointer-coarse:h-11" aria-disabled={ocupado || undefined} onClick={gerar}>
+        <Button ref={gerarRef} variant="secondary" size="lg" className="bg-background dark:bg-secondary pointer-coarse:h-11" aria-disabled={ocupado || undefined} onClick={gerar}>
           <RefreshCw aria-hidden="true" />{ocupado ? 'Gerando…' : 'Gerar link'}
         </Button>
       ) : (

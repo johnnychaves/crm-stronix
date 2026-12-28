@@ -38,7 +38,7 @@ function DentroDoRepasse({ dentro, mapas, onTentar }) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
         <p role="alert" className="text-[14px] text-grave-texto">{dentro.erro}</p>
-        <Button variant="secondary" className="bg-background" onClick={onTentar}>Tentar de novo</Button>
+        <Button variant="secondary" className="bg-background dark:bg-secondary" onClick={onTentar}>Tentar de novo</Button>
       </div>
     );
   }

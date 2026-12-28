@@ -11,11 +11,11 @@ import { valorTexto } from './criterios.js';
 // mostra. A lista quebra pela largura dela (@container), não pela da janela.
 const COLUNAS = '@4xl:grid-cols-[minmax(220px,1.4fr)_minmax(150px,0.8fr)_minmax(180px,1fr)_minmax(190px,1fr)_20px]';
 
-// O ponto de cada número na linha: verde na meta, vermelho abaixo, cinza sem
+// O ponto de cada número na linha: verde na meta, amarelo abaixo, cinza sem
 // dados, tracejado sem meta. A legenda e o texto ao lado dizem o mesmo.
 const PONTO = {
   ok: ['tranquilo', 'bg-assunto'],
-  baixo: ['grave', 'bg-assunto'],
+  baixo: ['atencao', 'bg-assunto'],
   sem: ['neutro', 'bg-foreground/20'],
   semMeta: ['neutro', 'border border-dashed border-foreground/45'],
 };

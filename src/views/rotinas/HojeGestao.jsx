@@ -58,7 +58,7 @@ function QuadroDaPessoa({ card, now, escolhidaId, onEscolher, modelLink, onChoos
           </div>
         </div>
         <p className={cn('mt-3', NOTA)}>A Meta diária não mostra rotina para essa pessoa.</p>
-        <Button variant="secondary" size="lg" className="mt-3 bg-background" onClick={() => onChooseModel?.(quem)}>Escolher modelo</Button>
+        <Button variant="secondary" size="lg" className="mt-3 bg-background dark:bg-secondary" onClick={() => onChooseModel?.(quem)}>Escolher modelo</Button>
       </section>
     );
   }
@@ -104,7 +104,7 @@ function QuadroDaPessoa({ card, now, escolhidaId, onEscolher, modelLink, onChoos
   );
 }
 
-const Fala = ({ children }) => <p className="mt-2 rounded-2xl bg-background px-3 py-2 text-[14px] leading-5">{children}</p>;
+const Fala = ({ children }) => <p className="mt-2 rounded-2xl bg-background px-3 py-2 dark:bg-secondary text-[14px] leading-5">{children}</p>;
 
 function Linha({ quem, children }) {
   return (
