@@ -58,7 +58,7 @@ const codigo = (file) => stripComments(readFileSync(file, 'utf8'));
 const LISTAS_DE_QUEM_VENDE = [
   'hooks/useKanbanBoard.js',
   'hooks/useLeads.js',
-  'views/AppointmentTrackingView.jsx',
+  'hooks/useCompromissos.js',
   'views/dashboard/DashboardOperacionalView.jsx',
   'views/dashboard/DashboardCrmView.jsx',
   'hooks/useTransferencia.js',

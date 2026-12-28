@@ -4,9 +4,8 @@ import { Flame } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { contactOf, firstName } from '../../lib/guardian.js';
-import { isHotLeadFromDate } from '../../lib/leadStatus.js';
+import { isHotLeadFromDate, lastInteractionDateOf } from '../../lib/leadStatus.js';
 import { createdAgoOf, isLeadOverdue, nextActionOf, trailOf } from '../../lib/leadsList.js';
-import { lastInteractionDateOf } from '../../lib/kanban.js';
 import { corDaEtapa } from '../pipeline/coresDasEtapas.js';
 import { CLASSE_DA_LINHA, Rosto, Telefone } from '../lista/pecas.jsx';
 

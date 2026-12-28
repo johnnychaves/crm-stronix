@@ -26,7 +26,7 @@ const TELAS_DO_VISUAL_NOVO = [
   'views/clientes/ClientesGestao.jsx', 'views/configuracoes/ConfiguracoesGestao.jsx',
   'views/relatorios/gestao/RelatoriosGestao.jsx',
   'views/ficha/FichaGestao.jsx',
-  'views/leads/LeadsGestao.jsx',
+  'views/leads/LeadsGestao.jsx', 'views/leads/CompromissosGestao.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
@@ -34,7 +34,7 @@ const PARTES_DAS_TELAS = [
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['filtros', 'pecas'].map((nome) => `views/lista/${nome}.jsx`),
-  'views/leads/PartesDeLeads.jsx',
+  'views/leads/PartesDeLeads.jsx', 'views/leads/ExportarCompromissos.jsx',
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
   ...['AgendarDaFicha', 'AssistentesDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'CalendarioDaFicha', 'ContratosDaFicha', 'DiaEHora', 'FinanceiroDaFicha', 'FrequenciaDaFicha', 'HistoricoDaFicha', 'IndicacoesDaFicha', 'JanelaDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
