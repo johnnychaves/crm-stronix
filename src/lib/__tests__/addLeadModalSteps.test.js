@@ -627,7 +627,7 @@ describe('Novo lead em etapas', () => {
 // O Cadastro obrigatório das Configurações (só na STRONIX Gestão).
 describe('Novo lead com o Cadastro obrigatório', () => {
   const modalidades = [{ id: 'm1', name: 'Musculação' }, { id: 'm2', name: 'Pilates' }];
-  const NADA = Object.fromEntries(['origem', 'objetivo', 'modalidade', 'horario', 'cpf', 'nascimento', 'sexo', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro'].map((k) => [k, false]));
+  const NADA = Object.fromEntries(['origem', 'objetivo', 'modalidade', 'cpf', 'nascimento', 'sexo', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro'].map((k) => [k, false]));
   const config = (lead) => configDoCadastro({ lead: { ...NADA, ...lead } });
   const campo = (nome) => gaveta().querySelector(`input[name="${nome}"]`);
   afterEach(() => { vi.unstubAllGlobals(); });
@@ -654,19 +654,17 @@ describe('Novo lead com o Cadastro obrigatório', () => {
     expect(apagado('Cadastrar lead')).toBe(false);
   });
 
-  it('modalidade obrigatória não dá para pular, e o horário vira um passo', async () => {
-    await montar({ modalidades, cadastro: config({ origem: true, objetivo: true, modalidade: true, horario: true }) });
+  it('modalidade obrigatória não dá para pular', async () => {
+    await montar({ modalidades, cadastro: config({ origem: true, objetivo: true, modalidade: true }) });
     await ateAOrigem();
     expect(botao('Pular')).toBeUndefined();
     await clicar(opcao('Instagram'));
     await clicar(opcao('Emagrecer'));
     expect(botao('Pular')).toBeUndefined();
     await clicar(opcao('Pilates'));
-    expect(anuncio()).toBe('Passo 6 de 7: Melhor horário.');
-    await clicar(opcao('Noite') || botao('Noite'));
     await clicar(opcao('Novo'));
     await clicar(botao('Cadastrar lead'));
-    expect(addDoc.mock.calls[0][1]).toMatchObject({ modalidade: 'Pilates', melhorHorario: 'noite' });
+    expect(addDoc.mock.calls[0][1]).toMatchObject({ modalidade: 'Pilates' });
   });
 
   it('CPF e endereço viram o passo dos dados, e o CEP preenche a rua', async () => {

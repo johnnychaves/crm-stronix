@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { falaDosDias, opcoesDe, SEXOS, useCamposObrigatorios } from '../../hooks/useCamposObrigatorios.js';
-import { campoDoCadastro, DIAS_SEMANA, HORARIOS } from '../../lib/cadastroObrigatorio.js';
+import { opcoesDe, SEXOS, useCamposObrigatorios } from '../../hooks/useCamposObrigatorios.js';
+import { campoDoCadastro } from '../../lib/cadastroObrigatorio.js';
 import { formatCPF } from '../../lib/masks.js';
 
 // Os campos do Cadastro obrigatório, desenhados onde a equipe os responde: no
@@ -37,7 +37,7 @@ function Escolha({ rotulo, opcoes, valor, onEscolher, className }) {
         {opcoes.map((o) => {
           const on = String(valor ?? '') === String(o.valor);
           return (
-            <button key={o.valor} type="button" aria-pressed={on} aria-label={o.fala} onClick={() => onEscolher(o.valor)} className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}>
+            <button key={o.valor} type="button" aria-pressed={on} onClick={() => onEscolher(o.valor)} className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}>
               {o.nome}
             </button>
           );
@@ -138,9 +138,7 @@ export function CamposObrigatorios({ ids, form, onChange, hoje, catalogos = {}, 
         {tem('origem') && lista('origem')}
         {tem('objetivo') && lista('objetivo')}
         {tem('modalidade') && chips('modalidade', opcoesDe(catalogos.modalidade))}
-        {tem('horario') && chips('horario', HORARIOS.map((h) => ({ valor: h.id, nome: h.nome })))}
         {tem('professor') && lista('professor', '@md:col-span-2')}
-        {tem('dias') && chips('dias', DIAS_SEMANA.map((n) => ({ valor: n, nome: String(n), fala: falaDosDias(n) })))}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { isSeller } from '../lib/acesso.js';
+import { treinaSemProfessor } from '../lib/professorHistory.js';
 import { perguntarNoNavegador } from '../lib/perguntar.js';
 
 export const CELLS = [
@@ -81,7 +82,7 @@ export function useContexto({ lead, sources = [], usersList = [], canEdit = fals
   };
   const shown = {
     dor: lead.dor, modalidade: lead.modalidade, source: lead.source,
-    consultantId: lead.consultantName, professorId: lead.professorName,
+    consultantId: lead.consultantName, professorId: treinaSemProfessor(lead) ? 'Sem professor' : lead.professorName,
   };
 
   // Campo vazio convida a adicionar só quem pode; para quem só lê (o professor)

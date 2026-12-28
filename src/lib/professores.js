@@ -1,6 +1,7 @@
 // Helpers puros do catálogo de professores. Isolados aqui p/ serem óbvios de
 // conferir e reusados no wizard, na Meta Diária, na lista de Aulas e no cadastro.
 // O professor guarda IDS de modalidade (rename-proof); as telas resolvem p/ nome.
+import { treinaSemProfessor } from './professorHistory.js';
 
 // Sentinela do agendamento sem professor responsável ("Treina sozinho"). É um
 // valor não-vazio de propósito: no wizard o passo do professor é obrigatório, e
@@ -37,7 +38,7 @@ export function professorNameById(professores, id) {
 // Até 21/10/2026 a ficha lia só o da aula, e trocar o professor no cadastro não
 // mudava nada na tela.
 export function profileProfessorOf(lead) {
-  const name = lead?.professorName || lead?.appointmentProfessorName;
+  const name = lead?.professorName || (treinaSemProfessor(lead) ? null : lead?.appointmentProfessorName);
   if (!name) return null;
   return { name, modality: name === lead.appointmentProfessorName ? lead.appointmentModality || null : null };
 }

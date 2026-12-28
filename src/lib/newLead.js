@@ -48,7 +48,6 @@ export function buildNewLeadDoc(form = {}, { owner = null, referrer = null } = {
     modalidade: modalidade || null,
     // Só com o Cadastro obrigatório da Gestão: sem resposta, o documento é o de
     // sempre, igual ao que o Stronizap grava.
-    ...(form.melhorHorario ? { melhorHorario: form.melhorHorario } : {}),
     ...(Object.values(endereco).some(Boolean) ? { address: endereco } : {}),
     ...(isMinor && String(form.guardianCpf ?? '').trim() ? { guardianCpf: String(form.guardianCpf).trim() } : {}),
     // Vínculo de indicação no PRÓPRIO doc: a feature funciona mesmo se o

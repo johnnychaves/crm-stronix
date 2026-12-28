@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { professorChangePatch, professorAt } from '../professorHistory.js';
+import { professorChangePatch, professorAt, semProfessorPatch, treinaSemProfessor } from '../professorHistory.js';
 
 const t = (iso) => new Date(iso);
 // O Firestore devolve Timestamp, com toDate(). O teste usa um igual.
@@ -35,6 +35,20 @@ describe('professorChangePatch', () => {
       { professorId: 'p2', since: a },
       { professorId: 'p3', since: b },
     ]);
+  });
+
+  it('Sem professor: marca o lead, tira quem estava com o histórico e some quando chega um professor', () => {
+    const at = t('2026-12-28T12:00:00Z');
+    expect(semProfessorPatch({}, at)).toEqual({ professorId: null, professorName: null, semProfessor: true });
+    expect(semProfessorPatch({ professorId: 'p1', professorName: 'Bruno' }, at)).toEqual({
+      professorId: null, professorName: null, semProfessor: true,
+      professorHistory: [{ professorId: 'p1', since: null }, { professorId: null, since: at }],
+    });
+    expect(professorChangePatch({ semProfessor: true }, 'p1', 'Bruno', at)).toEqual({ professorId: 'p1', professorName: 'Bruno', semProfessor: false });
+    expect(treinaSemProfessor({ semProfessor: true })).toBe(true);
+    // O professor de verdade vence a marca que ficou para trás.
+    expect(treinaSemProfessor({ semProfessor: true, professorId: 'p1' })).toBe(false);
+    expect(treinaSemProfessor({})).toBe(false);
   });
 
   it('tirar o professor grava null no histórico e limpa o nome', () => {

@@ -9,7 +9,6 @@ import { turnedAdult } from '../lib/guardian.js';
 export const SEXOS = ['Feminino', 'Masculino', 'Outro'];
 export const formatCep = (v) => String(v ?? '').replace(/\D/g, '').slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
 export const opcoesDe = (lista) => (lista || []).map((o) => (typeof o === 'string' ? { valor: o, nome: o } : o));
-export const falaDosDias = (n) => (n === 1 ? '1 dia por semana' : `${n} dias por semana`);
 
 export function useCamposObrigatorios({ ids, form, onChange, hoje }) {
   const [tocado, setTocado] = useState({});

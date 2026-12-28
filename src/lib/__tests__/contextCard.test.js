@@ -462,3 +462,10 @@ describe('ContextCard: o Esc com o rascunho mudado', () => {
     expect(caixa()).toBeNull();
   });
 });
+
+it('quem treina sem professor aparece assim, e não como dado que falta', async () => {
+  await montar({ lead: { ...LEAD, professorId: null, professorName: null, semProfessor: true } });
+  expect(document.body.textContent).toContain('Sem professor');
+  await rerender({ lead: { ...LEAD, professorId: null, professorName: null } });
+  expect(document.body.textContent).not.toContain('Sem professor');
+});

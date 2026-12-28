@@ -10,7 +10,7 @@ import { enderecoTexto } from './contratoModelos/campos.js';
 import { fromDateInputValue } from './dates.js';
 import { buildLeadSearchFields } from './leadDerived.js';
 import { planModalityIds, planModalityNames } from './planos.js';
-import { professorChangePatch } from './professorHistory.js';
+import { professorChangePatch, SEM_PROFESSOR, semProfessorPatch } from './professorHistory.js';
 
 const str = (v) => String(v ?? '').trim();
 
@@ -34,7 +34,9 @@ export function passoDosDados({ config, lead, plano, modalities, professores, so
     origem: (sources || []).map((s) => s.name),
     objetivo: (dores || []).map((d) => d.name),
     modalidade: nomes.length ? nomes : (modalities || []).map((m) => m.name),
-    professor: doPlano.map((p) => ({ valor: p.id, nome: p.nome })),
+    // Sem professor cadastrado a lista fica vazia, e o campo não é pedido.
+    professor: doPlano.length
+      ? [{ valor: SEM_PROFESSOR, nome: 'Sem professor' }, ...doPlano.map((p) => ({ valor: p.id, nome: p.nome }))] : [],
   };
   const ids = perguntasDaMatricula(config, gravado, { hoje, catalogos, modalidadeDoPlano });
   // O professor da aula experimental é a sugestão: é ele que a venda já
@@ -44,7 +46,7 @@ export function passoDosDados({ config, lead, plano, modalities, professores, so
   const form = { ...gravado, ...sugerido, ...respostas };
   // Trocar de plano pode tirar da lista a modalidade ou o professor escolhido.
   if (ids.includes('modalidade') && !catalogos.modalidade.includes(form.modalidade)) form.modalidade = '';
-  if (ids.includes('professor') && !doPlano.some((p) => p.id === form.professorId)) form.professorId = '';
+  if (ids.includes('professor') && !catalogos.professor.some((o) => o.valor === form.professorId)) form.professorId = '';
   return { ids, form, catalogos, modalidadeDoPlano };
 }
 
@@ -71,11 +73,10 @@ export function patchDosDados({ config, lead, ids, form, professores, modalidade
   }
   if (tem('origem') && form.source) patch.source = form.source;
   if (tem('objetivo') && form.dor) patch.dor = form.dor;
-  if (tem('horario') && form.melhorHorario) patch.melhorHorario = form.melhorHorario;
-  if (tem('dias') && Number(form.diasSemana)) patch.diasSemana = Number(form.diasSemana);
   if (tem('modalidade') && form.modalidade) patch.modalidade = form.modalidade;
   else if (modalidadeDoPlano && pede(config, 'cliente', 'modalidade') && !str(lead?.modalidade)) patch.modalidade = modalidadeDoPlano;
-  if (tem('professor') && form.professorId) {
+  if (tem('professor') && form.professorId === SEM_PROFESSOR) Object.assign(patch, semProfessorPatch(lead, agora));
+  else if (tem('professor') && form.professorId) {
     const nome = (professores || []).find((p) => p.id === form.professorId)?.nome;
     Object.assign(patch, professorChangePatch(lead, form.professorId, nome, agora));
   }

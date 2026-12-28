@@ -11,7 +11,6 @@ export const SIGNUP_STEP_TEXT = {
   origem: 'origem',
   dor: 'dor',
   modalidade: 'modalidade',
-  horario: 'melhor horário',
   dados: 'dados da pessoa',
   funil: 'funil',
 };
@@ -19,16 +18,15 @@ export const SIGNUP_STEP_TEXT = {
 // O funil e a etapa vêm por último: o destino do lead é a resposta final, e a
 // origem Indicação (que trava o funil) já foi escolhida antes. A modalidade de
 // interesse só entra quando a academia tem modalidade cadastrada, e dá para
-// pular quando ela não é obrigatória. O melhor horário e os dados da pessoa só
-// existem quando o Cadastro obrigatório os pede (cadastroObrigatorio.js).
-export const signupFlow = ({ isMinor = false, withModality = false, withHorario = false, withDados = false } = {}) => [
+// pular quando ela não é obrigatória. Os dados da pessoa só existem
+// quando o Cadastro obrigatório os pede (cadastroObrigatorio.js).
+export const signupFlow = ({ isMinor = false, withModality = false, withDados = false } = {}) => [
   'contato',
   'nome',
   ...(isMinor ? ['responsavel'] : []),
   'origem',
   'dor',
   ...(withModality ? ['modalidade'] : []),
-  ...(withHorario ? ['horario'] : []),
   ...(withDados ? ['dados'] : []),
   'funil',
 ];
@@ -52,7 +50,6 @@ export const STEP_TITLE = {
   origem: () => 'Como chegou',
   dor: () => 'Dor',
   modalidade: () => 'Modalidade de interesse',
-  horario: () => 'Melhor horário',
   dados: (minor) => (minor ? 'Dados do aluno' : 'Dados da pessoa'),
   funil: () => 'Onde entra',
 };
@@ -63,7 +60,6 @@ export const STEP_HINT = {
   origem: 'De onde veio esse contato?',
   dor: 'O que a pessoa quer resolver?',
   modalidade: 'Qual treino a pessoa quer fazer?',
-  horario: 'Quando ela consegue treinar?',
   dados: 'O que a academia pede para cadastrar.',
   funil: 'Em qual funil e etapa o lead aparece no Pipeline.',
 };

@@ -19,7 +19,6 @@ vi.mock('../../components/profile/GuardianLink.jsx', () => ({
 }));
 
 import { configDoCadastro, SUGESTAO } from '../cadastroObrigatorio.js';
-import { buildSectionPatch } from '../cadastroSections.js';
 import { CadastroEmGaveta } from '../../views/ficha/CadastroEmGaveta.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -139,7 +138,7 @@ describe('Editar cadastro em gaveta', () => {
 });
 
 // O Cadastro obrigatório das Configurações: a ficha só diz o que falta, nunca trava.
-describe('rotina de treino e o que falta do obrigatório', () => {
+describe('o que falta do obrigatório', () => {
   const aviso = () => document.querySelector('[data-slot="obrigatorios-que-faltam"]');
   const catalogos = { origem: ['Instagram'], objetivo: ['Emagrecer'], modalidade: ['Pilates'], professor: [{ id: 'p1' }] };
   const obrigatorio = { config: configDoCadastro(SUGESTAO), quem: 'cliente', hoje: '2026-12-27', catalogos };
@@ -149,23 +148,12 @@ describe('rotina de treino e o que falta do obrigatório', () => {
     el.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
-  it('a rotina se edita e grava só os campos dela', async () => {
-    await abrir();
-    await escolher('melhorHorario', 'noite');
-    await escolher('diasSemana', '3');
-    await clicar('Salvar');
-    expect(onSave).toHaveBeenCalledTimes(1);
-    const [secao, valores] = onSave.mock.calls[0];
-    expect([secao, valores]).toEqual(['rotina', { melhorHorario: 'noite', diasSemana: '3' }]);
-    expect(buildSectionPatch('rotina', valores, lead)).toEqual({ melhorHorario: 'noite', diasSemana: 3 });
-  });
-
   it('diz o que falta e onde se preenche, e o aviso anda com o que se escolhe', async () => {
-    const quase = { ...lead, email: 'marina@exemplo.com', birthDate: new Date('1995-05-10T00:00:00'), cpf: '529.982.247-25', sexo: 'Feminino', dor: 'Emagrecer', modalidade: 'Pilates', professorId: 'p1', melhorHorario: 'noite',
+    const quase = { ...lead, email: 'marina@exemplo.com', birthDate: new Date('1995-05-10T00:00:00'), cpf: '529.982.247-25', sexo: '', dor: 'Emagrecer', modalidade: 'Pilates', professorId: 'p1',
       address: { cep: '90000-000', street: 'Rua A', number: '10', neighborhood: 'Centro', city: 'Porto Alegre' }, emergencyContact: { name: 'Ana', phone: '51988880000', relationship: 'Mãe' } };
     await abrir({ lead: quase, obrigatorio });
-    expect(aviso().textContent).toBe('Faltam os obrigatórios: Origem e dias por semana. Origem se preenche no Contexto comercial, na Linha do tempo.');
-    await escolher('diasSemana', '3');
+    expect(aviso().textContent).toBe('Faltam os obrigatórios: Origem e sexo. Origem se preenche no Contexto comercial, na Linha do tempo.');
+    await escolher('sexo', 'Feminino');
     expect(aviso().textContent).toContain('Falta o obrigatório: Origem.');
   });
 

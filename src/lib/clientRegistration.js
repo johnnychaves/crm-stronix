@@ -7,6 +7,7 @@ import { fromDateInputValue, toDateInputValue } from './dates.js';
 import { buildLeadSearchFields, buildGuardianPatch, sameContactPhone } from './leadDerived.js';
 import { formatCPF, formatPhone } from './masks.js';
 import { professorNameById } from './professores.js';
+import { treinaSemProfessor } from './professorHistory.js';
 import { adultSince, guardianIssue, hasPhone, isMinorNow, turnedAdult } from './guardian.js';
 import { birthMonthDayOf } from './aniversario.js';
 
@@ -56,11 +57,10 @@ export function readClientRegistration(lead = {}, now = new Date()) {
     emgName: e.name || '', emgPhone: formatPhone(e.phone || ''), emgRelation: e.relationship || '',
     maritalStatus: lead.maritalStatus || '',
     profession: lead.profession || '',
-    melhorHorario: lead.melhorHorario || '',
-    diasSemana: lead.diasSemana || '',
     source: lead.source || '',
     consultantId: lead.consultantId || '',
     professorId: lead.professorId || '',
+    semProfessor: treinaSemProfessor(lead),
     observation: lead.observation || '',
     tags: lead.tags || [],
   };
@@ -81,8 +81,6 @@ export function buildClientRegistrationPatch(form, { usersList, professores } = 
     modalidade: nullify(form.modalidade),
     maritalStatus: nullify(form.maritalStatus),
     profession: nullify(form.profession),
-    melhorHorario: nullify(form.melhorHorario),
-    diasSemana: Number(form.diasSemana) || null,
     source: str(form.source),
     // Professor responsável (catálogo). Sem trava de admin: é referência, não permissão.
     professorId: form.professorId || null,

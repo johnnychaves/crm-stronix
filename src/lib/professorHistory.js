@@ -13,7 +13,21 @@ import { getSafeDateOrNull } from './dates.js';
 const idOf = (v) => (typeof v === 'string' && v.trim() ? v : null);
 const historyOf = (lead) => (Array.isArray(lead?.professorHistory) ? lead.professorHistory : []);
 
+// Quem treina sem professor (Johnny, 28/12/2026: "nem todos os alunos treinam
+// com professor"). O lead leva `semProfessor: true`, e não um professor de
+// mentira, que entraria na carteira, no Coach e nos relatórios. Vale só enquanto
+// ninguém é o professor: com `professorId`, a marca não conta.
+export const SEM_PROFESSOR = 'sem-professor'; // só no campo da tela, nunca gravado
+export const treinaSemProfessor = (lead) => lead?.semProfessor === true && !idOf(lead?.professorId);
+
+// O patch de quem escolheu "Sem professor". Tirar um professor segue a troca.
+export const semProfessorPatch = (lead, at) => ({
+  ...(professorChangePatch(lead, null, null, at) || { professorId: null, professorName: null }),
+  semProfessor: true,
+});
+
 // O patch da troca de professor, ou null quando nada muda.
+// Ganhar um professor apaga a marca de quem treinava sem.
 // O primeiro professor de um lead sem professor e sem histórico não grava
 // histórico: vale desde sempre, a mesma leitura do lead sem histórico. A
 // primeira troca de verdade grava também quem era antes, com since null.
@@ -25,6 +39,7 @@ export function professorChangePatch(lead, nextId, nextName = null, at = new Dat
   const next = idOf(nextId);
   if (prev === next) return null;
   const patch = { professorId: next, professorName: next ? (nextName || null) : null };
+  if (next && lead?.semProfessor) patch.semProfessor = false;
   const history = historyOf(lead);
   if (!history.length && !prev) return patch;
   const before = history.length ? history : [{ professorId: prev, since: null }];

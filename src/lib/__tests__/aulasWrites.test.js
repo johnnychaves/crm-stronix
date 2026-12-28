@@ -338,6 +338,14 @@ describe('markConvertingAula grava o professor do lead pelo histórico', () => {
     });
   });
 
+  it('quem treina sem professor continua sem, mesmo com a aula de um', async () => {
+    m.docs.set('lead-1', { name: 'Ana', professorId: null, professorName: null, semProfessor: true });
+    m.docs.set('aula-1', { leadId: 'lead-1', type: 'aula', status: 'attended', professorId: 'p1', professorName: 'Heloísa', scheduledFor: new Date('2026-12-01T18:00:00Z') });
+    await markConvertingAula({ db: {}, leadId: 'lead-1' });
+    expect(m.docs.get('lead-1')).toMatchObject({ professorId: null, semProfessor: true });
+    expect(m.docs.get('aula-1').converted).toBe(true);
+  });
+
   it('o mesmo professor não regrava o lead', async () => {
     m.docs.set('lead-1', { name: 'Ana', professorId: 'p1', professorName: 'Heloísa' });
     m.docs.set('aula-1', { leadId: 'lead-1', type: 'aula', status: 'attended', professorId: 'p1', professorName: 'Heloísa', scheduledFor: new Date('2026-12-01T18:00:00Z') });
