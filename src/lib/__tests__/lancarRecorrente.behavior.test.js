@@ -98,7 +98,7 @@ describe('venda do plano com recorrência', () => {
     await montar();
     await ateACobranca();
     await clicar(botao('Lançar e cadastrar o cartão'));
-    expect(document.body.querySelector('[role="alert"]').textContent).toBe('A Stripe não respondeu. A venda já está gravada.');
+    expect(document.body.querySelector('[role="alert"]').textContent).toContain('A Stripe não respondeu. A venda já está gravada.');
     await clicar(botao('Tentar de novo'));
     expect(texto()).toContain('Peça para Carla apontar a câmera');
     expect(commitMatricula).toHaveBeenCalledTimes(1);

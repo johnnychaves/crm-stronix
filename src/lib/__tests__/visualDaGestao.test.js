@@ -30,7 +30,8 @@ const TELAS_DO_VISUAL_NOVO = [
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
   'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
-  'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
+  'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'modals/EncerrarRecorrenteModal.jsx', 'modals/FimDaRecorrenciaModal.jsx',
+  'modals/CartaoDoContratoModal.jsx', 'modals/CartaoDoAlunoModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),

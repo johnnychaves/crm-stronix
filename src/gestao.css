@@ -181,6 +181,8 @@
 .dark :where(.gestao, .gestao *)[data-slot=papel] { background: #3a3a3c; }
 .dark :where(.gestao, .gestao *)[data-slot=papel-codigo] { background: #2c2c2e; }
 .dark :where(.gestao, .gestao *)[data-slot=papel-codigo]:focus { background: #1c1c1e; }
+/* O cartão do banco do aluno, na janela Cartão do plano. */
+:where(.gestao, .gestao *)[data-slot=cartao-banco] { background: linear-gradient(135deg, #3a3a3f, #1c1c1e); box-shadow: 0 10px 24px rgb(0 0 0 / .2); }
 
 /* `gestao:` nas telas que os dois produtos abrem: vale só dentro da Gestão. */
 @custom-variant gestao (&:where(.gestao, .gestao *));
