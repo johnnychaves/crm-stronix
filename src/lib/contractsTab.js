@@ -201,10 +201,13 @@ function acoesDoCard({ status, hasNext }) {
   // 30/09/2026). Com próximo, o destaque é o contrato em uso no último dia
   // dele (vencido por instante, em uso por dia do calendário): continua
   // com Trancar e Cancelar, nunca a matrícula nova (revisão final).
-  if (!hasNext && (status === CONTRACT_STATUS.VENCIDO || status === CONTRACT_STATUS.CANCELADO)) return { primary: 'matricula', actions: [] };
+  // O vencido ainda aceita Mudar validade (só na Gestão): com uma data à
+  // frente ele volta a valer, o mês bônus dado depois do fim.
+  if (!hasNext && status === CONTRACT_STATUS.CANCELADO) return { primary: 'matricula', actions: [] };
+  if (!hasNext && status === CONTRACT_STATUS.VENCIDO) return { primary: 'matricula', actions: ['darDias'] };
   const paused = status === CONTRACT_STATUS.TRANCADO;
   if (hasNext) return { primary: null, actions: paused ? ['reativar', 'mudarVolta', 'desfazer', 'cancelar'] : ['trancar', 'cancelar'] };
-  // Transferir e Dar dias (transferencia.js) só no último contrato: com
+  // Transferir e Mudar validade (transferencia.js) só no último contrato: com
   // próximo, mexer no fim dele cruzaria a renovação marcada.
   if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'darDias', 'cancelar'] };
   if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'darDias', 'cancelar'] };

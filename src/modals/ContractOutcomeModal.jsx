@@ -13,7 +13,7 @@ import { ehContratoRecorrente } from '../lib/pay/recorrencia.js';
 import { payLigado } from '../lib/pay/link.js';
 import { TrancamentoModal } from './TrancamentoModal.jsx';
 import { DesfechoGestao } from './DesfechoGestao.jsx';
-import { DarDiasModal, TransferirContratoModal } from './TransferenciaModal.jsx';
+import { ValidadeModal, TransferirContratoModal } from './TransferenciaModal.jsx';
 import { EncerrarRecorrenteModal } from './EncerrarRecorrenteModal.jsx';
 import { FimDaRecorrenciaModal } from './FimDaRecorrenciaModal.jsx';
 
@@ -78,7 +78,7 @@ function ContractOutcomeModal(props) {
   if (props.action === 'desfazerSaida') return <FimDaRecorrenciaModal tipo="desfazer" lead={props.lead} contrato={props.contract} fimDia={diaDo(props.contract?.endsAt)} onClose={props.onClose} />;
   if (!naHora && encerraComAviso(props)) return <EncerrarRecorrenteModal {...props} fimDia={diaDo(props.contract.endsAt)} onNaHora={() => setNaHora(true)} />;
   if (props.action === 'transferir') return <TransferirContratoModal {...props} />;
-  if (props.action === 'darDias') return <DarDiasModal {...props} />;
+  if (props.action === 'darDias') return <ValidadeModal {...props} />;
   return ACOES_DO_TRANCAMENTO.has(props.action) ? <TrancamentoModal {...props} />
     : hasModule(props.appUser?.tenantModules, MODULES.FALTOSOS) ? <DesfechoGestao {...props} /> : <DesfechoModal {...props} />;
 }

@@ -15,7 +15,7 @@ const ITEM = {
   mudarVolta: { rotulo: 'Mudar a volta', Icone: CalendarClock },
   desfazer: { rotulo: 'Desfazer trancamento', Icone: Undo2 },
   transferir: { rotulo: 'Transferir', Icone: ArrowRightLeft },
-  darDias: { rotulo: 'Dar dias', Icone: CalendarPlus },
+  darDias: { rotulo: 'Mudar validade', Icone: CalendarPlus },
   assinatura: { rotulo: 'Assinatura', Icone: FileSignature },
   cancelar: { rotulo: 'Cancelar contrato', Icone: Ban },
 };

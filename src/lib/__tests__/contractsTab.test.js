@@ -225,6 +225,9 @@ describe('heroActionsOf: os botões em cada situação', () => {
   it('vencido ou cancelado: só a matrícula nova', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.VENCIDO })).toEqual({ primary: 'matricula', actions: [] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.CANCELADO })).toEqual({ primary: 'matricula', actions: [] });
+    // Quem pode mudar a validade acerta também o vencido; o cancelado, não.
+    expect(heroActionsOf({ status: CONTRACT_STATUS.VENCIDO, pode: { darDias: true } })).toEqual({ primary: 'matricula', actions: ['darDias'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.CANCELADO, pode: { darDias: true } })).toEqual({ primary: 'matricula', actions: [] });
   });
   // No último dia do contrato em uso (fim gravado à meia-noite), o status por
   // instante já diz vencido, mas com próximo contrato o card continua o em

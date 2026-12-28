@@ -121,7 +121,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     trancar: can(appUser, ACTIONS.CONTRATO_TRANCAR),
     cancelar: can(appUser, ACTIONS.CONTRATO_CANCELAR),
     desfazerTrancamento: can(appUser, ACTIONS.CONTRATO_DESFAZER_TRANCAMENTO),
-    // Transferir e Dar dias (Registro geral, fase 2) só com o Stronix 2.0.
+    // Transferir e Mudar validade (Registro geral, fase 2) só com o Stronix 2.0.
     transferir: freepassOn && can(appUser, ACTIONS.CONTRATO_TRANSFERIR),
     darDias: freepassOn && can(appUser, ACTIONS.CONTRATO_DAR_DIAS),
   };

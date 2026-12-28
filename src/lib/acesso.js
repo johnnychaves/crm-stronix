@@ -107,7 +107,7 @@ export const ACTIONS = Object.freeze({
   CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
   CONTRATO_CANCELAR: 'contrato.cancelar',
   CONTRATO_RESPONSAVEL: 'contrato.responsavel',
-  // Passar os dias do contrato a outra pessoa e dar dias de bônus (Registro
+  // Passar os dias do contrato a outra pessoa e mudar a validade (Registro
   // geral, fase 2, transferencia.js).
   CONTRATO_TRANSFERIR: 'contrato.transferir',
   CONTRATO_DAR_DIAS: 'contrato.darDias',

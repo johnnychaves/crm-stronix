@@ -885,7 +885,7 @@ export const buildContractEdit = ({ contract, plan, value, startsAt, discountRea
   const isLatest = !lead?.currentContractId || lead.currentContractId === contract?.id;
   const durationMonths = Number(plan?.durationMonths) || Number(contract?.durationMonths) || 0;
   const pausedDaysTotal = Number(contract?.pausedDaysTotal) || 0;
-  // Os dias dados (Dar dias) e os passados a outra pessoa (transferência de uma
+  // Os dias da validade mudada (Mudar validade) e os passados a outra pessoa (transferência de uma
   // parte): o saldo fica no contrato, para a correção não apagar.
   const diasAjustados = Number.isInteger(contract?.diasAjustados) ? contract.diasAjustados : 0;
   // Fim: início mais a duração vendida, mais os dias já trancados. Sem duração

@@ -188,7 +188,7 @@ describe('assinatura-assinar', () => {
     expect(r.statusCode).toBe(409);
     expect(r.body.error).toBe('mudou');
     expect(banco.docs.get(`${BASE}/stronix_assinaturas/${ID}`).status).toBe('enviado');
-    // Trancar ou Dar dias mexem só no fim: o link continua valendo.
+    // Trancar ou Mudar validade mexem só no fim: o link continua valendo.
     banco.docs.set(`${BASE}/stronix_contratos/k1`, { ...VENDIDO, endsAt: new Date('2028-01-01T12:00:00Z'), assinatura: { ultimoId: ID, ultimoStatus: 'enviado' } });
     expect((await assinar()).statusCode).toBe(200);
     expect(banco.docs.get(`${BASE}/stronix_contratos/k1`).assinatura.assinadoTermos).toBe(termosDoContrato(VENDIDO));

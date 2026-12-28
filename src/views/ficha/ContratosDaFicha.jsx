@@ -35,7 +35,7 @@ const ITEM = {
   mudarVolta: ['Mudar a volta', CalendarClock],
   desfazer: ['Desfazer trancamento', Undo2],
   transferir: ['Transferir', ArrowRightLeft],
-  darDias: ['Dar dias', CalendarPlus],
+  darDias: ['Mudar validade', CalendarPlus],
   assinatura: ['Assinatura', FileSignature],
   cancelar: ['Cancelar contrato', Ban],
 };
@@ -191,6 +191,7 @@ function Destaque({ destaque, lead, isReadOnly, loading, freepassesLoading, onRe
               <>
                 {onEnroll && <Button size="lg" className={cn('max-sm:flex-1', TOQUE)} onClick={onEnroll} disabled={loading}>Nova matrícula</Button>}
                 {onLaunchFreepass && <Button size="lg" variant="secondary" className={cn('max-sm:flex-1', TOQUE)} onClick={onLaunchFreepass} disabled={loading || freepassesLoading}>Lançar freepass</Button>}
+                {actions.actions.length > 0 && <MenuDoContrato itens={menu} rotulo="Mais ações do contrato" loading={loading} />}
               </>
             ) : (
               <>
@@ -260,6 +261,7 @@ function Proximo({ proximo, now, pode, isReadOnly, loading, onActivate, onEditCo
   const faltam = inicio ? Math.max(0, calendarDaysBetween(now, inicio) || 0) : 0;
   const menu = [
     pode.corrigir !== false && { id: 'corrigir', acao: () => onEditContract(next) },
+    pode.darDias && { id: 'darDias', acao: () => onContractAction('darDias', next) },
     assinatura && { id: 'assinatura', acao: assinatura.onAbrir },
     pode.cancelar !== false && { id: 'cancelar', nome: canUndo ? 'Cancelar renovação' : null, acao: () => onContractAction('cancelar', next) },
   ].filter(Boolean);

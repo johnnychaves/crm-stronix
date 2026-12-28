@@ -59,7 +59,7 @@ describe.each([['Stronilead', ContractsTab], ['STRONIX Gestão', ContratosDaFich
       await act(async () => { botao('Renovar contrato').click(); });
       expect(f.onRenew).toHaveBeenCalledTimes(1);
       await abrir();
-      expect(itens()).toEqual(['Corrigir contrato', 'Trancar', 'Transferir', 'Dar dias', 'Cancelar contrato']);
+      expect(itens()).toEqual(['Corrigir contrato', 'Trancar', 'Transferir', 'Mudar validade', 'Cancelar contrato']);
     });
 
     it('cada item age no contrato em uso, depois de o menu fechar', async () => {
@@ -82,9 +82,15 @@ describe.each([['Stronilead', ContractsTab], ['STRONIX Gestão', ContratosDaFich
       await escolher('Cancelar contrato');
       expect(f.onContractAction).toHaveBeenLastCalledWith('cancelar', atual);
       await abrir('Mais ações do próximo contrato');
-      expect(itens()).toEqual(['Corrigir contrato', 'Cancelar renovação']);
+      // No Stronilead ninguém muda a validade: a permissão é só da Gestão.
+      const naGestao = Componente === ContratosDaFicha;
+      expect(itens()).toEqual(['Corrigir contrato', naGestao && 'Mudar validade', 'Cancelar renovação'].filter(Boolean));
       await escolher('Cancelar renovação');
       expect(f.onContractAction).toHaveBeenLastCalledWith('cancelar', proximo);
+      if (!naGestao) return;
+      await abrir('Mais ações do próximo contrato');
+      await escolher('Mudar validade');
+      expect(f.onContractAction).toHaveBeenLastCalledWith('darDias', proximo);
     });
 
     it('quem só lê não tem botão nem pontinhos, mas abre os anteriores', async () => {
@@ -156,11 +162,14 @@ describe('só na STRONIX Gestão', () => {
     expect(g.onEndFreepass).toHaveBeenCalledWith(passe);
   });
 
-  it('o contrato vencido só oferece Nova matrícula, sem o menu', async () => {
+  it('o contrato vencido oferece Nova matrícula e, no menu, só Mudar validade', async () => {
     await montar([antigo]);
     expect(document.body.textContent).toContain('Vencido');
-    expect(pontinhos()).toBeNull();
     await act(async () => { botao('Nova matrícula').click(); });
     expect(f.onEnroll).toHaveBeenCalledTimes(1);
+    await abrir();
+    expect(itens()).toEqual(['Mudar validade']);
+    await escolher('Mudar validade');
+    expect(f.onContractAction).toHaveBeenLastCalledWith('darDias', antigo);
   });
 });

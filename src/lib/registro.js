@@ -50,7 +50,7 @@ export const TIPOS_REGISTRO = Object.freeze({
   renovacao_automatica: { categoria: 'contrato', titulo: 'Renovação automática mudada' },
   aviso_previo: { categoria: 'contrato', titulo: 'Encerramento programado' },
   aviso_previo_desfeito: { categoria: 'contrato', titulo: 'Encerramento desfeito' },
-  dias_dados: { categoria: 'contrato', titulo: 'Dias de bônus' },
+  dias_dados: { categoria: 'contrato', titulo: 'Validade mudada' },
   parcela_recebida: { categoria: 'financeiro', titulo: 'Parcela recebida' },
   recebimento_desfeito: { categoria: 'financeiro', titulo: 'Recebimento desfeito' },
   pagamento_devolvido: { categoria: 'financeiro', titulo: 'Pagamento devolvido ao aluno' },
