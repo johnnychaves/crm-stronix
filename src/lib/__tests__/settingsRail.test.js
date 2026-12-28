@@ -206,7 +206,7 @@ describe('o trilho segue a permissão (perfis de acesso, PR 4b)', () => {
   const ids = (u) => settingsRailGroups(false, MOD, u).flatMap((g) => g.items.map((i) => i.id));
 
   it('mostra só as seções da permissão de quem abre', () => {
-    expect(ids(comPerfil([ACTIONS.CFG_CRM]))).toEqual(['funnels', 'cadastro', 'tags', 'sources', 'loss', 'dores']);
+    expect(ids(comPerfil([ACTIONS.CFG_CRM]))).toEqual(['funnels', 'tags', 'sources', 'loss', 'dores']);
     expect(ids(comPerfil([ACTIONS.CFG_METAS]))).toEqual(['metas', 'comissoes']);
   });
   it('o gestor e quem não passa usuário veem o trilho inteiro', () => {

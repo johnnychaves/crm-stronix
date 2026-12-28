@@ -1,5 +1,5 @@
 // Gravação da configuração do Cadastro obrigatório (`stronix_config/cadastro`).
-// A regra do Firestore pede `cfg.crm`.
+// Só o gestor grava: é a regra geral de `stronix_config`.
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { appId, CONFIG_PATH } from './firebase.js';
 import { CONFIG_CADASTRO_ID, SUGESTAO } from './cadastroObrigatorio.js';
