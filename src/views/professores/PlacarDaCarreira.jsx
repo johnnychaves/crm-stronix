@@ -98,6 +98,7 @@ function QuadroDoNumero({ item, nivel, proximo, detalhes }) {
   return (
     <Quadro
       titulo={item.nome} icone={ICONES[item.id] ?? Gauge}
+      className="[&>div:first-child]:min-h-10"
       detalhe={<DetalheDoNumero item={item} nivel={nivel} proximo={proximo} detalhes={detalhes} />}
     >
       {valor != null

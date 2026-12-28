@@ -27,7 +27,7 @@ export function SeloDoNivel({ nome, desde = null }) {
   return (
     <span
       data-assunto={nome ? 'laranja' : 'neutro'}
-      className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[13px] font-semibold whitespace-nowrap tabular-nums', nome ? 'bg-tinta-forte text-assunto-texto' : 'bg-muted text-muted-foreground')}
+      className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[13px] font-semibold whitespace-nowrap tabular-nums', nome ? 'bg-tinta-forte text-assunto-texto' : 'bg-foreground/[.08] text-muted-foreground')}
     >
       {nome ?? 'Sem nível'}
       {nome && desde && ` desde ${desde}`}
@@ -92,7 +92,7 @@ export function ProfessoresTabela({ linhas, tenantId }) {
               </span>
               <span className="flex min-w-0 flex-col items-start gap-1">
                 <SeloDoNivel nome={placar.nivel?.nome ?? null} />
-                {desde && <span className="pl-2.5 text-[13px] leading-[18px] text-muted-foreground tabular-nums">desde {desde}</span>}
+                {desde && <span className="text-[13px] leading-[18px] text-muted-foreground tabular-nums">desde {desde}</span>}
                 {!trilha && <span className="text-[13px] font-medium text-marca-texto">Definir trilha e nível</span>}
               </span>
               <Tempo tempo={tempo} />

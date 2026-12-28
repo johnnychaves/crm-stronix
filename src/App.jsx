@@ -148,6 +148,7 @@ import { DailyGoalView } from './views/DailyGoalView.jsx';
 import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
 import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
+import { RotinasGestao } from './views/rotinas/RotinasGestao.jsx';
 import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
 import { AgendaView } from './views/agenda/AgendaView.jsx';
 import { AgendaGestao } from './views/agenda/gestao/AgendaGestao.jsx';
@@ -1913,6 +1914,7 @@ useEffect(() => {
   const gestao = ehGestao(appUser?.tenantModules);
   const telaNova = gestao && telaComVisualNovo(fichaOpen ? 'ficha' : activeTab);
   const Configuracoes = gestao ? ConfiguracoesGestao : SettingsView;
+  const Rotinas = gestao ? RotinasGestao : RotinasView;
   const NovoLead = gestao ? NovoLeadGestao : AddLeadModal;
   const tituloDoMenu = gestao
     ? 'px-3 pt-5 pb-1.5 text-[13px] text-muted-foreground'
@@ -2410,7 +2412,7 @@ useEffect(() => {
               {activeTab === 'loja' && canAccess('loja', appUser) && <LojaView tenantId={sessionTenant} sub={sub} db={db} appUser={appUser} />}
               {activeTab === 'settings' && podeConfigurar(appUser) && <Configuracoes semSub={semSub} section={sub} onSection={(id) => goToSub('settings', id)} tenantName={tenantDisplayName} trilhaId={trilhaId} trilhaAba={trilhaAba} onCarreiraAba={(id, aba) => goToSub('settings', 'carreira', { trilhaId: id, trilhaAba: aba })} modeloContratoId={modeloContratoId} listenersActive={listenersActive} contratosEstado={contratosEstado} pessoaId={pessoaId} pessoaAba={pessoaAba} sources={sources} statuses={statuses} db={db} usersList={usersList} appUser={appUser} tags={tags} lossReasons={lossReasons} dores={dores} funnels={funnels} modalities={modalities} planos={planos} trialClassOptions={trialClassOptions} freepassTypes={freepassTypes} adicionais={adicionais} units={units} metaWeekdays={metaWeekdays} />}
               {activeTab === 'rotinas' && canAccess('rotinas', appUser) && (
-                <RotinasView
+                <Rotinas
                   db={db}
                   appUser={appUser}
                   usersList={usersList}

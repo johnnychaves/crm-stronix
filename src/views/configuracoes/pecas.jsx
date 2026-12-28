@@ -243,12 +243,12 @@ export function ListaDeDias({ que, valores, sufixo = 'dias', trocar, tirar, incl
 // A gaveta de editar, com o rodapé fixo. Fechada, guarda o último conteúdo até
 // a animação acabar (quem usa mantém o valor). Com `rascunho`, o clique fora não
 // a fecha: um toque errado apagaria o que a pessoa escreveu.
-export function Gaveta({ aberta, fechar, titulo, frase, rodape, aoAbrir, rascunho = false, children }) {
+export function Gaveta({ aberta, fechar, titulo, frase, rodape, aoAbrir, aoFechar, rascunho = false, children }) {
   // A gaveta abre no body, fora de quem tem a cor do grupo.
   const assunto = useAssunto();
   return (
     <Sheet open={aberta} onOpenChange={(v) => { if (!v) fechar(); }}>
-      <SheetContent data-assunto={assunto} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]" onOpenAutoFocus={aoAbrir} onInteractOutside={rascunho ? (e) => e.preventDefault() : undefined} {...(frase ? {} : { 'aria-describedby': undefined })}>
+      <SheetContent data-assunto={assunto} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]" onOpenAutoFocus={aoAbrir} onCloseAutoFocus={aoFechar} onInteractOutside={rascunho ? (e) => e.preventDefault() : undefined} {...(frase ? {} : { 'aria-describedby': undefined })}>
         <SheetHeader className="px-6 pt-6 pb-2">
           <SheetTitle className="pr-10 text-[22px] font-bold tracking-[-.02em]">{titulo}</SheetTitle>
           {frase && <SheetDescription className="text-[15px]">{frase}</SheetDescription>}

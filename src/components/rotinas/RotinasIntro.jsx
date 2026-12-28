@@ -146,9 +146,9 @@ function RotinasIntroCarousel({ close, db, appUser }) {
         </div>
       </div>
       <div aria-live="polite" aria-atomic="true" className="min-h-[168px] px-6 py-5 sm:min-h-[294px]">
-        <p className="text-[10.5px] font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-300">{passo.kicker}</p>
+        <p className="text-[10.5px] font-semibold uppercase tracking-wider text-brand-600 dark:text-brand-300 gestao:text-[14px] gestao:tracking-normal gestao:normal-case gestao:text-marca-texto">{passo.kicker}</p>
         <DialogTitle className="mt-1.5 font-display text-[21px] font-semibold leading-tight tracking-tight">{passo.title}</DialogTitle>
-        <DialogDescription asChild className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
+        <DialogDescription asChild className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground gestao:text-[15px]">
           <div>
             <p>{passo.text}</p>
             {passo.points && (
@@ -161,7 +161,7 @@ function RotinasIntroCarousel({ close, db, appUser }) {
                 ))}
               </ul>
             )}
-            {passo.good && <p className="mt-2.5 rounded-[10px] bg-muted px-3 py-2.5 text-[12px]">{passo.good}</p>}
+            {passo.good && <p className="mt-2.5 rounded-[10px] bg-muted px-3 py-2.5 text-[12px] gestao:rounded-2xl gestao:text-[14px]">{passo.good}</p>}
           </div>
         </DialogDescription>
       </div>
@@ -215,10 +215,12 @@ export function RotinasNovo({ db, appUser, ...props }) {
 // A apresentação que abre sozinha ao entrar em Rotinas (RotinasView). É a do
 // balão, na mesma caixa, sem o balão: quem decide se abre é a tela, pela
 // shouldAutoOpenRotinasIntro.
-export function RotinasIntroDialog({ open, onOpenChange, db, appUser }) {
+// `gestao` põe a janela no visual da STRONIX Gestão: as cores e a letra saem da
+// classe, e os desenhos dos passos acompanham.
+export function RotinasIntroDialog({ open, onOpenChange, db, appUser, gestao = false }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn(DIALOG_BASE, INTRO_BOX)}>
+      <DialogContent className={cn(DIALOG_BASE, INTRO_BOX, gestao && 'gestao rounded-[28px] border-transparent sm:max-w-[560px]')}>
         <RotinasIntroCarousel close={() => onOpenChange(false)} db={db} appUser={appUser} />
       </DialogContent>
     </Dialog>
