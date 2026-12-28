@@ -1,5 +1,6 @@
 // As duas peças que se encaixam nas páginas de indicação (o link universal e o convite
-// que o amigo abre): uma é o aluno, a outra é o amigo. Puro, sem DOM: o desenho está em src/views/public/PecasDaIndicacao.jsx.
+// que o amigo abre) e na pesquisa do professor: uma é o aluno, a outra é o amigo. Na
+// pesquisa, uma é quem dá a aula e a outra enche com a nota. Puro, sem DOM: o desenho está em src/views/public/PecasDaIndicacao.jsx.
 import { idDaAcademia } from './tenantSlug.js';
 
 // Medidas do quadro em que as peças foram desenhadas. A segunda peça é a primeira
@@ -45,6 +46,8 @@ export function alvosDaCena(step, { nascimento = 0, pronto = 0, segundos = Infin
     case 'friend': return { ...base, z: 0.9, gy: -0.03, ax: 0.07, ay: 0.05, cheio: pronto * 0.86, inicial: 1, cabe: 1.2 };
     case 'convite': return alvosDaCena(segundos < ABERTURA_ATE ? 'hello' : 'friend', { pronto });
     case 'vencido': return { ...base, z: 0.82, gx: -0.08, gy: -0.06, giro: -0.1, ax: 0.17, ay: 0.13, cabe: 1.2 };
+    case 'nota': return { ...base, z: 0.9, gy: -0.03, ax: 0.07 - pronto * 0.03, ay: 0.05 - pronto * 0.02, cheio: pronto, inicial: 1, cabe: 1.2 };
+    case 'resumo': return { ...base, z: 0.9, ax: 0.035, ay: 0.028, cheio: pronto, cabe: 1.15 };
     case 'sent': return { ...base, z: 0.82, cheio: 1, mare: 1 };
     default: return { ...base, z: 1.05, ax: 0.05, ay: 0.05 };
   }

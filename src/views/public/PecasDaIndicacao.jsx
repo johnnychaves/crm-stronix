@@ -3,7 +3,8 @@ import {
   FORMAS, QUADRO, alvosDaCena, alvosDoEnvio, avancar, estadoInicial,
 } from '../../lib/indicacaoPecas.js';
 
-// O desenho das duas peças das páginas de indicação, num canvas atrás da página.
+// O desenho das duas peças das páginas de indicação e da pesquisa do professor, num
+// canvas atrás da página. `marca` troca a inicial da segunda peça (na pesquisa, a nota).
 // É enfeite: some para o leitor de tela, e tudo o que ele mostra também está em texto.
 // As peças ficam no centro do `palcoRef`, o espaço vazio que a página reserva.
 
@@ -15,7 +16,7 @@ const CX = QUADRO.w / 2;
 const CY = QUADRO.h / 2;
 const entre01 = (v) => Math.min(1, Math.max(0, v));
 
-export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = '', nascimento = 0, pronto = 0, cor, corSobre }) {
+export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = '', marca = null, nascimento = 0, pronto = 0, cor, corSobre }) {
   const canvasRef = useRef(null);
   const props = useRef(null);
   const pedirQuadro = useRef(null);
@@ -24,7 +25,7 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
     const antes = props.current;
     // Quando o passo de agora começou: conta a abertura do convite e o envio.
     const desde = antes?.step === step ? antes.desde : performance.now();
-    props.current = { step, forma, aluno, amigo, nascimento, pronto, cor, corSobre, desde };
+    props.current = { step, forma, aluno, amigo, marca, nascimento, pronto, cor, corSobre, desde };
     pedirQuadro.current?.();
   });
 
@@ -56,7 +57,7 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
     };
 
     const desenhar = (t) => {
-      const { forma: nomeDaForma, aluno: a, amigo: b, cor: tinta, corSobre: sobre } = props.current;
+      const { forma: nomeDaForma, aluno: a, amigo: b, marca: m, cor: tinta, corSobre: sobre } = props.current;
       const f = FORMAS[nomeDaForma];
       if (!contornos.has(nomeDaForma)) contornos.set(nomeDaForma, new Path2D(f.d));
       const peca = contornos.get(nomeDaForma);
@@ -118,7 +119,7 @@ export function PecasDaIndicacao({ step, forma, palcoRef, aluno = '', amigo = ''
       letra(a.slice(0, 1).toUpperCase(), lx, ly, 300 * u, e('inicial') * 2 - 1);
       const [ox, oy] = [(e('ax') + respiro) * QUADRO.w, (e('ay') + respiro) * QUADRO.w];
       // A letra do amigo é branca sobre o preto e muda de cor na parte que já encheu.
-      const doAmigo = [b.slice(0, 1).toUpperCase() || '?', QUADRO.w - lx + ox, QUADRO.h - ly + oy, 300 * u, e('inicial') * 2 - 1];
+      const doAmigo = [m || b.slice(0, 1).toUpperCase() || '?', QUADRO.w - lx + ox, QUADRO.h - ly + oy, 300 * u, e('inicial') * 2 - 1];
       const nivel = y + (QUADRO.h - f.topo - (f.alto + 10) * cheio - CY + oy) * u;
       const faixa = (de, ate, tom) => {
         g.save(); g.beginPath(); g.rect(0, de, w, Math.max(0, ate - de)); g.clip(); letra(...doAmigo, tom); g.restore();

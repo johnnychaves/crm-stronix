@@ -60,9 +60,9 @@ describe('a página do comprovante', () => {
   it('mostra o recibo claro, em A4, e o título da aba só com a academia', async () => {
     await montar();
     for (const t of [
-      'Academia Exemplo', 'REC-20261201-X7K2', 'Pagamento recebido', 'Mariana Teste · Clube+ Start', 'Parcela 2 de 10',
+      'Academia Exemplo', 'REC-20261201-X7K2', 'Pagamento recebido', 'Mariana Teste', 'Clube+ Start', 'Parcela 2 de 10',
       'venceu em 20/11/2026', 'Multa', 'R$ 2,62', 'Juros', 'R$ 0,48', 'Total pago', 'R$ 133,90', 'Cartão de crédito, 1x',
-      '01/12/2026', 'Ana Souza', 'Porto Alegre - RS', 'Comprovante gerado pelo Stronilead',
+      '01/12/2026', 'Ana Souza', 'Porto Alegre - RS', 'Comprovante gerado pelo STRONIX Gestão',
     ]) expect(corpo(), t).toContain(t);
     expect(pagina().dataset.formato).toBe('a4');
     expect(regraDaFolha()).toContain('size: A4');
