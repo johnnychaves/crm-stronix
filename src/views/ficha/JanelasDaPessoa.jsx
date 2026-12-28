@@ -2,7 +2,6 @@
 // perdido, dizer quem indicou e excluir. Quem grava é o useFicha.
 import { useState } from 'react';
 import { Ban, Repeat, Trash2, UserPlus } from 'lucide-react';
-import { Button } from '../../components/gestao/button.jsx';
 import { getSafeDateOrNull } from '../../lib/dates.js';
 import { reactivationStages } from '../../lib/stageMove.js';
 import { Pilulas } from './CamposDaJanela.jsx';
@@ -73,12 +72,18 @@ export function QuemIndicou({ db, lead, pessoa, onEscolher, salvando, onSalvar, 
       botao="Salvar"
       falta={pessoa ? '' : 'Escolha quem indicou.'}
       salvando={salvando}
-      acoes={lead.referredById ? <Button type="button" size="lg" variant="ghost" className="text-grave-texto max-sm:h-11 max-sm:w-full" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onTirar(); }}>Tirar a indicação</Button> : null}
       onConfirmar={onSalvar}
       onVoltar={onFechar}
       onFechar={onFechar}
     >
-      {lead.referredByName && <Grupo><Linha nome="Hoje">{lead.referredByName}</Linha></Grupo>}
+      {(lead.referredByName || lead.referredById) && (
+        <Grupo>
+          {lead.referredByName && <Linha nome="Hoje">{lead.referredByName}</Linha>}
+          {lead.referredById && (
+            <button type="button" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onTirar(); }} className="flex min-h-12 w-full items-center px-4 text-left text-[15px] font-medium text-grave-texto outline-none focus-visible:anel-foco focus-visible:ring-inset">Tirar a indicação</button>
+          )}
+        </Grupo>
+      )}
       <PessoaDaJanela
         nome={lead.referredByName ? 'Trocar por' : 'Cliente que indicou'}
         db={db} pessoa={pessoa} onEscolher={onEscolher} excluirId={lead.id} soClientes falta={!pessoa}
