@@ -29,6 +29,7 @@ const TELAS_DO_VISUAL_NOVO = [
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
+  'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
@@ -100,7 +101,7 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
 });
 
 // Os assuntos: a cor de cada um e a força das tintas, lidas do próprio CSS.
-const DE_SLOT = /^(\.dark )?:where\(\.gestao, \.gestao \*\)\[data-slot=(quadro|dialog-content|sheet-content)\]$/;
+const DE_SLOT = /^(\.dark )?:where\(\.gestao, \.gestao \*\)\[data-slot=(quadro|dialog-content|sheet-content|papel|papel-sombra|papel-codigo)\](:focus)?$/;
 const DE_ASSUNTO = /:where\(\.gestao, \.gestao \*\)\[data-assunto(?:=([a-z]+))?\]$/;
 const regras = [...css.matchAll(/([^{};]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), variaveis(m[2])]);
 const doAssunto = regras.filter(([s]) => DE_ASSUNTO.test(s)).map(([s, v]) => ({ nome: DE_ASSUNTO.exec(s)[1], noEscuro: s.startsWith('.dark '), v }));
@@ -160,7 +161,8 @@ describe('o tema fica preso à classe gestao', () => {
     const seletores = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim());
     for (const s of seletores.filter((x) => !x.startsWith('@'))) {
       if (DE_ASSUNTO.test(s)) continue;
-      // O quadro tingido das Configurações e, no escuro, a janela e a gaveta.
+      // O quadro tingido das Configurações, o papel da maquininha do Receber e, no
+      // escuro, a janela e a gaveta.
       if (s.split(',\n').every((x) => DE_SLOT.test(x))) continue;
       expect(s).toMatch(/^(\.gestao|\.dark \.gestao|:where\(\.gestao(, \.gestao \*(::before|::after)?)*\))$/);
     }

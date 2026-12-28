@@ -169,6 +169,19 @@
 .dark :where(.gestao, .gestao *)[data-slot=dialog-content],
 .dark :where(.gestao, .gestao *)[data-slot=sheet-content] { --muted: #2c2c2e; --secondary: #323235; --border: #3a3a3c; }
 
+/* O papel da maquininha, no Receber: a folha saindo da fenda, com a borda de
+   baixo serrilhada. A sombra fica no elemento de fora, senão a máscara a corta. */
+:where(.gestao, .gestao *)[data-slot=papel] {
+  background: #fff;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7.5px) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / 16px 8px repeat-x;
+}
+:where(.gestao, .gestao *)[data-slot=papel-sombra] { filter: drop-shadow(0 5px 10px rgb(0 0 0 / .13)); }
+:where(.gestao, .gestao *)[data-slot=papel-codigo] { background: #f2f2f5; }
+:where(.gestao, .gestao *)[data-slot=papel-codigo]:focus { background: #fff; box-shadow: 0 0 0 2px var(--marca); }
+.dark :where(.gestao, .gestao *)[data-slot=papel] { background: #3a3a3c; }
+.dark :where(.gestao, .gestao *)[data-slot=papel-codigo] { background: #2c2c2e; }
+.dark :where(.gestao, .gestao *)[data-slot=papel-codigo]:focus { background: #1c1c1e; }
+
 /* `gestao:` nas telas que os dois produtos abrem: vale só dentro da Gestão. */
 @custom-variant gestao (&:where(.gestao, .gestao *));
 

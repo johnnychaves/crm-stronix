@@ -13,7 +13,7 @@ import { contactOf, firstName, stronizapHref, whatsappHref } from '../../lib/gua
 import { linkDoComprovante, mensagemDoComprovante } from '../../lib/financeiro/comprovante.js';
 import { BOTAO_CHEIO, BOTAO_CONTORNO, BOTAO_CONVERSAR, BOTAO_GRANDE } from '../../views/financeiro/estilos.js';
 
-export function ComprovanteAcoes({ lead, appUser, comprovante, grande = false }) {
+export function ComprovanteAcoes({ lead, appUser, comprovante, grande = false, gestao = false }) {
   const toast = useToast();
   // A academia é a gravada no comprovante (o appId de quem gravou), e não a do appUser.
   const link = linkDoComprovante(comprovante.tenantId, comprovante.id, appUser?.tenantModules);
@@ -36,6 +36,16 @@ export function ComprovanteAcoes({ lead, appUser, comprovante, grande = false })
     />
   );
   const imprimir = () => window.open(link, '_blank', 'noopener,noreferrer');
+  // No visual da Gestão, os dois botões da janela Receber.
+  if (gestao) {
+    const base = 'flex h-11 flex-1 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+    return (
+      <div className="flex flex-wrap gap-2">
+        {enviar('Enviar o comprovante', cn(base, 'bg-primary text-primary-foreground hover:bg-primary/90'))}
+        <button type="button" onClick={imprimir} className={cn(base, 'bg-secondary text-secondary-foreground hover:bg-secondary/80')}><Printer className="size-[18px]" aria-hidden="true" />Imprimir</button>
+      </div>
+    );
+  }
   if (grande) {
     return (
       <>

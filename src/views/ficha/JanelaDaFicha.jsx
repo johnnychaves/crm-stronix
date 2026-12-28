@@ -8,12 +8,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../com
 import { Switch } from '../../components/gestao/switch.jsx';
 import { cn } from '../../lib/utils.js';
 
-const LARGURA = { normal: 'sm:max-w-[500px]', larga: 'sm:max-w-[720px]' };
+const LARGURA = { normal: 'sm:max-w-[500px]', larga: 'sm:max-w-[720px]', inteira: 'sm:max-w-[940px]' };
 const CAIXA = 'rounded-[20px] bg-muted';
 
 // `falta` é o texto do que ainda falta: o botão fica apagado, e o clique nele
-// leva o foco ao primeiro controle do bloco marcado com data-falta.
-export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho = 'normal', botao, onConfirmar, falta = '', nota = null, voltar = 'Voltar', onVoltar, salvando = false, onFechar, children }) {
+// leva o foco ao primeiro controle do bloco marcado com data-falta. `acima` é da
+// janela que abre em cima de uma gaveta. A gravação que falha escreve o `erro`.
+export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho = 'normal', botao, onConfirmar, falta = '', nota = null, voltar = 'Voltar', onVoltar, salvando = false, salvandoTexto = 'Salvando…', erro = '', acima = false, slot, onFechar, children }) {
   const corpoRef = useRef(null);
   const confirmar = () => {
     if (salvando) return;
@@ -24,11 +25,13 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
     <Dialog open onOpenChange={(o) => { if (!o) onFechar(); }}>
       <DialogContent
         data-assunto={assunto}
+        overlayClassName={acima ? 'z-[200]' : undefined}
         onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
         className={cn(
           'flex max-h-[calc(100dvh-32px)] flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:z-10',
           'max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[calc(100dvh-24px)] max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none',
           LARGURA[tamanho],
+          acima && 'z-[210]',
         )}
       >
         <header className="flex items-start gap-3.5 px-5 pt-5 pr-16 pb-4 sm:px-6 sm:pt-6">
@@ -44,10 +47,11 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
         </header>
         {/* relative: o que é só para leitor de tela fica preso aqui, senão a janela inteira rola. */}
         <div ref={corpoRef} inert={salvando} className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-6 sm:px-6">{children}</div>
+        {erro && <p role="alert" data-assunto="grave" className="border-t bg-tinta px-5 py-3 text-[14px] leading-5 font-medium text-assunto-texto sm:px-6">{erro}</p>}
         <footer className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-6">
-          <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? 'Salvando…' : falta || nota}</p>
+          <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? salvandoTexto : falta || nota}</p>
           <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>
-          <Button type="button" size="lg" className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={confirmar}>{botao}</Button>
+          <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={confirmar}>{botao}</Button>
         </footer>
       </DialogContent>
     </Dialog>

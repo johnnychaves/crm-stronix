@@ -47,6 +47,7 @@ function DialogOverlay({
 
 function DialogContent({
   className,
+  overlayClassName,
   children,
   showCloseButton = true,
   ...props
@@ -54,7 +55,7 @@ function DialogContent({
   const devolverOFoco = useVoltaDoFoco(props.onCloseAutoFocus)
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
