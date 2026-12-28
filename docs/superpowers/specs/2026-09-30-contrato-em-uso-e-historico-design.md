@@ -2,6 +2,8 @@
 status: ativo
 ---
 
+> Em 28/12/2026 o Johnny mudou uma regra desta spec: o próximo contrato não começa mais na data marcada com o anterior ainda trancado. Ele espera o fim do trancado. Ver o fim de `2026-12-04-trancamento-design.md`.
+
 # Aba Contratos: contrato em uso no destaque e Histórico detalhado
 
 Spec aprovada em conversa com o Johnny em 30/09/2026. Vale só para o Stronilead. Continua a spec de 28/09 (`2026-09-28-aba-contratos-correcoes-design.md`), que entregou a vigência da renovação nos PRs #234 e #235. Esta entrega sai num PR só, com a tela e as regras, empilhado no #235.

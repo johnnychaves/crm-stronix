@@ -77,3 +77,13 @@ Regras do Firestore: nenhuma mudança. A atualização do contrato não restring
 - Com "Só os dele" no Financeiro, a parcela de outro dono pode não ser lida.
 - A volta automática roda uma vez por dia, às 5h. Quem reativa antes pela tela não espera.
 - Nada foi visto logado com dado real.
+
+## Plano agendado (28/12/2026)
+
+O Johnny perguntou se o plano já agendado muda de data quando o contrato em uso é trancado. Não mudava: pela regra de 30/09, os dois corriam juntos e o aluno perdia os dias. A decisão dele: "As parcelas não, mas a data de início sim. Acho que é o certo".
+
+- O próximo contrato começa no dia seguinte ao fim previsto do trancado, nunca antes da data que já tinha. O fim dele anda junto, e as parcelas dele ficam como estão, sem opção de levá-las.
+- Vale ao trancar, marcar, mudar a volta, reativar, desfazer e desmarcar. Voltar antes devolve os dias.
+- Sem data de volta e sem limite, a tarefa da manhã empurra o próximo quando ele começaria hoje ou amanhã.
+- Só o primeiro próximo anda. O contrato que começa antes do fim do trancado não muda.
+- Contas em `src/lib/proximoDoTrancado.js`. Sem regra nova do Firestore.

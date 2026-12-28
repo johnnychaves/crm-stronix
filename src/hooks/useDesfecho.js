@@ -21,6 +21,7 @@ import { somarDias } from '../lib/faltosos/dias.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { montarReativacao } from '../lib/trancamento.js';
+import { avisoDoProximo, moverProximo, proximoDoContrato } from '../lib/proximoDoTrancado.js';
 import { useNotasDoLead } from './useNotas.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { notasFuturasDoContrato } from '../lib/notaFiscal/notas.js';
@@ -77,9 +78,8 @@ export function useDesfecho({ lead, appUser, db, contract, action = 'cancelar', 
   // Em que contrato o desfecho age. O último (currentContractId) grava o resumo
   // do lead como sempre; o contrato em uso, com renovação marcada, grava só o
   // bloco "em uso" (role 'inUse' dos construtores de contracts.js), e `next` é
-  // a renovação marcada: o cancelamento tira dela a marca de emendada, e o
-  // trancamento avisa que ela começa do mesmo jeito. O papel sai do contrato
-  // recebido, nunca do resumo do lead.
+  // a renovação marcada: o cancelamento tira dela a marca de emendada. O papel
+  // sai do contrato recebido, nunca do resumo do lead.
   const isCurrent = !contract?.id || contract.id === lead?.currentContractId;
   const role = isCurrent ? 'current' : 'inUse';
   // O último contrato cancelado não é renovação marcada: o em uso é desfeito
@@ -129,6 +129,11 @@ export function useDesfecho({ lead, appUser, db, contract, action = 'cancelar', 
     ? Math.max(0, daysBetween(pausedAt, when) || 0)
     : 0;
 
+  // Reativar acerta o início do próximo contrato pelo fim novo deste
+  // (lib/proximoDoTrancado.js). As parcelas do próximo não mudam.
+  const proximo = action === 'reativar' ? proximoDoContrato({ contratos, contrato: contract }) : null;
+  const ligado = action === 'reativar' ? proximo : next;
+
   // A data da reativação vai do trancamento até hoje: cada dia vira vigência,
   // e um ano errado no campo daria um ano de contrato (code review de
   // 24/12/2026). A volta futura é o Mudar a volta.
@@ -152,10 +157,10 @@ export function useDesfecho({ lead, appUser, db, contract, action = 'cancelar', 
   // Para onde o término anda, e o que mais a pessoa precisa saber da volta.
   const reativacao = action === 'reativar' ? buildContractResume({ contract, resumedAt: when || new Date(), role }) : null;
   const novoFim = reativacao?.newEndsAt || null;
-  // O fim novo passa do início da renovação: os dois valem juntos nesse trecho.
-  const cruza = nextStart && novoFim && novoFim.getTime() >= nextStart.getTime();
+  const movido = action === 'reativar'
+    ? moverProximo({ contrato: contract, proximo, lead, fimPrevistoDia: toDateInputValue(novoFim) }) : null;
   const avisosDaVolta = action !== 'reativar' ? [] : [
-    cruza ? `${renovacao} começa em ${fmtDate(nextStart)} do mesmo jeito, e os dois contratos valem juntos até ${fmtDate(novoFim)}.` : null,
+    avisoDoProximo(movido).trim() || null,
     passouNaReativacao > 0 ? passouDoLimiteTexto(passouNaReativacao) : null,
   ].filter(Boolean);
 
@@ -219,12 +224,14 @@ export function useDesfecho({ lead, appUser, db, contract, action = 'cancelar', 
         : montarReativacao({
             contrato: contract, lead, quando: when, role, titulos: titulos || [],
             ajustarParcelas: Boolean(titulos) && acesso.can(appUser, acesso.ACTIONS.FIN_VENCIMENTO),
+            proximo,
           }));
 
       // O contrato gravado é o recebido; só sem ele vale o último do resumo. O
       // contrato ligado do batch: desfeita a renovação que encurtou o contrato
       // renovado, o fim de antes volta a ele; cancelado o contrato em uso, a
-      // renovação marcada perde a marca de emendada (nextPatch).
+      // renovação marcada perde a marca de emendada; reativado o trancado, o
+      // próximo muda de data (nextPatch, nos dois).
       // O quanto a pausa passou do limite vai depois do texto de sempre: o contractEventOf lê o plano até o " — " e não muda.
       const passouAoReativar = action === 'reativar' && !undo ? passouDoLimiteNaReativacao(contract, built.pausedDays) : 0;
       const limiteTexto = passouAoReativar > 0 ? ` ${passouDoLimiteTexto(passouAoReativar)}` : '';
@@ -236,14 +243,14 @@ export function useDesfecho({ lead, appUser, db, contract, action = 'cancelar', 
         contractPatch: built.contractPatch,
         leadPatch: built.leadPatch,
         interactionText: `${built.interactionText}${limiteTexto}`,
-        linkedContractId: undo?.previousPatch ? previous.id : (built.nextPatch ? next.id : null),
+        linkedContractId: undo?.previousPatch ? previous.id : (built.nextPatch ? ligado.id : null),
         linkedContractPatch: undo?.previousPatch || built.nextPatch || null,
         titulosCancelados: action === 'cancelar' && cancelarParcelas ? parcelasAbertas.map((t) => t.id) : [],
         titulosAdiados: built.titulosAdiados || [],
         registro: {
           acao: undo ? 'cancelarRenovacao' : action,
           contract: contract || null,
-          linkedContract: undo?.previousPatch ? previous : (built.nextPatch ? next : null),
+          linkedContract: undo?.previousPatch ? previous : (built.nextPatch ? ligado : null),
           motivo: action === 'reativar' && !undo ? (passouAoReativar > 0 ? passouDoLimiteTexto(passouAoReativar) : null)
             : [reason, note.trim() || null, limiteTexto.trim() || null].filter(Boolean).join(' · ') || null,
           parcelas: action === 'reativar' ? (titulos || []) : parcelasAbertas

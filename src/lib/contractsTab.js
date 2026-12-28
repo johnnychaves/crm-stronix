@@ -75,7 +75,7 @@ export function contractsTabModel({ lead, contracts, now = new Date() } = {}) {
   }
   const history = list.filter((c) => c.id !== hero?.id && c.id !== next?.id).sort(byStartDesc);
   // O encaixe do próximo com o em uso (computeSeam). Com o em uso trancado, o
-  // fim dele ainda anda: os dias que sobram correm junto com o próximo.
+  // fim dele ainda anda, e o início do próximo anda junto.
   const join = !next ? null
     : hero?.status === CONTRACT_STATUS.TRANCADO ? { kind: JOIN_LOCKED, gapDays: 0, overlapDays: 0 }
       : computeSeam(contractEndOf(hero), contractStartOf(next));
@@ -115,15 +115,15 @@ export function inUseReplacementOf({ contracts, excludeId = null, now = new Date
   return list.filter((c) => c.id !== excludeId && isInUseAt(c, ref, list)).sort(byStartDesc)[0] || null;
 }
 
-// O encaixe quando o contrato em uso está trancado: o fim dele ainda anda, e
-// os dias que sobram correm junto com o próximo (decisão do Johnny,
-// 30/09/2026).
+// O encaixe quando o contrato em uso está trancado: o fim dele ainda anda, e o
+// início do próximo acompanha (decisão do Johnny, 28/12/2026; a conta mora em
+// proximoDoTrancado.js).
 const JOIN_LOCKED = 'trancado';
 
 // O encaixe do próximo com o contrato em uso, na faixa do próximo.
 export function joinTextOf(join) {
   if (!join) return null;
-  if (join.kind === JOIN_LOCKED) return 'O contrato em uso está trancado. Quando este começar, os dias que sobram dele correm junto.';
+  if (join.kind === JOIN_LOCKED) return 'O contrato em uso está trancado. Este começa quando ele terminar.';
   if (join.kind === SEAM_KIND.EMENDA) return 'sem intervalo';
   if (join.kind === SEAM_KIND.LACUNA) return `${dias(join.gapDays)} sem contrato antes`;
   return `${dias(join.overlapDays)} junto com o atual`;
