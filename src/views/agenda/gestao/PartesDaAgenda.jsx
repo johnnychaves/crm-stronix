@@ -90,7 +90,11 @@ export function TabelaDaSemana({ itens, bloco, dias, datas = null, dia, agora = 
       <div className="mt-4 @max-3xl:hidden">
         <CabecaDaSemana dias={dias} datas={datas} hoje={hoje} noDia={noDia} />
         {horas.map((h, i) => (
-          <div key={h} className={cn('relative grid gap-x-1.5 py-1.5', i === 0 && 'pt-3', linha === i && 'pt-6')} style={COLUNAS(dias.length)}>
+          <div
+            key={h}
+            className={cn('relative grid gap-x-1.5 py-1.5', i === 0 && 'pt-3', linha === i && 'pt-6')}
+            style={COLUNAS(dias.length)}
+          >
             {linha === i && (
               <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1 z-10 h-[18px]">
                 <span className="absolute left-0 rounded-full bg-primary px-1.5 text-[13px] leading-[18px] font-semibold text-primary-foreground tabular-nums">{hm(agora.minutos)}</span>
@@ -98,7 +102,9 @@ export function TabelaDaSemana({ itens, bloco, dias, datas = null, dia, agora = 
               </span>
             )}
             <span className="pt-2 text-[13px] text-muted-foreground tabular-nums">{h}</span>
-            {dias.map((d) => <div key={d} className="flex min-w-0 flex-col gap-1.5">{itens.filter((t) => t.inicio === h && t.diaSemana === d).map((t) => <Fragment key={t.chave}>{bloco(t)}</Fragment>)}</div>)}
+            {dias.map((d) => (
+              <div key={d} className="flex min-w-0 flex-col gap-1.5">{itens.filter((t) => t.inicio === h && t.diaSemana === d).map((t) => <Fragment key={t.chave}>{bloco(t)}</Fragment>)}</div>
+            ))}
           </div>
         ))}
       </div>
