@@ -3,7 +3,7 @@
 // base, o marco mais esquecido e as cores dos motivos. Puro e sem import de
 // pacote; as contas de verdade continuam em metrics.js e companhia.
 
-import { CONTRACT_CANCEL_REASONS } from '../contracts.js';
+import { motivoDe } from '../motivos.js';
 
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 const orderOf = (weekday) => DAY_ORDER.indexOf(weekday);
@@ -121,15 +121,16 @@ export function forgottenMilestone(items) {
 }
 
 // Cor de cada motivo de saída. Segue o motivo, nunca a posição na lista: o
-// mesmo motivo tem a mesma cor nas duas roscas. Paleta validada no dataviz
-// (daltonismo e contraste); "Outro" e motivo fora da lista ficam em cinza.
-const REASON_PALETTE = ['#2B59FF', '#E8692E', '#0E9F9A', '#9B5CF6', '#C2409A'];
+// mesmo motivo tem a mesma cor nas duas roscas, e o nome antigo tem a cor do
+// motivo de hoje. Cores conferidas no dataviz (contraste e visão normal; para
+// daltônicos, o nome e o número ficam ao lado). O resto fica em cinza.
+const REASON_COLORS = {
+  preco: '#2B59FF', longe: '#E8692E', academia: '#0E9F9A', saude: '#9B5CF6',
+  outra: '#C2409A', tempo: '#4D7C0F', vontade: '#9F1239'
+};
 export const OTHER_REASON_COLOR = '#94A3B8';
 
-export function reasonColor(name) {
-  const i = CONTRACT_CANCEL_REASONS.indexOf(name);
-  return i >= 0 && i < REASON_PALETTE.length ? REASON_PALETTE[i] : OTHER_REASON_COLOR;
-}
+export const reasonColor = (name) => REASON_COLORS[motivoDe(name)] || OTHER_REASON_COLOR;
 
 // Colunas da grade de contratos que vencem no mês, um quadrado por contrato:
 // 16 até 64 contratos, depois mais colunas para a grade não ficar alta demais.

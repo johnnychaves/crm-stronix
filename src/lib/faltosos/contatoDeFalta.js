@@ -3,10 +3,11 @@
 // serverTimestamp() de quem grava (as regras exigem a hora do servidor).
 import { ABSENCE_CONTACT_TYPE, getInteractionSecurityFields } from '../leads.js';
 import {
-  CANAIS, CAUSAS_DO_RISCO, MOTIVOS_DE_CANCELAR, RESULTADOS, RESULTADOS_DO_COACH, canalTexto, ehPendente, ehPendenteDeRisco, resultadoTexto,
+  CANAIS, RESULTADOS, RESULTADOS_DO_COACH, canalTexto, ehPendente, ehPendenteDeRisco, momentoDoContato, resultadoTexto,
 } from './metaProfessor.js';
 import { ddmm, diaValido, somarDias } from './dias.js';
 import { TAREFA } from './planoImportacao.js';
+import { faltaFrase, motivoDe, motivoServe, motivoTexto } from '../motivos.js';
 
 const OBS_MAX = 500;
 
@@ -28,11 +29,20 @@ const fechar = (estado, quem, agora, status, canal, resultado) => ({
   ...estado.tarefa, status, feitaEm: agora, feitaPor: quem?.id || null, feitaPorNome: quem?.name || null, canal, resultado,
 });
 
-export function montarContato({ lead, estado, quem, canal, resultado, observacao = '', agora }) {
+// `motivo`: o id da lista única, obrigatório quando houve conversa.
+export function montarContato({ lead, estado, quem, canal, resultado, motivo = null, observacao = '', agora }) {
   conferirPendente(estado);
   if (!CANAIS.some((c) => c.id === canal)) throw new Error('Canal do contato desconhecido.');
   if (!RESULTADOS.some((r) => r.id === resultado)) throw new Error('Resultado do contato desconhecido.');
-  return montarSemConferir({ lead, estado, quem, canal, resultado, observacao, agora });
+  const momento = momentoDoContato(resultado);
+  if (momento && !motivoServe(momento, motivo)) throw new Error('Escolha o motivo.');
+  if (momento && faltaFrase(motivo, observacao)) throw new Error('O motivo "Outro" pede uma frase.');
+  const porque = momento ? motivoDe(motivo) : null;
+  const { interacao, estadoPatch } = montarSemConferir({ lead, estado, quem, canal, resultado, observacao, agora, extra: porque ? motivoTexto(porque) : '' });
+  if (!porque) return { interacao, estadoPatch };
+  // O motivo vai só na interação: a regra do professor (professorFaltosoOk) não
+  // aceita outra chave na tarefa.
+  return { interacao: { ...interacao, motivo: porque }, estadoPatch };
 }
 
 function montarSemConferir({ lead, estado, quem, canal, resultado, observacao, agora, extra = '' }) {
@@ -70,13 +80,16 @@ export function detalheDoCoach({ estado, resultado, causa = null, motivo = null,
   const lista = RESULTADOS_DO_COACH[ehPendenteDeRisco(estado) ? 'risco' : 'falta'];
   const r = lista.find((x) => x.id === resultado);
   if (!r) return { problema: 'resultado' };
-  if (r.pedeCausa && !Object.hasOwn(CAUSAS_DO_RISCO, causa ?? '')) return { problema: 'causa' };
-  if (r.pedeMotivo && !Object.hasOwn(MOTIVOS_DE_CANCELAR, motivo ?? '')) return { problema: 'motivo' };
+  if (r.pedeCausa && !motivoServe('falta', causa)) return { problema: 'causa' };
+  // No contato de falta o motivo é opcional aqui: a tela do Coach de antes da
+  // lista única não o manda. Quem o exige é a tela nova de lá.
+  const momento = r.pedeCausa ? null : momentoDoContato(resultado);
+  if (momento && (r.pedeMotivo || motivo != null) && !motivoServe(momento, motivo)) return { problema: 'motivo' };
   if (r.pedeDia && !(diaValido(dia) && dia >= hojeDia && dia <= somarDias(hojeDia, DIAS_COMBINADOS))) return { problema: 'dia' };
   return {
     detalhe: {
-      causa: r.pedeCausa ? causa : null,
-      motivo: r.pedeMotivo ? motivo : null,
+      causa: r.pedeCausa ? motivoDe(causa) : null,
+      motivo: momento ? motivoDe(motivo) : null,
       dia: r.pedeDia ? dia : null,
       voltaEm: r.pedeDia ? somarDias(dia, 1) : (r.volta ? somarDias(hojeDia, r.volta) : null),
     },
@@ -89,7 +102,7 @@ export function montarContatoDoCoach({ lead, estado, quem, canal, resultado, obs
   conferirPendente(estado);
   if (!CANAIS.some((c) => c.id === canal)) throw new Error('Canal do contato desconhecido.');
   const extra = [
-    CAUSAS_DO_RISCO[detalhe.causa] || MOTIVOS_DE_CANCELAR[detalhe.motivo] || '',
+    motivoTexto(detalhe.causa || detalhe.motivo),
     detalhe.dia ? `para ${ddmm(detalhe.dia)}` : '',
   ].filter(Boolean).join(', ');
   const { interacao, estadoPatch } = montarSemConferir({ lead, estado, quem, canal, resultado, observacao, agora, extra });

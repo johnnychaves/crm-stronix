@@ -68,15 +68,15 @@ function successorOf(c, index, graceMs, asOf) {
   return best;
 }
 
-function declineOf(c, index, leadsById, asOf) {
+function declineOf(c, index, leadsById, asOf, nomeDoMotivo) {
   const lead = leadsById?.get(c.leadId);
   if (!lead?.renewalDeclined || !isLatestOfPerson(c, index)) return null;
   const at = getSafeDateOrNull(lead.renewalDeclinedAt);
   if (at && at > asOf) return null;
-  return { reason: lead.renewalDeclineReason || OTHER_REASON };
+  return { reason: nomeDoMotivo(lead.renewalDeclineReason || OTHER_REASON) };
 }
 
-export function renewalCohort(contracts, { start, end, asOf, graceDays, leadsById }) {
+export function renewalCohort(contracts, { start, end, asOf, graceDays, leadsById, nomeDoMotivo = (m) => m }) {
   const index = indexContracts(contracts);
   const graceMs = (Number(graceDays) || 0) * DAY_MS;
   const rows = [];
@@ -98,7 +98,7 @@ export function renewalCohort(contracts, { start, end, asOf, graceDays, leadsByI
       const ek = dayKeyOf(due);
       when = sk < ek ? 'antes' : sk === ek ? 'no' : 'depois';
     } else {
-      const decline = declineOf(c, index, leadsById, asOf);
+      const decline = declineOf(c, index, leadsById, asOf, nomeDoMotivo);
       if (decline) { outcome = 'wont'; reason = decline.reason; }
       // Dentro da tolerância ainda pode renovar (successorOf aceita até lá):
       // fica a decidir, como no churn, que só tira a pessoa depois dela.

@@ -31,7 +31,7 @@ export const RENOVACOES_COLUMNS = Object.freeze([
 ]);
 
 function coorte(ctx, names, { start, end, asOf }, filtro) {
-  return renewalCohort(ctx.contracts, { start, end, asOf, graceDays: ctx.graceDays, leadsById: ctx.leadsById })
+  return renewalCohort(ctx.contracts, { start, end, asOf, graceDays: ctx.graceDays, leadsById: ctx.leadsById, nomeDoMotivo: ctx.nomeDoMotivo })
     .map((x) => {
       const r = linhaDoCliente(x.contract, { ctx, names, ate: ctx.now });
       return {

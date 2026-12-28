@@ -170,7 +170,11 @@ describe('RegistrarContatoDialog', () => {
     await clicar(radio(/^Ligação/));
     await clicar(radio(/Quer cancelar/));
     await clicar(botao('Registrar contato'));
-    expect(onConfirm).toHaveBeenCalledWith({ canal: 'ligacao', resultado: 'quer_cancelar', observacao: '' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Escolha o motivo.');
+    await clicar(radio(/^Falta de tempo/));
+    await clicar(botao('Registrar contato'));
+    expect(onConfirm).toHaveBeenCalledWith({ canal: 'ligacao', resultado: 'quer_cancelar', motivo: 'tempo', observacao: '' });
   });
 });
 
@@ -241,8 +245,9 @@ describe('Meta do professor: Em risco', () => {
     expect(document.querySelector('[role="dialog"]').textContent).toContain('Risco alto de abandono');
     const radio = [...document.querySelectorAll('[role="radio"]')].find((r) => /Vai voltar/.test(r.textContent));
     await clicar(radio);
+    await clicar([...document.querySelectorAll('[role="radio"]')].find((r) => /^Falta de tempo/.test(r.textContent)));
     await clicar([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Registrar contato'));
-    expect(p.onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ id: 'c' }), { canal: 'whatsapp', resultado: 'vai_voltar', observacao: '' });
+    expect(p.onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ id: 'c' }), { canal: 'whatsapp', resultado: 'vai_voltar', motivo: 'tempo', observacao: '' });
   });
 
   it('sem faltoso, a Meta abre direto em Em risco', async () => {
@@ -299,6 +304,7 @@ describe('Meta do professor: estados da leitura e o último contato', () => {
     await clicar(botao('Registrar contato'));
     const radio = [...document.querySelectorAll('[role="radio"]')].find((r) => /Vai voltar/.test(r.textContent));
     await clicar(radio);
+    await clicar([...document.querySelectorAll('[role="radio"]')].find((r) => /^Falta de tempo/.test(r.textContent)));
     await clicar([...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent.trim() === 'Registrar contato'));
     expect(document.querySelector('[role="dialog"]').textContent).toContain('A situação deste aluno mudou com a janela aberta');
   });

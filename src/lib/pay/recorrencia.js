@@ -10,7 +10,7 @@
 //   recorrencia { ... }                      só o servidor grava:
 //     status, renova, avisoDias, ambiente, linkId, linkAte, cartaoId,
 //     cartao { bandeira, final, venceEm, titular }, tentativa, bloqueadaEm,
-//     saida { pedidaEm, ate, motivo, porNome },
+//     saida { pedidaEm, ate, motivo, frase, porNome },
 //     avisoRenovacao { em, fimDia, meses, valorCentavos, totalCentavos, planoCentavos, adicionais },
 //     semRenovacao ('plano': o plano saiu de venda ou deixou de ser recorrente),
 //     avisoCobranca (a parcela avisada), avisoCartao (a validade avisada)
@@ -207,7 +207,7 @@ export function precoDaRenovacao({ plano, contrato, catalogo }) {
 // O encerramento programado, pela janela de cancelar o contrato: `ate` é o
 // último dia. Sem data, vale o do aviso prévio, que é também o mais cedo que
 // se pode escolher. O problema é a frase para quem pediu, ou ''.
-export function saidaNova({ contrato, fimDia, hoje, ate: escolhido, motivo, porNome }) {
+export function saidaNova({ contrato, fimDia, hoje, ate: escolhido, motivo, frase = '', porNome }) {
   const minimo = somarDias(hoje, AVISO_PREVIO_DIAS);
   const ate = escolhido ?? minimo;
   const rec = contrato?.recorrencia;
@@ -217,7 +217,7 @@ export function saidaNova({ contrato, fimDia, hoje, ate: escolhido, motivo, porN
   if (!diaValido(ate)) return { problema: 'Escolha o último dia do contrato.' };
   if (ate < minimo) return { problema: `Com o aviso prévio de ${AVISO_PREVIO_DIAS} dias, o último dia é a partir de ${data(minimo)}.` };
   if (fimDia && ate >= fimDia) return { problema: `O contrato já termina em ${data(fimDia)}. Escolha um dia antes ou só desligue a renovação automática.` };
-  return { problema: '', saida: { pedidaEm: hoje, ate, motivo, porNome: porNome || null } };
+  return { problema: '', saida: { pedidaEm: hoje, ate, motivo, ...(frase ? { frase } : {}), porNome: porNome || null } };
 }
 
 // As parcelas que deixam de ser cobradas quando o contrato encerra.

@@ -16,6 +16,8 @@ import { passouDoLimiteNaReativacao, passouDoLimiteTexto } from '../lib/contrato
 import * as acesso from '../lib/acesso.js';
 import { calendarDaysBetween, daysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { hasModule, MODULES } from '../lib/modules.js';
+import { MOMENTOS, OUTRO_PEDE_FRASE, faltaFrase, motivoTexto, opcoesDe } from '../lib/motivos.js';
+import { motivoJaDito } from '../lib/coordenacao.js';
 import { aulasDoAluno } from '../lib/agenda/aulasGravadas.js';
 import { cancelarAulasDoContrato } from '../lib/agenda/agendaWrites.js';
 import { somarDias } from '../lib/faltosos/dias.js';
@@ -112,8 +114,13 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
   const Icon = cfg.icon;
 
   const [dateStr, setDateStr] = useState(toDateInputValue(new Date()));
-  const [reason, setReason] = useState(null);
-  const [note, setNote] = useState('');
+  // Na Gestão o motivo sai da lista única (lib/motivos.js) e já vem o que o
+  // aluno disse no Quer cancelar. O Stronilead segue com a lista dele.
+  const gestao = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
+  const reasons = cfg.reasons && gestao ? opcoesDe('contrato').map((o) => o.label) : cfg.reasons;
+  const [dito] = useState(() => (gestao && action === 'cancelar' ? motivoJaDito(lead) : null));
+  const [reason, setReason] = useState(dito ? motivoTexto(dito.motivo) : null);
+  const [note, setNote] = useState(dito?.frase || '');
   const [submitting, setSubmitting] = useState(false);
   // A renovação desfeita que foi confirmada. Enquanto grava, a escrita local já
   // chega à ficha, que passa ao modal o contrato de volta: sem isto, o título e
@@ -263,7 +270,8 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
   const handleConfirm = async () => {
     if (!when) { toast.warning('Informe a data.'); return; }
     if (dataRecusada) { toast.warning(dataRecusada); return; }
-    if (cfg.reasons && !reason) { toast.warning('Escolha o motivo.'); return; }
+    if (reasons && !reason) { toast.warning('Escolha o motivo.'); return; }
+    if (gestao && action === 'cancelar' && faltaFrase(reason, note)) { toast.warning(OUTRO_PEDE_FRASE); return; }
     if (barrado) return;
     if (notasFuturas.length && podeParar && devolve === null) { toast.warning('Responda se vai devolver o que falta no cartão.'); return; }
 
@@ -383,13 +391,13 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-4">
-          {cfg.reasons && (
+          {reasons && (
             <div>
-              <div className="text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 mb-2">
-                Motivo
+              <div className={gestao ? 'mb-2 text-[13px] font-semibold text-ink-950 dark:text-white' : 'text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 mb-2'}>
+                {gestao ? MOMENTOS.contrato.pergunta : 'Motivo'}
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {cfg.reasons.map(r => (
+                {reasons.map(r => (
                   <button
                     key={r}
                     type="button"
@@ -430,7 +438,9 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           {action === 'cancelar' && (
             <div>
               <label htmlFor="contract-cancel-note" className="text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 block mb-2">
-                Observação <span className="font-medium normal-case tracking-normal text-slate-400">(opcional)</span>
+                Observação {gestao && reason === 'Outro'
+                  ? <span className="font-medium normal-case tracking-normal text-slate-500">(obrigatória no Outro)</span>
+                  : <span className="font-medium normal-case tracking-normal text-slate-400">(opcional)</span>}
               </label>
               <textarea
                 id="contract-cancel-note"

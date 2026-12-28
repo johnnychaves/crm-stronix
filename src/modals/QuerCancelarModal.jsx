@@ -5,11 +5,11 @@ import { useId, useRef, useState } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { ChoiceChips, PopupButton, PopupLabel, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
-import { MOTIVOS_DE_CANCELAR } from '../lib/faltosos/metaProfessor.js';
+import { MOMENTOS, OUTRO_PEDE_FRASE, faltaFrase, opcoesDe } from '../lib/motivos.js';
 import { marcarQuerCancelar } from '../lib/cancelamentoApi.js';
 import { cn } from '../lib/utils.js';
 
-const MOTIVOS = Object.entries(MOTIVOS_DE_CANCELAR).map(([value, label]) => ({ id: value, label }));
+const MOTIVOS = opcoesDe('cancelar');
 
 export function QuerCancelarModal({ lead, onClose }) {
   const toast = useToast();
@@ -20,8 +20,10 @@ export function QuerCancelarModal({ lead, onClose }) {
   const enviando = useRef(false);
   const id = useId();
 
+  const falta = !motivo ? 'Escolha o motivo.' : faltaFrase(motivo, observacao) ? OUTRO_PEDE_FRASE : '';
+
   const confirmar = async () => {
-    if (enviando.current || !motivo) return;
+    if (enviando.current || falta) return;
     enviando.current = true;
     setBusy(true);
     setErro('');
@@ -43,17 +45,17 @@ export function QuerCancelarModal({ lead, onClose }) {
       context={lead.currentPlanName || ''}
       busy={busy}
       onClose={onClose}
-      hint={erro || (motivo ? '' : 'Escolha o motivo.')}
+      hint={erro || falta}
       actions={(
         <>
           <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy || !motivo}>{busy ? 'Avisando...' : 'Avisar a coordenação'}</PopupButton>
+          <PopupButton onClick={confirmar} disabled={busy || Boolean(falta)}>{busy ? 'Avisando...' : 'Avisar a coordenação'}</PopupButton>
         </>
       )}
     >
       <p className="text-[13.5px] leading-snug">A coordenação e o gestor são avisados e conversam com o aluno. O contrato não muda.</p>
       <div>
-        <PopupLabel id={`${id}-motivo`}>Por que quer cancelar</PopupLabel>
+        <PopupLabel id={`${id}-motivo`}>{MOMENTOS.cancelar.pergunta}</PopupLabel>
         <ChoiceChips
           options={MOTIVOS}
           value={motivo}
@@ -63,7 +65,7 @@ export function QuerCancelarModal({ lead, onClose }) {
         />
       </div>
       <div>
-        <PopupLabel htmlFor={`${id}-obs`}>O que o aluno disse (opcional)</PopupLabel>
+        <PopupLabel htmlFor={`${id}-obs`}>O que o aluno disse{motivo === 'outro' ? '' : ' (opcional)'}</PopupLabel>
         <textarea
           id={`${id}-obs`}
           rows={3}

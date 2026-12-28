@@ -134,16 +134,16 @@ describe('Cancelar o contrato recorrente', () => {
     expect(t).toMatch(/Ainda será cobrado2 parcelas, R\$\s?547,80/);
     expect(t).toMatch(/Deixa de ser cobrado1 parcela, R\$\s?273,90/);
     expect(botao('Programar encerramento').getAttribute('aria-disabled')).toBe('true');
-    await clicar(opcao('Mudou de cidade'));
+    await clicar(opcao('Ficou longe'));
     await clicar(botao('Programar encerramento'));
-    expect(chamarPay).toHaveBeenCalledWith('pay-rec-sair', { contratoId: 'k1', sair: true, ate: '2027-04-23', motivo: 'Mudou de cidade' });
+    expect(chamarPay).toHaveBeenCalledWith('pay-rec-sair', { contratoId: 'k1', sair: true, ate: '2027-04-23', motivo: 'longe', frase: '' });
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('programa outra data, nunca antes dos 30 dias', async () => {
     await cancelar(contrato(ATIVA));
     await clicar(opcao('Programar outra data'));
-    await clicar(opcao('Mudou de cidade'));
+    await clicar(opcao('Ficou longe'));
     const campo = dialogo().querySelector('input[type="date"]');
     await escrever(campo, '2027-04-10');
     expect(dialogo().textContent).toContain('o último dia é a partir de 23/04/2027');
@@ -151,12 +151,20 @@ describe('Cancelar o contrato recorrente', () => {
     await escrever(campo, '2027-05-31');
     expect(dialogo().textContent).toContain('Deixa de ser cobradoNada');
     await clicar(botao('Programar encerramento'));
-    expect(chamarPay).toHaveBeenCalledWith('pay-rec-sair', { contratoId: 'k1', sair: true, ate: '2027-05-31', motivo: 'Mudou de cidade' });
+    expect(chamarPay).toHaveBeenCalledWith('pay-rec-sair', { contratoId: 'k1', sair: true, ate: '2027-05-31', motivo: 'longe', frase: '' });
+  });
+
+  it('o motivo Outro só programa com a frase', async () => {
+    await cancelar(contrato(ATIVA));
+    await clicar(opcao('Outro'));
+    expect(botao('Programar encerramento').getAttribute('aria-disabled')).toBe('true');
+    await clicar(botao('Programar encerramento'));
+    expect(chamarPay).not.toHaveBeenCalled();
   });
 
   it('a recusa do servidor fica na janela', async () => {
     await cancelar(contrato(ATIVA));
-    await clicar(opcao('Mudou de cidade'));
+    await clicar(opcao('Ficou longe'));
     chamarPay.mockRejectedValueOnce(new Error('O contrato mudou. Recarregue a página.'));
     await clicar(botao('Programar encerramento'));
     expect(dialogo().textContent).toContain('O contrato mudou.');

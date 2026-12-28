@@ -383,11 +383,11 @@ const sortItems = (map) => [...map].map(([name, count]) => ({ name, count }))
 
 // Cancelamentos do mês por motivo. O cancelamento da importação e o do contrato
 // que nunca valeu (a renovação de que o cliente desistiu) ficam de fora.
-export function cancellationsByReason(contracts, { start, end }) {
+export function cancellationsByReason(contracts, { start, end, nomeDoMotivo = (m) => m }) {
   const map = new Map();
   (contracts || []).forEach((c) => {
     if (c.cancelFromImport || c.transferidoSaida || c.cancelUndated || neverTookEffect(c) || !c.cancelledAt || c.cancelledAt < start || c.cancelledAt >= end) return;
-    const name = c.cancelReason || 'Outro';
+    const name = nomeDoMotivo(c.cancelReason || 'Outro');
     map.set(name, (map.get(name) || 0) + 1);
   });
   const items = sortItems(map);
