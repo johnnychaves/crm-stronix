@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Info } from 'lucide-react';
 import { DISCOUNT_MODES, DISCOUNT_REASONS } from '../../lib/renewal.js';
 import { fmtBRL } from '../../lib/format.js';
-import { maskReais } from '../../lib/financeiro/recebimento.js';
+import { digitarReais } from '../../lib/digitarReais.js';
 import { maskPercentual, valorPorMes } from '../../lib/lancarContrato.js';
 import { cn } from '../../lib/utils.js';
 import { Switch } from '../ui/switch.jsx';
@@ -101,7 +101,7 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
               aria-label={rotuloCampo}
               aria-describedby={resultadoId}
               placeholder={porcentagem ? '0' : '0,00'}
-              onChange={(e) => onValor(porcentagem ? maskPercentual(e.target.value, valor) : maskReais(e.target.value))}
+              onChange={(e) => onValor(porcentagem ? maskPercentual(e.target.value, valor) : digitarReais(e))}
               className="num h-12 w-full rounded-xl border-[1.5px] border-brand-200 bg-white pl-11 pr-3 font-display text-[20px] font-bold outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-brand-600 focus-visible:anel-foco dark:border-brand-500/45 dark:bg-white/[0.04] dark:focus:border-brand-400"
             />
           </div>

@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Minus, Plus } from 'lucide-react';
+import { digitarReais } from '../../lib/digitarReais.js';
 import { fmtBRL } from '../../lib/format.js';
 import { PROBLEMA_ORDEM } from '../../lib/lancarContrato.js';
 import { cn } from '../../lib/utils.js';
@@ -76,7 +77,7 @@ export function PassoParcelas({ jeito, vezes, entradaTexto, limite, totalCentavo
               aria-label="Valor da entrada"
               aria-describedby={problemaDoValor ? `${id}-dica ${erroId}` : `${id}-dica`}
               placeholder="0,00"
-              onChange={(e) => onEntrada(e.target.value)}
+              onChange={(e) => onEntrada(digitarReais(e))}
               className="num h-12 w-full rounded-xl border-[1.5px] border-brand-200 bg-white pl-11 pr-3 font-display text-[20px] font-bold outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-brand-600 focus-visible:anel-foco dark:border-brand-500/45 dark:bg-white/[0.04] dark:focus:border-brand-400"
             />
           </div>

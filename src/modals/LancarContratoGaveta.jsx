@@ -5,7 +5,7 @@ import {
   PROBLEMA_ORDEM, adicionaisAoTrocarPlano, linhasDaCobranca, resumoDasParcelas, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
   passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
 } from '../lib/lancarContrato.js';
-import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { lerReais } from '../lib/financeiro/recebimento.js';
 import { toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
 import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
@@ -457,8 +457,9 @@ function LancarContratoGaveta({
                           meses={valores.meses}
                           fallbackSelector='[data-slot="plano-cartao"] [data-trocar-plano]'
                           animar
+                          comMascara
                           onIncluir={incluirAdicional}
-                          onValor={(id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: maskReais(texto) } })}
+                          onValor={(id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: texto } })}
                           onTirar={tirarAdicional}
                         />
                       )}
@@ -518,7 +519,7 @@ function LancarContratoGaveta({
                       algumaEditada={parc.parcelas.some((p) => p.editada)}
                       onJeito={(j) => mudarParcelas({ jeito: j })}
                       onVezes={(n) => mudarParcelas({ vezes: n })}
-                      onEntrada={(texto) => mudarParcelas({ entradaTexto: maskReais(texto) })}
+                      onEntrada={(texto) => mudarParcelas({ entradaTexto: texto })}
                       onData={mudarData}
                       onPadrao={() => setEst((e) => ({ ...e, parcelas: { ...e.parcelas, datasEditadas: DATAS_VAZIAS } }))}
                     />

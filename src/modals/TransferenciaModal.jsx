@@ -20,7 +20,8 @@ import { aulasDoAluno } from '../lib/agenda/aulasGravadas.js';
 import { cancelarAulasDoContrato } from '../lib/agenda/agendaWrites.js';
 import { ddmmaaaa, somarDias } from '../lib/faltosos/dias.js';
 import { comNomeNaTela } from '../lib/financeiro/cobranca.js';
-import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { lerReais } from '../lib/financeiro/recebimento.js';
+import { digitarReais } from '../lib/digitarReais.js';
 import { isClientLead, normalizeLeadDoc } from '../lib/leads.js';
 import { deriveLeadState } from '../lib/leadState.js';
 import { fmtBRL } from '../lib/format.js';
@@ -371,7 +372,7 @@ function TransferirContratoModal({
                       aria-label="Valor da taxa"
                       inputMode="numeric"
                       value={taxaTexto ? `R$ ${taxaTexto}` : ''}
-                      onChange={(e) => setTaxaTexto(maskReais(e.target.value))}
+                      onChange={(e) => setTaxaTexto(digitarReais(e))}
                       placeholder="R$ 0,00"
                       autoComplete="off"
                       className={cn(INPUT, 'h-[30px] w-[120px] text-[12.5px]')}
