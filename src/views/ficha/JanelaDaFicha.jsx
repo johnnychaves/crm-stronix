@@ -1,7 +1,7 @@
 // A casca das janelas da ficha na STRONIX Gestão e as peças que elas dividem: o
 // assunto no alto, o que escolher no meio e um botão principal no pé, com o que
 // falta escrito ao lado. No celular ela sobe do pé da tela.
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronRight } from 'lucide-react';
 import { Button } from '../../components/gestao/button.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/gestao/dialog.jsx';
@@ -18,6 +18,8 @@ const CAIXA = 'rounded-[20px] bg-muted';
 // exigência. Durante a gravação só o X fecha: Esc e o clique fora ficam parados.
 export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho = 'normal', botao, onConfirmar, falta = '', nota = null, voltar = 'Voltar', onVoltar, segundo = null, acoes = null, salvando = false, salvandoTexto = 'Salvando…', erro = '', acima = false, slot, onFechar, children }) {
   const corpoRef = useRef(null);
+  // Sem gatilho próprio, o Radix deixaria o foco no body ao fechar: ele volta a quem abriu.
+  const [abriu] = useState(() => document.activeElement);
   const tentar = (agir) => {
     if (salvando) return;
     if (falta) { corpoRef.current?.querySelector('[data-falta] :is(button, input, textarea):not(:disabled)')?.focus(); return; }
@@ -30,6 +32,7 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
         overlayClassName={acima ? 'z-[200]' : undefined}
         onEscapeKeyDown={(e) => { if (salvando) e.preventDefault(); }}
         onInteractOutside={(e) => { if (salvando) e.preventDefault(); }}
+        onCloseAutoFocus={(e) => { e.preventDefault(); if (document.activeElement === document.body && abriu?.isConnected) abriu.focus(); }}
         onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
         className={cn(
           'flex max-h-[calc(100dvh-32px)] flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:z-10',

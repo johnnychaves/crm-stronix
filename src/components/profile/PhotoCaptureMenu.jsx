@@ -1,202 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
 import { Camera, Image as ImageIcon, Minus, Plus, Trash, X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
-import { useToast } from '../../contexts/ToastContext.jsx';
-import { isSupportedImage } from '../../lib/leadPhoto.js';
+import { BOX, ZOOM_MAX, ZOOM_MIN, useFotoDoCadastro } from '../../hooks/useFotoDoCadastro.js';
 import { Btn } from '../ui/Btn.jsx';
 
-// Foto do cliente: escolher a origem (galeria ou webcam) e ENQUADRAR no círculo
-// antes de salvar. Devolve sempre um Blob JPEG 512×512 pelo callback onPicked —
-// quem grava é o pai (LeadProfileView).
-//
-// Etapas: 'menu' → (galeria | 'camera') → 'crop' (zoom + arrastar) → onPicked.
+// A janela da foto (as regras moram no useFotoDoCadastro). A ficha da Gestão usa a FotoDaFicha.
 //
 // Props:
 //   open            controla o overlay
 //   onClose()       fecha
 //   onPicked(blob)  recebe o recorte pronto
-//   onRemove()      opcional — mostra "Remover foto" quando já existe foto
-
-// Lado do quadro de recorte na tela (px). O círculo é inscrito nele.
-const BOX = 260;
-// Lado da imagem final gravada.
-const OUT = 512;
-const ZOOM_MIN = 1;
-const ZOOM_MAX = 4;
+//   onRemove()      opcional, mostra "Remover foto" quando já existe foto
 
 function PhotoCaptureMenu({ open, onClose, onPicked, onRemove }) {
-  const toast = useToast();
-  const fileRef = useRef(null);
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  // Imagem carregada para recorte (HTMLImageElement) + sua object URL.
-  const imgRef = useRef(null);
-  const urlRef = useRef(null);
-  const dragRef = useRef(null);
-
-  const [mode, setMode] = useState('menu');
-  const [starting, setStarting] = useState(false);
-  // Enquadramento: zoom e deslocamento (px na escala da tela).
-  const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  // Tamanho base da imagem em "cover" no quadro (zoom 1).
-  const [base, setBase] = useState({ w: BOX, h: BOX });
-
-  const stopStream = () => {
-    streamRef.current?.getTracks().forEach(t => t.stop());
-    streamRef.current = null;
-  };
-  const releaseImage = () => {
-    if (urlRef.current) { URL.revokeObjectURL(urlRef.current); urlRef.current = null; }
-    imgRef.current = null;
-  };
-
-  // Fechou: desliga a câmera e larga a imagem (senão a luz fica acesa / vaza memória).
-  useEffect(() => {
-    if (!open) { stopStream(); releaseImage(); setMode('menu'); }
-    return () => { stopStream(); releaseImage(); };
-  }, [open]);
+  const {
+    fileRef, videoRef, mode, starting, zoom, offset, base, url, quadro,
+    handleFile, startCamera, shoot, applyZoom, confirmCrop, voltarAoMenu,
+  } = useFotoDoCadastro({ open, onClose, onPicked });
 
   if (!open) return null;
-
-  // Carrega um Blob/File na etapa de recorte, calculando o "cover" inicial.
-  const goToCrop = (blob) => {
-    releaseImage();
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      const scale = BOX / Math.min(img.naturalWidth, img.naturalHeight);
-      setBase({ w: img.naturalWidth * scale, h: img.naturalHeight * scale });
-      setZoom(1);
-      setOffset({ x: 0, y: 0 });
-      imgRef.current = img;
-      urlRef.current = url;
-      setMode('crop');
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); toast.error('Não foi possível abrir a imagem.'); };
-    img.src = url;
-  };
-
-  const handleFile = (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    if (!isSupportedImage(file)) {
-      toast.warning('Escolha uma imagem JPG, PNG ou WEBP de até 10MB.');
-      return;
-    }
-    goToCrop(file);
-  };
-
-  const startCamera = async () => {
-    setStarting(true);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      });
-      streamRef.current = stream;
-      setMode('camera');
-      requestAnimationFrame(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play?.().catch(() => {});
-        }
-      });
-    } catch (err) {
-      console.error(err);
-      toast.error(
-        err?.name === 'NotAllowedError'
-          ? 'Permissão de câmera negada. Libere o acesso no navegador e tente de novo.'
-          : 'Não foi possível abrir a câmera deste dispositivo.'
-      );
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  // Congela o frame inteiro (espelhado) e manda pro recorte — o enquadramento
-  // fino fica na etapa de zoom, não no clique da captura.
-  const shoot = () => {
-    const video = videoRef.current;
-    if (!video || !video.videoWidth) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.translate(canvas.width, 0);
-    ctx.scale(-1, 1);
-    ctx.drawImage(video, 0, 0);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) { toast.error('Não foi possível capturar a foto.'); return; }
-        stopStream();
-        goToCrop(blob);
-      },
-      'image/jpeg',
-      0.92
-    );
-  };
-
-  // ── Enquadramento ──
-  // Mantém a imagem sempre cobrindo o quadro (sem "buraco" nas bordas).
-  const clampOffset = (x, y, z) => {
-    const limX = Math.max(0, (base.w * z - BOX) / 2);
-    const limY = Math.max(0, (base.h * z - BOX) / 2);
-    return {
-      x: Math.min(limX, Math.max(-limX, x)),
-      y: Math.min(limY, Math.max(-limY, y))
-    };
-  };
-
-  const applyZoom = (z) => {
-    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-    setZoom(next);
-    setOffset(prev => clampOffset(prev.x, prev.y, next));
-  };
-
-  const onPointerDown = (e) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    dragRef.current = { px: e.clientX, py: e.clientY, ox: offset.x, oy: offset.y };
-  };
-  const onPointerMove = (e) => {
-    const d = dragRef.current;
-    if (!d) return;
-    setOffset(clampOffset(d.ox + (e.clientX - d.px), d.oy + (e.clientY - d.py), zoom));
-  };
-  const endDrag = () => { dragRef.current = null; };
-
-  // Converte o enquadramento da tela para coordenadas da imagem e grava 512×512.
-  const confirmCrop = () => {
-    const img = imgRef.current;
-    if (!img) return;
-    const dw = base.w * zoom;
-    const dh = base.h * zoom;
-    // Canto superior esquerdo da imagem em relação ao quadro.
-    const tx = (BOX - dw) / 2 + offset.x;
-    const ty = (BOX - dh) / 2 + offset.y;
-    // Retângulo-fonte correspondente ao quadro visível.
-    const sx = (-tx / dw) * img.naturalWidth;
-    const sy = (-ty / dh) * img.naturalHeight;
-    const sSide = (BOX / dw) * img.naturalWidth;
-    const sSideY = (BOX / dh) * img.naturalHeight;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = OUT;
-    canvas.height = OUT;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, sx, sy, sSide, sSideY, 0, 0, OUT, OUT);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) { toast.error('Não foi possível processar a imagem.'); return; }
-        releaseImage();
-        onPicked(blob);
-        onClose();
-      },
-      'image/jpeg',
-      0.85
-    );
-  };
 
   const title = mode === 'camera' ? 'Tirar foto' : mode === 'crop' ? 'Enquadrar foto' : 'Foto do cliente';
 
@@ -266,7 +87,7 @@ function PhotoCaptureMenu({ open, onClose, onPicked, onRemove }) {
               <video ref={videoRef} playsInline muted className="w-full h-full object-cover -scale-x-100" />
             </div>
             <div className="flex items-center gap-2">
-              <Btn kind="soft" onClick={() => { stopStream(); setMode('menu'); }}>Voltar</Btn>
+              <Btn kind="soft" onClick={voltarAoMenu}>Voltar</Btn>
               <div className="flex-1" />
               <Btn kind="brand" icon={<Camera size={14} />} onClick={shoot}>Capturar</Btn>
             </div>
@@ -280,14 +101,11 @@ function PhotoCaptureMenu({ open, onClose, onPicked, onRemove }) {
             <div
               className="relative mx-auto overflow-hidden rounded-xl bg-slate-900 touch-none cursor-grab active:cursor-grabbing select-none"
               style={{ width: BOX, height: BOX }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={endDrag}
-              onPointerCancel={endDrag}
+              {...quadro}
             >
-              {urlRef.current && (
+              {url && (
                 <img
-                  src={urlRef.current}
+                  src={url}
                   alt=""
                   draggable={false}
                   className="absolute left-1/2 top-1/2 max-w-none pointer-events-none"
@@ -354,7 +172,7 @@ function PhotoCaptureMenu({ open, onClose, onPicked, onRemove }) {
             </div>
 
             <div className="flex items-center gap-2">
-              <Btn kind="soft" onClick={() => { releaseImage(); setMode('menu'); }}>Voltar</Btn>
+              <Btn kind="soft" onClick={voltarAoMenu}>Voltar</Btn>
               <div className="flex-1" />
               <Btn kind="brand" onClick={confirmCrop}>Usar foto</Btn>
             </div>

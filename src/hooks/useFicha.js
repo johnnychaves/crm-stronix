@@ -340,6 +340,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   const [referrerDialogOpen, setReferrerDialogOpen] = useState(false);
   // O que impede o Excluir agora (lista do exclusaoDoLead.js), ou null.
   const [exclusaoBarrada, setExclusaoBarrada] = useState(null);
+  const [excluirOpen, setExcluirOpen] = useState(false);
   const [referrerPick, setReferrerPick] = useState(null);
 
   // Timeline filter + search
@@ -380,7 +381,14 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
       return;
     }
     if (pendencias.length) { setExclusaoBarrada(pendencias); return; }
+    // Na Gestão quem pergunta é a janela da ficha (ExcluirCadastro), que chama o excluirDeVez.
+    if (freepassOn) { setExcluirOpen(true); return; }
     if (!window.confirm(`Excluir este ${isClient ? 'cliente' : 'lead'} permanentemente? Não dá pra desfazer.`)) return;
+    await excluirDeVez();
+  };
+
+  const excluirDeVez = async () => {
+    if (!can(appUser, ACTIONS.LEAD_EXCLUIR)) { negarAcesso(); return; }
     // A rota troca a ficha por "Excluindo a ficha…" até terminar. Sem isso, o
     // aviso de doc apagado chega antes do fim e a tela piscaria "excluída".
     onDeleteStart?.();
@@ -1345,7 +1353,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     irEncaixar, closeComposerIn, composerRef, registroAberto, setRegistroAberto, maisAcoesRef, setCartaoId,
     podeRegistro, headerRef, headerGone, registroRef, savingOutcomeId, flashId, setTimelineLimit,
     photoMenuOpen, setPhotoMenuOpen, photoBusy, handlePhotoPicked, handlePhotoRemove, referrerDialogOpen,
-    setReferrerDialogOpen, exclusaoBarrada, setExclusaoBarrada, referrerPick, setReferrerPick,
+    setReferrerDialogOpen, exclusaoBarrada, setExclusaoBarrada, excluirOpen, setExcluirOpen, excluirDeVez, referrerPick, setReferrerPick,
     timelineFilter, setTimelineFilter, showSystem, setShowSystem, timelineQuery, setTimelineQuery, contact,
     handleWhatsApp, handleStronizap, handleDelete, handleWin, openFreepass, confirmFreepass, endFreepass, freepassAEncerrar, setFreepassAEncerrar, confirmEndFreepass,
     canCardSchedule, remarcarAula, agendarAula, saveAulaMove, handleRenew, openContractAction,
