@@ -26,7 +26,8 @@ const CENARIOS = [
   ['sem desconto, sem adicional', null, '', null],
   ['10% no plano', 'percent', '10', null],
   ['R$ 276 no plano', 'reais', '276', null],
-  ['valor final do plano com adicional', 'final', '2000', '9,90'],
+  // Na gaveta o valor final é o total, com o adicional: 2.000,00 do plano mais 118,80.
+  ['valor final do plano com adicional', 'final', '2000', '9,90', '2.118,80'],
   ['adicional na tabela', null, '', '9,90'],
   ['adicional fora da tabela', null, '', '8'],
   ['10% com adicional fora da tabela', 'percent', '10', '5'],
@@ -71,10 +72,10 @@ async function doModal(modo, desconto, adicional) {
 }
 
 describe('valoresDoLancamento espelha o dinheiro do ContractModal', () => {
-  it.each(CENARIOS)('%s', async (_nome, modo, desconto, adicional) => {
+  it.each(CENARIOS)('%s', async (_nome, modo, desconto, adicional, naGaveta = desconto) => {
     const { recibo, rodape } = await doModal(modo, desconto, adicional);
     const est = {
-      descontoLigado: Boolean(modo), descontoModo: modo, descontoValor: desconto, motivo: null,
+      descontoLigado: Boolean(modo), descontoModo: modo, descontoValor: naGaveta, motivo: null,
       adicionais: adicional == null ? {} : { 'ad-musc': adicional },
     };
     const v = valoresDoLancamento({ plano: flow, catalogo, est });
