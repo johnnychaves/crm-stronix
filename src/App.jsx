@@ -2144,7 +2144,9 @@ useEffect(() => {
           <div className={gestao
             ? `gestao flex h-16 items-center gap-2 bg-background px-5 md:px-10 ${telaNova ? '' : 'border-b'}`
             : 'h-16 border-b border-gray-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/80 backdrop-blur-md flex items-center justify-between px-4 md:px-8'}>
-          <div className={`flex items-center min-w-0 ${telaNova ? 'lg:hidden' : ''}`}>
+          {/* Na Gestão os dois lados do topo dividem a sobra por igual, e a busca
+              fica no centro mesmo quando a tela não repete o título aqui. */}
+          <div className={`flex items-center min-w-0 ${gestao ? 'sm:flex-1' : ''}`}>
             {gestao ? (
               <button ref={abrirMenuRef} type="button" aria-label="Abrir o menu" className={`${BOTAO_DO_TOPO} mr-1 -ml-2 lg:hidden`} onClick={() => setDrawerKey(location.key)}><Menu className="size-5" strokeWidth={1.7} /></button>
             ) : (
@@ -2202,7 +2204,7 @@ useEffect(() => {
               />
             </SilentErrorBoundary>
           )}
-          <div className={gestao ? 'flex shrink-0 items-center gap-1' : 'flex items-center gap-2 md:gap-3'}>
+          <div className={gestao ? 'flex shrink-0 items-center gap-1 sm:flex-1 sm:justify-end' : 'flex items-center gap-2 md:gap-3'}>
             {!appUser.superAdminOnly && can(appUser, ACTIONS.LEAD_CRIAR) && (
               <div className={`hidden sm:flex items-center mr-1 ${gestao ? 'flex-row-reverse gap-1' : 'gap-3'}`}>
                 <button

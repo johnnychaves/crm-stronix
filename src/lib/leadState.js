@@ -20,6 +20,12 @@ export const TONES = {
 
 export const getTone = (name) => TONES[name] || TONES.slate;
 
+// A mesma cor no visual da STRONIX Gestão, onde ela é um `data-assunto` do tema.
+const ASSUNTO_DO_TOM = Object.freeze({
+  brand: 'azul', emerald: 'tranquilo', amber: 'laranja', yellow: 'atencao', violet: 'roxo', rose: 'grave', slate: 'neutro',
+});
+export const assuntoDoEstado = (estado) => ASSUNTO_DO_TOM[estado?.tone] || 'neutro';
+
 // Mapeia uma fase do pipeline (nome do estágio) para um tom. Estágios reais
 // vêm do Firestore; estes são fallbacks p/ os nomes canônicos + Venda/Perda.
 const PHASE_TONE = {

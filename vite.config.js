@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
+import { htmlDaStronix } from './src/lib/marca.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -27,11 +28,23 @@ const versionFile = () => ({
   },
 })
 
+// A mesma página com o nome e o ícone da STRONIX (htmlDaStronix, em src/lib/marca.js).
+const stronixHtml = () => ({
+  name: 'stronix-html',
+  enforce: 'post',
+  generateBundle(_opcoes, bundle) {
+    const html = bundle['index.html']
+    if (!html) this.error('O index.html não saiu no build, e o stronix.html depende dele.')
+    this.emitFile({ type: 'asset', fileName: 'stronix.html', source: htmlDaStronix(String(html.source)) })
+  },
+})
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     versionFile(),
+    stronixHtml(),
     // Só entra quando o token existe. Em build local e em fork sem segredo,
     // o plugin nem carrega e o build segue normal.
     ...(process.env.SENTRY_AUTH_TOKEN

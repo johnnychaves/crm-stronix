@@ -9,9 +9,9 @@ import { searchPeople } from '../../lib/globalSearch.js';
 import { getKanbanInitials } from '../../lib/kanban.js';
 import { isClientLead } from '../../lib/leads.js';
 import { deriveLeadState } from '../../lib/leadState.js';
-import { stateChipText } from '../../lib/profileBand.js';
 import { cn } from '../../lib/utils.js';
 import { Avatar, AvatarFallback, AvatarImage } from '../../components/gestao/avatar.jsx';
+import { AnelDaSituacao, SituacaoDaPessoa } from '../../components/gestao/situacao.jsx';
 import { Grupo } from './JanelaDaFicha.jsx';
 
 const Rosto = ({ pessoa }) => (
@@ -25,9 +25,9 @@ const Rosto = ({ pessoa }) => (
 // eslint-disable-next-line react-refresh/only-export-components
 export const linhaDaPessoa = (lead, estado) => (
   <>
-    <Rosto pessoa={lead} />
+    <AnelDaSituacao estado={estado}><Rosto pessoa={lead} /></AnelDaSituacao>
     <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{lead.name || 'Sem nome'}</span>
-    <span className="shrink-0 text-[13px] text-muted-foreground">{stateChipText(estado.label)}</span>
+    <SituacaoDaPessoa estado={estado} />
   </>
 );
 

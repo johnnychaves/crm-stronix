@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ladoALado } from '../agenda/linhaDoTempo.js';
+import { ladoALado, linhasDoBloco } from '../agenda/linhaDoTempo.js';
 
 const b = (id, dia, ini, fim) => ({ id, dia, ini, fim });
 const lugares = (lista) => Object.fromEntries(ladoALado(lista).map((x) => [x.id, [x.coluna, x.colunas]]));
@@ -15,5 +15,15 @@ describe('ladoALado', () => {
   it('devolve um lugar para cada bloco', () => {
     const lista = Array.from({ length: 12 }, (_, i) => b(`x${i}`, (i % 3) + 1, 480 + i * 20, 540 + i * 20));
     expect(ladoALado(lista)).toHaveLength(12);
+  });
+});
+
+// Bug de 28/12/2026: a aula de 50 minutos tentava mostrar três linhas num bloco em que
+// cabiam duas, e a última saía cortada ao meio.
+describe('linhasDoBloco', () => {
+  const minutos = (min) => linhasDoBloco((min * 84) / 60);
+  it('só conta a linha que cabe inteira', () => {
+    expect([60, 50, 45, 40, 30].map(minutos)).toEqual([3, 3, 2, 2, 1]);
+    expect(linhasDoBloco((50 * 72) / 60)).toBe(2);
   });
 });

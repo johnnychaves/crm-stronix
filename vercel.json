@@ -40,6 +40,8 @@
     { "path": "/api/zap?acao=pay-diario", "schedule": "10 14 * * *" }
   ],
   "rewrites": [
+    { "source": "/(i|avaliar|c|cartao|assinar|sair)/(stronix-academia|stronix-crm-app)/:resto*", "destination": "/stronix.html" },
+    { "source": "/(stronix-academia|stronix-crm-app)/:resto*", "destination": "/stronix.html" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {

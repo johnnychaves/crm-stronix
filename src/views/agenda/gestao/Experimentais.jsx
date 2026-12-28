@@ -9,13 +9,13 @@ import { Button } from '../../../components/gestao/button.jsx';
 import { ENCAIXE_PASSO_MIN, FAIXA_ENCAIXE, diaPorExtenso, horaDoMinuto, minutoDoPonto, professoresOcupados, textoDoEncaixe } from '../../../lib/agenda/encaixe.js';
 import { DURACAO_DO_REGISTRO, TIPOS_DE_HORARIO, horaDe, nomeCurto } from '../../../lib/agenda/horariosExp.js';
 import { assuntoDaModalidade, inicioEmMinutos } from '../../../lib/agenda/quadro.js';
-import { ladoALado } from '../../../lib/agenda/linhaDoTempo.js';
+import { ladoALado, linhasDoBloco } from '../../../lib/agenda/linhaDoTempo.js';
 import { blocoDoTutorial } from '../../../lib/agendaTutorial.js';
 import { Grupo, JanelaDaFicha, Linha } from '../../ficha/JanelaDaFicha.jsx';
 import { GavetaDoHorario } from './GavetaDoHorario.jsx';
 import { Alerta, CabecaDaSemana, TiraDeDias } from './PartesDaAgenda.jsx';
 
-const ALTURA = 72; // px por hora
+const ALTURA = 84; // px por hora: a aula de 50 minutos mostra as três linhas
 const CAMPO = 'h-10 rounded-full bg-background px-3.5 text-[16px] font-medium outline-none focus-visible:anel-foco pointer-coarse:h-11 sm:text-[15px] dark:bg-foreground/10 dark:[color-scheme:dark]';
 const NOMES_DIA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const STATUS = { attended: 'Compareceu', no_show: 'Não veio' };
@@ -121,12 +121,17 @@ export function Experimentais(props) {
     onPointerCancel: () => { setPuxando(null); largar(); },
   } : {});
 
+  const alturaDe = (b) => Math.max(30, ((b.fim - b.ini) / 60) * ALTURA);
   const cartao = (b, lista = false) => {
     const { info } = b;
     const { nome, nota } = doHorario(info);
     const livre = info.ocupantes.length === 0;
     const pega = !lista && podeArrastar(info);
     const aceso = props.f.bloco === b.id;
+    // O livre diz tudo em duas linhas. O marcado usa a terceira quando ela cabe.
+    const cabem = lista ? 3 : linhasDoBloco(alturaDe(b));
+    const linhas = Math.min(livre ? 2 : 3, cabem);
+    const oNome = <span className={cn('min-w-0 truncate text-[14px] leading-5', livre ? 'font-medium text-assunto-texto' : 'font-semibold')}>{nome}</span>;
     return (
       <button
         type="button"
@@ -137,17 +142,23 @@ export function Experimentais(props) {
         onClick={() => { if (moveu.current) { moveu.current = false; return; } abrirBloco(b.id); }}
         {...(pega && arrasto(b))}
         className={cn(
-          'group flex size-full flex-col overflow-hidden rounded-xl px-2.5 py-1.5 text-left outline-none focus-visible:anel-foco',
+          'group @container flex size-full flex-col overflow-hidden rounded-xl px-2.5 text-left outline-none focus-visible:anel-foco',
+          linhas === 1 ? 'justify-center' : 'py-1.5',
           livre ? cn('border-[1.5px] border-dashed hover:bg-tinta', info.estado === 'passou' ? 'border-foreground/15' : 'border-assunto/45') : 'bg-background bg-[linear-gradient(var(--tinta-forte),var(--tinta-forte))]',
           pega && 'cursor-grab touch-pan-y select-none active:cursor-grabbing', info.estado === 'passou' && 'opacity-60 hover:opacity-90', movendo?.deId === b.id && sobre && 'opacity-30',
           aceso && 'ring-2 ring-assunto', info.realce === 'ok' && 'ring-2 ring-assunto', info.realce === 'aviso' && 'ring-2 ring-atencao',
         )}
       >
-        <span className={cn('flex shrink-0 items-center text-[13px] leading-[18px] tabular-nums', livre ? 'text-muted-foreground' : 'font-medium text-assunto-texto')}>
-          {horaDoMinuto(b.ini)}{pega && <GripVertical aria-hidden="true" className="ml-auto size-3.5 opacity-0 group-hover:opacity-60" />}
+        <span className={cn('flex w-full shrink-0 items-center gap-1.5 text-[13px] leading-[18px] tabular-nums', livre ? 'text-muted-foreground' : 'font-medium text-assunto-texto')}>
+          <span className="shrink-0">{horaDoMinuto(b.ini)}</span>
+          {linhas === 1 && oNome}
+          {linhas === 2 && nota && <span className="ml-auto hidden min-w-0 truncate font-normal text-muted-foreground @[7rem]:block">{nota}</span>}
+          {pega && <GripVertical aria-hidden="true" className={cn('size-3.5 shrink-0 opacity-0 group-hover:opacity-60', linhas !== 2 && 'ml-auto')} />}
         </span>
-        <span className={cn('w-full truncate text-[14px] leading-5', livre ? 'font-medium text-assunto-texto' : 'font-semibold')}>{nome}</span>
-        {nota && <span className="w-full truncate text-[13px] leading-[18px] text-muted-foreground">{nota}</span>}
+        {linhas > 1 && oNome}
+        {/* No bloco estreito, dividido com outro, a nota desce para a linha de baixo, se houver. */}
+        {linhas === 2 && cabem > 2 && nota && <span className="w-full truncate text-[13px] leading-[18px] text-muted-foreground @[7rem]:hidden">{nota}</span>}
+        {linhas > 2 && nota && <span className="w-full truncate text-[13px] leading-[18px] text-muted-foreground">{nota}</span>}
       </button>
     );
   };
@@ -202,7 +213,7 @@ export function Experimentais(props) {
             )}
             {blocos.map((b) => {
               const { coluna, colunas } = lugar.get(b.id);
-              return <div key={b.id} className="absolute px-[3px] py-px" style={{ top: topo(b.ini), height: Math.max(30, ((b.fim - b.ini) / 60) * ALTURA), left: `${((ids.indexOf(b.dia) + coluna / colunas) * 100) / ids.length}%`, width: `${100 / ids.length / colunas}%` }}>{cartao(b)}</div>;
+              return <div key={b.id} className="absolute px-[3px] py-px" style={{ top: topo(b.ini), height: alturaDe(b), left: `${((ids.indexOf(b.dia) + coluna / colunas) * 100) / ids.length}%`, width: `${100 / ids.length / colunas}%` }}>{cartao(b)}</div>;
             })}
             {sobre && (
               <div aria-hidden="true" data-assunto={cheio || textoSobre?.aviso ? 'atencao' : assuntoDe(encaixe || movendo)} className="pointer-events-none absolute z-20 px-[3px]" style={{ top: topo(sobre.minuto), height: (DURACAO_DO_REGISTRO / 60) * ALTURA, left: `${(ids.indexOf(sobre.dia) * 100) / ids.length}%`, width: `${100 / ids.length}%` }}>
@@ -213,7 +224,7 @@ export function Experimentais(props) {
         </div>
       </div>
       <div className="mt-4 flex flex-col gap-2 @3xl:hidden">
-        {doDia.length ? doDia.map((b) => <div key={b.id} className="h-[68px]">{cartao(b, true)}</div>) : <p className="py-10 text-center text-[15px] text-muted-foreground">Nenhum horário neste dia.</p>}
+        {doDia.length ? doDia.map((b) => <div key={b.id}>{cartao(b, true)}</div>) : <p className="py-10 text-center text-[15px] text-muted-foreground">Nenhum horário neste dia.</p>}
       </div>
 
       {aberto && <GavetaDoHorario key={props.f.bloco} aberto={aberto} appUser={appUser} db={db} agora={agora} listenersActive={listenersActive} modalities={modalities} podeMover={movivel} onMover={mudarPelaGaveta} onFechar={fecharBloco} />}

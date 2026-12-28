@@ -45,6 +45,7 @@ const MODS = [{ id: 'm1', name: 'Pilates' }];
 const UNIDADES = [{ id: 'u1', name: 'Sede' }];
 // Quinta, 10/12/2026: 15:00 com uma vaga (já tomada) e 16:00 livre.
 const HORARIOS = ['15:00', '16:00'].map((inicio, i) => ({ id: `he_${i}`, diaSemana: 4, inicio, duracaoMin: 60, vagas: 1, modalidadeIds: ['m1'] }));
+const CURTO = { id: 'he_curto', diaSemana: 4, inicio: '18:00', duracaoMin: 30, vagas: 1, modalidadeIds: ['m1'] };
 const VISITAS = [{ id: 'hv_0', diaSemana: 4, inicio: '17:00', duracaoMin: 60, vagas: 1, unidadeId: 'u1' }];
 const PROFS = [{ id: 'p1', nome: 'Carla Dias', modalidadeIds: ['m1'] }, { id: 'p2', nome: 'Bruno Lima', modalidadeIds: ['m1'] }];
 const LUCAS = { id: 'l9', name: 'Lucas Martins', nameLower: 'lucas martins', status: 'Novo', lifecycleBucket: 'ativo' };
@@ -66,7 +67,7 @@ async function montar({ state = null, appUser = GESTOR } = {}) {
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [{ pathname: '/acad/agenda', search: '?vista=exp', state }] },
       h(ToastContext.Provider, { value: toast },
-        h(GeneralConfigContext.Provider, { value: { horariosExperimental: HORARIOS, horariosVisita: VISITAS, modalities: MODS, units: UNIDADES, professores: PROFS, freepassTypes: fs.tipos } },
+        h(GeneralConfigContext.Provider, { value: { horariosExperimental: [...HORARIOS, CURTO], horariosVisita: VISITAS, modalities: MODS, units: UNIDADES, professores: PROFS, freepassTypes: fs.tipos } },
           h(Espiao),
           h(AgendaGestao, { db: {}, appUser, modalities: MODS, units: UNIDADES, professores: PROFS, contratos: [], planos: [], contratosProntos: true, listenersActive: true })))));
   });
@@ -174,6 +175,13 @@ describe('Agendar no horário', () => {
     await clicar(blocoDas('15:00'));
     expect(gaveta().querySelector('input[type="search"]')).toBeNull();
   });
+});
+
+// Bug de 28/12/2026: "Livre" e a modalidade saíam cortados embaixo nos blocos da semana.
+it('o horário livre cabe em duas linhas, e o de meia hora em uma', async () => {
+  await montar();
+  const linhas = (hora) => [...blocoDas(hora).children].filter((l) => !l.className.includes('hidden')).length;
+  expect([linhas('16:00'), linhas('18:00')]).toEqual([2, 1]);
 });
 
 describe('quem já está marcado', () => {
