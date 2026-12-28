@@ -17,7 +17,7 @@ import { daysLabel, fmtDate } from '../../lib/lancarInicio.js';
 import { fmtBRL, lerValorMensal } from '../../lib/format.js';
 import { formatCPF } from '../../lib/masks.js';
 import { cn } from '../../lib/utils.js';
-import { CampoDaJanela, DiaDaJanela, NumeroGrande, Pilulas, Segmento } from '../../views/ficha/CamposDaJanela.jsx';
+import { CampoDaJanela, CampoNaLinha, DiaDaJanela, NumeroGrande, Pilulas, Segmento } from '../../views/ficha/CamposDaJanela.jsx';
 import { Chave, Grupo, Linha, Redondo } from '../../views/ficha/JanelaDaFicha.jsx';
 
 const mesesTexto = (n) => (Number(n) === 1 ? '1 mês' : `${Number(n) || 0} meses`);
@@ -48,29 +48,6 @@ const Escolha = ({ nome, nota, valor, ligada, onClick }) => (
     </span>
     {valor && <span className="shrink-0 text-right text-[15px] font-medium tabular-nums">{valor}</span>}
   </button>
-);
-
-// Um valor em reais numa linha: o R$ fica à vista, e os centavos entram enquanto se digita.
-const DinheiroNaLinha = ({ nome, nota, valor, onMudar, ...resto }) => (
-  <label className="flex min-h-13 items-center justify-between gap-4 px-4 py-2 text-[15px]">
-    <span className="min-w-0">
-      {nome}
-      {nota && <span className="block text-[13px] leading-[18px] text-muted-foreground">{nota}</span>}
-    </span>
-    <span className="flex h-10 w-[136px] shrink-0 items-center gap-1.5 rounded-full bg-foreground/[.07] px-3.5 has-focus-visible:anel-foco dark:bg-foreground/[.12] pointer-coarse:h-11">
-      <span aria-hidden="true" className="text-muted-foreground">R$</span>
-      <input
-        type="text"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="0,00"
-        value={valor}
-        onChange={(e) => onMudar(e.target.value)}
-        className="w-0 min-w-0 flex-1 bg-transparent text-right text-[16px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-muted-foreground"
-        {...resto}
-      />
-    </span>
-  </label>
 );
 
 // ---------------------------------------------------------------- 1. Plano
@@ -139,7 +116,7 @@ export function PassoDoPlano({ l }) {
                   onMudar={(v) => (v ? l.incluirAdicional(a.id) : l.tirarAdicional(a.id))}
                 />
                 {ligado && (
-                  <DinheiroNaLinha
+                  <CampoNaLinha
                     nome="Valor por mês"
                     nota={mensal == null ? 'Informe o valor por mês do adicional.' : `${fmtBRL(mensal)} × ${mesesTexto(valores.meses)} = ${fmtBRL(Math.round(mensal * valores.meses * 100) / 100)}`}
                     valor={texto}
@@ -275,7 +252,7 @@ function Parcelas({ l }) {
       <div>
         <Grupo falta={Boolean(parc.problema)}>
           {jeito === 'entrada' && (
-            <DinheiroNaLinha nome="Entrada" valor={est.parcelas.entradaTexto} onMudar={(v) => l.mudarParcelas({ entradaTexto: maskReais(v) })} aria-label="Valor da entrada" data-slot="entrada-campo" />
+            <CampoNaLinha nome="Entrada" valor={est.parcelas.entradaTexto} onMudar={(v) => l.mudarParcelas({ entradaTexto: maskReais(v) })} aria-label="Valor da entrada" data-slot="entrada-campo" />
           )}
           {jeito !== 'avista' && (
             <div role="group" aria-label="Número de parcelas" className="flex min-h-14 items-center justify-between gap-4 px-4 py-2 text-[15px]">

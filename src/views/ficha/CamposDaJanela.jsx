@@ -109,3 +109,26 @@ export function CampoDaJanela({ id: dado, nome, nota, notaCor, className, Como =
     </div>
   );
 }
+
+// Um valor curto numa linha da janela: em reais, com o R$ à vista, ou um número só.
+export const CampoNaLinha = ({ nome, nota, valor, onMudar, prefixo = 'R$', placeholder = '0,00', ...resto }) => (
+  <label className="flex min-h-13 items-center justify-between gap-4 px-4 py-2 text-[15px]">
+    <span className="min-w-0">
+      {nome}
+      {nota && <span className="block text-[13px] leading-[18px] text-muted-foreground">{nota}</span>}
+    </span>
+    <span className={cn('flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-foreground/[.07] px-3.5 has-focus-visible:anel-foco dark:bg-foreground/[.12] pointer-coarse:h-11', prefixo ? 'w-[136px]' : 'w-[88px]')}>
+      {prefixo && <span aria-hidden="true" className="text-muted-foreground">{prefixo}</span>}
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder={placeholder}
+        value={valor}
+        onChange={(e) => onMudar(e.target.value)}
+        className="w-0 min-w-0 flex-1 bg-transparent text-right text-[16px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-muted-foreground"
+        {...resto}
+      />
+    </span>
+  </label>
+);

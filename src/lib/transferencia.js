@@ -176,25 +176,6 @@ export function planoDaTransferencia({
   return { ...saida, ...comDestino, problema: null };
 }
 
-// A frase de baixo da janela: o que acontece, com as datas.
-export function fraseDaTransferencia({ plano, contrato, lead, destinoLead, modo, parcelas, taxa, agora = new Date() }) {
-  if (!plano || !plano.inicio || !plano.dias) return null;
-  const de = primeiroNome(lead?.name);
-  const para = primeiroNome(destinoLead?.name);
-  const planName = contrato?.planName || 'Plano';
-  const recebe = `${para} ganha o ${planName} de ${fmtDia(plano.inicio)} a ${fmtDia(plano.fim)} (${plural(plano.dias, 'dia', 'dias')})${plano.emendado ? ', começando no dia seguinte ao fim do contrato que já tem' : ''}, sem valor: não entra no faturamento, nas metas de venda nem na comissão.`;
-  const pagador = taxa?.quem === 'destino' ? para : de;
-  const taxaFrase = taxa?.ligada && Number(taxa.centavos) > 0 ? ` A taxa de ${brl(taxa.centavos)} vira uma cobrança avulsa de ${pagador}.` : '';
-  const n = plano.abertas.length;
-  if (modo === 'parte') {
-    return `${de} continua com o contrato, que passa a terminar em ${fmtDia(plano.origemFimNovo)} (−${plural(plano.dias, 'dia', 'dias')}). ${recebe}${n ? ` As parcelas continuam com ${de}.` : ''}${taxaFrase} Fica no Registro geral das duas fichas.`;
-  }
-  const parcelasFrase = !n ? '' : parcelas === 'passam'
-    ? ` ${n === 1 ? 'A parcela em aberto passa' : `As ${n} parcelas em aberto passam`} para ${para}, com as mesmas datas.`
-    : ` ${n === 1 ? 'A parcela em aberto continua' : `As ${n} parcelas em aberto continuam`} com ${de}.`;
-  return `O contrato de ${de} termina hoje, ${fmtDia(agora)}, como Transferido. ${recebe}${parcelasFrase}${taxaFrase} Fica no Registro geral das duas fichas.`;
-}
-
 // O que a transferência grava, a partir de um plano sem problema. `novoContratoId`
 // é o id do contrato de quem recebe, gerado antes pela gravação. Devolve:
 // - origem: { contractPatch, leadPatch, interactionText }
