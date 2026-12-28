@@ -889,7 +889,8 @@ describe('o CSS da página pública', () => {
 
   it('o botão desligado e o texto do erro continuam legíveis', () => {
     expect(razao('#A1A1A8', '#2C2C2E')).toBeGreaterThanOrEqual(4.5);
-    expect(css).toMatch(/\.ur-btn\[aria-disabled='true'\]\s*\{[^}]*background:\s*#2C2C2E;\s*color:\s*#A1A1A8/);
+    expect(css).toMatch(/--off:\s*#2C2C2E;\s*--off-ink:\s*#A1A1A8/);
+    expect(css).toMatch(/\.ur-btn\[aria-disabled='true'\]\s*\{[^}]*background:\s*var\(--off\);\s*color:\s*var\(--off-ink\)/);
     expect(razao('#FFB3A3', cor('--carvao'))).toBeGreaterThanOrEqual(4.5);
   });
 });

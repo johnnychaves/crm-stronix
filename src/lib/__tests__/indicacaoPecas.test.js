@@ -5,7 +5,7 @@ import {
   ABERTURA_ATE, FORMAS, QUADRO, RECUO_ATE, MARE_DESDE, alvosDaCena, alvosDoEnvio, avancar, estadoInicial, formaDaAcademia,
 } from '../indicacaoPecas.js';
 
-const PASSOS = ['cpf', 'birth', 'hello', 'friend', 'convite', 'vencido', 'sent'];
+const PASSOS = ['cpf', 'birth', 'hello', 'friend', 'convite', 'vencido', 'nota', 'resumo', 'sent'];
 
 describe('a forma de cada academia', () => {
   it('a Stronix usa o próprio símbolo, pelo id, pelo apelido e em maiúsculas', () => {
@@ -21,6 +21,8 @@ describe('a forma de cada academia', () => {
       expect(f.topo + f.alto).toBeLessThanOrEqual(QUADRO.h);
       expect(f.letra.y).toBeGreaterThan(f.topo);
       expect(f.letra.y).toBeLessThan(f.topo + f.alto);
+      expect(f.foto.y - f.foto.r).toBeGreaterThan(f.topo);
+      expect(f.foto.y + f.foto.r).toBeLessThan(f.topo + f.alto);
     }
   });
 });
@@ -41,6 +43,13 @@ describe('os alvos de cada passo', () => {
     expect(alvosDaCena('convite', { segundos: 0 })).toEqual(alvosDaCena('hello'));
     expect(alvosDaCena('convite', { segundos: ABERTURA_ATE, pronto: 0.5 })).toEqual(alvosDaCena('friend', { pronto: 0.5 }));
     expect(alvosDaCena('convite', { pronto: 1 })).toEqual(alvosDaCena('friend', { pronto: 1 }));
+  });
+
+  it('na pesquisa a segunda peça enche com a nota e chega mais perto, sem encostar antes do envio', () => {
+    expect(alvosDaCena('nota', { pronto: 0 }).cheio).toBe(0);
+    expect(alvosDaCena('nota', { pronto: 0.7 }).cheio).toBe(0.7);
+    expect(alvosDaCena('nota', { pronto: 1 }).ax).toBeLessThan(alvosDaCena('nota', { pronto: 0 }).ax);
+    expect(alvosDaCena('nota', { pronto: 1 }).ax).toBeGreaterThan(0);
   });
 
   it('no fim as peças se encostam, cheias, e a cor toma a tela', () => {
