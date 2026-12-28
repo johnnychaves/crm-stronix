@@ -4,7 +4,7 @@
 import { PessoasPagina } from './paginas/PessoasPagina.jsx';
 import { CarreiraSettingsSection } from '../settings/carreira/CarreiraSettingsSection.jsx';
 import { PerfisSection } from '../settings/perfis/PerfisSection.jsx';
-import { TransferirCarteiraSection } from '../settings/transferir/TransferirCarteiraSection.jsx';
+import { TransferirPagina } from './paginas/TransferirPagina.jsx';
 import { ImportClientsSection } from '../settings/ImportClientsSection.jsx';
 import { ContratosSection } from '../settings/contratos/ContratosSection.jsx';
 import { ModelosContratoSection } from '../settings/modelosContrato/ModelosContratoSection.jsx';
@@ -60,7 +60,7 @@ export function ConteudoDaPagina({
     case 'team': return <PessoasPagina db={db} appUser={appUser} usersList={usersList} leads={leads} focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} />;
     case 'perfis': return <PerfisSection db={db} usersList={usersList} listenersActive={listenersActive} />;
     case 'carreira': return <CarreiraSettingsSection db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} tenantSlug={tenantSlug} trilhaId={trilhaId} trilhaAba={trilhaAba} onAba={onCarreiraAba} />;
-    case 'transfer': return <TransferirCarteiraSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />;
+    case 'transfer': return <TransferirPagina db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />;
     case 'contratos': return <ContratosSection db={db} planos={planos} freepassTypes={freepassTypes} adicionais={adicionais} modalities={modalities} payOn={payLigado(appUser)} onLeadsChanged={reloadLeads} />;
     case 'modelosContrato': return <ModelosContratoSection db={db} appUser={appUser} tenantSlug={tenantSlug} modeloContratoId={modeloContratoId} planos={planos} modalities={modalities} tenantName={tenantName} listenersActive={listenersActive} />;
     case 'metas': return <MetasSection db={db} appUser={appUser} planos={planos} usersList={usersList} listenersActive={vivo} contratosEstado={contratosEstado} />;
