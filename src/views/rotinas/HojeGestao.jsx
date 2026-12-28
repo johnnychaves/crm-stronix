@@ -106,10 +106,10 @@ function QuadroDaPessoa({ card, now, escolhidaId, onEscolher, modelLink, onChoos
 
 const Fala = ({ children }) => <p className="mt-2 rounded-2xl bg-background px-3 py-2 text-[14px] leading-5">{children}</p>;
 
-function Pessoa({ pessoa, children }) {
+function Linha({ quem, children }) {
   return (
     <div className="flex gap-3 border-b border-border py-3 text-[14px] leading-5 last:border-b-0 last:pb-0">
-      <Foto nome={pessoa.name} className="size-8" />
+      <Foto nome={quem.name} className="size-8" />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
@@ -148,20 +148,20 @@ function AoLado({ team, detail, now, onClose }) {
       <Lado titulo="Atrasadas agora" qtd={team.lateRows.length} grave>
         {team.lateRows.length === 0 && <p className={cn('mt-1', NOTA)}>Ninguém com tarefa atrasada.</p>}
         {team.lateRows.map(({ person: quem, task, text }) => (
-          <Pessoa key={`${quem.id}-${task.id}`} pessoa={quem}>
+          <Linha key={`${quem.id}-${task.id}`} quem={quem}>
             <p><b className="font-semibold">{firstName(quem.name)}</b> · {task.title}</p>
             <p className="font-medium text-grave-texto">{text}</p>
-          </Pessoa>
+          </Linha>
         ))}
       </Lado>
       <Lado titulo="Observações de hoje" qtd={team.notes.length}>
         {team.notes.length === 0 && <p className={cn('mt-1', NOTA)}>Nenhuma observação até agora.</p>}
         {team.notes.map(({ person: quem, task, doneAt, note }) => (
-          <Pessoa key={`${quem.id}-${task.id}`} pessoa={quem}>
+          <Linha key={`${quem.id}-${task.id}`} quem={quem}>
             <p><b className="font-semibold">{firstName(quem.name)}</b> · {task.title}</p>
             <p className="text-muted-foreground tabular-nums">Às {clockText(doneAt)}</p>
             <Fala>{note}</Fala>
-          </Pessoa>
+          </Linha>
         ))}
       </Lado>
     </aside>
