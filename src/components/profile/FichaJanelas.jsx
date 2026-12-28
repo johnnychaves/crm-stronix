@@ -1,4 +1,5 @@
 import { FreepassLaunchModal } from '../../modals/FreepassLaunchModal.jsx';
+import { EncerrarFreepassModal } from '../../modals/EncerrarFreepassModal.jsx';
 import { FreepassAulaModal } from '../../modals/FreepassAulaModal.jsx';
 import { reusablePendingAula } from '../../lib/freepassAgendaWrites.js';
 import { ACTIONS, can } from '../../lib/acesso.js';
@@ -38,7 +39,7 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
     handleSaveReferral, handleRemoveReferral, firstName, isClient, reactivateFunnels, referralFunnel,
     titulos, titulosErro, hojeDia, referralEntry, quickReferralOpen, setQuickReferralOpen, querCancelarOpen,
     setQuerCancelarOpen, comunidadeOpen, setComunidadeOpen, contratoDoCartao, currentContract,
-    reloadReferrals, querCancelarOn, faltoso,
+    reloadReferrals, querCancelarOn, faltoso, freepassAEncerrar, setFreepassAEncerrar, confirmEndFreepass, leadAulas,
   } = ficha;
 
   return (
@@ -49,6 +50,16 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
         onPicked={handlePhotoPicked}
         onRemove={lead.photoUrl ? handlePhotoRemove : null}
       />
+      {freepassAEncerrar && (
+        <EncerrarFreepassModal
+          nome={lead.name}
+          freepass={freepassAEncerrar}
+          aulas={leadAulas}
+          salvando={loading}
+          onConfirmar={confirmEndFreepass}
+          onFechar={() => setFreepassAEncerrar(null)}
+        />
+      )}
       {reactivateOpen && (
         <ReactivateLeadModal
           lead={lead}
