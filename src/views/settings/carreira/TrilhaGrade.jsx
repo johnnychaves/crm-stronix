@@ -66,7 +66,7 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
                   value={nivel.nome}
                   onChange={(e) => onMudar((t) => renomearNivel(t, nivel.id, e.target.value))}
                   aria-label={`Nome do nível ${i + 1}`}
-                  className={cn('-mx-2 h-9 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-[17px] font-semibold hover:bg-muted', FOCO, 'focus-visible:ring-inset')}
+                  className={cn('-mx-2 h-9 pointer-coarse:h-11 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-[17px] font-semibold hover:bg-muted', FOCO, 'focus-visible:ring-inset')}
                 />
                 <Button
                   variant="ghost"

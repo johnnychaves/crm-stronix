@@ -23,7 +23,7 @@ const buttonVariants = cva(
         lg: "h-9 pointer-coarse:h-11 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
         icon: "size-8 pointer-coarse:size-11",
         "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-7",
+        "icon-sm": "relative size-7 pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
         "icon-lg": "size-9 pointer-coarse:size-11",
       },
     },

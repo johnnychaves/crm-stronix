@@ -223,6 +223,15 @@ describe('as peças', () => {
     }
   });
 
+  // A altura da lista vem por data-[size], que vence um h-11 solto: no toque ela
+  // tem de vir pela mesma variante. Na chave e no botão pequeno, quem cresce é a
+  // área em volta.
+  it('no toque, a lista, a chave e o botão pequeno chegam a 44 px', () => {
+    expect(pecas['select.jsx']).toContain('pointer-coarse:data-[size=default]:h-11');
+    expect(pecas['switch.jsx']).toContain('pointer-coarse:after:-inset-y-3');
+    expect(pecas['button.jsx']).toMatch(/"icon-sm": "relative size-7 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"/);
+  });
+
   it('não sobra nada do registro do shadcn', () => {
     // O `data-open:` e os outros atalhos do registro não existem aqui: sem a
     // tradução, a classe não gera CSS nenhum e a peça perde o estado calada.

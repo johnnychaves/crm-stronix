@@ -330,7 +330,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
               <SheetDescription className="mt-1 text-[13px] text-muted-foreground">{simples ? 'Só o nome e as modalidades em que dá aula.' : 'O resto da ficha (CPF, endereço, foto) fica para depois.'}</SheetDescription>
             </div>
             <button type="button" aria-label="Fechar" onClick={pedirFechar}
-              className="-mr-2 grid size-9 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco">
+              className="-mr-2 grid size-9 gestao:pointer-coarse:size-11 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:anel-foco">
               <X size={18} aria-hidden="true" />
             </button>
           </div>

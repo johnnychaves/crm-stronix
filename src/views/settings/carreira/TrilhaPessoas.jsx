@@ -12,7 +12,7 @@ import { TrilhaNivelPopover } from '../../professores/TrilhaNivelPopover.jsx';
 // pessoa, e não depende do Salvar trilha. `trilha` é a gravada, porque os
 // níveis do rascunho ainda não existem para ninguém.
 const LINHA = 'flex flex-wrap items-center gap-x-4 gap-y-2 min-h-[62px] border-b border-border py-2.5 text-[14px] last:border-b-0';
-const TIRAR = 'rounded text-[14px] font-medium text-muted-foreground outline-none hover:text-grave-texto hover:underline focus-visible:anel-foco';
+const TIRAR = 'pointer-coarse:h-11 rounded text-[14px] font-medium text-muted-foreground outline-none hover:text-grave-texto hover:underline focus-visible:anel-foco';
 // Na própria linha de quem não é gestor, no lugar dos botões.
 const SO_O_GESTOR = 'text-[14px] text-muted-foreground';
 const TEXTO_SO_O_GESTOR = 'É você. Só o gestor muda o seu nível.';

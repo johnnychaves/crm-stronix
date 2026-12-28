@@ -15,7 +15,7 @@ import { MAX_NIVEIS, NOME_MAX, motivoDoNivelFixo, novoIdDeNivel, podeTrocar, pro
 import { lerNiveisEmUso, salvarNiveis } from '../../../lib/metas/niveisWrites.js';
 import { SettingsBtn } from '../../configuracoes/bits.jsx';
 
-const SETA = 'grid h-[18px] w-[26px] place-items-center rounded-xl text-muted-foreground outline-none transition hover:bg-muted hover:text-foreground focus-visible:anel-foco disabled:opacity-30 disabled:hover:bg-transparent';
+const SETA = 'grid h-[18px] w-[26px] pointer-coarse:h-11 pointer-coarse:w-9 place-items-center rounded-xl text-muted-foreground outline-none transition hover:bg-muted hover:text-foreground focus-visible:anel-foco disabled:opacity-30 disabled:hover:bg-transparent';
 const SUGESTOES = ['Meta', 'Supermeta', 'Hipermeta'];
 
 // `niveis` é a lista de agora (niveisDaAcademia).
@@ -118,7 +118,7 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
               const podeDescer = Boolean(emUso) && podeTrocar(rascunho, i, i + 1, emUso);
               return (
                 <li key={n.id} className="rounded-2xl border border-border px-3.5 py-3">
-                  <div className="grid grid-cols-[26px_34px_minmax(0,1fr)_auto] items-center gap-3">
+                  <div className="grid grid-cols-[auto_34px_minmax(0,1fr)_auto] items-center gap-3">
                     <div className="flex flex-col gap-0.5">
                       <button type="button" data-mover={`${n.id}:sobe`} aria-label={`Subir ${nome}`} aria-describedby={fixo && i > 0 ? motivoId : undefined} disabled={!podeSubir} onClick={() => mover(i, -1)} className={SETA}>
                         <ChevronUp size={14} aria-hidden="true" />
@@ -137,7 +137,7 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
                       maxLength={NOME_MAX}
                       value={n.nome}
                       onChange={(e) => renomear(n.id, e.target.value)}
-                      className="h-[38px] min-w-0 rounded-xl border border-border bg-card px-3 text-[15px] font-semibold text-foreground outline-none focus-visible:anel-foco"
+                      className="h-[38px] pointer-coarse:h-11 min-w-0 rounded-xl border border-border bg-card px-3 text-[15px] font-semibold text-foreground outline-none focus-visible:anel-foco"
                     />
                     {i === 0 ? (
                       <span className="text-[13px] text-muted-foreground">Obrigatório</span>

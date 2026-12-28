@@ -199,6 +199,7 @@ export function DadosDaPessoa({ db, appUser, eq, leads, onLeadsChanged }) {
       ])}
 
       <Gaveta
+        rascunho
         aberta={Boolean(aberto)}
         fechar={() => { if (!salvando) fechar(); }}
         titulo={mostrado ? TITULOS[mostrado.bloco] : ''}

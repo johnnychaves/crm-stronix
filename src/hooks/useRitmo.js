@@ -48,7 +48,7 @@ export function useRitmo({ db, usersList, metaWeekdays }) {
   };
 
   const saveSla = async (n) => {
-    if (!Number.isFinite(n) || n < 1 || n > 30) return false;
+    if (!Number.isFinite(n) || n < 1 || n > 30) { toast.warning('Informe um número de dias entre 1 e 30.'); return false; }
     return gravar({ slaOverdueDays: n }, 'Não foi possível salvar o alerta de lead crítico.');
   };
 

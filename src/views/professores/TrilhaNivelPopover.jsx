@@ -14,7 +14,7 @@ import { fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../../l
 const PILULA = 'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold transition-colors gestao:h-9 gestao:rounded-full gestao:border-transparent gestao:text-[14px] gestao:font-medium gestao:pointer-coarse:h-11';
 const ESCOLHIDA = 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300 gestao:bg-primary gestao:text-primary-foreground';
 const LIVRE = 'border-border bg-card text-muted-foreground hover:text-foreground gestao:bg-muted gestao:text-foreground';
-const LINK = 'rounded gestao:text-[14px] gestao:font-medium text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
+const LINK = 'rounded gestao:pointer-coarse:h-11 gestao:text-[14px] gestao:font-medium text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
 
 // `rotulo` troca o texto do botão (a aba Pessoas das Configurações usa "Mudar
 // nível" e "Pôr na trilha"); sem ele, vale o de sempre.

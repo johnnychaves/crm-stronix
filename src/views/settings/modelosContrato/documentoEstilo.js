@@ -12,4 +12,5 @@ export const BLOCOS_DO_DOCUMENTO = cn(
   '[&_p]:mt-3 [&_ul]:mt-3 [&_ol]:mt-3 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-6 [&_ol]:pl-6 [&_li]:mt-1',
   '[&_strong]:font-bold [&_u]:underline',
 );
-export const ETIQUETA_DO_CAMPO = 'mx-0.5 inline-flex items-center rounded-xl bg-muted px-1.5 py-px font-sans text-[13px] font-semibold leading-snug text-foreground ring-1 ring-border';
+// O papel é branco também no escuro, então as cores de dentro dele são fixas.
+export const ETIQUETA_DO_CAMPO = 'mx-0.5 inline-flex items-center rounded-xl bg-[#f1f1f4] px-1.5 py-px font-sans text-[13px] font-semibold leading-snug text-[#1d1d1f] ring-1 ring-[#d9d9df]';

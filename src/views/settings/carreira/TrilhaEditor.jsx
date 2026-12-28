@@ -119,7 +119,7 @@ export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, vo
       )}
 
       {/* Na aba Pessoas cada mudança grava na hora: a barra só fica com rascunho mudado. */}
-      <div className={cn('sticky bottom-0 z-10 -mx-3 flex flex-wrap items-center gap-2.5 border-t border-border bg-background px-3 py-3', aba === 'pessoas' && !temMudanca && 'hidden')}>
+      <div className={cn('sticky -bottom-4 z-10 -mx-3 md:-bottom-8 flex flex-wrap items-center gap-2.5 border-t border-border bg-background px-3 py-3', aba === 'pessoas' && !temMudanca && 'hidden')}>
         <span role="status" className={cn('mr-auto text-[14px]', problema ? 'font-medium text-grave-texto' : 'text-muted-foreground')}>
           {status}
         </span>

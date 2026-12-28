@@ -176,7 +176,7 @@ const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions,
   switch (stepId) {
     case 'modalidade':
       if (!(modalities || []).length) {
-        return <p className="text-[12.5px] text-slate-500 dark:text-slate-400">Nenhuma modalidade cadastrada. Adicione em <span className="font-semibold">Configurações → Modalidades e unidades</span>.</p>;
+        return <p className="text-[12.5px] text-slate-500 dark:text-slate-400">Nenhuma modalidade cadastrada. Adicione em <span className="font-semibold">Configurações</span>, nas modalidades.</p>;
       }
       return (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -239,7 +239,7 @@ const WzStepBody = ({ stepId, values, set, color, modalities, units, qtyOptions,
       );
     case 'unidade':
       if (!(units || []).length) {
-        return <p className="text-[12.5px] text-slate-500 dark:text-slate-400">Nenhuma unidade cadastrada. Adicione em <span className="font-semibold">Configurações → Modalidades e unidades</span>.</p>;
+        return <p className="text-[12.5px] text-slate-500 dark:text-slate-400">Nenhuma unidade cadastrada. Adicione em <span className="font-semibold">Configurações</span>, nas unidades.</p>;
       }
       return (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">

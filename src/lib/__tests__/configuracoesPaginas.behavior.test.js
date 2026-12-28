@@ -25,6 +25,8 @@ vi.mock('../../contexts/GeneralConfigContext.jsx', () => ({
 const { DadosPagina } = await import('../../views/configuracoes/paginas/DadosPagina.jsx');
 const { RitmoPagina } = await import('../../views/configuracoes/paginas/RitmoPagina.jsx');
 const { RenovacaoPagina } = await import('../../views/configuracoes/paginas/RenovacaoPagina.jsx');
+vi.mock('../../views/settings/GymBrandingCard.jsx', () => ({ GymBrandingCard: () => null }));
+const { GymProfileTab } = await import('../../views/settings/GymProfileTab.jsx');
 const { useConfirmar } = await import('../../views/configuracoes/confirmar.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -94,6 +96,16 @@ describe('Dados da academia', () => {
   });
 });
 
+describe('Perfil da academia, no Stronilead', () => {
+  it('sem a leitura não mostra o formulário em branco, que apagaria os dados ao salvar', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({ error: 'Fora do ar.' }) })));
+    await montar(h(GymProfileTab));
+    expect(document.querySelector('[role="alert"]').textContent).toContain('Não deu para ler o perfil');
+    expect(document.querySelector('input')).toBeNull();
+    expect(botao('Salvar perfil')).toBeUndefined();
+  });
+});
+
 describe('Ritmo do atendimento', () => {
   const equipe = [
     { id: 'c', name: 'Ana', role: 'consultant', dailyVolumeTarget: 25 },
@@ -109,6 +121,16 @@ describe('Ritmo do atendimento', () => {
     await montar(h(RitmoPagina, { db: {}, usersList: equipe, metaWeekdays: [1, 2] }));
     expect(document.body.textContent).toContain('Ana');
     expect(document.body.textContent).not.toContain('Diego');
+  });
+});
+
+describe('Lead parado', () => {
+  it('fora de 1 a 30 dias não grava e diz por quê', async () => {
+    await montar(h(RitmoPagina, { db: {}, usersList: [], metaWeekdays: [1] }));
+    await escrever(campo('Avisar depois de, em dias'), '45');
+    expect(fire.setDoc).not.toHaveBeenCalled();
+    expect(aviso.warning).toHaveBeenCalledWith('Informe um número de dias entre 1 e 30.');
+    expect(campo('Avisar depois de, em dias').value).toBe('3');
   });
 });
 

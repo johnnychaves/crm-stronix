@@ -40,7 +40,7 @@ const FREEPASS = 'freepass';
 const ADICIONAL = 'adicional';
 const HINT = 'mt-2 text-[13px] leading-snug text-muted-foreground';
 const INLINE = 'flex flex-wrap items-center gap-2 text-[14px] text-foreground';
-const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold';
+const OPCAO = 'inline-flex h-[34px] pointer-coarse:h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold';
 const OPCAO_OFF = 'border-border bg-card text-foreground hover:bg-muted';
 const FP_VAZIO = { name: '', modalidadeId: '', kind: FREEPASS_KINDS.DIAS, quantity: '', padrao: false, ativo: true };
 const CHIP_PLANO = 'inline-flex h-[22px] items-center whitespace-nowrap rounded-[7px] bg-muted px-2 text-[13px] text-foreground';
@@ -636,7 +636,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
                 type="button"
                 onClick={excluir}
                 disabled={salvando}
-                className="h-9 rounded-xl px-3 text-[14px] font-semibold text-grave-texto outline-none hover:bg-grave/10 focus-visible:anel-foco"
+                className="h-9 pointer-coarse:h-11 rounded-xl px-3 text-[14px] font-semibold text-grave-texto outline-none hover:bg-grave/10 focus-visible:anel-foco"
               >
                 Excluir
               </button>

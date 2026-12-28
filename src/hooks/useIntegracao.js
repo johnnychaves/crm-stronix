@@ -53,3 +53,18 @@ export function useIntegracao({ db, tenantId, qual, ativa = true }) {
 
   return { dados, lido, falhou, ocupado, executar };
 }
+
+// As ligações da academia de uma vez, para a lista das Configurações dizer o que
+// está ligado. null enquanto não leu ou quando a leitura falhou.
+export function useLigacoes({ db, tenantId, ativa = true }) {
+  const [ligacoes, setLigacoes] = useState(null);
+  useEffect(() => {
+    if (!db || !tenantId || !ativa) return undefined;
+    return onSnapshot(
+      doc(db, 'tenants', tenantId),
+      (snap) => setLigacoes(snap.data()?.integrations || {}),
+      (err) => { console.error('integrações', err); setLigacoes(null); },
+    );
+  }, [db, tenantId, ativa]);
+  return ligacoes;
+}

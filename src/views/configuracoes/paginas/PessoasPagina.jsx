@@ -108,7 +108,9 @@ function Lista({ eq, leads }) {
 
 export function PessoasPagina({ db, appUser, usersList, leads, focusId, onFocusHandled, onLeadsChanged, listenersActive = true, pessoaId = null, pessoaAba = null }) {
   const { confirmar, pergunta } = useConfirmar();
-  const eq = useEquipe({ db, appUser, usersList, focusId, onFocusHandled, listenersActive, pessoaId, confirmar });
+  // O botão some com o login: o foco vai para o nome da pessoa.
+  const aoTirarAcesso = () => document.querySelector('.gestao h1')?.focus();
+  const eq = useEquipe({ db, appUser, usersList, focusId, onFocusHandled, listenersActive, pessoaId, confirmar, aoTirarAcesso });
 
   let corpo = <Lista eq={eq} leads={leads} />;
   if (pessoaId) {

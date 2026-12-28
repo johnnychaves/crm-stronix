@@ -51,7 +51,7 @@ function Editor({ aberta, item, fechar, titulo, frase, exemplo, campos = [], com
 
   return (
     <Gaveta
-      aberta={aberta} fechar={fechar} titulo={titulo} frase={frase}
+      rascunho aberta={aberta} fechar={fechar} titulo={titulo} frase={frase}
       rodape={nomeFixo ? null : (
         <>
           {item && excluir

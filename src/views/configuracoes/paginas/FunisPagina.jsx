@@ -90,12 +90,14 @@ export function FunisPagina({ db, funnels, statuses, leads, onLeadsChanged }) {
   const editorDaEtapa = useAbrir();
   const { funis, saving } = regras;
 
-  // O item da gaveta aberta, como está agora: a ordem muda com ela aberta.
-  const funil = funis.find((f) => f.id === editorDoFunil.aberto?.id) || null;
+  // O item da gaveta aberta, como está agora: a ordem muda com ela aberta. O que
+  // acabou de ser excluído some da lista antes de ela fechar, e aí vale o da
+  // abertura; sem isso ela viraria a de criar.
+  const funil = funis.find((f) => f.id === editorDoFunil.aberto?.id) || editorDoFunil.aberto?.item || null;
   const lugar = funis.indexOf(funil);
   const donoDaEtapa = funis.find((f) => f.id === editorDaEtapa.aberto?.funilId) || null;
   const etapas = donoDaEtapa ? regras.etapasDe(donoDaEtapa.id) : [];
-  const etapa = etapas.find((s) => s.id === editorDaEtapa.aberto?.id) || null;
+  const etapa = etapas.find((s) => s.id === editorDaEtapa.aberto?.id) || editorDaEtapa.aberto?.item || null;
   const posicao = etapas.indexOf(etapa);
   // A etapa de entrada de Indicações não sai do começo (pinEntryFirst).
   const entradaNoComeco = Boolean(etapas[0]?.isEntry);
@@ -107,8 +109,8 @@ export function FunisPagina({ db, funnels, statuses, leads, onLeadsChanged }) {
       {funis.map((f) => (
         <Funil
           key={f.id}
-          funil={f} regras={regras} abrirFunil={() => editorDoFunil.abrir({ id: f.id })}
-          abrirEtapa={(s) => editorDaEtapa.abrir({ funilId: f.id, id: s?.id || null })}
+          funil={f} regras={regras} abrirFunil={() => editorDoFunil.abrir({ id: f.id, item: f })}
+          abrirEtapa={(s) => editorDaEtapa.abrir({ funilId: f.id, id: s?.id || null, item: s })}
         />
       ))}
 

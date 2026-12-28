@@ -37,7 +37,7 @@ export function MesAnoBalao({ db, mes, limites, onEscolher }) {
         <button
           type="button"
           aria-label={`Escolher o mês. Aberto: ${monthText(mes, { capitalized: false })}`}
-          className="min-w-[150px] rounded-full px-2 py-1 text-center text-[14px] font-semibold outline-none transition hover:bg-muted focus-visible:anel-foco"
+          className="min-w-[150px] rounded-full px-2 py-1 pointer-coarse:h-11 text-center text-[14px] font-semibold outline-none transition hover:bg-muted focus-visible:anel-foco"
         >
           {monthText(mes)}
         </button>
