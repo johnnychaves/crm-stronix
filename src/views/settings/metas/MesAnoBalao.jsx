@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Popover, PopoverContent, PopoverTrigger } from '../../../components/ui/popover.jsx';
+import { Popover, PopoverContent, PopoverTrigger } from '../../../components/gestao/popover.jsx';
 import { monthLabel, monthText } from '../../../lib/operacional/month.js';
 import { useMesesComMetas } from '../../../hooks/useMesesComMetas.js';
 
@@ -37,7 +37,7 @@ export function MesAnoBalao({ db, mes, limites, onEscolher }) {
         <button
           type="button"
           aria-label={`Escolher o mês. Aberto: ${monthText(mes, { capitalized: false })}`}
-          className="min-w-[150px] rounded-full px-2 py-1 text-center text-[13.5px] font-semibold outline-none transition hover:bg-muted focus-visible:anel-foco"
+          className="min-w-[150px] rounded-full px-2 py-1 text-center text-[14px] font-semibold outline-none transition hover:bg-muted focus-visible:anel-foco"
         >
           {monthText(mes)}
         </button>
@@ -47,7 +47,7 @@ export function MesAnoBalao({ db, mes, limites, onEscolher }) {
           <button type="button" aria-label="Ano anterior" disabled={ano <= anoMin} onClick={() => setAno(ano - 1)} className={SETA}>
             <ChevronLeft size={16} aria-hidden="true" />
           </button>
-          <span className="num font-display text-[15px] font-bold" aria-live="polite">{ano}</span>
+          <span className="num text-[16px] font-bold" aria-live="polite">{ano}</span>
           <button type="button" aria-label="Ano seguinte" disabled={ano >= anoMax} onClick={() => setAno(ano + 1)} className={SETA}>
             <ChevronRight size={16} aria-hidden="true" />
           </button>
@@ -67,21 +67,21 @@ export function MesAnoBalao({ db, mes, limites, onEscolher }) {
                   disabled={fora}
                   onClick={() => escolher(key)}
                   className={cn(
-                    'relative flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-semibold outline-none transition focus-visible:anel-foco disabled:opacity-35',
-                    marcado ? 'bg-brand-600 text-white focus-visible:ring-offset-2 focus-visible:ring-offset-background' : 'hover:bg-muted disabled:hover:bg-transparent'
+                    'relative flex h-10 w-full items-center justify-center rounded-2xl text-[14px] font-semibold outline-none transition focus-visible:anel-foco disabled:opacity-35',
+                    marcado ? 'bg-primary text-primary-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background' : 'hover:bg-muted disabled:hover:bg-transparent'
                   )}
                 >
                   {monthLabel(key, { withYear: false }).slice(0, 3)}
                   {temMeta && (
-                    <span aria-hidden="true" className={cn('absolute bottom-1.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full', marcado ? 'bg-white' : 'bg-brand-600 dark:bg-brand-400')} />
+                    <span aria-hidden="true" className={cn('absolute bottom-1.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full', marcado ? 'bg-white' : 'bg-primary')} />
                   )}
                 </button>
               </li>
             );
           })}
         </ul>
-        <p className="mt-2.5 flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-600 dark:bg-brand-400" /> Mês com metas
+        <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" /> Mês com metas
         </p>
       </PopoverContent>
     </Popover>

@@ -5,3 +5,5 @@ export const TITULO = 'leading-[1.15] font-bold tracking-[-.025em] text-balance 
 // A chave que liga a página inteira é a única em laranja.
 export const CHAVE_DA_PAGINA = 'data-[state=checked]:border-marca data-[state=checked]:bg-marca';
 export const CAMPO = `h-9 rounded-xl bg-muted text-[16px] text-foreground md:text-[15px] pointer-coarse:h-11 ${FOCO}`;
+// O campo solto, que ocupa a largura do formulário.
+export const FIELD_INPUT = `${CAMPO} w-full px-3.5 placeholder:text-muted-foreground`;

@@ -31,8 +31,7 @@ import { useTitulosDoFit } from '../../../hooks/useTitulosDoFit.js';
 import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { useComissoes } from '../../../hooks/useComissoes.js';
 import { premiosDaMeta } from '../../../lib/comissoes/calcular.js';
-import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
-import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
+import { EmptyState, SettingsBtn, SettingsSectionHeader } from '../../configuracoes/bits.jsx';
 import { EditorDaMeta } from './EditorDaMeta.jsx';
 import { MetasLista } from './MetasLista.jsx';
 import { MetaPainel } from './MetaPainel.jsx';
@@ -135,14 +134,14 @@ export function MetasSection({ db, appUser, planos, usersList, listenersActive =
       </SettingsSectionHeader>
 
       {falhou || carregando || medidas.length === 0 ? (
-        <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+        <section className="overflow-hidden rounded-2xl border border-border bg-card">
           {falhou ? (
             <EmptyState>Não deu para ler as metas. Recarregue a página.</EmptyState>
           ) : carregando ? (
             <EmptyState>Carregando as metas…</EmptyState>
           ) : (
             <div className="px-5 pb-10 pt-12 text-center">
-              <p className="text-[12.5px] text-muted-foreground">Nenhuma meta em {monthText(mes, { capitalized: false })}.</p>
+              <p className="text-[13px] text-muted-foreground">Nenhuma meta em {monthText(mes, { capitalized: false })}.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <SettingsBtn kind="primary" icon={<Plus size={13} />} onClick={() => setEditor({ meta: null })} disabled={!niveisCarregados}>Nova meta</SettingsBtn>
                 {podeCopiar && <SettingsBtn onClick={copiar} disabled={copiando}>Copiar de {nomeAnterior}</SettingsBtn>}

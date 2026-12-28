@@ -1,6 +1,6 @@
 import { Clock, Info, Plus, Trash2, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Switch } from '@/components/ui/switch';
+import { Switch } from '../../../components/gestao/switch.jsx';
 import { NUMEROS, numerosDaBase } from '../../../lib/carreira/numeros.js';
 import { MAX_NIVEIS } from '../../../lib/carreira/trilhas.js';
 import {
@@ -42,8 +42,8 @@ function NomeDaLinha({ chave, tile, icone: Icone, nome, legenda, apagado = false
         <Icone size={18} />
       </span>
       <span className="min-w-0">
-        <b className={cn('block text-[14px] font-semibold leading-tight', apagado && 'text-muted-foreground')}>{nome}</b>
-        <small className={cn('mt-px block text-[12px] text-muted-foreground', apagado && 'text-muted-foreground/70')}>{legenda}</small>
+        <b className={cn('block text-[15px] font-semibold leading-tight', apagado && 'text-muted-foreground')}>{nome}</b>
+        <small className={cn('mt-px block text-[13px] text-muted-foreground', apagado && 'text-muted-foreground/70')}>{legenda}</small>
       </span>
     </div>
   );
@@ -63,11 +63,11 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
   const motivoDoCheio = `A trilha tem no máximo ${MAX_NIVEIS} níveis.`;
 
   return (
-    <section aria-label="Níveis e metas" className="@container overflow-x-auto overscroll-x-contain rounded-[18px] border border-border bg-card shadow-card">
+    <section aria-label="Níveis e metas" className="@container overflow-x-auto overscroll-x-contain rounded-[18px] border border-border bg-card">
       <div style={colunas} className="grid border-b border-border bg-muted/40">
         <div className="flex flex-col justify-end gap-0.5 p-[18px]">
-          <b className="font-display text-[14px] font-bold">Os níveis</b>
-          <span className="text-[12.5px] text-muted-foreground">do primeiro ao último</span>
+          <b className="text-[15px] font-bold">Os níveis</b>
+          <span className="text-[13px] text-muted-foreground">do primeiro ao último</span>
         </div>
         {trilha.niveis.map((nivel, i) => {
           const motivo = motivoDoApagar(trilha, nivel, pessoas);
@@ -80,7 +80,7 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
                   className={cn('relative block w-full rounded-[10px_10px_4px_4px]', ui.degrau)}
                   style={{ height: 22 + degrau(i) * 22, opacity: 0.45 + degrau(i) * 0.25 }}
                 >
-                  <span className="absolute bottom-1.5 left-2.5 text-[11.5px] font-bold text-white">{i + 1}</span>
+                  <span className="absolute bottom-1.5 left-2.5 text-[13px] font-bold text-white">{i + 1}</span>
                 </span>
               </div>
               <div className="flex items-center gap-1">
@@ -88,7 +88,7 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
                   value={nivel.nome}
                   onChange={(e) => onMudar((t) => renomearNivel(t, nivel.id, e.target.value))}
                   aria-label={`Nome do nível ${i + 1}`}
-                  className="-mx-1.5 min-w-0 flex-1 rounded-lg bg-transparent px-1.5 py-0.5 font-display text-[18px] font-bold tracking-tight outline-none hover:bg-card focus-visible:bg-card focus-visible:anel-foco"
+                  className="-mx-1.5 min-w-0 flex-1 rounded-xl bg-transparent px-1.5 py-0.5 text-[18px] font-bold tracking-tight outline-none hover:bg-card focus-visible:bg-card focus-visible:anel-foco"
                 />
                 <button
                   type="button"
@@ -96,12 +96,12 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
                   aria-disabled={motivo ? 'true' : undefined}
                   title={motivo ?? undefined}
                   onClick={() => (motivo ? avisar(motivo) : onMudar((t) => apagarNivel(t, nivel.id)))}
-                  className="grid size-7 flex-none place-items-center rounded-lg text-muted-foreground outline-none hover:bg-rose-50 hover:text-rose-700 focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                  className="grid size-7 flex-none place-items-center rounded-xl text-muted-foreground outline-none hover:bg-grave/10 hover:text-grave-texto focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground"
                 >
                   <Trash2 size={14} aria-hidden="true" />
                 </button>
               </div>
-              <span className={cn('inline-flex items-center gap-1.5 text-[12.5px]', n ? 'text-muted-foreground' : 'text-muted-foreground/70')}>
+              <span className={cn('inline-flex items-center gap-1.5 text-[13px]', n ? 'text-muted-foreground' : 'text-muted-foreground/70')}>
                 <Users size={14} aria-hidden="true" />
                 {pessoasTexto(n)}
               </span>
@@ -115,7 +115,7 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
             aria-disabled={cheio ? 'true' : undefined}
             title={cheio ? motivoDoCheio : undefined}
             onClick={() => (cheio ? avisar(motivoDoCheio) : onMudar((t) => acrescentarNivel(t)))}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[11px] border-[1.5px] border-dashed border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground outline-none hover:border-brand-200 hover:text-brand-700 focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:hover:text-brand-300"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[11px] border-[1.5px] border-dashed border-border bg-card px-3 text-[14px] font-semibold text-muted-foreground outline-none hover:border-border hover:text-foreground focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             <Plus size={15} aria-hidden="true" />
             Nível
@@ -136,7 +136,7 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
                 rotulo={`Meses mínimos em ${nivel.nome || `nível ${i + 1}`} antes de subir`}
               />
             ) : (
-              <span className="text-[13px] text-muted-foreground/70">último nível</span>
+              <span className="text-[14px] text-muted-foreground/70">último nível</span>
             )}
           </Celula>
         ))}
@@ -182,7 +182,7 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
                 <div className="border-l border-dashed border-border" />
               </>
             ) : (
-              <div style={{ gridColumn: '2 / -1' }} className="flex items-center border-l border-border bg-muted/40 px-[18px] text-[13px] text-muted-foreground">
+              <div style={{ gridColumn: '2 / -1' }} className="flex items-center border-l border-border bg-muted/40 px-[18px] text-[14px] text-muted-foreground">
                 Não conta nesta trilha
               </div>
             )}
@@ -191,13 +191,13 @@ export function TrilhaGrade({ trilha, pessoas, onMudar, onRegras, avisar }) {
       })}
 
       {/* O fundo vai até o fim das linhas, e o texto fica preso à parte que se vê (100cqw é a largura da grade). */}
-      <p style={{ minWidth: colunas.minWidth }} className="bg-muted/30 px-[18px] py-3 text-[12.5px] text-muted-foreground">
+      <p style={{ minWidth: colunas.minWidth }} className="bg-muted/30 px-[18px] py-3 text-[13px] text-muted-foreground">
         <span className="sticky left-[18px] flex max-w-[calc(100cqw-36px)] items-center gap-2">
           <Info size={15} aria-hidden="true" className="flex-none" />
           <span>
             {brancas > 0 && 'Meta em branco: o número aparece no placar sem dizer se bateu. '}
             Como cada número é contado está em{' '}
-            <button type="button" onClick={onRegras} className="rounded font-semibold text-brand-700 underline-offset-2 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300">
+            <button type="button" onClick={onRegras} className="rounded font-semibold text-foreground underline-offset-2 outline-none hover:underline focus-visible:anel-foco">
               Regras da trilha
             </button>
             .

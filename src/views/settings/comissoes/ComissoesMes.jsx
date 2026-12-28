@@ -43,11 +43,12 @@ import { useContasDaComissao } from '../../../hooks/useContasPagar.js';
 import { usePessoasFechadas } from '../../../hooks/usePessoasFechadas.js';
 import { ReportPrint } from '../../relatorios/ReportPrint.jsx';
 import { FaixaDasContas, FecharMesDialog } from './ContasDaComissao.jsx';
-import { DialogField, EmptyState, FIELD_INPUT, FormDialog, SettingsBtn } from '../settingsBits.jsx';
+import { DialogField, EmptyState, FormDialog, SettingsBtn } from '../../configuracoes/bits.jsx';
+import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 
 const SETA = 'grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:anel-foco disabled:opacity-40 disabled:hover:bg-transparent';
-const CARTAO = 'rounded-2xl border border-border bg-card shadow-card';
-const TH = 'px-2.5 py-2 text-left text-[12px] font-semibold text-muted-foreground';
+const CARTAO = 'rounded-2xl border border-border bg-card';
+const TH = 'px-2.5 py-2 text-left text-[13px] font-semibold text-muted-foreground';
 const TD = 'border-t border-border px-2.5 py-2.5';
 const dinheiro = (c) => (c ? fmtBRL(c / 100) : '—');
 const desconto = (c) => (c ? `−${fmtBRL(c / 100)}` : '—');
@@ -56,9 +57,9 @@ const temLancamento = (p) => p.vendas.length + p.metas.length + (p.premios || []
 const totalTexto = (c, tem) => (!tem ? '—' : c < 0 ? `−${fmtBRL(-c / 100)}` : fmtBRL(c / 100));
 const tipoDe = (id) => TIPOS_VENDA.find((t) => t.id === id)?.label || 'Venda';
 const SELOS = {
-  aberto: ['Aberto', 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'],
-  reaberto: ['Reaberto', 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'],
-  fechado: ['Fechado', 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200'],
+  aberto: ['Aberto', 'bg-atencao/10 text-atencao-texto'],
+  reaberto: ['Reaberto', 'bg-atencao/10 text-atencao-texto'],
+  fechado: ['Fechado', 'bg-tranquilo/10 text-tranquilo-texto'],
 };
 // As colunas da folha do extrato (o ReportPrint usa a chave para o peso).
 const COLUNAS_DO_EXTRATO = [
@@ -232,18 +233,18 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
             <button type="button" aria-label="Mês anterior" disabled={mes <= primeiro} onClick={() => onMes(addMonthsToKey(mes, -1))} className={SETA}>
               <ChevronLeft size={16} aria-hidden="true" />
             </button>
-            <span className="num min-w-[120px] px-1 text-center text-[13px] font-semibold text-foreground">{monthText(mes)}</span>
+            <span className="num min-w-[120px] px-1 text-center text-[14px] font-semibold text-foreground">{monthText(mes)}</span>
             <button type="button" aria-label="Mês seguinte" disabled={mes >= atual} onClick={() => onMes(addMonthsToKey(mes, 1))} className={SETA}>
               <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
-          <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold', seloCor)}>
+          <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold', seloCor)}>
             <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
             {seloTexto}
           </span>
           <div className="min-w-[220px] flex-1">
-            <p className="text-[13px] text-muted-foreground">{apoio}</p>
-            {estado === 'reaberto' && ultima && <p className="mt-1 text-[12.5px] text-amber-800 dark:text-amber-300">Reaberto: {ultima.motivo}</p>}
+            <p className="text-[14px] text-muted-foreground">{apoio}</p>
+            {estado === 'reaberto' && ultima && <p className="mt-1 text-[13px] text-atencao-texto">Reaberto: {ultima.motivo}</p>}
           </div>
           {fechado ? (
             <SettingsBtn size={36} icon={<Unlock size={13} aria-hidden="true" />} onClick={() => setReabrindo(true)} disabled={ocupado}>
@@ -280,7 +281,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
           ) : linhas.length === 0 ? (
             <EmptyState>Ninguém da equipe vende hoje.</EmptyState>
           ) : (
-            <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+            <table className="w-full min-w-[640px] border-collapse text-[14px]">
               <thead>
                 <tr>
                   <th className={TH} scope="col">Consultor</th>
@@ -301,7 +302,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
                     <td className={cn(TD, 'num text-right')}>{dinheiro(p.porVenda)}</td>
                     <td className={cn(TD, 'num text-right')}>{dinheiro(p.porMeta)}</td>
                     {comPremio && <td className={cn(TD, 'num text-right')}>{dinheiro(p.porPremio)}</td>}
-                    {comDescontos && <td className={cn(TD, 'num text-right', p.descontoTotal && 'text-rose-700 dark:text-rose-300')}>{desconto(p.descontoTotal)}</td>}
+                    {comDescontos && <td className={cn(TD, 'num text-right', p.descontoTotal && 'text-grave-texto')}>{desconto(p.descontoTotal)}</td>}
                     <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(p.total, temLancamento(p))}</td>
                     {fechado && (
                       <td className={cn(TD, 'text-right')}>
@@ -328,10 +329,10 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
             </table>
           )}
           {!fechado && contaParcial && (
-            <p className="px-2.5 pt-3 text-[12.5px] text-amber-800 dark:text-amber-300">O seu acesso ao Financeiro mostra só as suas parcelas, então esta conta não está completa. Quem vê o Financeiro inteiro precisa fechar o mês.</p>
+            <p className="px-2.5 pt-3 text-[13px] text-atencao-texto">O seu acesso ao Financeiro mostra só as suas parcelas, então esta conta não está completa. Quem vê o Financeiro inteiro precisa fechar o mês.</p>
           )}
           {!fechado && (noRecebimento || descontaCancelada) && (
-            <p className="px-2.5 pb-2 pt-3 text-[12.5px] text-muted-foreground">
+            <p className="px-2.5 pb-2 pt-3 text-[13px] text-muted-foreground">
               {[
                 noRecebimento && 'Recebimento desfeito depois do fechamento do mês em que entrou vira desconto no mês em que foi desfeito.',
                 descontaCancelada && 'Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.',
@@ -368,7 +369,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
           <input className={FIELD_INPUT} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: venda lançada no mês errado" maxLength={300} autoComplete="off" />
         </DialogField>
         {abertasDaComissao?.quantas > 0 && (
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
+          <p className="text-[14px] leading-relaxed text-muted-foreground">
             {abertasDaComissao.abertas > 0 && (podeCancelarContas
               ? `${plural(abertasDaComissao.abertas, 'conta a pagar em aberto deste mês é cancelada', 'contas a pagar em aberto deste mês são canceladas')} junto. `
               : 'As contas a pagar em aberto deste mês continuam lançadas. ')}

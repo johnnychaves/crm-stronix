@@ -10,8 +10,8 @@
 // nível usado, o "Proporcional à Meta" e a célula trocada à mão marcada.
 import { useEffect, useId, useRef, useState } from 'react';
 import { Info, WandSparkles } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog.jsx';
-import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/gestao/dialog.jsx';
+import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { monthLabel } from '../../../lib/operacional/month.js';
@@ -21,16 +21,16 @@ import {
 } from '../../../lib/metas/metas.js';
 import { NIVEL_META, niveisDaAcademia, niveisDaMeta } from '../../../lib/metas/niveis.js';
 import { salvarMeta } from '../../../lib/metas/metasWrites.js';
-import { SettingsBtn } from '../settingsBits.jsx';
+import { SettingsBtn } from '../../configuracoes/bits.jsx';
 import { ICONE_DA_META, TOM_DA_META, corDoNivel } from './metasVisual.js';
 
-const CAMPO = 'h-10 rounded-xl border border-border bg-card px-3 text-[14px] text-foreground outline-none transition focus-visible:anel-foco dark:[color-scheme:dark]';
+const CAMPO = 'h-10 rounded-2xl border border-border bg-card px-3 text-[15px] text-foreground outline-none transition focus-visible:anel-foco dark:[color-scheme:dark]';
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 const SO_A_META = niveisDaAcademia(null);
 
 function NumeroDoNivel({ i }) {
   return (
-    <span aria-hidden="true" className="grid size-[34px] flex-none place-items-center rounded-[10px] font-display text-[13px] font-bold text-white" style={{ background: corDoNivel(i) }}>
+    <span aria-hidden="true" className="grid size-[34px] flex-none place-items-center rounded-xl text-[14px] font-bold text-white" style={{ background: corDoNivel(i) }}>
       {i + 1}
     </span>
   );
@@ -38,9 +38,9 @@ function NumeroDoNivel({ i }) {
 
 // A soma de um nível contra o alvo dele.
 function somaDoNivel(tipo, soma, alvo) {
-  if (soma === alvo) return { texto: 'igual à meta', tom: 'text-emerald-700 dark:text-emerald-300' };
-  if (soma < alvo) return { texto: `faltam ${valorTexto(tipo, alvo - soma)}`, tom: 'text-amber-800 dark:text-amber-300' };
-  return { texto: `passa ${valorTexto(tipo, soma - alvo)}`, tom: 'text-rose-700 dark:text-rose-300' };
+  if (soma === alvo) return { texto: 'igual à meta', tom: 'text-tranquilo-texto' };
+  if (soma < alvo) return { texto: `faltam ${valorTexto(tipo, alvo - soma)}`, tom: 'text-atencao-texto' };
+  return { texto: `passa ${valorTexto(tipo, soma - alvo)}`, tom: 'text-grave-texto' };
 }
 
 function tituloDoPasso(passo, tipo, mes, planos, planoId) {
@@ -168,10 +168,10 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
   const somaStatus = !divisao.length
     ? { texto: 'Sem divisão: a meta é da academia inteira.', tom: 'text-muted-foreground' }
     : soma === alvo
-      ? { texto: 'igual à meta', tom: 'text-emerald-700 dark:text-emerald-300' }
+      ? { texto: 'igual à meta', tom: 'text-tranquilo-texto' }
       : soma < alvo
         ? { texto: `faltam ${valorTexto(tipo, alvo - soma)} para a meta`, tom: 'text-muted-foreground' }
-        : { texto: `passa ${valorTexto(tipo, soma - alvo)} da meta`, tom: 'text-rose-700 dark:text-rose-300' };
+        : { texto: `passa ${valorTexto(tipo, soma - alvo)} da meta`, tom: 'text-grave-texto' };
 
   return (
     <Dialog open onOpenChange={fechar}>
@@ -189,10 +189,10 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
         >
           <div className="px-6 pb-1.5 pr-12 pt-6">
             <div className="mb-3 flex gap-1.5" aria-hidden="true">
-              {[0, 1, 2].map((i) => <i key={i} className={cn('h-1 flex-1 rounded-full', i <= passo ? 'bg-brand-600' : 'bg-border')} />)}
+              {[0, 1, 2].map((i) => <i key={i} className={cn('h-1 flex-1 rounded-full', i <= passo ? 'bg-primary' : 'bg-border')} />)}
             </div>
-            <p className="text-[12.5px] font-semibold text-muted-foreground">Passo {passo + 1} de 3</p>
-            <DialogTitle ref={tituloRef} tabIndex={-1} className="mt-1 font-display text-[22px] font-bold leading-tight outline-none">
+            <p className="text-[13px] font-semibold text-muted-foreground">Passo {passo + 1} de 3</p>
+            <DialogTitle ref={tituloRef} tabIndex={-1} className="mt-1 text-[22px] font-bold leading-tight outline-none">
               {tituloDoPasso(passo, tipo, mes, planos, planoId)}
             </DialogTitle>
             <DialogDescription className="sr-only">{editandoId ? 'Editar a meta do mês.' : 'Nova meta do mês.'}</DialogDescription>
@@ -208,20 +208,20 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                       value={t.id}
                       className={cn(
                         'flex items-start gap-3 rounded-2xl border-[1.5px] p-4 text-left transition',
-                        tipo === t.id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-border bg-card hover:border-brand-200 dark:hover:border-brand-500/45'
+                        tipo === t.id ? 'border-foreground bg-muted' : 'border-border bg-card hover:border-border'
                       )}
                     >
                       <ChipDoTipo tipo={t.id} />
                       <span>
-                        <span className="block text-[14.5px] font-semibold text-foreground">{t.label}</span>
-                        <span className="text-[12.5px] text-muted-foreground">{t.descricao}</span>
+                        <span className="block text-[15px] font-semibold text-foreground">{t.label}</span>
+                        <span className="text-[13px] text-muted-foreground">{t.descricao}</span>
                       </span>
                     </RadioGroupOption>
                   ))}
                 </RadioGroup>
                 {tipo === 'vendas_contrato' && (
                   <div>
-                    <label htmlFor={ids.contrato} className="mb-2 block text-[13px] font-semibold">Qual contrato?</label>
+                    <label htmlFor={ids.contrato} className="mb-2 block text-[14px] font-semibold">Qual contrato?</label>
                     <select id={ids.contrato} value={planoId} onChange={(e) => setPlanoId(e.target.value)} className={cn(CAMPO, 'w-full')}>
                       <option value="">Escolha o contrato</option>
                       {planosAVenda.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -234,7 +234,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
             {passo === 1 && !acima.length && (
               <div>
                 <label htmlFor={ids.alvo} className="sr-only">{tituloDoPasso(1, tipo, mes, planos, planoId)}</label>
-                <div className="flex h-[72px] items-center gap-2.5 rounded-2xl border-[1.5px] border-brand-600 bg-card px-5 focus-within:anel-foco">
+                <div className="flex h-[72px] items-center gap-2.5 rounded-2xl border-[1.5px] border-foreground bg-card px-5 focus-within:anel-foco">
                   {dinheiro && <span className="text-[22px] text-muted-foreground">R$</span>}
                   <input
                     id={ids.alvo}
@@ -244,9 +244,9 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                     placeholder={dinheiro ? '60.000' : '0'}
                     value={alvoTxt}
                     onChange={(e) => setAlvoTxt(e.target.value)}
-                    className="num min-w-0 flex-1 bg-transparent font-display text-[34px] font-bold outline-none placeholder:text-muted-foreground/50"
+                    className="num min-w-0 flex-1 bg-transparent text-[34px] font-bold outline-none placeholder:text-muted-foreground/50"
                   />
-                  {!dinheiro && <span className="text-[16px] text-muted-foreground">{tipo === 'alunos' ? 'alunos' : 'vendas'}</span>}
+                  {!dinheiro && <span className="text-[17px] text-muted-foreground">{tipo === 'alunos' ? 'alunos' : 'vendas'}</span>}
                 </div>
               </div>
             )}
@@ -262,9 +262,9 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                   return (
                     <div key={n.id} className="grid grid-cols-[34px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[34px_120px_minmax(0,1fr)_96px]">
                       <NumeroDoNivel i={i} />
-                      <label htmlFor={id} className="truncate text-[14px] font-semibold">{n.nome}</label>
-                      <div className={cn('col-span-2 flex h-[52px] items-center gap-2 rounded-[14px] border-[1.5px] bg-card px-4 focus-within:anel-foco sm:col-span-1', meta ? 'border-brand-600' : 'border-border')}>
-                        {dinheiro && <span className="text-[16px] text-muted-foreground">R$</span>}
+                      <label htmlFor={id} className="truncate text-[15px] font-semibold">{n.nome}</label>
+                      <div className={cn('col-span-2 flex h-[52px] items-center gap-2 rounded-2xl border-[1.5px] bg-card px-4 focus-within:anel-foco sm:col-span-1', meta ? 'border-foreground' : 'border-border')}>
+                        {dinheiro && <span className="text-[17px] text-muted-foreground">R$</span>}
                         <input
                           id={id}
                           autoFocus={meta}
@@ -273,15 +273,15 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                           placeholder={meta ? (dinheiro ? '60.000' : '0') : 'Em branco: não usa'}
                           value={meta ? alvoTxt : nivelTxt[n.id] || ''}
                           onChange={(e) => (meta ? setAlvoTxt(e.target.value) : setNivelTxt((t) => ({ ...t, [n.id]: e.target.value })))}
-                          className="num min-w-0 flex-1 bg-transparent font-display text-[22px] font-bold outline-none placeholder:font-sans placeholder:text-[13px] placeholder:font-normal placeholder:text-muted-foreground/70"
+                          className="num min-w-0 flex-1 bg-transparent text-[22px] font-bold outline-none placeholder:font-sans placeholder:text-[14px] placeholder:font-normal placeholder:text-muted-foreground/70"
                         />
-                        {!dinheiro && <span className="text-[13px] text-muted-foreground">{tipo === 'alunos' ? 'alunos' : 'vendas'}</span>}
+                        {!dinheiro && <span className="text-[14px] text-muted-foreground">{tipo === 'alunos' ? 'alunos' : 'vendas'}</span>}
                       </div>
-                      <span className="col-span-2 text-[12.5px] text-muted-foreground sm:col-span-1 sm:text-right">{delta}</span>
+                      <span className="col-span-2 text-[13px] text-muted-foreground sm:col-span-1 sm:text-right">{delta}</span>
                     </div>
                   );
                 })}
-                <p className="mt-1 flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
+                <p className="mt-1 flex items-start gap-2 rounded-2xl bg-muted px-3 py-2.5 text-[13px] text-muted-foreground">
                   <Info size={16} aria-hidden="true" className="mt-px flex-none" />
                   <span>A {nomeDaMetaBase} é obrigatória. Deixe um nível em branco para esta meta não usar esse nível: alunos ativos, por exemplo, pode ter só a {nomeDaMetaBase}. Cada nível precisa ser maior que o de cima.</span>
                 </p>
@@ -291,7 +291,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
             {passo === 2 && (
               <div className="flex flex-col gap-3">
                 {(vendedores || []).length === 0 ? (
-                  <p className="text-[13.5px] text-muted-foreground">Ninguém da equipe vende ainda. A meta fica para a academia inteira.</p>
+                  <p className="text-[14px] text-muted-foreground">Ninguém da equipe vende ainda. A meta fica para a academia inteira.</p>
                 ) : !emGrade ? (
                   <>
                     <div className="flex flex-wrap gap-2">
@@ -300,24 +300,24 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                     </div>
                     <ul className="flex flex-col gap-2.5">
                       {vendedores.map((u) => (
-                        <li key={u.id} className="grid grid-cols-[28px_minmax(0,1fr)_150px] items-center gap-3 text-[14px]">
-                          <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-muted text-[11px] font-bold">{iniciais(u.name)}</span>
+                        <li key={u.id} className="grid grid-cols-[28px_minmax(0,1fr)_150px] items-center gap-3 text-[15px]">
+                          <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-muted text-[13px] font-bold">{iniciais(u.name)}</span>
                           <span className="truncate">{u.name}</span>
-                          <span className="flex h-10 items-center gap-1.5 rounded-xl border border-border bg-card px-3 focus-within:anel-foco">
-                            {dinheiro && <span className="text-[13px] text-muted-foreground">R$</span>}
+                          <span className="flex h-10 items-center gap-1.5 rounded-2xl border border-border bg-card px-3 focus-within:anel-foco">
+                            {dinheiro && <span className="text-[14px] text-muted-foreground">R$</span>}
                             <input
                               aria-label={`Meta de ${u.name}`}
                               autoComplete="off"
                               inputMode={dinheiro ? 'decimal' : 'numeric'}
                               value={grade[NIVEL_META]?.[u.id] || ''}
                               onChange={(e) => trocarParte(NIVEL_META, u.id, e.target.value)}
-                              className="num min-w-0 flex-1 bg-transparent text-[14px] outline-none"
+                              className="num min-w-0 flex-1 bg-transparent text-[15px] outline-none"
                             />
                           </span>
                         </li>
                       ))}
                     </ul>
-                    <p className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-3 text-[13.5px]">
+                    <p className="flex flex-wrap items-baseline justify-between gap-2 border-t border-border pt-3 text-[14px]">
                       <span className="text-muted-foreground">Soma</span>
                       <span>
                         {divisao.length > 0 && <><b className="num">{valorTexto(tipo, soma)}</b> · </>}
@@ -333,12 +333,12 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                       <SettingsBtn kind="ghost" onClick={naoDividir}>Não dividir</SettingsBtn>
                     </div>
                     <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1">
-                      <table className="w-full min-w-[520px] border-separate border-spacing-y-1.5 text-[13.5px]">
+                      <table className="w-full min-w-[520px] border-separate border-spacing-y-1.5 text-[14px]">
                         <thead>
                           <tr>
-                            <th scope="col" className="px-1.5 pb-0.5 text-left text-[12px] font-semibold text-muted-foreground">Consultor</th>
+                            <th scope="col" className="px-1.5 pb-0.5 text-left text-[13px] font-semibold text-muted-foreground">Consultor</th>
                             {usados.map((n) => (
-                              <th key={n.id} scope="col" className="px-1.5 pb-0.5 text-right text-[12px] font-semibold text-muted-foreground">
+                              <th key={n.id} scope="col" className="px-1.5 pb-0.5 text-right text-[13px] font-semibold text-muted-foreground">
                                 <span aria-hidden="true" style={{ color: corDoNivel(n.i) }}>● </span>{n.nome}
                               </th>
                             ))}
@@ -349,7 +349,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                             <tr key={u.id}>
                               <th scope="row" className="px-1.5 text-left font-medium">
                                 <span className="flex items-center gap-2.5">
-                                  <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-full bg-muted text-[11px] font-bold">{iniciais(u.name)}</span>
+                                  <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-full bg-muted text-[13px] font-bold">{iniciais(u.name)}</span>
                                   <span className="truncate">{u.name}</span>
                                 </span>
                               </th>
@@ -358,9 +358,9 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                                 const maoId = `${ids.alvo}-mao-${n.id}-${u.id}`;
                                 return (
                                   <td key={n.id} className="px-1.5">
-                                    <span className={cn('relative flex h-[38px] min-w-[118px] items-center gap-1 rounded-[10px] border bg-card px-2.5 focus-within:anel-foco', mao ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/10' : 'border-border')}>
-                                      {mao && <span id={maoId} className="text-[10.5px] font-semibold text-brand-700 dark:text-brand-300">à mão</span>}
-                                      {dinheiro && <span className="text-[12px] text-muted-foreground">R$</span>}
+                                    <span className={cn('relative flex h-[38px] min-w-[118px] items-center gap-1 rounded-xl border bg-card px-2.5 focus-within:anel-foco', mao ? 'border-foreground bg-muted' : 'border-border')}>
+                                      {mao && <span id={maoId} className="text-[13px] font-semibold text-foreground">à mão</span>}
+                                      {dinheiro && <span className="text-[13px] text-muted-foreground">R$</span>}
                                       <input
                                         aria-label={`${n.nome} de ${u.name}`}
                                         aria-describedby={mao ? maoId : undefined}
@@ -368,7 +368,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                                         inputMode={dinheiro ? 'decimal' : 'numeric'}
                                         value={grade[n.id]?.[u.id] || ''}
                                         onChange={(e) => trocarParte(n.id, u.id, e.target.value)}
-                                        className="num w-0 min-w-0 flex-1 bg-transparent text-right text-[13.5px] font-semibold outline-none"
+                                        className="num w-0 min-w-0 flex-1 bg-transparent text-right text-[14px] font-semibold outline-none"
                                       />
                                     </span>
                                   </td>
@@ -379,13 +379,13 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                         </tbody>
                         <tfoot>
                           <tr>
-                            <td className="border-t border-border px-1.5 pt-2 text-[12.5px] text-muted-foreground">Soma</td>
+                            <td className="border-t border-border px-1.5 pt-2 text-[13px] text-muted-foreground">Soma</td>
                             {usados.map((n) => {
                               const partes = partesDe(n.id).filter((d) => Number.isInteger(d.alvo));
                               const somaN = somaDaDivisao(partes);
                               const st = partes.length ? somaDoNivel(tipo, somaN, n.alvo) : { texto: 'sem divisão', tom: 'text-muted-foreground' };
                               return (
-                                <td key={n.id} className="border-t border-border px-1.5 pt-2 text-right text-[12.5px]">
+                                <td key={n.id} className="border-t border-border px-1.5 pt-2 text-right text-[13px]">
                                   <b className="num block">{valorTexto(tipo, somaN)}</b>
                                   <span className={cn('font-semibold', st.tom)}>{st.texto}</span>
                                 </td>
@@ -395,7 +395,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                         </tfoot>
                       </table>
                     </div>
-                    <p className="flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-muted-foreground">
+                    <p className="flex items-start gap-2 rounded-2xl bg-muted px-3 py-2.5 text-[13px] text-muted-foreground">
                       <Info size={16} aria-hidden="true" className="mt-px flex-none" />
                       <span>“Proporcional à {nomeDaMetaBase}” preenche os outros níveis na mesma proporção da {nomeDaMetaBase}. Depois, qualquer valor pode ser trocado à mão. A soma pode ficar abaixo do nível, nunca acima, e a parte de cada um não pode ser menor que a do nível de baixo.</span>
                     </p>
@@ -406,7 +406,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
           </div>
 
           <div className="flex items-center gap-3 border-t border-border px-6 py-3.5">
-            <p role="status" className="min-w-0 flex-1 text-[12.5px] text-rose-700 dark:text-rose-300">{erro || problema || ''}</p>
+            <p role="status" className="min-w-0 flex-1 text-[13px] text-grave-texto">{erro || problema || ''}</p>
             <SettingsBtn kind="ghost" onClick={voltar} disabled={busy}>{passo > 0 ? 'Voltar' : 'Cancelar'}</SettingsBtn>
             <SettingsBtn kind="primary" type="submit" disabled={busy || Boolean(problema)}>
               {passo < 2 ? 'Continuar' : busy ? 'Salvando...' : 'Salvar meta'}

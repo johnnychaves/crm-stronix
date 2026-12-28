@@ -22,7 +22,9 @@ export function Aviso({ children }) {
 // O que fica ao lado do título da página (a chave que a liga, o mês, o Novo).
 export function AoLadoDoTitulo({ children }) {
   const casca = useContext(CascaDasConfiguracoes);
-  if (!casca?.lugar) return null;
+  // Fora da casca (um teste, por exemplo) fica onde está, para a ação não sumir.
+  if (!casca) return children;
+  if (!casca.lugar) return null;
   return createPortal(children, casca.lugar);
 }
 

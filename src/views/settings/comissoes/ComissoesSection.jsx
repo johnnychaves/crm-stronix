@@ -34,19 +34,18 @@ import { useMetasDoMes } from '../../../hooks/useMetasDoMes.js';
 import { useNiveisDaAcademia } from '../../../hooks/useNiveisDaAcademia.js';
 import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
-import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog.jsx';
-import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.jsx';
+import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/gestao/dialog.jsx';
+import { EmptyState, SettingsBtn, SettingsSectionHeader } from '../../configuracoes/bits.jsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/gestao/tabs.jsx';
 import { regraNoMes } from '../../../lib/comissoes/exemplo.js';
 import { RegraGaveta } from './RegraGaveta.jsx';
 import { ComissoesMes } from './ComissoesMes.jsx';
 
-const CARTAO = 'rounded-2xl border border-border bg-card shadow-card';
-const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
-const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[13.5px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-brand-600 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
-const AVISO = 'flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[12.5px] text-amber-900 dark:bg-amber-500/10 dark:text-amber-200';
+const CARTAO = 'rounded-2xl border border-border bg-card';
+const HINT = 'mt-2 text-[13px] leading-snug text-muted-foreground';
+const TAB_TRIGGER = 'h-10 flex-none rounded-t-lg px-3 text-[14px] font-medium text-muted-foreground hover:text-foreground data-[state=active]:font-semibold data-[state=active]:text-foreground after:rounded-full after:bg-primary group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]';
+const AVISO = 'flex items-start gap-2 rounded-2xl bg-atencao/10 px-3 py-2.5 text-[13px] text-atencao-texto';
 
 function Segmento({ rotulo, value, onChange, opcoes, disabled }) {
   return (
@@ -55,7 +54,7 @@ function Segmento({ rotulo, value, onChange, opcoes, disabled }) {
         <RadioGroupOption
           key={id}
           value={id}
-          className={cn('h-8 rounded-lg px-3 text-[13px] font-semibold', value === id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
+          className={cn('h-8 rounded-xl px-3 text-[14px] font-semibold', value === id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
         >
           {texto}
         </RadioGroupOption>
@@ -67,7 +66,7 @@ function Segmento({ rotulo, value, onChange, opcoes, disabled }) {
 // Um resumo da faixa: o rótulo apagado e o valor em negrito.
 function Resumo({ rotulo, children }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-[12.5px] text-foreground">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-[13px] text-foreground">
       {rotulo && <span className="text-muted-foreground">{rotulo}</span>}
       {rotulo && ' '}
       <b className="font-semibold">{children}</b>
@@ -88,7 +87,7 @@ function ComoContaFaixa({ config, niveis, onAlterar }) {
   const modo = config?.niveisMeta ?? NIVEIS_META.ALTO;
   return (
     <section aria-label="Como a comissão conta" className={cn(CARTAO, 'flex flex-wrap items-center gap-2.5 px-5 py-3.5')}>
-      <h3 className="mr-1 font-display text-[14.5px] font-bold text-foreground">Como a comissão conta</h3>
+      <h3 className="mr-1 text-[15px] font-bold text-foreground">Como a comissão conta</h3>
       <Resumo>{`${naVenda ? 'Na venda' : 'No recebimento'}${desde ? ` desde ${desde}` : ''}`}</Resumo>
       {temNaVenda(config) && (
         <Resumo rotulo="Cancelada depois:">{config?.canceladaDepois === CANCELADA.MANTER ? 'mantém' : 'desconta no mês seguinte'}</Resumo>
@@ -113,12 +112,12 @@ function ComoContaDialog({ config, niveis, onCampo, onClose }) {
         className="z-[130] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground sm:max-w-[580px]"
       >
         <div className="px-6 pb-2 pr-12 pt-6">
-          <DialogTitle className="font-display text-[22px] font-bold leading-tight">Como a comissão conta</DialogTitle>
-          <DialogDescription className="mt-1.5 text-[13.5px] text-muted-foreground">Vale para toda a academia e para todas as regras. Cada escolha é salva na hora.</DialogDescription>
+          <DialogTitle className="text-[22px] font-bold leading-tight">Como a comissão conta</DialogTitle>
+          <DialogDescription className="mt-1.5 text-[14px] text-muted-foreground">Vale para toda a academia e para todas as regras. Cada escolha é salva na hora.</DialogDescription>
         </div>
         <div className="flex min-h-0 flex-col overflow-y-auto px-6 pb-5">
           <section className="border-b border-border py-4">
-            <h3 className="mb-3 font-display text-[15px] font-bold text-foreground">Quando a venda conta</h3>
+            <h3 className="mb-3 text-[16px] font-bold text-foreground">Quando a venda conta</h3>
             <Segmento
               rotulo="Quando a venda conta"
               value={config?.quando ?? QUANDO.VENDA}
@@ -133,14 +132,14 @@ function ComoContaDialog({ config, niveis, onCampo, onClose }) {
             </p>
             <p className={HINT}>A troca vale para as vendas de hoje em diante. As de antes terminam pela regra do dia em que foram feitas.</p>
             {antes.length > 0 && (
-              <ul className="mt-3 space-y-1 rounded-xl bg-muted px-3.5 py-3 text-[12.5px] leading-snug text-slate-700 dark:text-slate-300">
+              <ul className="mt-3 space-y-1 rounded-2xl bg-muted px-3.5 py-3 text-[13px] leading-snug text-foreground">
                 {antes.map((t) => <li key={t}>{t}</li>)}
               </ul>
             )}
           </section>
           {temNaVenda(config) && (
             <section className="border-b border-border py-4">
-              <h3 className="mb-3 font-display text-[15px] font-bold text-foreground">Cancelada depois do fechamento</h3>
+              <h3 className="mb-3 text-[16px] font-bold text-foreground">Cancelada depois do fechamento</h3>
               <Segmento
                 rotulo="Cancelada depois do fechamento"
                 value={config?.canceladaDepois ?? CANCELADA.DESCONTAR}
@@ -156,7 +155,7 @@ function ComoContaDialog({ config, niveis, onCampo, onClose }) {
             </section>
           )}
           <section className="py-4">
-            <h3 className="mb-3 font-display text-[15px] font-bold text-foreground">Quem bate mais de um nível da mesma meta</h3>
+            <h3 className="mb-3 text-[16px] font-bold text-foreground">Quem bate mais de um nível da mesma meta</h3>
             <Segmento
               rotulo="Quem bate mais de um nível da mesma meta"
               value={modo}
@@ -164,7 +163,7 @@ function ComoContaDialog({ config, niveis, onCampo, onClose }) {
               disabled={!config}
               opcoes={[[NIVEIS_META.ALTO, 'Recebe só o nível mais alto'], [NIVEIS_META.SOMA, 'Soma os níveis']]}
             />
-            <p className="mt-3 rounded-xl bg-muted px-3.5 py-3 text-[12.5px] leading-snug text-slate-700 dark:text-slate-300">{exemploDosNiveis(modo, niveis)}</p>
+            <p className="mt-3 rounded-2xl bg-muted px-3.5 py-3 text-[13px] leading-snug text-foreground">{exemploDosNiveis(modo, niveis)}</p>
             <p className={HINT}>Duas regras do mesmo nível sempre somam.</p>
           </section>
         </div>
@@ -185,11 +184,11 @@ function LinhaDaRegra({ regra, planos, usersList, niveis, aviso, onEditar }) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-1 border-t border-border py-3 first:border-t-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
       <div className="min-w-0">
-        <b className="block truncate text-[14px] font-semibold text-foreground">{regra.nome}</b>
-        <small className="block text-[12.5px] text-muted-foreground">{resumoDaRegra(regra, { planos, usersList, niveis })}</small>
-        {aviso && <p className="mt-1.5 text-[12.5px] text-amber-800 dark:text-amber-300">{aviso}</p>}
+        <b className="block truncate text-[15px] font-semibold text-foreground">{regra.nome}</b>
+        <small className="block text-[13px] text-muted-foreground">{resumoDaRegra(regra, { planos, usersList, niveis })}</small>
+        {aviso && <p className="mt-1.5 text-[13px] text-atencao-texto">{aviso}</p>}
       </div>
-      <div className="num whitespace-nowrap text-right font-display text-[16px] font-bold text-foreground">{valorDaRegraTexto(regra, { niveis })}</div>
+      <div className="num whitespace-nowrap text-right text-[17px] font-bold text-foreground">{valorDaRegraTexto(regra, { niveis })}</div>
       <SettingsBtn onClick={onEditar} aria-label={`Editar ${regra.nome}`}>Editar</SettingsBtn>
     </li>
   );
@@ -307,14 +306,14 @@ export function ComissoesSection({ db, appUser, planos, usersList, listenersActi
                 return (
                   <div key={tipo}>
                     <div className="flex flex-wrap items-baseline justify-between gap-x-4 pb-1 pt-4">
-                      <h3 className="font-display text-[15px] font-bold text-foreground">
+                      <h3 className="text-[16px] font-bold text-foreground">
                         {titulo}
-                        <span className="ml-2 font-sans text-[13px] font-medium text-muted-foreground">{doTipo.length}</span>
+                        <span className="ml-2 font-sans text-[14px] font-medium text-muted-foreground">{doTipo.length}</span>
                       </h3>
-                      <p className="text-[12.5px] text-muted-foreground">{apoio}</p>
+                      <p className="text-[13px] text-muted-foreground">{apoio}</p>
                     </div>
                     {tipo === TIPOS_REGRA.VENDA && pares.length > 0 && (
-                      <div className="mb-1 mt-1.5 flex items-start gap-2 rounded-xl bg-muted px-3 py-2.5 text-[12.5px] text-slate-700 dark:text-slate-300">
+                      <div className="mb-1 mt-1.5 flex items-start gap-2 rounded-2xl bg-muted px-3 py-2.5 text-[13px] text-foreground">
                         <Info size={16} strokeWidth={1.8} className="mt-px flex-none" aria-hidden="true" />
                         <div className="flex flex-col gap-1">
                           {pares.slice(0, 3).map((p) => <span key={p.ids.join(':')}>{p.texto}</span>)}

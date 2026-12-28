@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import { Calendar, Lock, SlidersHorizontal, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/gestao/select.jsx';
 import { NUMEROS, numerosDaBase } from '../../../lib/carreira/numeros.js';
 import { mesesDaAvaliacao } from '../../../lib/carreira/periodo.js';
 import { com, trocarAjuste, trocarBase, trocarFrequencia, trocarSugestao } from '../../../lib/carreira/rascunho.js';
@@ -12,19 +12,19 @@ import { CampoNumero } from './CampoNumero.jsx';
 // A aba Regras da trilha (mockup A): quem segue, quando avalia e como cada
 // número conta, com o ajuste de cada um.
 // w-fit com max-w-full: do tamanho das opções, e quebra linha quando não cabe.
-const SEG = 'inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-xl bg-muted p-[3px]';
-const PILULA = 'inline-flex h-8 items-center rounded-[9px] px-3.5 text-[13px] font-semibold text-muted-foreground data-[state=checked]:bg-card data-[state=checked]:text-foreground data-[state=checked]:shadow-sm';
+const SEG = 'inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-2xl bg-muted p-[3px]';
+const PILULA = 'inline-flex h-8 items-center rounded-xl px-3.5 text-[14px] font-semibold text-muted-foreground data-[state=checked]:bg-card data-[state=checked]:text-foreground data-[state=checked]:shadow-sm';
 // O chip de escolha (vínculo) e o de marcar (modalidades): azul quando escolhido.
-const CHIP = 'inline-flex h-9 items-center rounded-[10px] border border-border bg-card px-3 text-[12.5px] font-semibold text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=checked]:border-brand-600 data-[state=checked]:bg-brand-600 data-[state=checked]:text-white aria-pressed:border-brand-600 aria-pressed:bg-brand-600 aria-pressed:text-white';
-const AJUSTE = 'mt-2.5 flex flex-wrap items-center gap-2 text-[13px] text-foreground/80';
+const CHIP = 'inline-flex h-9 items-center rounded-xl border border-border bg-card px-3 text-[13px] font-semibold text-muted-foreground outline-none hover:bg-muted focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=checked]:border-foreground data-[state=checked]:bg-primary data-[state=checked]:text-white aria-pressed:border-foreground aria-pressed:bg-primary aria-pressed:text-white';
+const AJUSTE = 'mt-2.5 flex flex-wrap items-center gap-2 text-[14px] text-foreground/80';
 const VINCULOS = [['qualquer', 'Qualquer vínculo'], ['formado', 'Formados'], ['estagio', 'Estagiários']];
 
 function Bloco({ icone: Icone, titulo, children }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="@container overflow-hidden rounded-[18px] border border-border bg-card shadow-card">
-      <h3 id={id} className="flex items-center gap-2.5 border-b border-border px-5 py-4 font-display text-[15px] font-bold">
-        <Icone size={18} aria-hidden="true" className="text-brand-600 dark:text-brand-300" />
+    <section aria-labelledby={id} className="@container overflow-hidden rounded-[18px] border border-border bg-card">
+      <h3 id={id} className="flex items-center gap-2.5 border-b border-border px-5 py-4 text-[16px] font-bold">
+        <Icone size={18} aria-hidden="true" className="text-foreground" />
         {titulo}
       </h3>
       {children}
@@ -35,9 +35,9 @@ function Bloco({ icone: Icone, titulo, children }) {
 function Regra({ rotulo, ajuda, children }) {
   return (
     <div className="grid gap-x-7 gap-y-1.5 border-t border-border px-5 py-4 first-of-type:border-t-0 @xl:grid-cols-[220px_minmax(0,1fr)]">
-      <div className="text-[13.5px] font-semibold">
+      <div className="text-[14px] font-semibold">
         {rotulo}
-        {ajuda && <small className="mt-0.5 block text-[12px] font-medium text-muted-foreground">{ajuda}</small>}
+        {ajuda && <small className="mt-0.5 block text-[13px] font-medium text-muted-foreground">{ajuda}</small>}
       </div>
       <div className="grid content-start gap-2.5">{children}</div>
     </div>
@@ -88,7 +88,7 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
               <RadioGroupOption value="consultor" className={PILULA}>Consultores</RadioGroupOption>
             </RadioGroup>
             {baseTravada && (
-              <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-muted px-2.5 text-[12px] font-semibold text-muted-foreground">
+              <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-muted px-2.5 text-[13px] font-semibold text-muted-foreground">
                 <Lock size={12} aria-hidden="true" />
                 {trilha.padrao ? 'não muda nas trilhas que vêm prontas' : 'não muda com gente na trilha'}
               </span>
@@ -120,7 +120,7 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
                 })}
               </div>
             )}
-            <p className="text-[12.5px] text-muted-foreground">Sem modalidade marcada, a trilha serve para todas.</p>
+            <p className="text-[13px] text-muted-foreground">Sem modalidade marcada, a trilha serve para todas.</p>
           </Regra>
         )}
       </Bloco>
@@ -145,7 +145,7 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
               ))}
             </SelectContent>
           </Select>
-          <p className="text-[12.5px] text-muted-foreground">{periodoTexto(trilha)}</p>
+          <p className="text-[13px] text-muted-foreground">{periodoTexto(trilha)}</p>
         </Regra>
         {semestral && (
           <Regra rotulo="A renovação olha" ajuda="Seis meses têm poucos vencimentos.">
@@ -159,7 +159,7 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
 
       <Bloco icone={SlidersHorizontal} titulo="Como cada número conta">
         {ligados.length === 0 && (
-          <p className="px-5 py-4 text-[13px] text-muted-foreground">Nenhum número conta nesta trilha. Ligue um na aba Níveis e metas.</p>
+          <p className="px-5 py-4 text-[14px] text-muted-foreground">Nenhum número conta nesta trilha. Ligue um na aba Níveis e metas.</p>
         )}
         {ligados.map((id) => {
           const Icone = NUMERO_UI[id].icone;
@@ -169,8 +169,8 @@ export function TrilhaRegras({ trilha, onMudar, totalDePessoas, modalities }) {
                 <Icone size={18} />
               </span>
               <div>
-                <b className="text-[14px] font-semibold">{NUMEROS[id].nome}</b>
-                <p className="mt-0.5 max-w-[72ch] text-[13px] leading-normal text-foreground/80">{NUMERO_UI[id].regra}</p>
+                <b className="text-[15px] font-semibold">{NUMEROS[id].nome}</b>
+                <p className="mt-0.5 max-w-[72ch] text-[14px] leading-normal text-foreground/80">{NUMERO_UI[id].regra}</p>
                 <Ajuste id={id} trilha={trilha} onMudar={onMudar} />
               </div>
             </div>

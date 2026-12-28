@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Calendar, ChevronLeft, User, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/gestao/tabs.jsx';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { problemaDaTrilha } from '../../../lib/carreira/validacao.js';
@@ -24,7 +24,7 @@ import { TrilhaRegras } from './TrilhaRegras.jsx';
 // o `onSalvar`, que devolve a promessa do salvarTrilha.
 function Fato({ icone: Icone, children }) {
   return (
-    <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 text-[12.5px] font-semibold text-foreground/80">
+    <span className="inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 text-[13px] font-semibold text-foreground/80">
       <Icone size={14} aria-hidden="true" className="text-muted-foreground" />
       {children}
     </span>
@@ -67,13 +67,13 @@ export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, vo
 
   return (
     <Tabs value={aba} onValueChange={onAba} className="gap-[18px]">
-      <header className="rounded-[18px] border border-border bg-card px-[22px] pt-[18px] shadow-card">
-        <AppLink to={voltarHref} className="inline-flex items-center gap-1 rounded-md text-[13px] font-medium text-muted-foreground outline-none hover:text-brand-700 focus-visible:anel-foco dark:hover:text-brand-300">
+      <header className="rounded-[18px] border border-border bg-card px-[22px] pt-[18px]">
+        <AppLink to={voltarHref} className="inline-flex items-center gap-1 rounded-xl text-[14px] font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:anel-foco">
           <ChevronLeft size={15} aria-hidden="true" />
           Plano de carreira
         </AppLink>
         <div className="mt-2.5 flex flex-wrap items-start gap-4">
-          <span aria-hidden="true" className={cn('grid size-[46px] flex-none place-items-center rounded-[14px] text-white', ui.fundo)}>
+          <span aria-hidden="true" className={cn('grid size-[46px] flex-none place-items-center rounded-2xl text-white', ui.fundo)}>
             <Icone size={22} />
           </span>
           <div className="min-w-[240px] flex-1">
@@ -83,7 +83,7 @@ export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, vo
               placeholder="Nome da trilha"
               aria-label="Nome da trilha"
               autoFocus={nova}
-              className="-mx-1.5 mt-1 w-full rounded-lg bg-transparent px-1.5 font-display text-[26px] font-bold leading-tight tracking-tight outline-none placeholder:text-muted-foreground/60 hover:bg-muted/50 focus-visible:anel-foco"
+              className="-mx-1.5 mt-1 w-full rounded-xl bg-transparent px-1.5 text-[26px] font-bold leading-tight tracking-tight outline-none placeholder:text-muted-foreground/60 hover:bg-muted/50 focus-visible:anel-foco"
             />
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               <Fato icone={User}>{paraQuemTexto(rascunho)}</Fato>
@@ -99,7 +99,7 @@ export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, vo
                 aria-describedby={arquivarTravado ? motivoId : undefined}
                 title={arquivarTravado ?? undefined}
                 onClick={() => (arquivarTravado ? toast.warning(arquivarTravado) : onArquivar())}
-                className="inline-flex h-[34px] items-center rounded-[10px] border border-transparent px-3 text-[13px] font-semibold text-muted-foreground outline-none hover:border-rose-200 hover:text-rose-700 focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:hover:border-transparent aria-disabled:hover:text-muted-foreground dark:hover:text-rose-300"
+                className="inline-flex h-[34px] items-center rounded-xl border border-transparent px-3 text-[14px] font-semibold text-muted-foreground outline-none hover:border-grave/30 hover:text-grave-texto focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:hover:border-transparent aria-disabled:hover:text-muted-foreground"
               >
                 Arquivar trilha
               </button>
@@ -135,8 +135,8 @@ export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, vo
         </TabsContent>
       )}
 
-      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2.5 rounded-2xl border border-border bg-card/95 py-2.5 pl-[18px] pr-3 shadow-card backdrop-blur">
-        <span role="status" className={cn('mr-auto text-[13px]', problema ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>
+      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2.5 rounded-2xl border border-border bg-card/95 py-2.5 pl-[18px] pr-3 backdrop-blur">
+        <span role="status" className={cn('mr-auto text-[14px]', problema ? 'font-semibold text-grave-texto' : 'text-muted-foreground')}>
           {status}
         </span>
         <button

@@ -6,8 +6,7 @@
 import { useMemo, useState } from 'react';
 import { Lock, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { SettingsSectionHeader } from '../../../components/ui/SettingsCard.jsx';
-import { EmptyState, SettingsBtn } from '../settingsBits.jsx';
+import { EmptyState, SettingsBtn, SettingsSectionHeader } from '../../configuracoes/bits.jsx';
 import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { PERFIL_GESTOR, pessoasPorPerfil } from '../../../lib/perfis.js';
@@ -16,8 +15,8 @@ import { PerfilEditor } from './PerfilEditor.jsx';
 const VAZIO = { id: null, nome: '', atende: false, coach: 'off', permissoes: [], alcance: {}, fabrica: false, versao: 0, salvo: false };
 const pessoasTexto = (n) => (n === 1 ? '1 pessoa' : `${n} pessoas`);
 const ITEM = (on) => cn(
-  'flex w-full flex-col rounded-[14px] px-3 py-2.5 text-left outline-none transition hover:bg-muted focus-visible:anel-foco',
-  on && 'bg-brand-50 hover:bg-brand-50 dark:bg-brand-500/15 dark:hover:bg-brand-500/15'
+  'flex w-full flex-col rounded-2xl px-3 py-2.5 text-left outline-none transition hover:bg-muted focus-visible:anel-foco',
+  on && 'bg-muted hover:bg-muted'
 );
 
 export function PerfisSection({ db, usersList, listenersActive = true }) {
@@ -55,15 +54,15 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
     );
   } else if (escolhidoId === PERFIL_GESTOR) {
     painel = (
-      <section aria-label="Perfil Gestor" className="rounded-2xl border border-border bg-card p-5 shadow-card">
-        <h3 className="font-display text-[18px] font-semibold">Gestor</h3>
-        <p className="text-[12.5px] text-muted-foreground">Perfil fixo, {pessoasTexto(gestores.length)}</p>
-        <p className="mt-4 flex max-w-prose gap-2 rounded-xl bg-muted/50 p-3 text-[13px]">
+      <section aria-label="Perfil Gestor" className="rounded-2xl border border-border bg-card p-5">
+        <h3 className="text-[18px] font-semibold">Gestor</h3>
+        <p className="text-[13px] text-muted-foreground">Perfil fixo, {pessoasTexto(gestores.length)}</p>
+        <p className="mt-4 flex max-w-prose gap-2 rounded-2xl bg-muted/50 p-3 text-[14px]">
           <Lock size={16} aria-hidden="true" className="mt-0.5 flex-none text-muted-foreground" />
           O Gestor sempre pode tudo, inclusive mexer nos perfis. Esse perfil não se edita nem se apaga. Para dar parte desse poder a alguém, crie um perfil como o de um coordenador.
         </p>
         {gestores.length > 0 && (
-          <ul className="mt-4 flex flex-col gap-1 text-[13.5px]">
+          <ul className="mt-4 flex flex-col gap-1 text-[14px]">
             {gestores.map((u) => <li key={u.id}>{u.name || u.email || 'Sem nome'}</li>)}
           </ul>
         )}
@@ -84,7 +83,7 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
       />
     );
   } else {
-    painel = <section className="rounded-2xl border border-border bg-card shadow-card"><EmptyState>Carregando o perfil…</EmptyState></section>;
+    painel = <section className="rounded-2xl border border-border bg-card"><EmptyState>Carregando o perfil…</EmptyState></section>;
   }
 
   return (
@@ -99,19 +98,19 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
       </SettingsSectionHeader>
 
       {erro ? (
-        <section className="rounded-2xl border border-border bg-card shadow-card">
-          <p role="alert" className="px-5 py-12 text-center text-[12.5px] text-muted-foreground">Não deu para ler os perfis. Recarregue a página.</p>
+        <section className="rounded-2xl border border-border bg-card">
+          <p role="alert" className="px-5 py-12 text-center text-[13px] text-muted-foreground">Não deu para ler os perfis. Recarregue a página.</p>
         </section>
       ) : !perfis ? (
-        <section className="rounded-2xl border border-border bg-card shadow-card"><EmptyState>Carregando os perfis…</EmptyState></section>
+        <section className="rounded-2xl border border-border bg-card"><EmptyState>Carregando os perfis…</EmptyState></section>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <ul aria-label="Perfis da academia" className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card p-2 shadow-card">
+          <ul aria-label="Perfis da academia" className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card p-2">
             {novo && (
               <li>
                 <button type="button" aria-current="true" className={ITEM(true)}>
-                  <span className="text-[14px] font-semibold">{novo.perfil.nome || 'Perfil novo'}</span>
-                  <span className="text-[12px] text-muted-foreground">Ainda não salvo</span>
+                  <span className="text-[15px] font-semibold">{novo.perfil.nome || 'Perfil novo'}</span>
+                  <span className="text-[13px] text-muted-foreground">Ainda não salvo</span>
                 </button>
               </li>
             )}
@@ -121,12 +120,12 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
                 <li key={p.id}>
                   <button type="button" aria-current={on ? 'true' : undefined} className={ITEM(on)} onClick={() => escolher(p.id)}>
                     <span className="flex items-center gap-2">
-                      <span className="truncate text-[14px] font-semibold">{p.nome}</span>
+                      <span className="truncate text-[15px] font-semibold">{p.nome}</span>
                       {p.atende !== false && (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-muted-foreground">Atende leads</span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[13px] font-semibold whitespace-nowrap text-muted-foreground">Atende leads</span>
                       )}
                     </span>
-                    <span className="text-[12px] text-muted-foreground">{pessoasTexto((porPerfil[p.id] || []).length)}</span>
+                    <span className="text-[13px] text-muted-foreground">{pessoasTexto((porPerfil[p.id] || []).length)}</span>
                   </button>
                 </li>
               );
@@ -134,10 +133,10 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
             <li className="mt-1 border-t border-border pt-1">
               <button type="button" aria-current={!novo && escolhidoId === PERFIL_GESTOR ? 'true' : undefined}
                 className={ITEM(!novo && escolhidoId === PERFIL_GESTOR)} onClick={() => escolher(PERFIL_GESTOR)}>
-                <span className="flex items-center gap-2 text-[14px] font-semibold">
+                <span className="flex items-center gap-2 text-[15px] font-semibold">
                   Gestor <Lock size={12} aria-hidden="true" className="text-muted-foreground" />
                 </span>
-                <span className="text-[12px] text-muted-foreground">{pessoasTexto(gestores.length)}, não se edita</span>
+                <span className="text-[13px] text-muted-foreground">{pessoasTexto(gestores.length)}, não se edita</span>
               </button>
             </li>
           </ul>

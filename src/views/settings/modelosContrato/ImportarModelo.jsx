@@ -4,11 +4,12 @@
 import { useRef, useState } from 'react';
 import { ArrowRight, Check, ClipboardPaste, FileText, FileType2, Upload } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/ui/dialog.jsx';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/gestao/dialog.jsx';
 import { GRUPOS_DE_CAMPOS, nomeDoCampo } from '../../../lib/contratoModelos/campos.js';
 import { aplicarLacunas, documentoVazio, marcarLacunas, NOME_MAX, textoParaBlocos } from '../../../lib/contratoModelos/documento.js';
 import { criarModelo, problemaDoModelo } from '../../../lib/contratoModelos/modelosWrites.js';
-import { SettingsBtn, FIELD_INPUT } from '../settingsBits.jsx';
+import { SettingsBtn } from '../../configuracoes/bits.jsx';
+import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 
 const TIPOS = [
   { id: 'word', titulo: 'Arquivo do Word', dica: '.docx, até 10 MB', icone: FileText },
@@ -105,30 +106,30 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
     <Dialog open={open} onOpenChange={fechar}>
       <DialogContent className="max-h-[92dvh] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[760px]">
         <div className="border-b border-border px-6 pb-4 pt-5">
-          <div className="mb-3 flex items-center gap-2 text-[12px] font-semibold">
-            <span className={cn('inline-flex items-center gap-1', passo === 'arquivo' ? 'text-brand-700 dark:text-brand-300' : 'text-emerald-700 dark:text-emerald-300')}>
+          <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold">
+            <span className={cn('inline-flex items-center gap-1', passo === 'arquivo' ? 'text-foreground' : 'text-tranquilo-texto')}>
               {passo !== 'arquivo' && <Check size={13} aria-hidden />} 1. Arquivo
             </span>
             <span aria-hidden className="h-px w-6 bg-border" />
-            <span className={passo === 'campos' ? 'text-brand-700 dark:text-brand-300' : 'text-muted-foreground'}>2. Campos</span>
+            <span className={passo === 'campos' ? 'text-foreground' : 'text-muted-foreground'}>2. Campos</span>
             <span aria-hidden className="h-px w-6 bg-border" />
             <span className="text-muted-foreground">3. Editor</span>
           </div>
           {passo === 'arquivo' ? (
             <>
-              <DialogTitle className="font-display text-[20px] font-bold text-foreground">Importar um contrato</DialogTitle>
-              <DialogDescription className="mt-1 text-[13px]">
+              <DialogTitle className="text-[20px] font-bold text-foreground">Importar um contrato</DialogTitle>
+              <DialogDescription className="mt-1 text-[14px]">
                 Traga o contrato que a academia já usa. Negrito, títulos e listas vêm junto; imagens e tabelas viram texto.
               </DialogDescription>
             </>
           ) : (
             <>
-              <DialogTitle className="font-display text-[20px] font-bold text-foreground">
+              <DialogTitle className="text-[20px] font-bold text-foreground">
                 {lido?.lacunas.length
                   ? (lido.lacunas.length === 1 ? 'Achamos 1 lugar para preencher' : `Achamos ${lido.lacunas.length} lugares para preencher`)
                   : 'Nenhum espaço em branco no texto'}
               </DialogTitle>
-              <DialogDescription className="mt-1 text-[13px]">
+              <DialogDescription className="mt-1 text-[14px]">
                 {lido?.lacunas.length
                   ? 'Os espaços em branco e os pontinhos viram campos que o sistema preenche na venda. Escolha "Deixar como está" no que não for dado do aluno.'
                   : 'Você pode pôr os campos no editor, clicando onde cada dado entra.'}
@@ -150,12 +151,12 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
                     role="radio"
                     aria-checked={on}
                     onClick={() => { setTipo(t.id); setErro(''); }}
-                    className={cn('flex flex-col items-start gap-1 rounded-xl border px-3.5 py-3 text-left transition focus-visible:outline-none focus-visible:anel-foco',
-                      on ? 'border-brand-600 bg-brand-50/70 dark:bg-brand-500/10' : 'border-border hover:bg-muted/60')}
+                    className={cn('flex flex-col items-start gap-1 rounded-2xl border px-3.5 py-3 text-left transition focus-visible:outline-none focus-visible:anel-foco',
+                      on ? 'border-foreground bg-muted' : 'border-border hover:bg-muted/60')}
                   >
-                    <Icone size={18} aria-hidden className={on ? 'text-brand-700 dark:text-brand-300' : 'text-muted-foreground'} />
-                    <span className="text-[13.5px] font-semibold text-foreground">{t.titulo}</span>
-                    <span className="text-[12px] text-muted-foreground">{t.dica}</span>
+                    <Icone size={18} aria-hidden className={on ? 'text-foreground' : 'text-muted-foreground'} />
+                    <span className="text-[14px] font-semibold text-foreground">{t.titulo}</span>
+                    <span className="text-[13px] text-muted-foreground">{t.dica}</span>
                   </button>
                 );
               })}
@@ -167,15 +168,15 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
                 rows={10}
                 aria-label="Texto do contrato"
                 placeholder="Cole aqui o texto do contrato"
-                className="w-full rounded-[10px] border border-border bg-card px-3 py-2.5 text-[13px] leading-relaxed outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20"
+                className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-[14px] leading-relaxed outline-none focus:border-foreground focus:ring-2 focus:ring-border"
               />
             ) : (
-              <label className={cn('flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-10 text-center transition hover:border-brand-600 focus-within:anel-foco',
+              <label className={cn('flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border px-4 py-10 text-center transition hover:border-foreground focus-within:anel-foco',
                 lendo && 'pointer-events-none opacity-60')}
               >
                 <Upload size={20} aria-hidden className="text-muted-foreground" />
-                <span className="text-[13.5px] font-semibold text-foreground">{lendo ? 'Lendo o arquivo…' : `Escolher o ${tipo === 'pdf' ? 'PDF' : 'arquivo do Word'}`}</span>
-                <span className="text-[12px] text-muted-foreground">O arquivo fica só no seu computador; guardamos o texto do modelo.</span>
+                <span className="text-[14px] font-semibold text-foreground">{lendo ? 'Lendo o arquivo…' : `Escolher o ${tipo === 'pdf' ? 'PDF' : 'arquivo do Word'}`}</span>
+                <span className="text-[13px] text-muted-foreground">O arquivo fica só no seu computador; guardamos o texto do modelo.</span>
                 <input
                   ref={arquivoRef}
                   type="file"
@@ -191,11 +192,11 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
         {passo === 'campos' && lido && (
           <div className="flex max-h-[52dvh] flex-col gap-3 overflow-y-auto px-6 py-4">
             <label className="flex flex-col gap-1.5">
-              <span className="text-[12.5px] font-semibold text-slate-700 dark:text-slate-300">Nome do modelo</span>
+              <span className="text-[13px] font-semibold text-foreground">Nome do modelo</span>
               <input className={FIELD_INPUT} value={nome} maxLength={NOME_MAX} onChange={(e) => setNome(e.target.value)} />
             </label>
             {lido.info && (
-              <div className="flex items-center gap-2.5 rounded-xl bg-muted/70 px-3 py-2 text-[12.5px] text-slate-700 dark:text-slate-300">
+              <div className="flex items-center gap-2.5 rounded-2xl bg-muted/70 px-3 py-2 text-[13px] text-foreground">
                 <FileText size={16} aria-hidden className="shrink-0 text-blue-600 dark:text-blue-400" />
                 <span className="min-w-0 truncate"><b>{lido.info}</b></span>
               </div>
@@ -204,8 +205,8 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
               <ul className="flex flex-col">
                 {lido.lacunas.map((l) => (
                   <li key={l.n} className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0 sm:flex-row sm:items-center">
-                    <div className="min-w-0 flex-1 truncate text-[13px] text-slate-600 dark:text-slate-400" style={{ fontFamily: 'Georgia, serif' }}>
-                      …{l.antes} <span className="rounded bg-amber-100 px-1 font-semibold text-amber-900 dark:bg-amber-500/25 dark:text-amber-100">____</span>
+                    <div className="min-w-0 flex-1 truncate text-[14px] text-muted-foreground" style={{ fontFamily: 'Georgia, serif' }}>
+                      …{l.antes} <span className="rounded bg-atencao/10 px-1 font-semibold text-atencao-texto">____</span>
                     </div>
                     <ArrowRight size={14} aria-hidden className="hidden shrink-0 text-muted-foreground sm:block" />
                     <select
@@ -228,10 +229,10 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
           </div>
         )}
 
-        {erro && <p role="alert" className="mx-6 mb-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-900 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-100">{erro}</p>}
+        {erro && <p role="alert" className="mx-6 mb-1 rounded-2xl border border-grave/30 bg-grave/10 px-3 py-2 text-[13px] text-grave-texto">{erro}</p>}
 
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-6 py-3.5">
-          <span className="text-[12.5px] text-muted-foreground">Dá para pôr outros campos depois, no editor.</span>
+          <span className="text-[13px] text-muted-foreground">Dá para pôr outros campos depois, no editor.</span>
           <span className="flex-1" />
           {passo === 'campos'
             ? <SettingsBtn size={36} onClick={recomecar} disabled={criando}>Voltar</SettingsBtn>
