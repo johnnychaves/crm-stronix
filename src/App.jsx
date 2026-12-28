@@ -141,6 +141,7 @@ import { LeadsView } from './views/LeadsView.jsx';
 import { ClientsView } from './views/ClientsView.jsx';
 import { LeadProfileRoute } from './views/LeadProfileRoute.jsx';
 import { AddLeadModal } from './modals/AddLeadModal.jsx';
+import { NovoLeadGestao } from './modals/NovoLeadGestao.jsx';
 import { DailyGoalView } from './views/DailyGoalView.jsx';
 import { MetaDiariaRoute } from './views/MetaDiariaRoute.jsx';
 import { InicioView } from './views/inicio/InicioView.jsx';
@@ -1904,6 +1905,7 @@ useEffect(() => {
   const gestao = ehGestao(appUser?.tenantModules);
   const telaNova = gestao && telaComVisualNovo(fichaOpen ? 'ficha' : activeTab);
   const Configuracoes = gestao ? ConfiguracoesGestao : SettingsView;
+  const NovoLead = gestao ? NovoLeadGestao : AddLeadModal;
   const tituloDoMenu = gestao
     ? 'px-3 pt-5 pb-1.5 text-[13px] text-muted-foreground'
     : `px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`;
@@ -2499,7 +2501,7 @@ useEffect(() => {
           recém-criado, porque ela lê o documento pelo id. */}
       {isAddLeadModalOpen && can(appUser, ACTIONS.LEAD_CRIAR) && (
         <ModalErrorBoundary onClose={() => setIsAddLeadModalOpen(false)}>
-          <AddLeadModal
+          <NovoLead
             dores={dores}
             onClose={() => setIsAddLeadModalOpen(false)}
             appUser={appUser}

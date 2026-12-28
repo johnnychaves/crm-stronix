@@ -34,6 +34,7 @@ const TELAS_DO_VISUAL_NOVO = [
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
   'views/inicio/InicioPartes.jsx', ...['BarraDoPainel', 'CrmGestao', 'GerencialGestao', 'OperacionalGestao', 'pecas'].map((nome) => `views/dashboard/gestao/${nome}.jsx`),
+  'modals/NovoLeadGestao.jsx',
   'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
   'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'modals/EncerrarRecorrenteModal.jsx', 'modals/FimDaRecorrenciaModal.jsx',
   'modals/QuerCancelarModal.jsx', 'modals/ComunidadeNomeModal.jsx', 'modals/LiberarBloqueioModal.jsx', 'modals/CorrigirGestao.jsx', 'modals/TrocarVencimentoModal.jsx', 'modals/CancelarTituloModal.jsx', 'modals/RenegociarModal.jsx', 'modals/NovaCobrancaModal.jsx', 'modals/LinkPagamentoModal.jsx', 'modals/VerRecebimentoModal.jsx', 'modals/CancelarNotaModal.jsx', 'components/financeiro/NotasDoRecebimento.jsx', 'modals/EncerrarFreepassModal.jsx', 'components/profile/contracts/AssinaturaDialog.jsx', 'modals/AtivarGestao.jsx', 'modals/CartaoDoContratoModal.jsx', 'modals/CartaoDoAlunoModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
@@ -261,6 +262,12 @@ describe('quem usa as peças', () => {
     const caminho = join(pasta, nome);
     if (statSync(caminho).isDirectory()) return nome === '__tests__' ? [] : arquivos(caminho);
     return /\.jsx?$/.test(nome) ? [caminho] : [];
+  });
+
+  it('o Cadastrar lead abre a gaveta do produto da academia', () => {
+    const app = readFileSync(join(SRC, 'App.jsx'), 'utf8');
+    expect(app).toContain('const NovoLead = gestao ? NovoLeadGestao : AddLeadModal;');
+    expect(app).toContain('<NovoLead\n');
   });
 
   it('só as telas da lista importam, e cada uma leva a classe', () => {

@@ -23,6 +23,7 @@ import { MARITAL_STATUS_OPTIONS, computeCompleteness, readClientRegistration } f
 import { GUARDIAN_RELATIONSHIPS } from '../../lib/guardian.js';
 import { formatCPF, formatPhone } from '../../lib/masks.js';
 import { cn } from '../../lib/utils.js';
+import { linhaDaPessoa } from './PessoaDaJanela.jsx';
 
 const GRUPO = 'divide-y divide-border rounded-[22px] bg-foreground/[.045] px-4 dark:bg-foreground/[.07]';
 // 16 px no celular: abaixo disso o iPhone aproxima a tela ao focar o campo.
@@ -137,7 +138,7 @@ function Identidade({ form, set, setForm, lead, db }) {
                 <span className="w-[116px] shrink-0 text-muted-foreground">Nome</span>
                 <span className="min-w-0 flex-1">
                   <GuardianNameField
-                    db={db} excludeId={lead.id} name={form.guardianName}
+                    renderLinha={linhaDaPessoa} db={db} excludeId={lead.id} name={form.guardianName}
                     onName={(v) => set('guardianName', v)}
                     // Outro responsável, outro CPF: o do cadastro dele, quando é um CPF de verdade.
                     onPick={(fields, escolhido) => setForm((f) => ({ ...f, ...fields, guardianCpf: isValidCpf(escolhido?.cpf) ? formatCPF(escolhido.cpf) : '' }))}

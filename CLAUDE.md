@@ -248,7 +248,7 @@ O papel Professor só existe com o módulo `faltosos`. Spec em `docs/superpowers
 - A aba Contratos fica só leitura por `isReadOnly={isReadOnly || !canContrato}`; botão novo na aba segue esse prop. `ReferralsSection` tem `canRefer` (padrão true).
 - Professor nunca aparece numa escolha que dá carteira ou tarefa: passam pelo `isSeller` o passo Responsável do Agendar (`activeUsers`), o "Consultor responsável" do Contexto (`owners` do `ContextCard`) e o filtro de responsável de Clientes. Em Clientes, a lista vazia só convida a matricular quem tem `CONTRATO_EDITAR`.
 - **Busca do topo:** o `searchPeople` aceita `include` (filtro antes do total e do limite; é função recebida porque `leads.js` importa `globalSearch.js`). O App passa `clientsOnly={!can(appUser, ACTIONS.TELA_LEADS)}` ao `GlobalSearch` ("Buscar clientes"). O recorte vem depois dos 20 candidatos do `useLeadSearch`, então um cliente pode não aparecer para o professor.
-- O "Cadastrar lead" do cabeçalho, o da busca e a montagem do `AddLeadModal` pedem `ACTIONS.LEAD_CRIAR`.
+- O "Cadastrar lead" do cabeçalho, o da busca e a montagem da gaveta do Novo lead pedem `ACTIONS.LEAD_CRIAR`.
 - **Sino:** indicações pelo link e transferências de carteira só para quem vende; o professor recebe só os avisos da turma (aniversário) e o `useHandoffs` não lê para ele. Ver "Notificações (sino e pop-up)". O recorte academia contra carteira é do `isGestor`. Texto vazio pelo `emptyBellText` (`src/lib/notifications.js`).
 
 ### As telas
@@ -634,6 +634,9 @@ Lead criança leva a chave "Menor de idade" e o responsável (nome, telefone, pa
 
 O "Cadastrar lead" abre uma gaveta pela direita (`AddLeadModal.jsx`, sobre o `Sheet`), passo a passo: o passo aberto mostra opções, o feito vira resumo com Editar.
 
+- **São duas gavetas sobre as mesmas regras:** o `AddLeadModal` (Stronilead) e o `NovoLeadGestao` (`src/modals/`, só na Gestão), escolhidas no `App.jsx` pelo `ehGestao`. Os passos, o que falta, o duplicado, a indicação, o menor e a gravação moram no `useNovoLead` (`src/hooks/`): mexeu numa regra, ela muda nas duas. A da Gestão tem a mesma ordem e a mesma organização (Johnny, 28/12/2026: "eu gosto do visual atual, só atualiza daí"); muda o visual, a dor se chama objetivo e o "Quem indicou?" é o `PessoaDaJanela`. Lá só há um botão laranja por vez: o Continuar do passo e, com tudo feito, o Cadastrar lead. O botão que ainda não pode agir leva ao que falta.
+- O `addLeadModalSteps.test.js` roda cada caso nas duas gavetas.
+
 - **Passos em `src/lib/leadSignupSteps.js`:** WhatsApp, nome, responsável (só menor), origem, dor, modalidade (só com modalidade cadastrada) e "Onde entra". Texto conta como feito no Continuar ou Enter; escolha (origem, dor) no clique. O primeiro passo não feito é o aberto.
 - **O "Editar" fecha quando o passo se completa.** Passo de escolha encerra a edição no clique (`setEditing(null)`), texto no Continuar. Com tudo feito, o foco vai ao botão de cadastrar. Coberto pelo `addLeadModalSteps.test.js`.
 - **A origem nasce vazia**, a não ser abrindo na aba do funil Indicações. Academia sem origem cadastra pelo "Continuar sem origem" (`source: ''`, "Sem origem").
@@ -655,7 +658,7 @@ Configurações → Leads e alunos → Cadastro obrigatório (`/configuracoes/ca
 - **As regras** moram em `src/lib/cadastroObrigatorio.js`, puro: a lista dos campos, o que vale para cada um (`problemaDoCampo`), o que falta (`faltaNoCadastro`) e o que cada tela pergunta. Campo novo entra ali. Nome e WhatsApp são sempre pedidos.
 - **Dois campos novos no lead,** de resposta fixa: `melhorHorario` (`HORARIOS`) e `diasSemana` (número de 1 a 6). O id gravado nunca muda. Resposta livre e pessoal fica na anamnese do Coach.
 - **Endereço separado, com busca de CEP** (Johnny): CEP, rua, número, complemento e bairro têm cada um a sua chave; a cidade e a UF vêm do CEP. Pedindo um pedaço, aparecem todos, e o que ninguém marcou é opcional. CEP não encontrado libera a digitação.
-- **Trava só a equipe, em dois lugares**, com as regras do `useCamposObrigatorios` e dois desenhos dos campos: `CamposObrigatorios.jsx` no Novo lead e `CamposDaMatricula.jsx` no Lançar contrato:
+- **Trava só a equipe, em dois lugares**, com as regras do `useCamposObrigatorios` e dois desenhos dos campos: `CamposDaMatricula.jsx` na Gestão (Novo lead e Lançar contrato) e `CamposObrigatorios.jsx` na gaveta do Stronilead:
   - **Novo lead:** origem, dor e modalidade só se pulam quando não são obrigatórias, e aparecem os passos Melhor horário e Dados da pessoa.
   - **Lançar contrato:** passo "Dados do aluno" depois do Plano, só com o que falta no cadastro (`dadosDaMatricula.js`). Vai para o lead no mesmo lote da venda (`leadExtra` do `commitMatricula`). Plano de uma modalidade a preenche sozinho, a lista de professores é a de quem dá a modalidade do plano, o da aula experimental vem marcado, e o escolhido vence o carimbo dela (`carimbaProfessor`). O contrato para assinar não pede de novo o que o passo respondeu (`previaComDados`).
 - **Nunca trava** quem já está cadastrado, o Stronizap, a IA, a importação nem o link de indicação: a ficha só diz o que falta (`avisoDaFicha`), na gaveta Editar cadastro da Gestão, onde fica também a Rotina de treino.
