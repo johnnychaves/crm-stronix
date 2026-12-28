@@ -2,15 +2,16 @@
 // dela e o que dá para fazer; a caixinha marca várias para pagar de uma vez.
 import { useState } from 'react';
 import { ChevronDown, Copy } from 'lucide-react';
-import { Checkbox } from '../../../components/ui/checkbox.jsx';
+import { Button } from '../../../components/gestao/button.jsx';
+import { Checkbox } from '../../../components/gestao/checkbox.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { brl, ddmm, ddmmaaaa } from '../../../lib/financeiro/telaFinanceiro.js';
 import { SITUACOES, estaAberta, estaPaga, mesDoDia, mesPorExtenso, nomeDaCategoria, rotuloDaParcela, saiuDaConta, situacaoDaConta } from '../../../lib/contasPagar/contas.js';
 import { ehDaComissao, textoDaOrigem } from '../../../lib/contasPagar/comissao.js';
 import { ehRecorrente } from '../../../lib/contasPagar/recorrentes.js';
-import { BOTAO_PEQUENO } from '../estilos.js';
-import { Selo } from '../payPartes.jsx';
+import { corDoTom } from '../aparencia.js';
+import { Selo } from '../pecas.jsx';
 import { AnexosDaConta } from './Anexos.jsx';
 
 const primeiroNome = (nome) => String(nome || '').split(' ')[0];
@@ -19,7 +20,7 @@ function Dado({ nome, children }) {
   return (
     <div className="flex justify-between gap-4">
       <dt className="flex-none text-muted-foreground">{nome}</dt>
-      <dd className="num min-w-0 text-right [overflow-wrap:anywhere]">{children}</dd>
+      <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
@@ -35,12 +36,12 @@ function Codigo({ nome, valor }) {
     }
   };
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-muted py-1.5 pl-3 pr-1.5">
+    <div className="flex items-center gap-3 rounded-2xl bg-muted py-2 pr-2 pl-3.5">
       <span className="min-w-0 flex-1">
-        <span className="block text-[12px] text-muted-foreground">{nome}</span>
-        <span className="num block text-[12.5px] [overflow-wrap:anywhere]">{valor}</span>
+        <span className="block text-[13px] text-muted-foreground">{nome}</span>
+        <span className="block text-[14px] tabular-nums [overflow-wrap:anywhere]">{valor}</span>
       </span>
-      <button type="button" onClick={copiar} aria-label={`Copiar ${nome.toLowerCase()}`} className={cn(BOTAO_PEQUENO, 'flex-none gap-1.5')}><Copy className="size-3.5" aria-hidden="true" />Copiar</button>
+      <Button variant="secondary" className="bg-background" onClick={copiar} aria-label={`Copiar ${nome.toLowerCase()}`}><Copy data-icon="inline-start" aria-hidden="true" />Copiar</Button>
     </div>
   );
 }
@@ -56,7 +57,7 @@ function Detalhes({ conta, pode, onAcao }) {
   const cancelar = estaAberta(conta) && pode.cancelar;
   const desfazer = estaPaga(conta) && pode.cancelar;
   return (
-    <div className="flex flex-col gap-3 px-5 pb-4 pl-[52px] text-[13px]">
+    <div className="flex flex-col gap-3 pb-4 pl-8 text-[14px] leading-5">
       <dl className="flex flex-col gap-1.5">
         <Dado nome="Vencimento">{ddmmaaaa(conta.vencimento)}</Dado>
         {conta.competencia !== mesDoDia(conta.vencimento) && <Dado nome="Conta de">{mesPorExtenso(conta.competencia)}</Dado>}
@@ -74,10 +75,10 @@ function Detalhes({ conta, pode, onAcao }) {
       <AnexosDaConta conta={conta} pode={pode} onAcao={onAcao} />
       {(editar || cancelar || desfazer) && (
         <div className="flex flex-wrap gap-2">
-          {confirmar && <button type="button" onClick={() => onAcao({ tipo: 'confirmar', conta })} className={BOTAO_PEQUENO}>Confirmar o valor</button>}
-          {editar && <button type="button" onClick={() => onAcao({ tipo: 'editar', conta })} className={BOTAO_PEQUENO}>Editar</button>}
-          {cancelar && <button type="button" onClick={() => onAcao({ tipo: 'cancelar', conta })} className={BOTAO_PEQUENO}>Cancelar conta</button>}
-          {desfazer && <button type="button" onClick={() => onAcao({ tipo: 'desfazer', conta })} className={BOTAO_PEQUENO}>Desfazer pagamento</button>}
+          {confirmar && <Button variant="secondary" onClick={() => onAcao({ tipo: 'confirmar', conta })}>Confirmar o valor</Button>}
+          {editar && <Button variant="secondary" onClick={() => onAcao({ tipo: 'editar', conta })}>Editar</Button>}
+          {cancelar && <Button variant="ghost" onClick={() => onAcao({ tipo: 'cancelar', conta })}>Cancelar conta</Button>}
+          {desfazer && <Button variant="ghost" onClick={() => onAcao({ tipo: 'desfazer', conta })}>Desfazer pagamento</Button>}
         </div>
       )}
     </div>
@@ -94,26 +95,26 @@ export function LinhaDaConta({ conta, hoje, categorias, comData = false, pode, m
   // A da comissão já diz o nome da pessoa na descrição; aqui vai o mês dela.
   const apoio = [ehDaComissao(conta) ? textoDaOrigem(conta) : conta.fornecedorNome, nomeDaCategoria(conta.categoriaId, categorias), parcela && `parcela ${parcela}`, ehRecorrente(conta) && 'todo mês'].filter(Boolean).join(' · ');
   return (
-    <li className="border-t border-border first:border-t-0">
-      <div className="flex items-start gap-3 px-5 py-3">
+    <li className="border-b border-border last:border-b-0">
+      <div className="flex items-start gap-3 py-3">
         {paraPagar && pode.pagar
-          ? <Checkbox checked={marcada} onCheckedChange={(v) => onMarcar(conta.id, v === true)} aria-label={`Marcar ${conta.descricao}`} className="mt-0.5 size-5 rounded-md after:absolute after:-inset-3 relative" />
-          : <span aria-hidden="true" className="size-5 flex-none" />}
+          ? <Checkbox checked={marcada} onCheckedChange={(v) => onMarcar(conta.id, v === true)} aria-label={`Marcar ${conta.descricao}`} className="mt-0.5 size-5 rounded-md border-[1.5px] border-foreground/25 bg-transparent after:-inset-3" />
+          : <span aria-hidden="true" data-assunto={corDoTom(SITUACOES[sit].tom)} className="mt-1.5 mr-1.5 ml-1.5 size-2 flex-none rounded-full bg-assunto" />}
         <button type="button" aria-expanded={aberta} onClick={() => setAberta((v) => !v)} className="group/linha min-w-0 flex-1 rounded-md text-left outline-none focus-visible:anel-foco">
           <span className="flex items-center gap-1">
-            <span className="truncate text-[14px] font-semibold">{conta.descricao}</span>
-            <ChevronDown aria-hidden="true" className={cn('size-3.5 flex-none text-muted-foreground transition-transform motion-reduce:transition-none', aberta && 'rotate-180')} />
+            <span className="truncate text-[15px] font-semibold">{conta.descricao}</span>
+            <ChevronDown aria-hidden="true" className={cn('size-4 flex-none text-muted-foreground transition-transform motion-reduce:transition-none', aberta && 'rotate-180')} />
           </span>
-          {comData && paraPagar && <span className={cn('block text-[12.5px] font-medium', sit === 'atrasada' ? 'text-rose-700 dark:text-rose-300' : sit === 'hoje' ? 'text-amber-800 dark:text-amber-300' : 'text-foreground')}>{quando}</span>}
-          <span className="block text-[12.5px] text-muted-foreground">{apoio}</span>
+          {comData && paraPagar && <span className={cn('block text-[14px] leading-5 font-medium', sit === 'atrasada' ? 'text-grave-texto' : 'text-atencao-texto')}>{quando}</span>}
+          <span className="block text-[14px] leading-5 text-muted-foreground">{apoio}</span>
         </button>
         <span className="flex flex-none flex-col items-end gap-1.5">
           <span className="text-right">
-            <span className={cn('num block text-[14px] font-semibold', sit === 'cancelada' && 'text-muted-foreground line-through')}>{brl(saiuDaConta(conta))}</span>
-            {conta.valorEstimado && paraPagar && <span className="block text-[12px] text-muted-foreground">estimado</span>}
+            <span className={cn('block text-[15px] font-semibold tabular-nums', sit === 'cancelada' && 'text-muted-foreground line-through')}>{brl(saiuDaConta(conta))}</span>
+            {conta.valorEstimado && paraPagar && <span className="block text-[13px] text-muted-foreground">estimado</span>}
           </span>
           {paraPagar && pode.pagar
-            ? <button type="button" onClick={() => onAcao({ tipo: 'pagar', contas: [conta] })} aria-label={`Pagar ${conta.descricao}`} className={BOTAO_PEQUENO}>Pagar</button>
+            ? <Button variant="secondary" onClick={() => onAcao({ tipo: 'pagar', contas: [conta] })} aria-label={`Pagar ${conta.descricao}`}>Pagar</Button>
             : <Selo tom={SITUACOES[sit].tom}>{SITUACOES[sit].nome}</Selo>}
         </span>
       </div>

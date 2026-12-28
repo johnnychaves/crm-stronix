@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Leads, Aulas experimentais e Visitas da Gestão montadas: a faixa, os dias, o
 // período, os filtros no endereço e o que a janela Exportar abre.
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
@@ -79,6 +79,11 @@ describe('Leads da Gestão', () => {
 });
 
 describe('Aulas e Visitas da Gestão', () => {
+  // A lista põe primeiro o que ainda vai acontecer, então a ordem depende da hora:
+  // o relógio fica nas 8h, antes das aulas de hoje.
+  beforeEach(() => { const oito = new Date(); oito.setHours(8, 0, 0, 0); vi.useFakeTimers({ toFake: ['Date'], now: oito }); });
+  afterEach(() => { vi.useRealTimers(); });
+
   const aula = (id, name, quando, extra = {}) => ({ id, name, status: 'Agendado', funnelId: 'f1', whatsapp: '(51) 98888-0000', dor: 'Dor nas costas', consultantId: 'u2', consultantName: 'Bianca Reis', appointmentType: 'aula_experimental', appointmentScheduledFor: quando, appointmentModality: 'Pilates', appointmentProfessorId: 'p1', appointmentProfessorName: 'Camila Luz', ...extra });
   const LISTA = () => [aula('a', 'Ana Hoje', as(0, 9), { appointmentOutcome: 'compareceu' }), aula('b', 'Bruno Ontem', as(-1, 10)), aula('c', 'Caio Sozinho', as(0, 11), { appointmentSoloTraining: true, appointmentProfessorId: null, appointmentProfessorName: null })];
 

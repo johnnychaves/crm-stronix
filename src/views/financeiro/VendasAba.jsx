@@ -3,140 +3,83 @@
 // agrupada por dia. Só desenha: a conta é a de vendasDoPeriodo (vendas.js),
 // feita pela FinanceiroView. A cor de cada tipo só reforça; o texto diz o tipo.
 import { cn } from '../../lib/utils.js';
-import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { brl, plural } from '../../lib/financeiro/telaFinanceiro.js';
 import { PERIODOS_VENDAS, PERIODO_DAS_VENDAS, TIPOS_VENDA } from '../../lib/financeiro/vendas.js';
 import { MarcaDoFit } from '../../components/financeiro/MarcaDoFit.jsx';
-import { PeriodoAReceber } from './PeriodoAReceber.jsx';
-import { CARTAO } from './estilos.js';
+import { PeriodoFiltro } from './filtros.jsx';
+import { DINHEIRO, LINHA_DA_TABELA, NO_CELULAR, SO_LARGO, TD } from './aparencia.js';
+import { Alerta, Aviso, Bloco, DiaDaLista, Numeros, Pessoa, Tabela, Vazio } from './pecas.jsx';
 
-const COR = Object.freeze({ nova: 'bg-brand-600', renovacao: 'bg-emerald-600', upgrade: 'bg-violet-500', retorno: 'bg-amber-500', avulsa: 'bg-slate-500', fit: 'bg-teal-500' });
-const PILULA = Object.freeze({
-  nova: 'bg-brand-600/10 text-brand-700 dark:text-brand-300',
-  renovacao: 'bg-emerald-600/10 text-emerald-800 dark:text-emerald-300',
-  upgrade: 'bg-violet-500/12 text-violet-800 dark:text-violet-300',
-  retorno: 'bg-amber-500/15 text-amber-900 dark:text-amber-200',
-  avulsa: 'bg-slate-500/12 text-slate-700 dark:text-slate-300',
-  fit: 'bg-teal-500/12 text-teal-800 dark:text-teal-300',
-});
+// O tipo não é situação, então fica fora do verde, do amarelo e do vermelho.
+const COR = Object.freeze({ nova: 'azul', renovacao: 'ciano', upgrade: 'roxo', retorno: 'rosa', avulsa: 'neutro', fit: 'laranja' });
 const ROTULO_ATALHO = Object.freeze({ hoje: 'Hoje', semana: 'Esta semana', mes: 'Este mês', 'mes-passado': 'Mês passado' });
 const ATALHOS = PERIODOS_VENDAS.map((key) => ({ key, label: ROTULO_ATALHO[key] }));
 const ROTULO_TIPO = Object.freeze(Object.fromEntries(TIPOS_VENDA.map((t) => [t.tipo, t.rotulo])));
-const iniciais = (nome) => (nome || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 
-function Numero({ titulo, valor, linha }) {
-  return (
-    <div>
-      <p className="text-[12.5px] text-muted-foreground">{titulo}</p>
-      <p className="num mt-1 font-display text-[26px] font-bold leading-tight">{valor}</p>
-      <p className="text-[12.5px] text-muted-foreground">{linha}</p>
-    </div>
-  );
-}
+const Tipo = ({ tipo }) => (
+  <span data-assunto={COR[tipo]} className="inline-flex items-center gap-2 whitespace-nowrap">
+    {tipo === 'fit' ? <MarcaDoFit className="h-3.5" /> : <i aria-hidden="true" className="size-2 rounded-full bg-assunto" />}{ROTULO_TIPO[tipo]}
+  </span>
+);
 
 export function VendasAba({ vendas, erro = false, janela, onPeriodo, onIntervalo, leadsById }) {
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <PeriodoAReceber janela={janela} onPeriodo={onPeriodo} onIntervalo={onIntervalo} atalhos={ATALHOS} rotulo="Vendido" padrao={PERIODO_DAS_VENDAS} />
-      </div>
-      {erro && (
-        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
-          Não deu para ler as avulsas e os pagamentos. Recarregue a página.
-        </p>
-      )}
-      {vendas == null && <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as vendas…</p>}
+    <div className="flex flex-col gap-5">
+      <div><PeriodoFiltro rotulo="Vendido" janela={janela} atalhos={ATALHOS} padrao={PERIODO_DAS_VENDAS} onPeriodo={onPeriodo} onIntervalo={onIntervalo} /></div>
+      {erro && <Alerta>Não deu para ler as avulsas e os pagamentos. Recarregue a página.</Alerta>}
+      {vendas == null && <Aviso>Carregando as vendas…</Aviso>}
       {vendas && (
         <>
-          <section aria-label="Números do período" className={cn(CARTAO, 'grid grid-cols-1 gap-4 p-5', vendas.fit.qtd > 0 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
-            <Numero
-              titulo="Vendido no período"
-              valor={brl(vendas.total.centavos)}
-              linha={vendas.canceladosCentavos > 0
-                ? `${plural(vendas.total.qtd, 'venda', 'vendas')} · ${brl(vendas.canceladosCentavos)} cancelados depois`
-                : plural(vendas.total.qtd, 'venda', 'vendas')}
-            />
-            <Numero titulo="Contratos" valor={brl(vendas.contratos.centavos)} linha={plural(vendas.contratos.qtd, 'venda de plano', 'vendas de plano')} />
-            <Numero titulo="Avulsas" valor={brl(vendas.avulsas.centavos)} linha={plural(vendas.avulsas.qtd, 'cobrança lançada', 'cobranças lançadas')} />
-            {vendas.fit.qtd > 0 && (
-              <Numero titulo={<><MarcaDoFit className="mr-1.5 h-3 align-[-1px]" />STRONIX Fit</>} valor={brl(vendas.fit.centavos)} linha={plural(vendas.fit.qtd, 'mensalidade paga', 'mensalidades pagas')} />
-            )}
-          </section>
+          <Numeros numeros={[
+            {
+              key: 'total', label: 'Vendido no período', valor: brl(vendas.total.centavos),
+              sub: `${plural(vendas.total.qtd, 'venda', 'vendas')}${vendas.canceladosCentavos > 0 ? ` · ${brl(vendas.canceladosCentavos)} cancelados depois` : ''}`,
+            },
+            { key: 'contratos', icone: 'contrato', label: 'Contratos', valor: brl(vendas.contratos.centavos), sub: plural(vendas.contratos.qtd, 'venda de plano', 'vendas de plano') },
+            { key: 'avulsas', icone: 'avulsa', label: 'Avulsas', valor: brl(vendas.avulsas.centavos), sub: plural(vendas.avulsas.qtd, 'cobrança lançada', 'cobranças lançadas') },
+            vendas.fit.qtd > 0 && { key: 'fit', label: 'STRONIX Fit', marca: <MarcaDoFit />, valor: brl(vendas.fit.centavos), sub: plural(vendas.fit.qtd, 'mensalidade paga', 'mensalidades pagas') },
+          ].filter(Boolean)} />
 
-          {vendas.dias.length === 0 && (
-            <p className={cn(CARTAO, 'px-6 py-10 text-center text-[13.5px] text-muted-foreground')}>{janela.tipo === 'hoje' ? 'Nada vendido hoje ainda.' : 'Nada vendido neste período.'}</p>
-          )}
+          {vendas.dias.length === 0 && <Vazio>{janela.tipo === 'hoje' ? 'Nada vendido hoje ainda.' : 'Nada vendido neste período.'}</Vazio>}
 
           {vendas.dias.length > 0 && (
             <>
-              <section aria-label="De onde veio" className={cn(CARTAO, 'p-5')}>
-                <h3 className="font-display text-[15px] font-bold">De onde veio</h3>
-                <div aria-hidden="true" className="mt-3 flex h-3 overflow-hidden rounded-full bg-muted">
-                  {vendas.porTipo.map((t) => (
-                    <i key={t.tipo} className={cn('block h-full', COR[t.tipo])} style={{ width: `${vendas.total.centavos ? (t.centavos / vendas.total.centavos) * 100 : 0}%` }} />
-                  ))}
+              <Bloco id="vendas-origem" titulo="De onde veio" className="mt-3">
+                <div aria-hidden="true" className="mt-2 flex h-2.5 gap-[3px] overflow-hidden rounded-full">
+                  {vendas.porTipo.filter((t) => t.centavos > 0).map((t) => <i key={t.tipo} data-assunto={COR[t.tipo]} className="block h-full min-w-1.5 bg-assunto" style={{ flex: `${t.centavos} 1 0px` }} />)}
                 </div>
-                <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px]">
-                  {vendas.porTipo.map((t) => (
-                    <li key={t.tipo} className="flex items-center gap-1.5">
-                      <span aria-hidden="true" className={cn('size-2 flex-none rounded-full', COR[t.tipo])} />
-                      {t.rotulo} <b className="num">{brl(t.centavos)}</b> · {t.qtd}
-                    </li>
-                  ))}
+                <ul className="mt-3 flex flex-wrap gap-x-7 gap-y-2 text-[14px]">
+                  {vendas.porTipo.map((t) => <li key={t.tipo}><Tipo tipo={t.tipo} /><span className="block font-semibold tabular-nums">{brl(t.centavos)}<span className="font-normal text-muted-foreground"> em {t.qtd}</span></span></li>)}
                 </ul>
-              </section>
+              </Bloco>
 
-              <section aria-label="Vendas por dia" className={cn(CARTAO, 'px-2 pb-2')}>
+              <section aria-label="Vendas por dia">
                 {vendas.dias.map((d) => (
                   <div key={d.dia}>
-                    <h3 className="flex justify-between px-3 pb-2 pt-4 font-display text-[13px] font-bold text-muted-foreground">
-                      <span>{d.rotulo}</span><span className="num font-sans font-semibold">{brl(d.centavos)}</span>
-                    </h3>
-                    <div className="overflow-x-auto overscroll-x-contain">
-                      <table className="w-full min-w-[640px] table-fixed border-collapse text-[13.5px]">
-                        {/* Larguras fixas: cada dia é uma tabela, e sem elas as colunas de um dia não se alinham com as do outro. */}
-                        <colgroup><col /><col className="w-[150px]" /><col className="w-[170px]" /><col className="w-[140px]" /><col className="w-[130px]" /></colgroup>
-                        <thead>
-                          <tr className="text-left text-[12px] text-muted-foreground">
-                            <th className="px-3 py-2 font-semibold">Cliente</th>
-                            <th className="px-3 py-2 font-semibold">Tipo</th>
-                            <th className="px-3 py-2 font-semibold">Vendeu</th>
-                            <th className="px-3 py-2 font-semibold">Pagamento</th>
-                            <th className="px-3 py-2 text-right font-semibold">Valor</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {d.vendas.map((v) => {
-                            const nome = leadsById?.get(v.leadId)?.name || v.nome || 'Cliente';
-                            return (
-                              <tr key={v.id} className={cn('border-t border-border', v.cancelada && 'text-muted-foreground')}>
-                                <td className="px-3 py-2.5">
-                                  <div className="flex items-center gap-2.5">
-                                    <span aria-hidden="true" className="grid size-8 flex-none place-items-center rounded-full bg-brand-50 text-[12px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{iniciais(nome)}</span>
-                                    <div className="min-w-0">
-                                      {v.leadId
-                                        ? <LeadLink leadId={v.leadId} className="rounded-md font-semibold outline-none hover:underline focus-visible:anel-foco">{nome}</LeadLink>
-                                        : <span className="font-semibold">{nome}</span>}
-                                      <small className="block truncate text-[12px] text-muted-foreground">{v.detalhe}</small>
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="px-3 py-2.5">
-                                  <span className={cn('inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold whitespace-nowrap', PILULA[v.tipo])}>{v.tipo === 'fit' && <MarcaDoFit className="mr-1.5 h-3" />}{ROTULO_TIPO[v.tipo]}</span>
-                                </td>
-                                <td className="truncate px-3 py-2.5" title={v.vendeu || undefined}>{v.vendeu || '—'}</td>
-                                <td className="truncate px-3 py-2.5 text-muted-foreground">{v.cancelada ? 'Cancelada depois' : v.pagamento}</td>
-                                <td className={cn('num px-3 py-2.5 text-right font-semibold', v.cancelada && 'line-through')}>{brl(v.centavos)}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                    <DiaDaLista total={brl(d.centavos)}>{d.rotulo}</DiaDaLista>
+                    {/* Larguras fixas: cada dia é uma tabela, e sem elas as colunas de um dia não se alinham com as do outro. */}
+                    <Tabela legenda={`Vendas de ${d.rotulo}`} className="table-fixed" minimo="">
+                      <colgroup><col />{[150, 170, 140].map((w) => <col key={w} className={SO_LARGO} style={{ width: w }} />)}<col className="w-[116px]" /></colgroup>
+                      <thead className="sr-only"><tr><th scope="col">Cliente</th>{['Tipo', 'Vendeu', 'Pagamento'].map((t) => <th key={t} scope="col" className={SO_LARGO}>{t}</th>)}<th scope="col">Valor</th></tr></thead>
+                      <tbody>
+                        {d.vendas.map((v) => {
+                          const lead = leadsById?.get(v.leadId);
+                          return (
+                            <tr key={v.id} className={cn(LINHA_DA_TABELA, v.cancelada && 'text-muted-foreground')}>
+                              <td className={TD}><Pessoa lead={lead} leadId={v.leadId} nome={lead?.name || v.nome || 'Cliente'}>{v.detalhe}<span className={NO_CELULAR}><Tipo tipo={v.tipo} /></span></Pessoa></td>
+                              <td className={cn(TD, SO_LARGO)}><Tipo tipo={v.tipo} /></td>
+                              <td className={cn(TD, SO_LARGO, 'truncate text-muted-foreground')} title={v.vendeu || undefined}>{v.vendeu || '—'}</td>
+                              <td className={cn(TD, SO_LARGO, 'truncate text-muted-foreground')}>{v.cancelada ? 'Cancelada depois' : v.pagamento}</td>
+                              <td className={cn(TD, DINHEIRO, 'text-[15px] font-semibold', v.cancelada && 'line-through')}>{brl(v.centavos)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </Tabela>
                   </div>
                 ))}
               </section>
-              <p className="px-1 text-[12.5px] text-muted-foreground">A venda cancelada depois continua no dia em que foi vendida e soma no total, como no Gerencial.</p>
+              <p className="text-[14px] text-muted-foreground">A venda cancelada depois continua no dia em que foi vendida e soma no total, como no Gerencial.</p>
             </>
           )}
         </>
