@@ -1229,7 +1229,7 @@ A primeira tela com o Stronix 2.0: `/<academia>/inicio`, primeiro item do menu. 
   - Os três números "de hoje" não têm a linha dos 6 meses.
 - **Carregando e erro:** número sem leitura fica "—" com "Lendo…" ou "Não deu para ler", nunca zero. O Início recebe o `contratosEstado`.
 - **Receita com "Só os dele" no Financeiro:** a meta de receita fica de fora do Início, de "Suas metas do mês" e dos avisos, com nota. A meta de receita sempre é medida com os títulos sem filtro de dono.
-- **Tela** (`src/views/inicio/InicioView.jsx`, partes em `InicioPartes.jsx`): card escuro com saudação e os três números (`useContagem`, `metas-desenha`); metas do mês em anéis (as da academia para o gestor, a parte dele para o consultor via `metasDaPessoa`) ou "Sua turma hoje" para o professor; a prévia da comissão do consultor; e as notificações do sino, na mesma ordem dele (`gruposDosAvisos`), as 6 primeiras, com o mesmo "já li" (`useNotificationsSeen` mora no App). Efeitos `inicio-sobe` e `inicio-desliza`, no bloco do movimento reduzido.
+- **Tela** (`src/views/inicio/InicioView.jsx`, partes em `InicioPartes.jsx`), no visual novo e só na Gestão: a saudação é o título; os três números (`useContagem`, `metas-desenha`) são quadros cinza em que só o ícone leva cor; metas do mês em anéis (as da academia para o gestor, a parte dele para o consultor via `metasDaPessoa`) ou "Sua turma hoje" para o professor; a prévia da comissão do consultor; e as notificações do sino, na mesma ordem dele (`gruposDosAvisos`), as 6 primeiras, com o mesmo "já li" (`useNotificationsSeen` mora no App). Efeitos `inicio-sobe` e `inicio-desliza`, no bloco do movimento reduzido.
 - **Notificações novas** (`src/lib/inicio/avisosNovos.js`, puro, lido pelo `useAvisosNovos`, montado uma vez no App e passado ao sino e ao Início):
   - **Parcela a vencer** (`a-vencer:<tituloId>`, `parcelasAVencer`): a regra da vencida, na mesma consulta ampliada até daqui a 3 dias.
   - **Parcela vencida** (`parcela:<tituloId>`): gestor todas, consultor as dos contratos dele, professor nenhuma; leitura ao vivo `status == 'aberto'` e `vencimento < hoje` (índice composto (status, vencimento), no `firestore.indexes.json`; sem ele publicado, o aviso não aparece); abre a aba Financeiro.
@@ -1540,6 +1540,16 @@ São duas telas sobre as mesmas regras, que moram no `useLeads`: a `LeadsView` (
 - **O quadradinho de situação segue a mesma regra**: quem já era cliente não "Compareceu" por inferência.
 - Limites: "Upgrade feito" não exige o funil Upgrade; ex-cliente também aparece como "Upgrade"; cliente legado sem `clienteSince` nem `convertedAt` segue "Matriculado".
 - Testes: `apptUpgrade.test.js` e `aulasRotuloUpgrade.test.js`.
+
+## Visão geral na Gestão
+
+Operacional, CRM e Gerencial têm dois desenhos sobre as mesmas regras: o do Stronilead (`src/views/dashboard/`) e o da STRONIX Gestão (`src/views/dashboard/gestao/`), escolhidos no `App.jsx`. O estado, o endereço, a carga e as contas moram nos hooks `useOperacional`, `usePainelCrm` e `useGerencial`, que devolvem `{ barra, avisos, loading, painel }`: mexeu numa regra, ela muda nas duas. O desenho descrito nas quatro seções abaixo é o do Stronilead.
+
+- **Os textos que as duas telas dizem** ficam em `src/lib/crm/faixas.js`, `src/lib/operacional/topo.js` (com o topo e a escala da base) e `src/lib/gerencial/` (`texts.js` e `curva.js`).
+- **As peças da Gestão:** `PainelDaGestao` é a casca, `BarraDoPainel` tem o mês e os filtros, e `pecas.jsx` tem os quadros (cinza, só o ícone com cor), a `Parte`, a `LinhaDaBarra` e a `Marca`, que põe o valor na dica de cada barra.
+- Cada painel tem um assunto (Operacional roxo, CRM azul, Gerencial ciano). Verde, amarelo e vermelho só dizem a gravidade, sempre com o número e o nome ao lado.
+- O texto dentro de um desenho SVG encolhe com ele: use o `TEXTO_DO_DESENHO`.
+- `paineisDaGestao.behavior.test.js` monta os dois desenhos com o mesmo painel e reprova o número que faltar no novo.
 
 ## Dashboard CRM (Visão geral → CRM)
 
