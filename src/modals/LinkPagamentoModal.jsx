@@ -1,19 +1,16 @@
 // O "Link para pagar" de uma parcela em aberto (STRONIX Pay, etapa 1): o valor
 // do link (a parcela mais a multa e os juros do dia), as formas (Pix e cartão à
-// vista) e até quando vale. "Gerar link" pede o link ao servidor (ação
+// vista) e até quando vale. "Criar o link" pede o link ao servidor (ação
 // pay-link-criar), que fala com a Stripe e grava o link na parcela. Com o
 // link pronto, a janela mostra o endereço, o Copiar e o Enviar pelo WhatsApp ou
-// pelo Stronizap (mensagem pronta, nunca enviada sozinha), e o Cancelar link.
+// pelo Stronizap (mensagem pronta, nunca enviada sozinha), e o Cancelar o link.
 // Quando o aluno paga, o aviso da Stripe dá a baixa sozinho (api/_pay.js).
-import { useId, useRef, useState } from 'react';
-import { Check, Copy, CreditCard, QrCode } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowUpRight, Check, Copy, Link2, MessageCircle } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
-import { POPUP_ALERT } from '../components/dailygoal/popup/popupKit.js';
-import { ConversarMenu } from '../components/profile/ConversarMenu.jsx';
-import { BOTAO_CONTORNO, BOTAO_CONVERSAR } from '../views/financeiro/estilos.js';
+import { StronizapMark } from '../components/brand/StronizapMark.jsx';
+import { Button } from '../components/gestao/button.jsx';
 import { fmtBRL } from '../lib/format.js';
-import { cn } from '../lib/utils.js';
 import { contactOf, firstName, stronizapHref, whatsappHref } from '../lib/guardian.js';
 import { hojeEmBrasilia, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { rotuloDaMulta, rotuloDosJuros } from '../lib/financeiro/acrescimo.js';
@@ -21,51 +18,33 @@ import { chamarPay } from '../lib/pay/chamarPay.js';
 import {
   FORMAS_DO_LINK, FORMAS_PADRAO, diaDoExpiraEm, linkAtivo, mensagemDoLink, nomeNoLink, problemaDoLink, ultimoDiaDoLink, valorDoLink,
 } from '../lib/pay/link.js';
+import { Grupo, JanelaDaFicha, Marcar } from '../views/ficha/JanelaDaFicha.jsx';
 
 const brl = (c) => fmtBRL((Number(c) || 0) / 100);
 const ddmm = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
 
 const FORMAS = [
-  { id: FORMAS_DO_LINK.PIX, nome: 'Pix', nota: 'Cai na hora', Icone: QrCode },
-  { id: FORMAS_DO_LINK.CARTAO, nome: 'Cartão à vista', nota: 'Crédito, 1 vez', Icone: CreditCard },
+  { id: FORMAS_DO_LINK.PIX, nome: 'Pix', nota: 'Cai na hora' },
+  { id: FORMAS_DO_LINK.CARTAO, nome: 'Cartão à vista', nota: 'Crédito, uma vez' },
 ];
+const nomeDasFormas = (formas) => (formas || FORMAS_PADRAO).map((f) => (f === 'pix' ? 'Pix' : 'cartão à vista')).join(' ou ');
 
-function Linha({ rotulo, valor, forte = false }) {
-  return (
-    <div className={cn('flex items-baseline justify-between gap-3 text-[13px]', forte ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
-      <span>{rotulo}</span>
-      <span className={cn('num', forte && 'font-display text-[20px] font-bold')}>{valor}</span>
-    </div>
-  );
-}
-
-function FormaCartao({ forma, marcada, onToggle, ...rest }) {
-  const { nome, nota, Icone } = forma;
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={marcada}
-      onClick={onToggle}
-      {...rest}
-      className={cn(
-        'flex min-h-[60px] flex-1 items-center gap-2.5 rounded-xl border px-3 text-left transition outline-none focus-visible:anel-foco',
-        marcada ? 'border-brand-600 bg-brand-50 dark:border-brand-500 dark:bg-brand-600/15' : 'border-border bg-card hover:border-brand-200 dark:hover:border-brand-500/45'
-      )}
-    >
-      <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', marcada ? 'bg-brand-600 text-white' : 'bg-muted text-muted-foreground')}>
-        <Icone size={16} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13.5px] font-semibold leading-tight text-foreground">{nome}</span>
-        <span className="block text-[12px] leading-tight text-muted-foreground">{nota}</span>
-      </span>
-      <span aria-hidden="true" className={cn('grid size-5 shrink-0 place-items-center rounded-md border', marcada ? 'border-brand-600 bg-brand-600 text-white' : 'border-border')}>
-        {marcada && <Check size={13} strokeWidth={3} />}
-      </span>
-    </button>
-  );
-}
+// Mandar abre a conversa com a mensagem pronta; quem envia é a pessoa.
+const Mandar = ({ nome, nota, Icone, onClick }) => (
+  <button
+    type="button"
+    disabled={!onClick}
+    onClick={onClick || undefined}
+    className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-foreground/[.05] focus-visible:anel-foco focus-visible:ring-inset disabled:opacity-55"
+  >
+    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-tinta-forte text-assunto-texto"><Icone className="size-[18px]" /></span>
+    <span className="min-w-0 flex-1">
+      <span className="block text-[15px] leading-5 font-medium">{nome}</span>
+      <span className="block text-[13px] leading-[18px] text-muted-foreground">{nota}</span>
+    </span>
+    {onClick && <ArrowUpRight aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />}
+  </button>
+);
 
 // `titulo` é a parcela lida da tela (com o `pagamentoLink`, se tiver). `config`
 // é a configuração de Configurações → Financeiro (multa, juros, tolerância).
@@ -79,7 +58,6 @@ export function LinkPagamentoModal({ lead, appUser, titulo, contrato, config = n
   const [erro, setErro] = useState('');
   const [copiado, setCopiado] = useState(false);
   const enviando = useRef(false);
-  const formasId = useId();
   const plano = contrato?.planName || null;
   const nome = titulo?.contratoId ? tituloLegivel(titulo.rotulo) : titulo?.descricao || 'Avulsa';
   const valor = valorDoLink({ titulo, hoje, config });
@@ -143,91 +121,65 @@ export function LinkPagamentoModal({ lead, appUser, titulo, contrato, config = n
     window.open(href, '_blank', 'noopener,noreferrer');
   };
 
+  const acrescimo = [
+    valor.multaCentavos > 0 && `${rotuloDaMulta(config)}: ${brl(valor.multaCentavos)}`,
+    valor.jurosCentavos > 0 && `${rotuloDosJuros(config)}: ${brl(valor.jurosCentavos)}`,
+  ].filter(Boolean);
+  const alternarForma = (id) => { setErro(''); setFormas((a) => (a.includes(id) ? a.filter((x) => x !== id) : [...a, id])); };
+
   return (
-    <PopupShell
-      title="Link para pagar"
-      lead={lead}
-      context={[plano, `${nome}, ${brl(titulo?.valorCentavos)}`].filter(Boolean).join(' · ')}
-      chip={teste ? { text: 'Teste', muted: true } : null}
-      busy={busy}
-      onClose={onClose}
-      hint={problema}
-      actions={link ? (
+    <JanelaDaFicha
+      titulo="Link para pagar"
+      sub={[lead?.name, plano, nome, teste && 'Teste'].filter(Boolean).join(' · ')}
+      assunto="azul"
+      Icone={Link2}
+      botao={link ? 'Pronto' : 'Criar o link'}
+      falta={problema}
+      salvando={busy}
+      salvandoTexto={link ? 'Cancelando…' : 'Criando…'}
+      erro={erro}
+      onConfirmar={link ? () => onDone?.() : gerar}
+      voltar={link ? 'Cancelar o link' : 'Voltar'}
+      onVoltar={link ? cancelarLink : onClose}
+      onFechar={onClose}
+    >
+      <div className="text-center">
+        <p className="text-[14px] text-muted-foreground">{link ? 'O link está pronto' : 'O aluno paga'}</p>
+        <p className="mt-0.5 text-[36px] leading-[44px] font-bold tracking-tight tabular-nums">{brl(link ? link.valorCentavos : valor.valorCentavos)}</p>
+        {link ? (
+          <p className="text-[14px] leading-5 text-muted-foreground">No {nomeDasFormas(link.formas)}, até {ddmm(diaDoExpiraEm(link.expiraEm))}</p>
+        ) : (
+          <>
+            {acrescimo.length > 0 && <p className="text-[14px] leading-5 text-muted-foreground">Parcela: {brl(valor.principalCentavos)}. {acrescimo.join('. ')}.</p>}
+            <p className="text-[14px] leading-5 text-muted-foreground">O link vale até {ddmm(ultimoDia)}{ultimoDia === titulo?.vencimento ? ', o vencimento da parcela' : ''}.</p>
+          </>
+        )}
+      </div>
+      {link ? (
         <>
-          <PopupButton kind="ghost" onClick={cancelarLink} disabled={busy} className="text-rose-700 hover:text-rose-800 dark:text-rose-300">
-            {busy ? 'Cancelando...' : 'Cancelar link'}
-          </PopupButton>
-          <PopupButton onClick={() => onDone?.()} disabled={busy}>Pronto</PopupButton>
+          <div className="flex min-h-12 items-center gap-3 rounded-[14px] bg-muted py-1.5 pr-1.5 pl-4">
+            <span className="min-w-0 flex-1 truncate text-[15px]" title={link.url}>{link.url}</span>
+            <Button type="button" variant="outline" onClick={copiar} className="shrink-0 pointer-coarse:h-11">{copiado ? <Check /> : <Copy />}{copiado ? 'Copiado' : 'Copiar'}</Button>
+          </div>
+          <Grupo titulo={`Mandar para ${firstName(contato.name) || 'o aluno'}`}>
+            <Mandar nome="WhatsApp" nota="Abre a conversa com a mensagem pronta" Icone={MessageCircle} onClick={() => abrir(whatsappHref(contato.phone, mensagem))} />
+            <Mandar
+              nome="Stronizap"
+              nota={appUser?.tenantZap ? 'Abre a conversa no Stronizap, com o histórico' : 'A academia ainda não conectou o Stronizap'}
+              Icone={StronizapMark}
+              onClick={appUser?.tenantZap ? () => abrir(stronizapHref(contato.phone, mensagem)) : null}
+            />
+          </Grupo>
         </>
       ) : (
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Cancelar</PopupButton>
-          <PopupButton onClick={gerar} disabled={busy || Boolean(problema)}>{busy ? 'Gerando...' : 'Gerar link'}</PopupButton>
-        </>
+        <section data-falta={!formas.length || undefined}>
+          <h4 className="px-1 pb-1.5 text-[14px] font-semibold">Paga com</h4>
+          <div role="group" aria-label="Paga com" className="grid gap-2 sm:grid-cols-2">
+            {FORMAS.map((f) => <Marcar key={f.id} nome={f.nome} nota={f.nota} ligada={formas.includes(f.id)} onClick={() => alternarForma(f.id)} />)}
+          </div>
+        </section>
       )}
-    >
-      {!link && (
-        <>
-          <div className="grid gap-1.5 rounded-[14px] border border-border px-3.5 py-3">
-            {valor.multaCentavos + valor.jurosCentavos > 0 && (
-              <>
-                <Linha rotulo="Parcela" valor={brl(valor.principalCentavos)} />
-                {valor.multaCentavos > 0 && <Linha rotulo={rotuloDaMulta(config)} valor={brl(valor.multaCentavos)} />}
-                {valor.jurosCentavos > 0 && <Linha rotulo={rotuloDosJuros(config)} valor={brl(valor.jurosCentavos)} />}
-                <div className="my-0.5 border-t border-border" />
-              </>
-            )}
-            <Linha rotulo="Valor do link" valor={brl(valor.valorCentavos)} forte />
-          </div>
-          <div>
-            <PopupLabel id={formasId}>O aluno paga com</PopupLabel>
-            <div role="group" aria-labelledby={formasId} className="flex gap-2">
-              {FORMAS.map((f, i) => (
-                <FormaCartao
-                  key={f.id}
-                  forma={f}
-                  marcada={formas.includes(f.id)}
-                  {...(i === 0 ? { 'data-autofocus': '' } : {})}
-                  onToggle={() => { setErro(''); setFormas((a) => (a.includes(f.id) ? a.filter((x) => x !== f.id) : [...a, f.id])); }}
-                />
-              ))}
-            </div>
-          </div>
-          <PopupNote>
-            O link vale até <b className="num">{ddmm(ultimoDia)}</b>{ultimoDia === titulo?.vencimento ? ', o vencimento da parcela' : ''}. Quando o aluno pagar, a parcela fica paga sozinha, com comprovante.
-          </PopupNote>
-        </>
-      )}
-      {link && (
-        <>
-          <div className="rounded-[14px] border border-brand-200 bg-brand-50/60 px-3.5 py-3 dark:border-brand-500/35 dark:bg-brand-600/10">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-[12.5px] font-semibold text-brand-700 dark:text-[#9FBCFF]">Link pronto</span>
-              <span className="num font-display text-[20px] font-bold">{brl(link.valorCentavos)}</span>
-            </div>
-            <p className="mt-1.5 truncate font-mono text-[12.5px] text-foreground" title={link.url}>{link.url}</p>
-            <p className="mt-1 text-[12.5px] text-muted-foreground">
-              {(link.formas || FORMAS_PADRAO).map((f) => (f === 'pix' ? 'Pix' : 'cartão à vista')).join(' ou ')} · vale até <span className="num">{ddmm(diaDoExpiraEm(link.expiraEm))}</span>
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <ConversarMenu
-              rotulo="Enviar"
-              triggerClassName={cn(BOTAO_CONVERSAR, 'h-11')}
-              contentClassName="z-[220]"
-              triggerProps={{ 'data-autofocus': '' }}
-              onWhatsapp={() => abrir(whatsappHref(contato.phone, mensagem))}
-              onStronizap={appUser?.tenantZap ? () => abrir(stronizapHref(contato.phone, mensagem)) : null}
-            />
-            <button type="button" onClick={copiar} className={cn(BOTAO_CONTORNO, 'h-11')}>
-              {copiado ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-              {copiado ? 'Copiado' : 'Copiar link'}
-            </button>
-          </div>
-          <p className="text-[12.5px] leading-snug text-muted-foreground">Quando o aluno pagar, a parcela fica paga sozinha, com comprovante, no nome da Stripe.</p>
-        </>
-      )}
-      {erro && <p role="alert" className={POPUP_ALERT}>{erro}</p>}
-    </PopupShell>
+      <p className="px-1 text-[14px] leading-5 text-muted-foreground">Quando o aluno pagar, a parcela fica paga sozinha, com comprovante.</p>
+    </JanelaDaFicha>
   );
 }

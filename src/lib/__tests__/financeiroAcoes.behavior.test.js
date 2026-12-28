@@ -60,9 +60,9 @@ const dialogo = () => document.body.querySelector('[role="dialog"]');
 const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const esperar = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); };
-const setTexto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
 const escrever = async (texto) => {
-  const area = dialogo().querySelector('textarea');
+  const area = dialogo().querySelector('textarea, input');
+  const setTexto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(area), 'value').set;
   await act(async () => { setTexto.call(area, texto); area.dispatchEvent(new Event('input', { bubbles: true })); });
 };
 
@@ -196,7 +196,7 @@ describe('ações da aba Financeiro', () => {
     await clicar(botao('Ver recebimento da parcela Entrada'));
     await escolherNoMenu('Desfazer recebimento');
     expect(desligado(botao('Desfazer recebimento', dialogo()))).toBe(true);
-    expect(dialogo().querySelector('[role="status"]').textContent).toBe('Desfaça antes o recebimento do restante.');
+    expect(dialogo().querySelector('footer [role="status"]').textContent).toBe('Desfaça antes o recebimento do restante.');
   });
 
   it('o gestor cancela a parcela pelo menu da linha, com o motivo', async () => {
@@ -246,12 +246,9 @@ describe('ações da aba Financeiro', () => {
     await clicar(item('Renegociar'));
     await esperar();
     expect(dialogo().textContent).toContain('Clube+ Flow');
-    const caixa = (rotulo) => {
-      const l = [...dialogo().querySelectorAll('label')].find((x) => x.textContent.trim().startsWith(rotulo));
-      return l ? document.getElementById(l.htmlFor) : null;
-    };
-    expect(caixa('Parcela 1 de 10').getAttribute('aria-checked')).toBe('true');
-    expect(caixa('Restante').getAttribute('aria-checked')).toBe('false');
+    const caixa = (rotulo) => [...dialogo().querySelectorAll('button[aria-pressed]')].find((x) => x.textContent.startsWith(rotulo));
+    expect(caixa('Parcela 1 de 10').getAttribute('aria-pressed')).toBe('true');
+    expect(caixa('Restante').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('a avulsa não tem Renegociar', async () => {
@@ -283,7 +280,7 @@ describe('ações da aba Financeiro', () => {
     await clicar(botao('Nova cobrança'));
     expect(dialogo().textContent).toContain('Nova cobrança');
     expect(dialogo().textContent).toContain('Mariana Souza');
-    await clicar(botao('Cancelar', dialogo()));
+    await clicar(document.body.querySelector('[data-slot="dialog-close"]'));
     await esperar();
     expect(document.activeElement?.textContent.trim()).toBe('Nova cobrança');
   });

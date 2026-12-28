@@ -72,7 +72,7 @@ export const Pilulas = ({ nome, itens, valor, onMudar, className }) => (
 );
 
 // A data em palavras, com o calendário do aparelho por cima.
-export function DiaDaJanela({ id, nome, valor, onMudar, hoje, min, max, className }) {
+export function DiaDaJanela({ id, nome, valor, onMudar, hoje, min, max, descrito, className }) {
   const texto = !valor ? 'Escolher' : valor === hoje ? 'Hoje' : valor === somaDias(hoje, -1) ? 'Ontem' : ddmmaaaa(valor);
   return (
     <span className={cn('relative inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-foreground/[.07] px-3.5 text-[15px] font-semibold tabular-nums focus-within:anel-foco hover:bg-foreground/10 dark:bg-foreground/[.12] pointer-coarse:h-11', className)}>
@@ -82,6 +82,7 @@ export function DiaDaJanela({ id, nome, valor, onMudar, hoje, min, max, classNam
         id={id}
         type="date"
         aria-label={nome}
+        aria-describedby={descrito}
         value={valor}
         min={min}
         max={max}
