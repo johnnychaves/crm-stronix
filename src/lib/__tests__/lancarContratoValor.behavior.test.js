@@ -127,11 +127,11 @@ describe('o passo Valor e desconto', () => {
     await digitar(campoDesconto(), '300000');
     expect(campoDesconto().value).toBe('3.000,00');
     const aviso = document.body.querySelector('[data-slot="desconto-resultado"]');
-    expect(texto(aviso)).toContain('O valor final não pode passar da tabela do plano.');
+    expect(texto(aviso)).toContain('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
     expect(aviso.className).toContain('amber');
     expect(total()).toContain('R$ 2.760,00');
     expect(grupoMotivo()).toBeNull();
-    expect(statusDoRodape()).toBe('O valor final não pode passar da tabela do plano.');
+    expect(statusDoRodape().replace(/\s/g, ' ')).toBe('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
     expect(botao('Configurar parcelas').disabled).toBe(true);
   });
 
@@ -224,7 +224,7 @@ describe('o adicional de modalidade no cartão do plano', () => {
     expect(document.body.querySelector('[data-passo="Plano"][data-estado="feito"]').textContent).toContain('Flow + Musculação');
   });
 
-  it('o desconto incide só no plano, inclusive o valor final, e o rótulo diz "do plano"', async () => {
+  it('o desconto incide só no plano, e o valor final é o total do contrato, com o adicional', async () => {
     await montar();
     await escolher('Flow');
     await clicar(botaoCom('Incluir Musculação'));
@@ -234,10 +234,12 @@ describe('o adicional de modalidade no cartão do plano', () => {
     await clicar(chave());
     await digitar(campoDesconto(), '10');
     expect(total()).toContain('R$ 2.602,80');
-    await clicar(botao('Valor final do plano'));
-    expect(campoDesconto().getAttribute('aria-label')).toBe('Valor final do plano');
-    await digitar(campoDesconto(), '200000');
-    expect(total()).toContain('R$ 2.118,80');
+    await clicar(botao('Valor final'));
+    expect(campoDesconto().getAttribute('aria-label')).toBe('Valor final do contrato');
+    expect(document.body.textContent).toContain('O valor final já inclui o adicional.');
+    await digitar(campoDesconto(), '280000');
+    expect(total()).toContain('R$ 2.800,00');
+    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('o plano fica em R$ 2.681,20');
   });
 
   it('o preço do adicional fora da tabela pede o motivo, e a frase diz qual; voltar à tabela o solta', async () => {

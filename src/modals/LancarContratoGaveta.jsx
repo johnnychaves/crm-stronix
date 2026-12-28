@@ -216,7 +216,7 @@ function LancarContratoGaveta({
     responsavel: { troca: venda.troca, motivo: est.motivoTroca },
     plano,
     inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
-    descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
+    descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, foraDoFinal: valores.foraDoFinal, adicionalInvalido: valores.adicionalInvalido,
     pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
     payDesligado: recorrente && !payLigado(appUser),
   };

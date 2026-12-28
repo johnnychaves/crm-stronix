@@ -12,7 +12,7 @@ import { Switch } from '../ui/switch.jsx';
 // desligada (o cliente paga a tabela) e, desligada, não há mais nada; ligada, abre os três
 // jeitos e um campo grande com a máscara de reais. O motivo só existe quando é obrigatório
 // (desconto no plano ou preço de adicional fora da tabela). O desconto vale só para o
-// plano, inclusive o valor final.
+// plano. O valor final é o total do contrato, com os adicionais dentro.
 const pctTexto = (v) => `${(Math.round((v.discountValue / v.listValue) * 1000) / 10).toLocaleString('pt-BR')}%`;
 
 export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = '', onLigar, onModo, onValor, onMotivo }) {
@@ -20,16 +20,18 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
   const resultadoId = `${id}-res`;
   const porcentagem = modo === DISCOUNT_MODES.PERCENT;
   const comAdicional = v.linhas.length > 0;
-  const rotuloFinal = comAdicional ? 'Valor final do plano' : 'Valor final';
-  const rotuloCampo = porcentagem ? 'Porcentagem de desconto' : modo === DISCOUNT_MODES.REAIS ? 'Desconto em reais' : (comAdicional ? 'Valor final do plano' : 'Valor final do contrato');
-  const pago = v.listValue > 0 ? Math.max(0, Math.min(100, ((v.listValue - v.discountValue) / v.listValue) * 100)) : 100;
+  const final = modo === DISCOUNT_MODES.FINAL;
+  // No valor final, a régua é a do contrato inteiro; nos outros, a do plano.
+  const [cheio, pagar] = final ? [v.semDesconto, v.total] : [v.listValue, v.finalValue];
+  const rotuloCampo = porcentagem ? 'Porcentagem de desconto' : modo === DISCOUNT_MODES.REAIS ? 'Desconto em reais' : 'Valor final do contrato';
+  const pago = cheio > 0 ? Math.max(0, Math.min(100, (pagar / cheio) * 100)) : 100;
   const resultado = v.hasDiscount
     ? `− ${fmtBRL(v.discountValue)} (${pctTexto(v)}), o plano fica em ${fmtBRL(v.finalValue)}`
-    : v.acima ? 'O valor final não pode passar da tabela do plano.' : 'Digite e a conta atualiza na hora.';
+    : v.foraDoFinal || 'Digite e a conta atualiza na hora.';
   const tipos = [
     { id: DISCOUNT_MODES.PERCENT, label: '%', nome: '% de desconto' },
     { id: DISCOUNT_MODES.REAIS, label: 'R$', nome: 'R$ de desconto' },
-    { id: DISCOUNT_MODES.FINAL, label: rotuloFinal },
+    { id: DISCOUNT_MODES.FINAL, label: 'Valor final' },
   ];
 
   return (
@@ -67,7 +69,7 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
         <div className="min-w-0">
           <span className="block text-[14px] font-semibold">Dar desconto</span>
-          <span className="block text-[12.5px] text-slate-500 dark:text-slate-400">{ligado ? 'Vale só para o plano.' : 'O cliente paga a tabela.'}</span>
+          <span className="block text-[12.5px] text-slate-500 dark:text-slate-400">{!ligado ? 'O cliente paga a tabela.' : final && comAdicional ? 'O valor final já inclui o adicional.' : 'Vale só para o plano.'}</span>
         </div>
         <Switch checked={ligado} onCheckedChange={onLigar} aria-label="Dar desconto" />
       </div>
@@ -105,14 +107,14 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
               className="num h-12 w-full rounded-xl border-[1.5px] border-brand-200 bg-white pl-11 pr-3 font-display text-[20px] font-bold outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-brand-600 focus-visible:anel-foco dark:border-brand-500/45 dark:bg-white/[0.04] dark:focus:border-brand-400"
             />
           </div>
-          <p id={resultadoId} data-slot="desconto-resultado" className={cn('num text-[13px]', v.hasDiscount ? 'font-semibold text-emerald-700 dark:text-emerald-300' : v.acima ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}>{resultado}</p>
+          <p id={resultadoId} data-slot="desconto-resultado" className={cn('num text-[13px]', v.hasDiscount ? 'font-semibold text-emerald-700 dark:text-emerald-300' : v.foraDoFinal ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}>{resultado}</p>
           <div>
             <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
               <i className="block h-full rounded-full bg-brand-600" style={{ width: `${pago}%` }} />
             </div>
             <div className="num mt-1.5 flex justify-between gap-3 text-[12px] text-slate-500 dark:text-slate-400">
-              <span>Cliente paga {fmtBRL(v.finalValue)} no plano</span>
-              <span>Tabela {fmtBRL(v.listValue)}</span>
+              <span>Cliente paga {fmtBRL(pagar)} {final && comAdicional ? 'no contrato' : 'no plano'}</span>
+              <span>{final && comAdicional ? 'Sem desconto' : 'Tabela'} {fmtBRL(cheio)}</span>
             </div>
           </div>
         </div>
