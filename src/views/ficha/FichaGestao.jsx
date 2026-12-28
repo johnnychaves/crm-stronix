@@ -2,18 +2,19 @@
 // regras, as leituras e as gravações moram no useFicha, as mesmas da ficha do
 // Stronilead (LeadProfileView); aqui é só o desenho. O cadastro não é aba: abre
 // em gaveta pelo Editar cadastro, e o endereço /cadastro continua valendo.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../../components/gestao/avatar.jsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/gestao/tabs.jsx';
 import { FichaJanelas } from '../../components/profile/FichaJanelas.jsx';
-import { FinanceiroDaFicha } from './FinanceiroDaFicha.jsx';
-import { FrequenciaTab } from '../../components/profile/frequencia/FrequenciaTab.jsx';
-import { ReferralsSection } from '../../components/profile/ReferralsSection.jsx';
 import { useFicha } from '../../hooks/useFicha.js';
 import { textoDoBloqueio, travaEm } from '../../lib/bloqueioInadimplencia.js';
+import { avisoDaFrequencia } from '../../lib/fichaTopo.js';
 import { getKanbanInitials } from '../../lib/kanban.js';
 import { CadastroEmGaveta } from './CadastroEmGaveta.jsx';
 import { ContratosDaFicha } from './ContratosDaFicha.jsx';
+import { FinanceiroDaFicha } from './FinanceiroDaFicha.jsx';
+import { FrequenciaDaFicha } from './FrequenciaDaFicha.jsx';
+import { IndicacoesDaFicha } from './IndicacoesDaFicha.jsx';
 import { LinhaDaFicha } from './LinhaDaFicha.jsx';
 import { Conversar, TopoDaFicha } from './TopoDaFicha.jsx';
 
@@ -30,7 +31,7 @@ export function FichaGestao({
     endFreepass, canCardSchedule, remarcarAula, agendarAula, handleRenew, openContractAction, openContractEdit, openActivate, handleCadastroSave,
     firstName, isClient, presencasOn, aulasOn, activeProfileTab, referralsCount, referralItems, referralsLoading, titulos, titulosErro, hojeDia,
     faltoso, mesPresencas, setMesPresencas, presencas, bloqueio, canQuickReferral, setQuickReferralOpen, interactionsWithClass, leadContracts,
-    verNaLinhaDoTempo,
+    verNaLinhaDoTempo, faixaFalta,
   } = ficha;
 
   // A aba que fica atrás da gaveta do cadastro: a última que não era ele.
@@ -38,11 +39,19 @@ export function FichaGestao({
   if (activeProfileTab !== 'cadastro' && activeProfileTab !== atras) setAtras(activeProfileTab);
   const aba = activeProfileTab === 'cadastro' ? atras : activeProfileTab;
 
+  // No celular as abas rolam de lado, e a aberta tem de aparecer.
+  const abasRef = useRef(null);
+  useEffect(() => {
+    const caixa = abasRef.current;
+    const aberta = caixa?.querySelector('[role="tab"][data-state="active"]');
+    if (aberta) caixa.scrollLeft = aberta.offsetLeft - (caixa.clientWidth - aberta.offsetWidth) / 2;
+  }, [aba]);
+
   const abas = [
     { id: 'timeline', nome: 'Linha do tempo' },
     { id: 'contratos', nome: 'Contratos' },
     financeiroOn && { id: 'financeiro', nome: 'Financeiro' },
-    presencasOn && { id: 'frequencia', nome: 'Frequência' },
+    presencasOn && { id: 'frequencia', nome: 'Frequência', aviso: avisoDaFrequencia(faixaFalta, lead.risco) },
     isClient && { id: 'referrals', nome: 'Indicações', n: referralsCount || null },
   ].filter(Boolean);
 
@@ -61,11 +70,17 @@ export function FichaGestao({
               {firstName}
             </span>
           )}
-          <div className="h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+          <div ref={abasRef} className="relative h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
             <TabsList variant="line" className="h-full! gap-6 p-0">
               {abas.map((a) => (
                 <TabsTrigger key={a.id} value={a.id} className={ABA}>
                   {a.nome}{a.n != null && <span className="text-muted-foreground tabular-nums">{a.n}</span>}
+                  {a.aviso && (
+                    <>
+                      <span aria-hidden="true" data-assunto={a.aviso.assunto} className="size-2 rounded-full bg-assunto" />
+                      <span className="sr-only">{`, ${a.aviso.texto}`}</span>
+                    </>
+                  )}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -94,7 +109,7 @@ export function FichaGestao({
         )}
         {presencasOn && (
           <TabsContent value="frequencia" className="pt-8">
-            <FrequenciaTab
+            <FrequenciaDaFicha
               estado={faltoso} risco={lead.risco} presencas={presencas} hojeDia={hojeDia} mes={mesPresencas} onMes={setMesPresencas}
               clienteSince={lead.clienteSince} ultimoDia={lead.presenca?.ultimoDia || null} interacoes={interactionsWithClass} usuarios={usersList}
               onVerNaLinha={verNaLinhaDoTempo} agendaOn={aulasOn} db={db} appUser={appUser} lead={lead} contratos={contratos} planos={planos}
@@ -105,7 +120,7 @@ export function FichaGestao({
         )}
         {isClient && (
           <TabsContent value="referrals" className="pt-8">
-            <ReferralsSection items={referralItems} loading={referralsLoading} onAdd={canQuickReferral ? () => setQuickReferralOpen(true) : null} canRefer={canIndicar} />
+            <IndicacoesDaFicha lead={lead} items={referralItems} loading={referralsLoading} onAdd={canQuickReferral ? () => setQuickReferralOpen(true) : null} canRefer={canIndicar} />
           </TabsContent>
         )}
       </Tabs>

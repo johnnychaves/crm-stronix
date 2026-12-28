@@ -142,6 +142,13 @@ export function quadroDaFrequencia({ lead, situacao, faltoso = null, hojeDia, pa
   });
 }
 
+// O ponto na aba Frequência: a falta vem antes do risco. `faixa` é a do faixaDe.
+export function avisoDaFrequencia(faixa, risco) {
+  if (faixa) return { assunto: 'grave', texto: faixa.dias > 0 ? `sem vir há ${faixa.dias} ${unidade(faixa.dias, 'dia', 'dias')}` : 'sem vir' };
+  if (risco?.nivel === 'alto' || risco?.nivel === 'medio') return { assunto: risco.nivel === 'alto' ? 'grave' : 'atencao', texto: `risco ${risco.nivel === 'alto' ? 'alto' : 'médio'} de abandono` };
+  return null;
+}
+
 // ── Próximo passo ──────────────────────────────────────────────────────────
 // Só o que está agendado (upNext.js). O que fazer com cada situação da pessoa é
 // um projeto à parte.

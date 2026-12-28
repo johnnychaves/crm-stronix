@@ -3,14 +3,13 @@
 // e as aulas da agenda do STRONIX em selos (feita, faltou, cancelada, marcada).
 // Passado e futuro no mesmo mês: o dia que já passou e o dia com aula marcada
 // abrem o balão, com o que aconteceu, as aulas (com o Cancelar da marcada) e o
-// que a equipe fez. As contas moram em lib/faltosos/fichaPresencas.js e
-// lib/agenda/frequencia.js.
+// que a equipe fez. As contas moram no useCalendarioDaFrequencia, que o
+// calendário da ficha da Gestão também usa.
 import { useRef } from 'react';
 import { Ban, CalendarCheck, CalendarClock, Check, LogIn, MessageSquare, RotateCcw, TimerOff, TriangleAlert, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.jsx';
 import { cn } from '@/lib/utils';
-import { celulasDoMes, detalheDoDia, rotuloDoDia } from '../../../lib/faltosos/fichaPresencas.js';
-import { falaDasAulas, linhaDaAula } from '../../../lib/agenda/frequencia.js';
+import { useCalendarioDaFrequencia } from '../../../hooks/useCalendarioDaFrequencia.js';
 
 const SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 
@@ -39,7 +38,6 @@ const ICONE = {
   equipe: { Icon: MessageSquare, cls: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300' },
 };
 
-const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const BTN_SOFT = 'inline-flex h-8 items-center rounded-lg bg-slate-100 px-2.5 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-200 focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:bg-white/[0.06] dark:text-slate-100 dark:hover:bg-white/[0.1]';
 
 // O selo da aula na célula do dia: só a hora (o nome vai no balão e no leitor de tela).
@@ -114,68 +112,34 @@ function BalaoDoDia({ dia, detalhe, onVer, cancelar }) {
   );
 }
 
-// A ordem do teclado: um dia do mês fica no Tab (o escolhido, hoje, a última
-// presença ou o primeiro dia que abre), e as setas andam pelos dias que abrem.
-function diaDoTab(abrem, escolhido) {
-  return (abrem.find((c) => c.dia === escolhido) || abrem.find((c) => c.hoje)
-    || [...abrem].reverse().find((c) => c.info && !c.futuro) || abrem[0])?.dia || null;
-}
-
 export function CalendarioFrequencia({ mes, dias, hojeDia, semVirDesde, equipe, aulas, nomeMod, escolhido, onEscolher, onVer, cancelar }) {
-  const { titulo, vazios, celulas } = celulasDoMes(mes, dias, { hojeDia, semVirDesde });
+  const { titulo, vazios, doMes, andar } = useCalendarioDaFrequencia({ mes, dias, hojeDia, semVirDesde, equipe, aulas, nomeMod, escolhido, cancelar });
   const indoParaLinha = useRef(false);
-  const aulasDe = (dia) => aulas.get(dia) || [];
-  const abrem = celulas.filter((c) => !c.futuro || aulasDe(c.dia).length > 0);
-  const noTab = diaDoTab(abrem, escolhido);
-
-  const andar = (e, dia) => {
-    const passo = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-    let alvo = null;
-    if (passo) {
-      // Pelas datas: a seta para cima vai à mesma coluna, ou ao dia que abre mais perto.
-      const i = celulas.findIndex((c) => c.dia === dia);
-      const candidatos = passo > 0 ? celulas.slice(i + passo) : celulas.slice(0, Math.max(0, i + passo + 1)).reverse();
-      alvo = candidatos.find((c) => abrem.includes(c))?.dia;
-    } else if (e.key === 'Home') alvo = abrem[0]?.dia;
-    else if (e.key === 'End') alvo = abrem[abrem.length - 1]?.dia;
-    if (!alvo) return;
-    e.preventDefault();
-    e.currentTarget.closest('[data-mes]')?.querySelector(`[data-dia="${alvo}"]`)?.focus();
-  };
 
   const base = 'relative flex aspect-[1/.82] min-w-0 flex-col justify-between overflow-hidden rounded-xl px-1.5 py-1 text-left text-[12px] tabular-nums sm:px-2 sm:py-1.5';
   return (
     <div data-mes={mes} className="grid grid-cols-7 gap-1 sm:gap-1.5" role="group" aria-label={titulo}>
       {SEMANA.map((w) => <span key={w} aria-hidden="true" className="pb-1 text-center text-[11.5px] text-muted-foreground">{w}</span>)}
       {Array.from({ length: vazios }, (_, i) => <span key={`v${i}`} aria-hidden="true" />)}
-      {celulas.map((c) => {
-        const doDia = aulasDe(c.dia);
-        if (c.futuro && doDia.length === 0) return <span key={c.dia} aria-hidden="true" className={cn(base, 'text-slate-300 dark:text-slate-600')}>{c.n}</span>;
-        const daEquipe = equipe.get(c.dia) || [];
-        const linhasDasAulas = doDia.map((a) => ({
-          ...linhaDaAula(a, nomeMod),
-          ...(a.estado === 'marcada' && cancelar?.pode(a.chave) ? { chave: a.chave, origemFixo: a.origem === 'fixo' } : {}),
-        }));
-        const detalhe = detalheDoDia({ dia: c.dia, info: c.info, equipe: daEquipe, semVirDesde, hojeDia, aulas: linhasDasAulas });
-        const faltou = doDia.some((a) => a.estado === 'faltou');
-        const fala = falaDasAulas(doDia, nomeMod);
+      {doMes.map((c) => {
+        if (!c.abre) return <span key={c.dia} aria-hidden="true" className={cn(base, 'text-slate-300 dark:text-slate-600')}>{c.n}</span>;
+        const { aulas: doDia, detalhe } = c;
         const mostrar = doDia.slice(0, 2);
         const botao = (
           <button
             key={c.dia}
             type="button"
             data-dia={c.dia}
-            tabIndex={c.dia === noTab ? 0 : -1}
-            aria-label={(c.futuro ? `${c.n}/${c.dia.slice(5, 7)}` : rotuloDoDia(c.dia, c.info, hojeDia)) + (c.hoje ? ', hoje' : '')
-              + (fala ? `, ${fala}` : '')
-              + (daEquipe.length ? `, ${plural(daEquipe.length, 'registro', 'registros')} da equipe` : '')}
+            data-sem-vir={c.semVir || undefined}
+            tabIndex={c.noTab ? 0 : -1}
+            aria-label={c.nome}
             onKeyDown={(e) => andar(e, c.dia)}
             className={cn(
               base,
               'focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
               c.futuro ? 'bg-card text-slate-700 ring-1 ring-inset ring-border hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-white/[0.04]'
                 : c.tipo ? DIA[c.tipo]
-                  : faltou ? FALTOU
+                  : c.faltou ? FALTOU
                     : c.semVir ? SEM_VIR
                       : 'bg-slate-100/80 text-muted-foreground hover:bg-slate-200/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]',
               c.hoje && 'shadow-[inset_0_0_0_2px_var(--color-slate-900)] dark:shadow-[inset_0_0_0_2px_white]',
@@ -184,7 +148,7 @@ export function CalendarioFrequencia({ mes, dias, hojeDia, semVirDesde, equipe, 
             )}
           >
             <span>{c.n}</span>
-            {daEquipe.length > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-indigo-500 dark:bg-indigo-300" />}
+            {c.daEquipe > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-indigo-500 dark:bg-indigo-300" />}
             <span aria-hidden="true" className="flex min-w-0 flex-col gap-0.5">
               {mostrar.map((a) => <SeloAula key={a.chave} a={a} />)}
               {doDia.length > 2 && <span className="text-[10.5px] font-semibold text-muted-foreground">{`+${doDia.length - 2}`}</span>}

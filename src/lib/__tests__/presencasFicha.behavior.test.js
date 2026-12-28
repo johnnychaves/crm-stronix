@@ -36,6 +36,15 @@ vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => fs.int
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: null, erro: false }) }));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
+const { FichaGestao } = await import('../../views/ficha/FichaGestao.jsx');
+
+// A aba tem dois desenhos, com as mesmas regras (useFrequenciaDaFicha): cada
+// bloco roda na ficha do Stronilead e na da STRONIX Gestão.
+let Ficha = LeadProfileView;
+const nasDuas = (titulo, testes) => describe.each([['Stronilead', LeadProfileView], ['STRONIX Gestão', FichaGestao]])(`%s: ${titulo}`, (_, Componente) => {
+  beforeEach(() => { Ficha = Componente; });
+  testes();
+});
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -73,7 +82,7 @@ async function montar({ lead = ALUNO, tab = 'timeline', appUser = CONSULTOR } = 
       h(ToastContext.Provider, { value: toast },
         h(LeadProfileContext.Provider, { value: profile },
           h(GeneralConfigContext.Provider, { value: CONFIG },
-            h(LeadProfileView, {
+            h(Ficha, {
               lead, tab, onTab, onBack: () => {}, appUser,
               statuses: [], tags: [], lossReasons: [], usersList: [appUser], db: {}, funnels: [],
             }))))));
@@ -84,6 +93,7 @@ const abaFrequencia = () => [...document.querySelectorAll('[role="tab"]')].find(
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
 
 beforeEach(() => {
+  Ficha = LeadProfileView;
   // Segunda, 30/11/2026, 10h em Brasília.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-30T13:00:00Z'));
@@ -200,7 +210,7 @@ describe('a pílula do risco no cabeçalho', () => {
   });
 });
 
-describe('a aba Frequência: presenças', () => {
+nasDuas('a aba Frequência: presenças', () => {
   const painel = () => document.querySelector('section[aria-label="Frequência"]');
   const estadoCard = () => document.querySelector('[data-slot="presencas-estado"]');
   const seta = (rotulo) => document.querySelector(`button[aria-label="${rotulo}"]`);
@@ -213,7 +223,7 @@ describe('a aba Frequência: presenças', () => {
     expect(dia13.getAttribute('aria-label')).toBe('13/11: catraca às 07h04');
     expect(dia13.textContent).toContain('07:04');
     // Os dias depois da última presença até hoje ficam listrados, e o futuro não é botão.
-    expect(document.querySelector('[data-dia="2026-11-20"]').className).toContain('repeating-linear-gradient');
+    expect(document.querySelector('[data-dia="2026-11-20"]').dataset.semVir).toBe('true');
     expect(document.querySelector('[data-dia="2026-12-01"]')).toBeNull();
   });
 
@@ -250,7 +260,7 @@ describe('a aba Frequência: presenças', () => {
     fs.docs[`${BASE}/stronix_faltosos/l1`] = { ...FALTANDO, status: 'ok' };
     await montar({ tab: 'frequencia' });
     expect(estadoCard().textContent).toContain('Em dia');
-    expect(document.querySelector('[data-dia="2026-11-20"]').className).not.toContain('repeating-linear-gradient');
+    expect(document.querySelector('[data-dia="2026-11-20"]').dataset.semVir).toBeUndefined();
   });
 
   const balao = () => document.querySelector('[role="dialog"]');
