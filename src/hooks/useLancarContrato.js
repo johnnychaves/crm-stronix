@@ -41,6 +41,7 @@ const ESTADO_INICIAL = {
   responsavelId: null, motivoTroca: '',
   dados: {}, // o que foi respondido no passo Dados do aluno
   adicionaisTirados: [],
+  adicionaisAntes: {}, // o valor por mês de antes de isentar, para o desfazer da chave
   parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: DATAS_VAZIAS },
   // O contrato para assinar: `canais` null é o padrão do cadastro (canaisPadrao).
   assinatura: { mandar: true, canais: null, dados: {} },
@@ -126,18 +127,25 @@ export function useLancarContrato({
     adicionaisTirados: est.adicionaisTirados.filter((x) => x !== id),
     adicionais: { ...est.adicionais, [id]: textoDoValorMensal(valores.oferecidos.find((a) => a.id === id)?.valorMensal) },
   });
-  const mudarAdicional = (id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: maskReais(texto) } });
+  const mudarAdicional = (id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: texto } });
   const tirarAdicional = (id) => atualizarValor({
     adicionaisTirados: [...new Set([...est.adicionaisTirados, id])],
     adicionais: Object.fromEntries(Object.entries(est.adicionais).filter(([k]) => k !== id)),
   });
 
+  // Isentar é cobrar zero por mês; desligar a chave devolve o valor que estava (ou a tabela).
+  const isentarAdicional = (id, isento) => atualizarValor({
+    adicionaisAntes: { ...est.adicionaisAntes, [id]: isento ? est.adicionais[id] : undefined },
+    adicionais: { ...est.adicionais, [id]: isento ? textoDoValorMensal(0)
+      : est.adicionaisAntes[id] ?? textoDoValorMensal(valores.oferecidos.find((a) => a.id === id)?.valorMensal) },
+  });
+
   // Trocar o jeito de dar o desconto não perde o que foi digitado: a conta só muda de lado.
   const mudarTipoDeDesconto = (modo) => {
     const v = valores;
-    const texto = !v.hasDiscount || v.acima ? ''
+    const texto = !v.hasDiscount ? ''
       : modo === DISCOUNT_MODES.PERCENT ? maskPercentual((v.discountValue / v.listValue * 100).toFixed(1).replace('.', ',').replace(',0', ''))
-        : maskReais(String(Math.round((modo === DISCOUNT_MODES.FINAL ? v.finalValue : v.discountValue) * 100)));
+        : maskReais(String(Math.round((modo === DISCOUNT_MODES.FINAL ? v.total : v.discountValue) * 100)));
     atualizarValor({ descontoModo: modo, descontoValor: texto });
   };
 
@@ -187,7 +195,7 @@ export function useLancarContrato({
     responsavel: { troca: venda.troca, motivo: est.motivoTroca },
     plano,
     inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
-    descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
+    descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, foraDoFinal: valores.foraDoFinal, adicionalInvalido: valores.adicionalInvalido,
     pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
     payDesligado: recorrente && !payLigado(appUser),
   };
@@ -288,7 +296,7 @@ export function useLancarContrato({
   return {
     lead, appUser, modalities, ativos, top, plano, est, set, valores, inicio, agora, total, totalCentavos, recorrente, regraRec, temModelo,
     previa, canaisAssin, mandarAssin, mudarAssinatura, gestor, isRenewal, mudarInicio, mudarParcelas, atualizarValor, mudarTipoDeDesconto,
-    escolherPlano, incluirAdicional, mudarAdicional, tirarAdicional, limite, jeito, vezes, minVezes, entradaCentavos, parc, mudarData, mudarPrimeira, voltarDatas,
+    escolherPlano, incluirAdicional, mudarAdicional, tirarAdicional, isentarAdicional, limite, jeito, vezes, minVezes, entradaCentavos, parc, mudarData, mudarPrimeira, voltarDatas,
     algumaEditada: Object.keys(datasAtuais).length > 0, dono, venda, opcoesResponsavel, avisoDoDono, faltaNoPasso, problemaParaGravar, dirty,
     formKey, gravar, g, headerSub, hojeIso, temDados, dados, mudarDados,
   };

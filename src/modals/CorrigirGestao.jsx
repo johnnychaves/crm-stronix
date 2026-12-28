@@ -7,7 +7,6 @@ import { flushSync } from 'react-dom';
 import { PencilLine } from 'lucide-react';
 import { useCorrigirContrato } from '../hooks/useCorrigirContrato.js';
 import { Button } from '../components/gestao/button.jsx';
-import { maskReais } from '../lib/financeiro/recebimento.js';
 import { fmtBRL, lerValorMensal } from '../lib/format.js';
 import { textoDoValorMensal } from '../lib/lancarContrato.js';
 import { DISCOUNT_REASONS } from '../lib/renewal.js';
@@ -80,7 +79,7 @@ export function CorrigirGestao(props) {
           nome={c.linhasAdicional.length ? 'Valor do plano' : 'Valor do contrato'}
           nota={temDesconto ? `Tabela ${fmtBRL(c.listValue)}` : null}
           valor={c.value}
-          onMudar={mexer((v) => c.setValue(maskReais(v)))}
+          onMudar={mexer(c.setValue)}
           aria-label="Valor do plano"
         />
         <Linha nome="Começou em"><DiaDaJanela id="corrigir-inicio" nome="Começou em" valor={c.startStr} hoje={c.hoje} onMudar={mexer(c.setStartStr)} /></Linha>
@@ -103,7 +102,7 @@ export function CorrigirGestao(props) {
                     nome="Valor por mês"
                     nota={mensal == null ? 'Informe o valor por mês do adicional.' : `${mesesTexto(c.meses)}, ${fmtBRL(Math.round(mensal * c.meses * 100) / 100)}`}
                     valor={i.valor}
-                    onMudar={mexer((v) => c.mudarAdicional(i.id, maskReais(v)))}
+                    onMudar={mexer((v) => c.mudarAdicional(i.id, v))}
                     aria-label={`Valor por mês, ${i.nome}`}
                     aria-invalid={mensal == null || undefined}
                   />

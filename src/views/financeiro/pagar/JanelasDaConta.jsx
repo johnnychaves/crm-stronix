@@ -8,7 +8,8 @@ import { POPUP_FIELD } from '../../../components/dailygoal/popup/popupKit.js';
 import { DiaCampo, LinhaDoValor } from '../../../components/financeiro/receberPartes.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
-import { lerReais, maskReais } from '../../../lib/financeiro/recebimento.js';
+import { lerReais } from '../../../lib/financeiro/recebimento.js';
+import { digitarReais } from '../../../lib/digitarReais.js';
 import { brl, ddmmaaaa, plural } from '../../../lib/financeiro/telaFinanceiro.js';
 import { FORMAS_DE_PAGAR, LIMITES_DA_CONTA, emReais, problemaDoPagamento, rascunhoDaConta, rotuloDaParcela, somaDasContas, textoDaDiferenca } from '../../../lib/contasPagar/contas.js';
 import { cancelarContas, desfazerPagamento, editarConta, pagarContas } from '../../../lib/contasPagar/contasWrites.js';
@@ -25,7 +26,7 @@ function ValorNaLinha({ id, valor, onChange, ...props }) {
   return (
     <span className="flex items-center gap-1.5">
       <span aria-hidden="true" className="text-[14px] text-muted-foreground">R$</span>
-      <input {...props} id={id} inputMode="numeric" value={valor} placeholder="0,00" autoComplete="off" onChange={(e) => onChange(maskReais(e.target.value))} className={cn(POPUP_FIELD, 'num w-[124px] text-right font-semibold')} />
+      <input {...props} id={id} inputMode="numeric" value={valor} placeholder="0,00" autoComplete="off" onChange={(e) => onChange(digitarReais(e))} className={cn(POPUP_FIELD, 'num w-[124px] text-right font-semibold')} />
     </span>
   );
 }

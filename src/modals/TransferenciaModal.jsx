@@ -19,7 +19,7 @@ import { hasModule, MODULES } from '../lib/modules.js';
 import { aulasDoAluno } from '../lib/agenda/aulasGravadas.js';
 import { cancelarAulasDoContrato } from '../lib/agenda/agendaWrites.js';
 import { ddmmaaaa, somarDias } from '../lib/faltosos/dias.js';
-import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { lerReais } from '../lib/financeiro/recebimento.js';
 import { isClientLead, normalizeLeadDoc } from '../lib/leads.js';
 import { deriveLeadState } from '../lib/leadState.js';
 import { fmtBRL } from '../lib/format.js';
@@ -222,7 +222,7 @@ function TransferirContratoModal({
       {titulos && (
         <Grupo falta={taxaLigada && !taxa.centavos}>
           <Chave nome="Cobrar taxa de transferência" nota="Vira uma cobrança avulsa de quem paga." ligada={taxaLigada} onMudar={setTaxaLigada} />
-          {taxaLigada && <CampoNaLinha nome="Valor da taxa" valor={taxaTexto} onMudar={(v) => setTaxaTexto(maskReais(v))} />}
+          {taxaLigada && <CampoNaLinha nome="Valor da taxa" valor={taxaTexto} onMudar={setTaxaTexto} />}
           {taxaLigada && (
             <div className="px-3 py-3">
               <Segmento nome="Quem paga a taxa" valor={quemPaga} onMudar={setQuemPaga} itens={[['origem', `${de} paga`, `${de} paga a taxa`], ['destino', `${quemRecebe} paga`, `${quemRecebe} paga a taxa`]]} />

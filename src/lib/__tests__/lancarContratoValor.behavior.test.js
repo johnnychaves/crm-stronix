@@ -126,11 +126,11 @@ describe('o desconto', () => {
     await tipo('Valor final');
     await digitar(campoDesconto(), '300000');
     expect(campoDesconto().value).toBe('3.000,00');
-    expect(texto(contaDoDesconto())).toBe('O valor final não pode passar da tabela, que é R$ 2.760,00.');
+    expect(texto(contaDoDesconto())).toBe('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
     expect(contaDoDesconto().querySelector('[data-assunto="grave"]')).not.toBeNull();
     expect(total()).toBe('R$ 2.760,00');
     expect(grupo(MOTIVO)).toBeNull();
-    await naoContinua('O valor final não pode passar da tabela do plano.');
+    await naoContinua('O valor final não pode passar de R$ 2.760,00, o contrato sem desconto.');
   });
 
   it('desligar a chave apaga o valor digitado e o motivo', async () => {
@@ -208,7 +208,7 @@ describe('o adicional de modalidade', () => {
     expect(total()).toBe('R$ 2.760,00');
   });
 
-  it('o desconto incide só no plano, inclusive o valor final, e a tela diz isso', async () => {
+  it('o desconto incide só no plano, e o valor final é o total do contrato, com o adicional', async () => {
     await montar();
     await escolherPlano('Flow');
     await clicar(chave('Incluir Musculação'));
@@ -218,8 +218,36 @@ describe('o adicional de modalidade', () => {
     await digitar(campoDesconto(), '10');
     expect(total()).toBe('R$ 2.602,80');
     await tipo('Valor final');
-    await digitar(campoDesconto(), '200000');
-    expect(total()).toBe('R$ 2.118,80');
+    expect(campoDesconto().value).toBe('2.602,80');
+    expect(total()).toBe('R$ 2.602,80');
+    expect(passo().textContent).toContain('O valor final já inclui o adicional');
+    await digitar(campoDesconto(), '280000');
+    expect(total()).toBe('R$ 2.800,00');
+    expect(texto(contaDoDesconto())).toBe('O plano sai de R$ 2.760,00 por R$ 2.681,20, 2,9% de desconto');
+    await digitar(campoDesconto(), '10000');
+    await naoContinua('O valor final não pode ser menor que R$ 118,80, só de adicional.');
+  });
+
+  it('isentar o adicional zera só ele, pede motivo e desfaz com o valor de antes', async () => {
+    await montar();
+    await escolherPlano('Flow');
+    await clicar(chave('Incluir Musculação'));
+    await digitar(campoAdicional(), '800');
+    await irAte('valor');
+    expect(total()).toBe('R$ 2.856,00');
+    await clicar(chave('Isentar Musculação'));
+    expect(total()).toBe('R$ 2.760,00');
+    expect(resumo()).toContain('MusculaçãoIsento');
+    await naoContinua('Escolha o motivo do preço do adicional.');
+    // Com o valor final, o contrato fica no digitado e o desconto é só do plano.
+    await clicar(desconto());
+    await tipo('Valor final');
+    await digitar(campoDesconto(), '270000');
+    expect(total()).toBe('R$ 2.700,00');
+    expect(texto(contaDoDesconto())).toContain('De R$ 2.760,00 por R$ 2.700,00');
+    await clicar(desconto());
+    await clicar(chave('Isentar Musculação'));
+    expect(total()).toBe('R$ 2.856,00'); // os 8,00 que estavam, e não a tabela
   });
 
   it('o preço do adicional fora da tabela pede o motivo; voltar à tabela o solta', async () => {

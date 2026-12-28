@@ -11,7 +11,6 @@ import { emailPode, mascaraDeData, pedidosDoPasso } from '../../lib/contratoMode
 import { nomeDoCampo } from '../../lib/contratoModelos/campos.js';
 import { avisoDaTroca } from '../../lib/vendaResponsavel.js';
 import { ddmmaaaa } from '../../lib/financeiro/receberTela.js';
-import { maskReais } from '../../lib/financeiro/recebimento.js';
 import { planModalityNames } from '../../lib/planos.js';
 import { daysLabel, fmtDate } from '../../lib/lancarInicio.js';
 import { fmtBRL, lerValorMensal } from '../../lib/format.js';
@@ -139,7 +138,7 @@ export function PassoDoPlano({ l }) {
 
 const TIPOS = [[DISCOUNT_MODES.PERCENT, 'Porcentagem'], [DISCOUNT_MODES.REAIS, 'Em reais'], [DISCOUNT_MODES.FINAL, 'Valor final']];
 const NOMES_DO_DESCONTO = {
-  [DISCOUNT_MODES.PERCENT]: 'Porcentagem de desconto', [DISCOUNT_MODES.REAIS]: 'Desconto em reais', [DISCOUNT_MODES.FINAL]: 'Valor final do plano',
+  [DISCOUNT_MODES.PERCENT]: 'Porcentagem de desconto', [DISCOUNT_MODES.REAIS]: 'Desconto em reais', [DISCOUNT_MODES.FINAL]: 'Valor final do contrato',
 };
 const porcentoDoDesconto = (v) => (v.listValue > 0 ? (v.discountValue / v.listValue * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '0');
 
@@ -147,7 +146,10 @@ export function PassoDoValor({ l }) {
   const { inicio, valores, est } = l;
   const { emendaDate, modo, todayOverlap, todayShortens, startStatus } = inicio;
   const tipo = est.descontoModo || DISCOUNT_MODES.PERCENT;
-  const digitar = (texto) => l.atualizarValor({ descontoValor: tipo === DISCOUNT_MODES.PERCENT ? maskPercentual(texto, est.descontoValor) : maskReais(texto) });
+  const final = est.descontoLigado && tipo === DISCOUNT_MODES.FINAL;
+  const isentaveis = valores.linhas.filter((a) => a.valorMensalTabela > 0);
+  const comAdicional = valores.linhas.some((a) => a.total > 0);
+  const digitar = (texto) => l.atualizarValor({ descontoValor: tipo === DISCOUNT_MODES.PERCENT ? maskPercentual(texto, est.descontoValor) : texto });
   const hoje = todayOverlap
     ? `${fmtDate(l.agora)}. ${todayShortens ? `Encerra o de agora ${daysLabel(todayOverlap)} antes` : `Os dois valem juntos por ${daysLabel(todayOverlap)}`}`
     : fmtDate(l.agora);
@@ -165,10 +167,24 @@ export function PassoDoValor({ l }) {
       </Grupo>
       {startStatus.tone !== 'ok' && <Recado assunto={startStatus.tone === 'bad' ? 'grave' : 'atencao'} data-slot="vigencia-aviso">{startStatus.text}</Recado>}
 
+      {isentaveis.length > 0 && (
+        <Grupo titulo={isentaveis.length === 1 ? 'Adicional' : 'Adicionais'} data-slot="isentar">
+          {isentaveis.map((a) => (
+            <Chave
+              key={a.id}
+              nome={`Isentar ${a.nome}`}
+              nota={a.valorMensal === 0 ? 'O cliente não paga o adicional' : `O cliente paga ${fmtBRL(a.total)} de adicional`}
+              ligada={a.valorMensal === 0}
+              onMudar={(v) => l.isentarAdicional(a.id, v)}
+            />
+          ))}
+        </Grupo>
+      )}
+
       <Grupo titulo="Desconto" falta={est.descontoLigado && !valores.hasDiscount}>
         <Chave
           nome="Dar desconto"
-          nota={valores.linhas.length ? 'Vale só no plano, não no adicional' : null}
+          nota={!comAdicional ? null : final ? 'O valor final já inclui o adicional' : 'Vale só no plano, não no adicional'}
           ligada={est.descontoLigado}
           onMudar={(v) => l.atualizarValor({ descontoLigado: v, descontoModo: v ? DISCOUNT_MODES.PERCENT : null, descontoValor: '', motivo: null })}
         />
@@ -180,8 +196,8 @@ export function PassoDoValor({ l }) {
               <Pilulas nome="Porcentagens mais usadas" className="justify-center" itens={['5', '10', '15', '20'].map((n) => [n, `${n}%`])} valor={est.descontoValor} onMudar={digitar} />
             )}
             <p aria-live="polite" data-slot="conta-do-desconto" className="min-h-5 text-center text-[14px] leading-5 text-balance text-muted-foreground tabular-nums">
-              {valores.acima ? <span data-assunto="grave" className="font-medium text-assunto-texto">O valor final não pode passar da tabela, que é {fmtBRL(valores.listValue)}.</span>
-                : valores.hasDiscount ? <>De {fmtBRL(valores.listValue)} por <strong className="font-semibold text-foreground">{fmtBRL(valores.finalValue)}</strong>, {tipo === DISCOUNT_MODES.PERCENT ? `${fmtBRL(valores.discountValue)} a menos` : `${porcentoDoDesconto(valores)}% de desconto`}</>
+              {valores.foraDoFinal ? <span data-assunto="grave" className="font-medium text-assunto-texto">{valores.foraDoFinal}</span>
+                : valores.hasDiscount ? <>{final && comAdicional ? 'O plano sai de' : 'De'} {fmtBRL(valores.listValue)} por <strong className="font-semibold text-foreground">{fmtBRL(valores.finalValue)}</strong>, {tipo === DISCOUNT_MODES.PERCENT ? `${fmtBRL(valores.discountValue)} a menos` : `${porcentoDoDesconto(valores)}% de desconto`}</>
                   : `O plano custa ${fmtBRL(valores.listValue)}`}
             </p>
           </div>
@@ -252,7 +268,7 @@ function Parcelas({ l }) {
       <div>
         <Grupo falta={Boolean(parc.problema)}>
           {jeito === 'entrada' && (
-            <CampoNaLinha nome="Entrada" valor={est.parcelas.entradaTexto} onMudar={(v) => l.mudarParcelas({ entradaTexto: maskReais(v) })} aria-label="Valor da entrada" data-slot="entrada-campo" />
+            <CampoNaLinha nome="Entrada" valor={est.parcelas.entradaTexto} onMudar={(entradaTexto) => l.mudarParcelas({ entradaTexto })} aria-label="Valor da entrada" data-slot="entrada-campo" />
           )}
           {jeito !== 'avista' && (
             <div role="group" aria-label="Número de parcelas" className="flex min-h-14 items-center justify-between gap-4 px-4 py-2 text-[15px]">
@@ -402,7 +418,7 @@ export function ResumoDoLancamento({ l, pagamento, className }) {
   };
   const linhas = plano ? [
     ['Plano', fmtBRL(valores.listValue)],
-    ...valores.linhas.map((a) => [a.nome, fmtBRL(a.total)]),
+    ...valores.linhas.map((a) => [a.nome, a.valorMensal === 0 ? 'Isento' : fmtBRL(a.total)]),
     valores.hasDiscount && [`Desconto, ${porcentoDoDesconto(valores)}%`, `− ${fmtBRL(valores.discountValue)}`],
   ].filter(Boolean) : [];
   return (

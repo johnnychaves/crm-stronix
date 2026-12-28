@@ -52,7 +52,7 @@ export const inicio = (nome) => inicios().find((b) => b.textContent.startsWith(n
 export const dataDeInicio = () => document.body.querySelector('input[aria-label="Data de início"]');
 export const avisoDaVigencia = () => document.body.querySelector('[data-slot="vigencia-aviso"]');
 export const tipos = () => (grupo('Tipo de desconto') ? todos('button', grupo('Tipo de desconto')) : []);
-export const campoDesconto = () => todos('label', passo()).find((l) => ['Porcentagem de desconto', 'Desconto em reais', 'Valor final do plano'].includes(l.firstElementChild?.textContent))?.querySelector('input') || null;
+export const campoDesconto = () => todos('label', passo()).find((l) => ['Porcentagem de desconto', 'Desconto em reais', 'Valor final do contrato'].includes(l.firstElementChild?.textContent))?.querySelector('input') || null;
 export const contaDoDesconto = () => document.body.querySelector('[data-slot="conta-do-desconto"]');
 export const MOTIVO = 'Motivo do desconto ou do preço';
 export const motivo = (nome) => opcao(MOTIVO, nome);

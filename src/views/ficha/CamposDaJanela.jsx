@@ -2,10 +2,12 @@
 // a escolha em segmentos e em pílulas, e o texto livre.
 import { useId } from 'react';
 import { CalendarDays } from 'lucide-react';
+import { digitarReais } from '../../lib/digitarReais.js';
 import { ddmmaaaa, somaDias } from '../../lib/financeiro/receberTela.js';
 import { cn } from '../../lib/utils.js';
 
-// O campo tem a largura do número: um texto invisível por baixo mede por ele.
+// O campo tem a largura do número: um texto invisível por baixo mede por ele. Em reais, o
+// `onMudar` já recebe o texto com a máscara, e o cursor fica onde estava (digitarReais).
 export function NumeroGrande({ id, nome, visivel = false, porcento = false, valor, onMudar, className, ...resto }) {
   return (
     <label className={cn('flex flex-col items-center py-1 text-center', className)}>
@@ -21,7 +23,7 @@ export function NumeroGrande({ id, nome, visivel = false, porcento = false, valo
             autoComplete="off"
             value={valor}
             placeholder={porcento ? '0' : '0,00'}
-            onChange={(e) => onMudar(e.target.value)}
+            onChange={(e) => onMudar(porcento ? e.target.value : digitarReais(e))}
             onFocus={(e) => e.target.select()}
             className="col-start-1 row-start-1 w-0 min-w-full bg-transparent px-px text-center outline-none placeholder:text-foreground/25"
             {...resto}
@@ -112,7 +114,8 @@ export function CampoDaJanela({ id: dado, nome, nota, notaCor, className, Como =
   );
 }
 
-// Um valor curto numa linha da janela: em reais, com o R$ à vista, ou um número só.
+// Um valor curto numa linha da janela: em reais, com o R$ à vista e a máscara aplicada, ou
+// um número só (`prefixo` null).
 export const CampoNaLinha = ({ nome, nota, valor, onMudar, prefixo = 'R$', placeholder = '0,00', ...resto }) => (
   <label className="flex min-h-13 items-center justify-between gap-4 px-4 py-2 text-[15px]">
     <span className="min-w-0">
@@ -127,7 +130,7 @@ export const CampoNaLinha = ({ nome, nota, valor, onMudar, prefixo = 'R$', place
         autoComplete="off"
         placeholder={placeholder}
         value={valor}
-        onChange={(e) => onMudar(e.target.value)}
+        onChange={(e) => onMudar(prefixo ? digitarReais(e) : e.target.value)}
         className="w-0 min-w-0 flex-1 bg-transparent text-right text-[16px] font-semibold tabular-nums outline-none placeholder:font-normal placeholder:text-muted-foreground"
         {...resto}
       />

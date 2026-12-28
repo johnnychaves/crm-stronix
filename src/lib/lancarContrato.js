@@ -112,7 +112,7 @@ export function resumoDasParcelas({ jeito, parcelas = [] } = {}) {
 //   inicioProblema   a frase do problema do início (startProblem do modal), ou null
 //   descontoLigado   a chave "Dar desconto"
 //   descontoValor    o texto digitado do desconto
-//   acima            true quando o valor final digitado passa da tabela do plano
+//   foraDoFinal      a frase do valor final que não serve (valoresDoLancamento), ou null
 //   pedeMotivo       true quando o motivo é obrigatório (desconto no plano ou adicional fora da tabela)
 //   motivo           o motivo escolhido, ou null
 //   motivoDe         'desconto' | 'adicional' | null: de qual dos dois vem o pedido do motivo
@@ -126,7 +126,7 @@ export function faltaParaContinuar({ passo, estado = {} } = {}) {
   if (passo === 'inicio') return estado.inicioProblema || null;
   if (passo === 'valor') {
     if (estado.descontoLigado && !String(estado.descontoValor ?? '').trim()) return 'Informe o desconto.';
-    if (estado.acima) return 'O valor final não pode passar da tabela do plano.';
+    if (estado.foraDoFinal) return estado.foraDoFinal;
     if (estado.adicionalInvalido) return 'Informe o valor por mês do adicional.';
     if (!estado.pedeMotivo) return null;
     const doDesconto = estado.motivoDe !== 'adicional';
@@ -164,17 +164,18 @@ export function maskPercentual(texto, anterior = '') {
 
 // A conta do dinheiro, a mesma do ContractModal (computeDiscount sobre o plano, mais a
 // soma dos adicionais). `est`: descontoLigado, descontoModo ('percent' | 'reais' | 'final'),
-// descontoValor (o texto), adicionais ({ id: texto do valor por mês }). Uma diferença de
-// propósito: valor final ACIMA da tabela não dá desconto e o contrato sai pela tabela
-// (o ContractModal cobraria o valor digitado, mais alto que a tabela).
+// descontoValor (o texto), adicionais ({ id: texto do valor por mês }). Duas diferenças de
+// propósito do ContractModal, as duas no valor final:
+// - ele é o total do contrato, com os adicionais dentro (o que se combina com o cliente). O
+//   desconto continua saindo só do plano: o plano fica com o total menos os adicionais;
+// - acima do contrato sem desconto, ou abaixo dos adicionais, não dá desconto e o passo
+//   trava com a frase de `foraDoFinal` (o ContractModal cobraria o valor digitado).
 export function valoresDoLancamento({ plano, catalogo, est } = {}) {
   const listValue = Number(plano?.value) || 0;
   const meses = Number(plano?.durationMonths) || 0;
   const ligado = Boolean(est?.descontoLigado);
   const modo = ligado ? est.descontoModo || DISCOUNT_MODES.PERCENT : DISCOUNT_MODES.NENHUM;
   const input = ligado ? est.descontoValor ?? '' : '';
-  const acima = modo === DISCOUNT_MODES.FINAL && listValue > 0 && (parseValorBRL(input) ?? 0) > listValue;
-  const d = computeDiscount({ listValue, mode: acima ? DISCOUNT_MODES.NENHUM : modo, input });
   const oferecidos = plano ? adicionaisOferecidos({ plano, catalogo }) : [];
   const jaIncluidos = plano ? adicionaisJaIncluidos({ plano, catalogo }).map((a) => a.name) : [];
   const sel = est?.adicionais || {};
@@ -183,12 +184,22 @@ export function valoresDoLancamento({ plano, catalogo, est } = {}) {
   const adicionalInvalido = escolhidos.some((a) => valorDe(a) == null);
   const linhas = escolhidos.filter((a) => valorDe(a) != null)
     .map((a) => adicionalLinha({ adicional: a, meses, valorMensal: valorDe(a) }));
+  const somaDosAdicionais = somaAdicionais(linhas).total;
+  const semDesconto = cents(listValue + somaDosAdicionais);
+  const combinado = modo === DISCOUNT_MODES.FINAL && listValue > 0 ? parseValorBRL(input) : null;
+  const foraDoFinal = combinado == null ? null
+    : combinado > semDesconto ? `O valor final não pode passar de ${fmtBRL(semDesconto)}, o contrato sem desconto.`
+      : combinado < somaDosAdicionais ? `O valor final não pode ser menor que ${fmtBRL(somaDosAdicionais)}, só de adicional.`
+        : null;
+  const d = foraDoFinal ? computeDiscount({ listValue })
+    : combinado != null ? computeDiscount({ listValue, mode: modo, input: cents(combinado - somaDosAdicionais) })
+      : computeDiscount({ listValue, mode: modo, input });
   const adicionalForaDaTabela = linhas.some((l) => l.valorMensal !== l.valorMensalTabela);
   const pedeMotivo = d.hasDiscount || adicionalForaDaTabela;
   return {
-    listValue, meses, acima, ...d, oferecidos, jaIncluidos, linhas, adicionalInvalido, adicionalForaDaTabela, pedeMotivo,
+    listValue, semDesconto, meses, foraDoFinal, ...d, oferecidos, jaIncluidos, linhas, adicionalInvalido, adicionalForaDaTabela, pedeMotivo,
     motivoDe: d.hasDiscount ? 'desconto' : adicionalForaDaTabela ? 'adicional' : null,
-    total: cents(d.finalValue + somaAdicionais(linhas).total),
+    total: cents(d.finalValue + somaDosAdicionais),
   };
 }
 

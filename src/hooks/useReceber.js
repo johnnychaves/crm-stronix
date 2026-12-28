@@ -166,8 +166,7 @@ export function useReceber({ db, lead, appUser, titulo, titulos, contrato, marca
     }
   };
   const voltarAoTotal = () => { setErro(''); setValorDigitado(null); };
-  const digitarValor = (texto) => {
-    const novo = maskReais(texto);
+  const digitarValor = (novo) => { // já com a máscara (NumeroGrande)
     setErro('');
     setValorDigitado(devidoCentavos > 0 && lerReais(novo) === devidoCentavos ? null : novo);
   };

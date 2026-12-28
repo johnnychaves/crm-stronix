@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { comNomeNaTela, problemaNovaCobranca } from '../lib/financeiro/cobranca.js';
-import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { lerReais } from '../lib/financeiro/recebimento.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { lancarCobranca } from '../lib/financeiro/titulosWrites.js';
 import { CampoDaJanela, DiaDaJanela, NumeroGrande, Pilulas } from '../views/ficha/CamposDaJanela.jsx';
@@ -117,7 +117,7 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
       {cliente && (
         <>
           <div data-falta={!valorCentavos || undefined}>
-            <NumeroGrande nome="Valor" visivel valor={valor} onMudar={mexeu((v) => setValor(maskReais(v)))} />
+            <NumeroGrande nome="Valor" visivel valor={valor} onMudar={mexeu(setValor)} />
           </div>
           <section ref={ondeRef} data-falta={contratoId === undefined || undefined}>
             <h4 className="px-1 pb-1.5 text-[14px] font-semibold">Entra onde?</h4>

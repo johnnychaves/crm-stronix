@@ -110,7 +110,7 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
         </div>
       </section>
       <div data-falta={(escolhidos.length > 0 && !total) || undefined}>
-        <NumeroGrande nome="Novo total" visivel valor={totalTexto} onMudar={mexeu((v) => setTotalDigitado(maskReais(v)))} />
+        <NumeroGrande nome="Novo total" visivel valor={totalTexto} onMudar={mexeu(setTotalDigitado)} />
         <p className="text-center text-[14px] leading-5 text-muted-foreground">{notaDoTotal}</p>
       </div>
       <Grupo>
