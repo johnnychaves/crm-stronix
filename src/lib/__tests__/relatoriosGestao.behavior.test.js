@@ -371,6 +371,8 @@ describe('Sem vir e Clientes bloqueados', () => {
     await montar('/bloqueados', {}, LIGADO);
     expect(texto()).toContain('A Gestão bloqueia quem tem parcela vencida há mais de 5 dias.');
     expect(link('Configurar o bloqueio').getAttribute('href')).toBe('/acad/configuracoes/financeiro');
+    // No dedo, o link tem a altura dos outros alvos (era texto solto de 16 px).
+    expect(link('Configurar o bloqueio').className).toContain('pointer-coarse:h-11');
     await clicar(link('Ver todos'));
     expect(fichas()).toEqual(['nova']);
     expect(texto()).toContain('R$ 50,00');
