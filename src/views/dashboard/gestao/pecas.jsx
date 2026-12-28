@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetTitle } from '../../../components/gestao/shee
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../components/gestao/tooltip.jsx';
 import { CAIXA, FOCO, NOTA, TITULO } from '../../financeiro/aparencia.js';
 import { Foto, Icone } from '../../financeiro/pecas.jsx';
+import { COR as DA_MARCA } from './cores.js';
 
 const COR = { good: 'text-tranquilo-texto', bad: 'text-grave-texto', quiet: 'text-muted-foreground' };
 
@@ -38,11 +39,11 @@ export function VariacaoCheia({ delta, nome, desceBom = false }) {
 }
 
 // A marca de um gráfico, com o valor na dica do mouse e do teclado.
-export function Marca({ dica, assunto, className, style, children }) {
+export function Marca({ dica, className, style, children }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={0} role="img" aria-label={dica} data-assunto={assunto} className={cn('cursor-default bg-assunto focus-visible:ring-offset-2 focus-visible:ring-offset-background', FOCO, className)} style={style}>{children}</span>
+        <span tabIndex={0} role="img" aria-label={dica} className={cn('cursor-default bg-assunto focus-visible:ring-offset-2 focus-visible:ring-offset-background', FOCO, className)} style={style}>{children}</span>
       </TooltipTrigger>
       <TooltipContent className="max-w-72 leading-5 whitespace-normal">{dica}</TooltipContent>
     </Tooltip>
@@ -52,30 +53,30 @@ export function Marca({ dica, assunto, className, style, children }) {
 // Um quadro da tela: o assunto, o número e um desenho pequeno, sem frase. O
 // toque abre a gaveta com o detalhe, onde ficam os textos e as contas inteiras.
 // O desenho é enfeite para o leitor de tela: o que ele diz está na gaveta.
-export function Quadro({ titulo, icone, assunto, valor, unidade, delta, tom, desenho, detalhe, className, children }) {
+export function Quadro({ titulo, icone, valor, unidade, delta, tom, desenho, detalhe, className, children }) {
   const [aberto, abrir] = useState(false);
   return (
     <section aria-label={titulo} data-assunto="neutro" className={cn(CAIXA, 'relative flex min-w-0 flex-col p-4 transition-colors hover:bg-tinta-forte motion-reduce:transition-none @2xl:p-5', className)}>
       <div className="flex items-center gap-2.5">
-        {icone && <Icone de={icone} assunto={assunto} className="size-8" />}
+        {icone && <Icone de={icone} assunto={DA_MARCA} className="size-8" />}
         <h2 className="min-w-0 text-[15px] leading-5 font-medium text-muted-foreground">
           <button type="button" aria-haspopup="dialog" onClick={() => abrir(true)} className="text-left outline-none after:absolute after:inset-0 after:rounded-[22px] focus-visible:after:anel-foco">{titulo}</button>
         </h2>
         <ChevronRight aria-hidden="true" className="ml-auto size-4 shrink-0 text-muted-foreground/60" />
       </div>
-      {children || (
+      {children ? <div data-assunto={DA_MARCA} className="contents">{children}</div> : (
         <>
           <p className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className={cn('min-w-0 truncate text-[26px] leading-8 font-semibold tracking-tight tabular-nums', tom === 'grave' && 'text-grave-texto', valor === '—' && 'text-muted-foreground')}>{valor}</span>
             {unidade && <span className="text-[14px] text-muted-foreground tabular-nums">{unidade}</span>}
             {delta && <span className="ml-auto">{delta}</span>}
           </p>
-          {desenho && <div aria-hidden="true" data-assunto={assunto} className="mt-auto flex h-14 items-end pt-3 @max-2xl:h-auto">{desenho}</div>}
+          {desenho && <div aria-hidden="true" data-assunto={DA_MARCA} className="mt-auto flex h-14 items-end pt-3 @max-2xl:h-auto">{desenho}</div>}
         </>
       )}
       <Sheet open={aberto} onOpenChange={abrir}>
         <SheetContent
-          data-assunto={assunto} aria-describedby={undefined} onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
+          data-assunto={DA_MARCA} aria-describedby={undefined} onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
           className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[600px]"
         >
           <SheetTitle className="sr-only">{titulo}</SheetTitle>
@@ -135,16 +136,16 @@ export function Parte({ titulo, ajuda, nota, acao, className, children }) {
 // ── Os desenhos pequenos dos quadros ───────────────────────────────────────
 const FORCA = ['', 'opacity-60', 'opacity-35', 'opacity-20', 'opacity-10'];
 
-// Uma barra partida em fatias. Sem cor própria, a força cai da maior para a
-// menor, e da quinta em diante é uma fatia só.
+// Uma barra partida em fatias. Sem `tom` (o de cores.js), a força cai da maior
+// para a menor, e da quinta em diante é uma fatia só.
 export function Fatias({ partes }) {
   const vivas = partes.filter((p) => p.n > 0);
-  const semCor = vivas.length > 0 && !vivas.some((p) => p.assunto);
-  const lista = semCor && vivas.length > 5 ? [...vivas.slice(0, 4), { n: vivas.slice(4).reduce((a, p) => a + p.n, 0) }] : vivas;
+  const semTom = !vivas.some((p) => p.tom);
+  const lista = semTom && vivas.length > 5 ? [...vivas.slice(0, 4), { n: vivas.slice(4).reduce((a, p) => a + p.n, 0) }] : vivas;
   if (!lista.length) return <span className="h-2.5 w-full rounded-full bg-foreground/[.07]" />;
   return (
     <span className="flex h-2.5 w-full gap-[2px]">
-      {lista.map((p, i) => <i key={i} data-assunto={p.assunto} className={cn('min-w-1.5 bg-assunto first:rounded-l-full last:rounded-r-full', semCor && FORCA[i])} style={{ flexGrow: p.n }} />)}
+      {lista.map((p, i) => <i key={i} className={cn('min-w-1.5 bg-assunto first:rounded-l-full last:rounded-r-full', semTom ? FORCA[i] : p.tom)} style={{ flexGrow: p.n }} />)}
     </span>
   );
 }
@@ -190,7 +191,7 @@ export const TEXTO_DO_DESENHO = 'text-[13px] @max-md:text-[23px]';
 
 // Uma linha de barra: o nome e o valor em cima, a barra embaixo e, na última
 // linha, a contagem e a mudança. `largura` vai de 0 a 100.
-export function LinhaDaBarra({ nome, valor, nota, delta, largura, assunto, dica, className }) {
+export function LinhaDaBarra({ nome, valor, nota, delta, largura, tom, dica, className }) {
   return (
     <li className={cn('py-2.5 text-[15px] leading-5', className)}>
       <div className="flex items-baseline justify-between gap-3">
@@ -198,7 +199,7 @@ export function LinhaDaBarra({ nome, valor, nota, delta, largura, assunto, dica,
         <span className="font-semibold whitespace-nowrap tabular-nums">{valor}</span>
       </div>
       <div className="mt-1.5 flex h-2 rounded-full bg-foreground/[.07]">
-        {largura > 0 && <Marca dica={dica} assunto={assunto} className="block h-full rounded-full" style={{ width: `${Math.max(2, largura)}%` }} />}
+        {largura > 0 && <Marca dica={dica} className={cn('block h-full rounded-full', tom)} style={{ width: `${Math.max(2, largura)}%` }} />}
       </div>
       {(nota || delta) && (
         <div className="mt-1.5 flex items-baseline justify-between gap-3 text-[13px] leading-[18px] text-muted-foreground tabular-nums">
@@ -210,6 +211,6 @@ export function LinhaDaBarra({ nome, valor, nota, delta, largura, assunto, dica,
 }
 
 // A legenda de uma cor: o quadradinho e o nome.
-export function Legenda({ assunto, className, children }) {
-  return <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" data-assunto={assunto} className={cn('size-2.5 shrink-0 rounded-[3px] bg-assunto', className)} />{children}</span>;
+export function Legenda({ className, children }) {
+  return <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-[3px] bg-assunto', className)} />{children}</span>;
 }

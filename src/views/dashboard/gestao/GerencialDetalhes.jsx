@@ -8,6 +8,7 @@ import { CASH_WARNING, HELP } from '../../../lib/gerencial/texts.js';
 import { sharesOf } from '../../../lib/gerencial/viewModel.js';
 import { NOTA, SO_LARGO, TD, TH } from '../../financeiro/aparencia.js';
 import { Foto } from '../../financeiro/pecas.jsx';
+import { TOM } from './cores.js';
 import { CurvaDaVenda } from './CurvaDaVenda.jsx';
 import { contratos, parteDe, pessoasDe, quantos, soma, TIPOS } from './gerencialContas.js';
 import { Legenda, LinhaDaBarra, Marca, Parte, Variacao, VariacaoCheia } from './pecas.jsx';
@@ -30,7 +31,7 @@ export function Vendido({ sold, period, curve }) {
 
 export function DeOndeVeio({ mix = [], discount, clawback }) {
   const partes = sharesOf(mix.map((m) => m.value));
-  const tipos = mix.map((m, i) => ({ ...m, ...(TIPOS[m.type] || { nome: m.type, assunto: 'neutro' }), parte: partes[i] }));
+  const tipos = mix.map((m, i) => ({ ...m, ...(TIPOS[m.type] || { nome: m.type, tom: TOM.resto }), parte: partes[i] }));
   const pct = Number(discount?.pct) || 0;
   return (
     <Parte
@@ -48,14 +49,14 @@ export function DeOndeVeio({ mix = [], discount, clawback }) {
         {tipos.map((t) => t.parte > 0 && (
           <Marca
             key={t.type} dica={`${t.nome}: ${contratos(t.count)} · ${fmtMoney(t.value)} · ${t.parte}% do vendido`}
-            assunto={t.assunto} className="block h-full min-w-1.5 first:rounded-l-full last:rounded-r-full" style={{ width: `${t.parte}%` }}
+            className={cn('block h-full min-w-1.5 first:rounded-l-full last:rounded-r-full', t.tom)} style={{ width: `${t.parte}%` }}
           />
         ))}
       </div>
       <ul className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 @md:grid-cols-2 @3xl:grid-cols-4">
         {tipos.map((t) => (
           <li key={t.type} className="flex min-w-0 items-baseline justify-between gap-3 @md:block">
-            <span className="text-[14px] leading-5"><Legenda assunto={t.assunto}>{t.nome}</Legenda></span>
+            <span className="text-[14px] leading-5"><Legenda className={t.tom}>{t.nome}</Legenda></span>
             <span className="text-right @md:mt-1 @md:block @md:text-left">
               <span className="block text-[20px] leading-7 font-semibold tracking-tight tabular-nums">{fmtMoneyShort(t.value)}</span>
               <span className="block text-[13px] leading-[18px] text-muted-foreground tabular-nums">{`${contratos(t.count)} · ${t.parte}%`} <Variacao delta={t.delta} className="ml-1" /></span>
@@ -123,7 +124,7 @@ export function Vence({ horizon = [] }) {
       <ul>
         {horizon.map((h) => (
           <LinhaDaBarra
-            key={h.days || h.label} nome={h.label} valor={fmtMoney(h.v)} nota={contratos(pessoasDe(h))} assunto="atencao"
+            key={h.days || h.label} nome={h.label} valor={fmtMoney(h.v)} nota={contratos(pessoasDe(h))}
             largura={parteDe(h.v, maior)} dica={`${h.label}: ${contratos(pessoasDe(h))} · ${fmtMoney(h.v)} por mês`}
           />
         ))}
@@ -140,7 +141,7 @@ export function Sai({ exits = [] }) {
         {exits.map((e) => (
           <LinhaDaBarra
             key={e.kind || e.label} nome={e.label} valor={fmtMoney(e.v)} nota={contratos(e.count)} delta={e.delta}
-            assunto={e.kind === 'cancelamento' ? 'grave' : 'atencao'} largura={parteDe(e.v, maior)}
+            tom={e.kind === 'cancelamento' ? TOM.cheio : TOM.claro} largura={parteDe(e.v, maior)}
             dica={`${e.label}: ${contratos(e.count)}, ${fmtMoney(e.v)} por mês`}
           />
         ))}

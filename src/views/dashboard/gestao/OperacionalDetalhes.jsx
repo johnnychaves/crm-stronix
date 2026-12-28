@@ -12,6 +12,7 @@ import {
 import { baseBalance, forgottenMilestone, unitColumns, UNITS_MAX } from '../../../lib/operacional/view.js';
 import { FOCO, NOTA } from '../../financeiro/aparencia.js';
 import { Alerta } from '../../financeiro/pecas.jsx';
+import { TOM } from './cores.js';
 import { Explica, Legenda, LinhaDaBarra, Marca, Parte, TEXTO_DO_DESENHO, Variacao, VariacaoCheia } from './pecas.jsx';
 
 const quantos = (n, um, varios) => `${fmtNum(n)} ${n === 1 ? um : varios}`;
@@ -85,7 +86,7 @@ const Fim = ({ pct }) => <span className="justify-self-end text-[14px] font-semi
 // gaveta (`dias`).
 export function LinhasDaMeta({ rows, axis, picked, onPick, dias = false }) {
   return (
-    <div data-assunto="roxo" className={GRADE} style={colunas(axis.length)}>
+    <div className={GRADE} style={colunas(axis.length)}>
       {rows.map((r) => (
         <Fragment key={r.id}>
           <Nome row={r} fala={falaDaMeta(r)} picked={picked} onPick={onPick} />
@@ -101,7 +102,7 @@ export function LinhasDaMeta({ rows, axis, picked, onPick, dias = false }) {
 export function LinhasDaProspeccao({ rows, axis, picked, onPick, dias = false }) {
   const max = escalaDaProspeccao(rows);
   return (
-    <div data-assunto="azul" className={GRADE} style={colunas(axis.length)}>
+    <div className={GRADE} style={colunas(axis.length)}>
       {rows.map((r) => (
         <Fragment key={r.id}>
           <Nome row={r} fala={falaDaProspeccao(r)} picked={picked} onPick={onPick} />
@@ -130,14 +131,14 @@ export function DetalheDaMeta({ titulo, ajuda, texto, delta, cmpName, legenda, c
 }
 export const LegendaDaMeta = () => (
   <>
-    <Legenda assunto="roxo" className="rounded-full">bateu</Legenda>
+    <Legenda className="rounded-full">bateu</Legenda>
     <Legenda className={cn('rounded-full bg-transparent', SEM_BATER)}>não bateu</Legenda>
     <Legenda className={cn('rounded-full bg-transparent', HOJE)}>hoje</Legenda>
   </>
 );
 export const LegendaDaProspeccao = () => (
   <>
-    <Legenda assunto="azul">bateu o alvo do dia</Legenda>
+    <Legenda>bateu o alvo do dia</Legenda>
     <Legenda className="bg-foreground/20">abaixo do alvo</Legenda>
     <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="w-3.5 border-t border-dashed border-foreground/50" />alvo</span>
   </>
@@ -166,7 +167,7 @@ export function Tarefas({ tasks, compareTasks, cmpName, running, shownName }) {
           return (
             <li key={r.id} className="min-w-0 text-center">
               <div className="flex h-36 items-end justify-center gap-[2px] border-b border-border pt-6">
-                {compara && r.c != null && <Marca dica={`${r.label}, ${cmpName}: ${fmtNum(r.c)}`} assunto="neutro" className="block w-full max-w-4 rounded-t-[4px] bg-foreground/15" style={{ height: alto(r.c) }} />}
+                {compara && r.c != null && <Marca dica={`${r.label}, ${cmpName}: ${fmtNum(r.c)}`} className="block w-full max-w-4 rounded-t-[4px] bg-foreground/15" style={{ height: alto(r.c) }} />}
                 <span className="relative flex h-full w-full max-w-4 items-end">
                   {r.v != null && (
                     <>
@@ -216,7 +217,7 @@ export function Marcos({ items }) {
       <ul className="grid gap-4 text-center" style={{ gridTemplateColumns: `repeat(${Math.max(lista.length, 1)}, minmax(0, 1fr))` }}>
         {lista.map((m) => (
           <li
-            key={m.days} role="img" data-assunto={m.pct != null && m.pct < 70 ? 'atencao' : undefined}
+            key={m.days} role="img"
             aria-label={m.pct != null ? `Marco de ${m.days} dias: ${m.pct}%, ${fmtNum(m.done)} de ${fmtNum(m.total)} clientes` : `Marco de ${m.days} dias: sem número`}
           >
             <Anel pct={m.pct} />
@@ -276,12 +277,12 @@ function LinhaDaBase({ points, running }) {
   );
 }
 
-function Fluxo({ nome, total, itens, max, assunto }) {
+function Fluxo({ nome, total, itens, max, tom }) {
   return (
     <div>
       <p className="flex items-baseline justify-between gap-3 text-[15px] font-semibold">{nome}<span className="tabular-nums">{fmtNum(total)}</span></p>
       <div className="mt-1.5 flex h-2 rounded-full bg-foreground/[.07]">
-        {total > 0 && <Marca dica={`${nome}: ${fmtNum(total)}`} assunto={assunto} className="block h-full rounded-full" style={{ width: `${Math.max(2, (total / max) * 100)}%` }} />}
+        {total > 0 && <Marca dica={`${nome}: ${fmtNum(total)}`} className={cn('block h-full rounded-full', tom)} style={{ width: `${Math.max(2, (total / max) * 100)}%` }} />}
       </div>
       <ul className="mt-2 text-[14px] leading-6">
         {itens.map((e) => <li key={e.key} className="flex items-baseline justify-between gap-3 text-muted-foreground"><span>{e.label}</span><span className="tabular-nums">{fmtNum(e.n)}</span></li>)}
@@ -311,8 +312,8 @@ export function Base({ movement, known, points, running, monthName, person }) {
                 <span className="text-[14px] text-muted-foreground">{`${net === 1 || net === -1 ? 'cliente' : 'clientes'} no saldo de ${monthName}`}</span>
               </p>
               <div className="mt-4 grid grid-cols-1 gap-5 @md:grid-cols-2">
-                <Fluxo nome="Entraram" total={entered} itens={entries} max={max} assunto="tranquilo" />
-                <Fluxo nome="Saíram" total={left} itens={exits} max={max} assunto="grave" />
+                <Fluxo nome="Entraram" total={entered} itens={entries} max={max} />
+                <Fluxo nome="Saíram" total={left} itens={exits} max={max} tom={TOM.resto} />
               </div>
               {(trancaram > 0 || destrancaram > 0) && (
                 <p className="mt-4 text-[13px] leading-[18px] text-muted-foreground">{`Trancamentos no mês: ${quantos(trancaram, 'pessoa trancou', 'pessoas trancaram')} e ${quantos(destrancaram, 'destrancou', 'destrancaram')}.`}</p>
@@ -326,12 +327,12 @@ export function Base({ movement, known, points, running, monthName, person }) {
 }
 
 // ---------- Quem vence no mês: um quadrado por contrato ----------
-// O desfecho também tem desenho (listra e anel), para quem não separa as cores.
+// Os tons são os da barra do quadro; o anel separa quem venceu sem renovar.
 const DESFECHOS = [
-  { key: 'renew', label: 'renovaram', one: 'renovou', cls: 'bg-tranquilo' },
-  { key: 'wont', label: 'não vão renovar', one: 'não vai renovar', cls: 'bg-[repeating-linear-gradient(135deg,var(--atencao)_0_3px,color-mix(in_srgb,var(--atencao)_45%,transparent)_3px_5px)]' },
-  { key: 'lapsed', label: 'venceram sem renovar', one: 'venceu sem renovar', cls: 'bg-grave inset-ring-2 inset-ring-black/30' },
-  { key: 'pending', label: 'ainda podem renovar', one: 'ainda pode renovar', cls: 'bg-foreground/12' },
+  { key: 'renew', label: 'renovaram', one: 'renovou', cls: TOM.cheio },
+  { key: 'wont', label: 'não vão renovar', one: 'não vai renovar', cls: TOM.medio },
+  { key: 'lapsed', label: 'venceram sem renovar', one: 'venceu sem renovar', cls: 'bg-assunto/30 inset-ring-2 inset-ring-assunto/50' },
+  { key: 'pending', label: 'ainda podem renovar', one: 'ainda pode renovar', cls: TOM.resto },
 ];
 const QUANDO = [['antes', 'Antes de vencer'], ['no', 'No dia'], ['depois', 'Na tolerância']];
 
@@ -398,7 +399,7 @@ function Motivos({ nome, dados, vazio }) {
       {total === 0 ? <p className={cn(NOTA, 'mt-2')}>{vazio}</p> : (
         <ul>
           {linhas.map((it) => (
-            <LinhaDaBarra key={it.name} nome={it.name} valor={fmtNum(it.count)} largura={parteDe(it.count, maior)} assunto={it.neutro ? 'neutro' : undefined} dica={`${it.name}: ${fmtNum(it.count)}`} />
+            <LinhaDaBarra key={it.name} nome={it.name} valor={fmtNum(it.count)} largura={parteDe(it.count, maior)} tom={it.neutro ? TOM.resto : undefined} dica={`${it.name}: ${fmtNum(it.count)}`} />
           ))}
         </ul>
       )}
