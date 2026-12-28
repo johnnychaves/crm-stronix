@@ -47,10 +47,19 @@ afterEach(async () => { await act(async () => { root?.unmount(); }); root = null
 
 const agora = () => document.body.querySelector('section[aria-label^="Agora"]');
 const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)) || null;
+// A linha da fila começa pelas iniciais da foto, fora da leitura de tela.
+const naFila = (nome) => [...document.body.querySelectorAll('[data-linha]')].find((b) => b.textContent.includes(nome));
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const abrirConversar = async () => {
   const gatilho = botao('Conversar', agora());
   await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+};
+// Link, vencimento e renegociação moram nos três pontinhos, e a ação roda depois de o menu fechar.
+const peloMenu = async (texto) => {
+  const gatilho = agora().querySelector('[aria-label^="Mais ações de"]');
+  await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  await clicar(itemDoMenu(texto));
+  await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
 };
 const itemDoMenu = (texto) => [...document.body.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.includes(texto));
 
@@ -73,14 +82,14 @@ describe('aba Cobrar', () => {
     expect(depois.textContent).toContain('Diego Ramos');
     expect(depois.textContent).toContain('há 16 dias');
     expect(depois.textContent).toContain('R$ 120,88');
-    await clicar(botao('Diego Ramos', depois));
+    await clicar(naFila('Diego Ramos'));
     expect(agora().textContent).toContain('Diego Ramos');
     expect(document.activeElement).toBe(agora());
   });
 
   it('o Agora fica parado quando chega um atraso mais antigo, e troca quando o item sai', async () => {
     await montar();
-    await clicar(botao('Diego Ramos'));
+    await clicar(naFila('Diego Ramos'));
     await renderizar({ fila: [item(t4, 30), ...FILA] });
     expect(agora().textContent).toContain('Diego Ramos');
     await renderizar({ fila: [item(t4, 30), item(t1, 21), item(t3, 11)] });
@@ -132,16 +141,19 @@ describe('aba Cobrar', () => {
     await montar({ fila: [{ ...item(t1, 21), titulos: [t1b, t1], totalCentavos: 54780 }] });
     await clicar(botao('Receber', agora()));
     expect(onAcao).toHaveBeenLastCalledWith({ tipo: 'receber', leadId: 'l1', contratoId: 'k1', tituloId: 't1', marcados: ['t1b', 't1'] });
-    await clicar(botao('Trocar vencimento', agora()));
+    await peloMenu('Trocar vencimento');
     expect(onAcao.mock.lastCall[0]).toMatchObject({ tipo: 'trocar', tituloId: 't1' });
-    await clicar(botao('Renegociar', agora()));
+    await peloMenu('Renegociar');
     expect(onAcao.mock.lastCall[0]).toMatchObject({ tipo: 'renegociar', marcados: ['t1b', 't1'] });
   });
 
   it('a avulsa não tem Renegociar e mostra a descrição', async () => {
     await montar({ fila: [item(t3, 11)] });
     expect(agora().textContent).toContain('Reavaliação física (avulsa)');
-    expect(botao('Renegociar', agora())).toBeNull();
+    const gatilho = agora().querySelector('[aria-label^="Mais ações de"]');
+    await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    expect(itemDoMenu('Trocar vencimento')).toBeTruthy();
+    expect(itemDoMenu('Renegociar')).toBeUndefined();
     expect(botao('Pular', agora())).toBeNull();
   });
 

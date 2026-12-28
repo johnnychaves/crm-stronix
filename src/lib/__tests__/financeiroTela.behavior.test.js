@@ -134,10 +134,11 @@ describe('tela Financeiro', () => {
 
   it('mostra o cabeçalho, a faixa da academia e a fila', async () => {
     await montar();
-    expect(document.body.querySelector('h2').textContent).toBe('Contas a receber');
+    expect(document.body.querySelector('h1').textContent).toBe('Contas a receber');
     expect(texto()).toContain('Quem está devendo e o que ainda vai vencer.');
-    expect(texto()).toContain('R$ 4.892,05');
-    expect(texto()).toContain('412 parcelas');
+    // O vencido (R$ 463,78 em 3) tem número próprio e sai do A receber.
+    expect(texto()).toContain('R$ 4.428,27');
+    expect(texto()).toContain('409 parcelas no prazo');
     expect(texto()).toContain('R$ 463,78');
     expect(texto()).toContain('3 clientes');
     expect(texto()).toContain('R$ 273,90');
@@ -358,7 +359,7 @@ describe('tela Financeiro', () => {
   // próprio título, só as abas dela e só as leituras do que mostra.
   it('cada submenu tem o título e as abas dele, e a faixa e o Nova cobrança são de Contas a receber', async () => {
     const abas = () => [...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent.replace(/\d.*/, ''));
-    const titulo = () => document.body.querySelector('h2').textContent;
+    const titulo = () => document.body.querySelector('h1').textContent;
     const comPay = { ...GESTOR, tenantPay: { ligado: true } };
     const DO_PAY = ['Resumo', 'Pagamentos', 'Links', 'Recorrentes', 'Repasses'];
     const rerender = await montar('/acad/financeiro', { appUser: comPay });
@@ -398,7 +399,7 @@ describe('tela Financeiro', () => {
 
   it('o endereço do STRONIX Pay desligado abre Contas a receber, e não uma tela vazia', async () => {
     await montar('/acad/financeiro/links', { aba: 'links' });
-    expect(document.body.querySelector('h2').textContent).toBe('Contas a receber');
+    expect(document.body.querySelector('h1').textContent).toBe('Contas a receber');
     expect(agora().textContent).toContain('Carla Menezes');
   });
 

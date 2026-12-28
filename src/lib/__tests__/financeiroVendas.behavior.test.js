@@ -64,7 +64,7 @@ describe('aba Vendas', () => {
     expect(tabelas.length).toBe(2);
     tabelas.forEach((t) => {
       expect(t.className).toContain('table-fixed');
-      expect([...t.querySelectorAll('col')].map((c) => c.className)).toEqual(['', 'w-[150px]', 'w-[170px]', 'w-[140px]', 'w-[130px]']);
+      expect([...t.querySelectorAll('col')].map((c) => c.style.width || c.className)).toEqual(['', '150px', '170px', '140px', 'w-[116px]']);
     });
   });
 

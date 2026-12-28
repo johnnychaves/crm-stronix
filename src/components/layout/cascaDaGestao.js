@@ -8,7 +8,7 @@ export const CascaDaGestao = createContext(false);
 
 // As telas que já têm o visual novo: elas trazem o próprio título, então o topo
 // não o repete, e o fundo em volta é o delas.
-const TELAS_NOVAS = ['kanban', 'clientes', 'relatorios', 'ficha', 'settings'];
+const TELAS_NOVAS = ['kanban', 'clientes', 'relatorios', 'ficha', 'settings', 'financeiro'];
 export const telaComVisualNovo = (tela) => TELAS_NOVAS.includes(tela);
 
 // Botão redondo do topo (ajuda, sino, lupa). No toque ele cresce para os 44 px.

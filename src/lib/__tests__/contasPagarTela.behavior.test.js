@@ -115,7 +115,7 @@ const escolherArquivo = (arquivo) => act(async () => {
 describe('Contas a pagar', () => {
   it('abre nos números, no calendário do mês e no que pede atenção', async () => {
     await montar();
-    expect(document.querySelector('h2').textContent).toBe('Contas a pagar');
+    expect(document.querySelector('h1').textContent).toBe('Contas a pagar');
     // 7 dias contando hoje: o aluguel e a primeira parcela da esteira.
     for (const t of ['R$ 12.500,00', 'R$ 840,00', 'R$ 310,00']) expect(texto()).toContain(t);
     expect(titulos()).toEqual(['Atrasadas', 'Próximos 7 dias', 'janeiro em resumo']);
@@ -180,12 +180,17 @@ describe('Contas a pagar', () => {
   it('a conta nova diz o que falta, e Lançar e pagar abre o pagamento dela', async () => {
     await montar();
     await clicar(botao('Nova conta'));
-    await clicar(botao('Lançar', janela()));
-    expect(w.lancarConta).not.toHaveBeenCalled();
+    // Um passo por vez: o Continuar só anda com o passo preenchido.
+    await clicar(botao('Continuar', janela()));
+    expect(janela().querySelector('[data-campo="valor"]')).toBeNull();
+    expect(limpo(janela())).toContain('Diga o que é a conta.');
     await digitar(janela().querySelector('[data-campo="descricao"]'), 'Contador');
     await clicar(escolha('Administrativo'));
+    await clicar(botao('Continuar', janela()));
     await digitar(janela().querySelector('[data-campo="valor"]'), '15000');
-    await digitar(janela().querySelector('[data-campo="vencimento"]'), '2027-01-20');
+    await digitar(janela().querySelector('input[type="date"]'), '2027-01-20');
+    await clicar(botao('Continuar', janela()));
+    expect(w.lancarConta).not.toHaveBeenCalled();
     await clicar(botao('Lançar e pagar', janela()));
     expect(w.lancarConta.mock.calls[0][0].rascunho).toMatchObject({ descricao: 'Contador', categoriaId: 'administrativo', vencimento: '2027-01-20', repete: 'uma' });
     expect(limpo(janela())).toContain('Marcar como paga');
@@ -197,9 +202,9 @@ describe('Contas a pagar', () => {
     await montar();
     await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Esteira')));
     await clicar(botao('Cancelar conta'));
-    await clicar(escolha('Esta e 2 próximas'));
+    await clicar(botao('Esta e 2 próximas', janela()));
     expect(botao('Cancelar 3 parcelas', janela()).getAttribute('aria-disabled')).toBe('true');
-    await digitar(janela().querySelector('[data-autofocus]'), 'Compra desfeita');
+    await digitar(janela().querySelector('[data-campo="motivo"]'), 'Compra desfeita');
     await clicar(botao('Cancelar 3 parcelas', janela()));
     const pedido = w.cancelarContas.mock.calls[0][0];
     expect(pedido).toMatchObject({ conta: { id: 'e1' }, motivo: 'Compra desfeita' });
@@ -211,7 +216,7 @@ describe('Contas a pagar', () => {
     await clicar([...document.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent.includes('Água')));
     expect(texto()).toContain('10/01/2027, Pix, por Ana');
     await clicar(botao('Desfazer pagamento'));
-    await digitar(janela().querySelector('[data-autofocus]'), 'Marquei a errada');
+    await digitar(janela().querySelector('[data-campo="motivo"]'), 'Marquei a errada');
     await clicar(botao('Desfazer pagamento', janela()));
     expect(w.desfazerPagamento.mock.calls[0][0]).toMatchObject({ conta: { id: 'agua' }, motivo: 'Marquei a errada' });
   });
@@ -228,13 +233,15 @@ describe('Contas a pagar', () => {
     await montar();
     await clicar(botao('Nova conta'));
     await digitar(janela().querySelector('[data-campo="descricao"]'), 'Luz da unidade nova');
-    await clicar(escolha('Todo mês'));
     const paraQuem = janela().querySelector('input[placeholder^="Imobiliária"]');
     await act(async () => { paraQuem.focus(); });
     await digitar(paraQuem, 'comp');
     await clicar(botao('Companhia de Luz', janela()));
+    await clicar(botao('Continuar', janela()));
+    await clicar(escolha('Todo mês'));
     await digitar(janela().querySelector('[data-campo="valor"]'), '90000');
-    await digitar(janela().querySelector('[data-campo="vencimento"]'), '2027-01-20');
+    await digitar(janela().querySelector('input[type="date"]'), '2027-01-20');
+    await clicar(botao('Continuar', janela()));
     await clicar(botao('Lançar todo mês', janela()));
     expect(w.lancarConta.mock.calls[0][0].rascunho).toMatchObject({ repete: 'mensal', fornecedorId: 'f1', categoriaId: 'utilidades', pix: 'luz@exemplo.com' });
   });

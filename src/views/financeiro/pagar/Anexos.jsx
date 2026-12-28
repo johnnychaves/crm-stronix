@@ -2,21 +2,22 @@
 // e as janelas de anexar e de tirar.
 import { useId, useRef, useState } from 'react';
 import { FileText, Image as Imagem, Paperclip, X } from 'lucide-react';
-import { ChoiceChips, PopupButton, PopupLabel, PopupNote, PopupShell } from '../../../components/dailygoal/popup/PopupShell.jsx';
+import { Button } from '../../../components/gestao/button.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { cn } from '../../../lib/utils.js';
 import { estaPaga } from '../../../lib/contasPagar/contas.js';
 import { ACEITA_ARQUIVO, anexosDa, nomeDoTipo, problemaDeAnexar, problemaDoArquivo, tamanhoTexto, TIPOS_DE_ANEXO } from '../../../lib/contasPagar/anexos.js';
 import { abrirAnexo, anexarNaConta, tirarAnexo } from '../../../lib/contasPagar/anexosWrites.js';
-import { BOTAO_PEQUENO } from '../estilos.js';
+import { Pilulas } from '../../ficha/CamposDaJanela.jsx';
+import { JanelaDaFicha } from '../../ficha/JanelaDaFicha.jsx';
+import { FOCO } from '../aparencia.js';
 import { useGravar } from './useGravar.js';
 
-const OPCOES_DE_TIPO = TIPOS_DE_ANEXO.map((t) => ({ id: t.id, label: t.nome }));
-const REDONDO = 'grid size-8 flex-none cursor-pointer place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:anel-foco';
+const OPCOES_DE_TIPO = TIPOS_DE_ANEXO.map((t) => [t.id, t.nome]);
 
 // O arquivo escolhido fica à vista, com o tamanho e o X. O que não serve diz o
 // porquê ali mesmo e não é aceito.
-export function CampoDoArquivo({ rotulo, dica, arquivo, onChange, opcional = false, autoFocus = false }) {
+export function CampoDoArquivo({ rotulo, dica, arquivo, onChange }) {
   const [problema, setProblema] = useState('');
   const entrada = useRef(null);
   const botao = useRef(null);
@@ -31,15 +32,15 @@ export function CampoDoArquivo({ rotulo, dica, arquivo, onChange, opcional = fal
   };
   return (
     <div className="min-w-0">
-      <span id={id} className="mb-2 block text-[13px] font-medium text-muted-foreground">{rotulo}{opcional && <span className="font-normal"> (opcional)</span>}</span>
+      <h4 id={id} className="px-1 pb-1.5 text-[14px] font-semibold">{rotulo}</h4>
       <input ref={entrada} type="file" accept={ACEITA_ARQUIVO} onChange={escolher} tabIndex={-1} aria-hidden="true" className="sr-only" />
-      <div className="flex items-center gap-2 rounded-xl border border-border py-1.5 pl-3.5 pr-2">
-        <span className="min-w-0 flex-1 truncate text-[13.5px]">{arquivo ? arquivo.name : <span className="text-muted-foreground">PDF, JPG ou PNG, até 10 MB</span>}</span>
-        {arquivo && <span className="num flex-none text-[12.5px] text-muted-foreground">{tamanhoTexto(arquivo.size)}</span>}
-        <button ref={botao} type="button" data-autofocus={autoFocus ? '' : undefined} aria-describedby={id} onClick={() => entrada.current?.click()} className={BOTAO_PEQUENO}>{arquivo ? 'Trocar' : 'Escolher arquivo'}</button>
-        {arquivo && <button type="button" aria-label="Tirar o arquivo escolhido" onClick={() => { onChange(null); botao.current?.focus(); }} className={REDONDO}><X aria-hidden="true" className="size-4" /></button>}
+      <div className="flex min-h-12 items-center gap-2 rounded-[14px] bg-muted py-1.5 pr-2 pl-4">
+        <span className="min-w-0 flex-1 truncate text-[15px]">{arquivo ? arquivo.name : <span className="text-muted-foreground">PDF, JPG ou PNG, até 10 MB</span>}</span>
+        {arquivo && <span className="flex-none text-[13px] text-muted-foreground tabular-nums">{tamanhoTexto(arquivo.size)}</span>}
+        <Button ref={botao} type="button" variant="secondary" className="bg-background" aria-describedby={id} onClick={() => entrada.current?.click()}>{arquivo ? 'Trocar' : 'Escolher arquivo'}</Button>
+        {arquivo && <Button type="button" size="icon" variant="ghost" aria-label="Tirar o arquivo escolhido" onClick={() => { onChange(null); botao.current?.focus(); }}><X aria-hidden="true" /></Button>}
       </div>
-      <p aria-live="polite" className={cn('text-[12.5px]', problema || dica ? 'mt-1.5' : '', problema ? 'text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>{problema || dica}</p>
+      <p aria-live="polite" className={cn('px-1 text-[13px] leading-[18px]', (problema || dica) && 'pt-1.5', problema ? 'text-grave-texto' : 'text-muted-foreground')}>{problema || dica}</p>
     </div>
   );
 }
@@ -60,28 +61,26 @@ export function AnexosDaConta({ conta, pode, onAcao }) {
   return (
     <div className="flex flex-col gap-2">
       {anexos.length > 0 && (
-        <ul aria-label="Arquivos da conta" className="divide-y divide-border rounded-xl border border-border">
+        <ul aria-label="Arquivos da conta" className="divide-y divide-border rounded-2xl bg-muted">
           {anexos.map((a) => {
             const Icone = a.contentType === 'application/pdf' ? FileText : Imagem;
             return (
-              <li key={a.id} className="flex items-center gap-2 py-1 pl-3 pr-1.5">
-                <button type="button" onClick={() => abrir(a)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md py-1.5 text-left focus-visible:anel-foco">
+              <li key={a.id} className="flex items-center gap-2 py-1 pr-1.5 pl-3.5">
+                <button type="button" onClick={() => abrir(a)} className={cn('flex min-w-0 flex-1 items-center gap-2.5 rounded-md py-1.5 text-left', FOCO)}>
                   <Icone aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
                   <span className="min-w-0">
                     <span className="block font-medium">{nomeDoTipo(a.tipo)}</span>
-                    <span className="block truncate text-[12.5px] text-muted-foreground">{a.nome}</span>
+                    <span className="block truncate text-[13px] text-muted-foreground">{a.nome}</span>
                   </span>
                 </button>
-                {mexe && <button type="button" aria-label={`Tirar ${nomeDoTipo(a.tipo)}, ${a.nome}`} onClick={() => onAcao({ tipo: 'tirar-anexo', conta, anexo: a })} className={REDONDO}><X aria-hidden="true" className="size-4" /></button>}
+                {mexe && <Button size="icon" variant="ghost" aria-label={`Tirar ${nomeDoTipo(a.tipo)}, ${a.nome}`} onClick={() => onAcao({ tipo: 'tirar-anexo', conta, anexo: a })}><X aria-hidden="true" /></Button>}
               </li>
             );
           })}
         </ul>
       )}
       {mexe && !problemaDeAnexar(conta) && (
-        <button type="button" onClick={() => onAcao({ tipo: 'anexar', conta })} className={cn(BOTAO_PEQUENO, 'gap-1.5 self-start')}>
-          <Paperclip aria-hidden="true" className="size-3.5" />Anexar arquivo
-        </button>
+        <Button variant="secondary" className="self-start" onClick={() => onAcao({ tipo: 'anexar', conta })}><Paperclip data-icon="inline-start" aria-hidden="true" />Anexar arquivo</Button>
       )}
     </div>
   );
@@ -92,33 +91,31 @@ export function AnexarModal({ db, appUser, conta, onClose }) {
   const [arquivo, setArquivo] = useState(null);
   const [tipo, setTipo] = useState(estaPaga(conta) ? 'comprovante' : 'boleto');
   const { busy, erro, limparErro, gravar } = useGravar(onClose);
-  const tipoId = useId();
   const confirmar = () => gravar(async () => {
     await anexarNaConta({ db, appUser, conta, arquivo, tipo });
     toast.success('Arquivo guardado na conta.');
   });
   return (
-    <PopupShell
-      title="Anexar arquivo"
-      icone={Paperclip}
-      lead={{ name: conta.descricao }}
-      context="Boleto, nota ou comprovante."
-      busy={busy}
-      onClose={onClose}
-      hint={erro || (arquivo ? '' : 'Escolha o arquivo.')}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy || !arquivo}>{busy ? 'Enviando…' : 'Anexar'}</PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo="Anexar arquivo"
+      sub={conta.descricao}
+      assunto="ciano"
+      Icone={Paperclip}
+      botao="Anexar"
+      falta={arquivo ? '' : 'Escolha o arquivo.'}
+      salvando={busy}
+      salvandoTexto="Enviando…"
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={onClose}
+      onFechar={onClose}
     >
-      <CampoDoArquivo rotulo="Arquivo" arquivo={arquivo} onChange={(a) => { limparErro(); setArquivo(a); }} autoFocus />
-      <div>
-        <PopupLabel id={tipoId}>O que é</PopupLabel>
-        <ChoiceChips options={OPCOES_DE_TIPO} value={tipo} onChange={setTipo} labelledBy={tipoId} />
-      </div>
-    </PopupShell>
+      <div data-falta={arquivo ? undefined : ''}><CampoDoArquivo rotulo="Arquivo" arquivo={arquivo} onChange={(a) => { limparErro(); setArquivo(a); }} /></div>
+      <section>
+        <h4 className="px-1 pb-1.5 text-[14px] font-semibold">O que é</h4>
+        <Pilulas nome="O que é" itens={OPCOES_DE_TIPO} valor={tipo} onMudar={setTipo} />
+      </section>
+    </JanelaDaFicha>
   );
 }
 
@@ -130,22 +127,20 @@ export function TirarAnexoModal({ db, conta, anexo, onClose }) {
     toast.success('Arquivo tirado da conta.');
   });
   return (
-    <PopupShell
-      title="Tirar este arquivo?"
-      icone={Paperclip}
-      lead={{ name: conta.descricao }}
-      context={`${nomeDoTipo(anexo.tipo)} · ${anexo.nome}`}
-      busy={busy}
-      onClose={onClose}
-      hint={erro}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy}>{busy ? 'Tirando…' : 'Tirar arquivo'}</PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo="Tirar este arquivo?"
+      sub={`${nomeDoTipo(anexo.tipo)} · ${anexo.nome}`}
+      assunto="grave"
+      Icone={Paperclip}
+      botao="Tirar arquivo"
+      salvando={busy}
+      salvandoTexto="Tirando…"
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={onClose}
+      onFechar={onClose}
     >
-      <PopupNote>O arquivo é apagado e não dá para trazer de volta. A conta continua como está.</PopupNote>
-    </PopupShell>
+      <p className="px-1 text-[15px] leading-6">O arquivo é apagado e não dá para trazer de volta. A conta {conta.descricao} continua como está.</p>
+    </JanelaDaFicha>
   );
 }

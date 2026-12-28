@@ -50,7 +50,7 @@ describe('o que saiu, para quem vê o Contas a pagar', () => {
     expect(saldo).toContain('Dinheiro− R$ 15,00');
     const linhas = [...document.body.querySelectorAll('tbody tr')].map((l) => l.textContent.replace(/\u00a0/g, ' '));
     expect(linhas).toHaveLength(4);
-    expect(linhas[0]).toMatch(/^15:30Companhia de LuzLuzPix− R\$ 300,00—Rita Alves$/);
+    expect(linhas[0]).toMatch(/^15:30Companhia de Luz15:30 · PixLuzPix− R\$ 300,00—Rita Alves$/);
     expect(linhas.some((l) => l.includes('+ R$ 273,90'))).toBe(true);
   });
 

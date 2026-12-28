@@ -115,17 +115,19 @@ const soma = (lista, valor) => (lista || []).reduce((s, t) => s + (Number(valor(
 const CARREGANDO = Object.freeze({ valor: '…', sub: '', tom: null });
 
 // Os três números. `totais` é o do useTotaisAReceber (null carregando,
-// { erro: true } na falha). Com o Consultor escolhido (`filtrado`), o A
+// { erro: true } na falha), que soma tudo o que está em aberto: o vencido sai
+// dele, porque tem número próprio ao lado (Johnny, 27/12/2026). Com o Consultor escolhido (`filtrado`), o A
 // receber soma a lista do período, porque a soma do servidor não sabe o dono
 // do contrato.
 export function numerosDaFaixa({ totais, vencidas, periodo, pagosHoje, filtrado, rotuloPeriodo }) {
   let receber = CARREGANDO;
   if (filtrado) {
-    if (periodo) receber = { valor: brl(soma(periodo, (t) => t.valorCentavos)), sub: `${plural(periodo.length, 'parcela', 'parcelas')}, ${String(rotuloPeriodo).toLowerCase()}`, tom: null };
+    if (periodo) receber = { valor: brl(soma(periodo, (t) => t.valorCentavos)), sub: `${plural(periodo.length, 'parcela', 'parcelas')}, ${String(rotuloPeriodo).toLowerCase()}`, tom: periodo.length ? 'aberto' : null };
   } else if (totais?.erro) {
     receber = { valor: '—', sub: 'Não deu para somar agora', tom: null };
-  } else if (totais) {
-    receber = { valor: brl(totais.centavos), sub: plural(totais.qtd, 'parcela', 'parcelas'), tom: null };
+  } else if (totais && vencidas) {
+    const qtd = Math.max(0, totais.qtd - vencidas.length);
+    receber = { valor: brl(Math.max(0, totais.centavos - soma(vencidas, (t) => t.valorCentavos))), sub: qtd ? `${plural(qtd, 'parcela', 'parcelas')} no prazo` : 'Nada a vencer', tom: qtd ? 'aberto' : null };
   }
   const clientes = new Set((vencidas || []).map((t) => t.leadId)).size;
   const vencido = vencidas
