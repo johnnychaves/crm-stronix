@@ -28,10 +28,11 @@ function AuthField({ label, icon: Icon, hint, hintId, error, errorId, children }
     <LabelIdContext.Provider value={labelId}>
       <div>
         <label className="block">
-          <span id={labelId} className="text-[12.5px] font-semibold text-gray-700 dark:text-neutral-300 gestao:text-[14px] gestao:text-foreground">{label}</span>
+          <span id={labelId} className="text-[12.5px] font-semibold text-gray-700 dark:text-neutral-300 gestao:text-[15px] gestao:font-medium gestao:text-foreground">{label}</span>
           <div
+            data-slot="campo-da-entrada"
             className={cn(
-              'mt-1.5 relative flex items-center rounded-xl border bg-white dark:bg-white/[0.03] transition border-gray-200 dark:border-white/[0.08] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/15 gestao:rounded-2xl gestao:border-transparent gestao:bg-muted gestao:focus-within:border-marca gestao:focus-within:ring-0',
+              'mt-1.5 relative flex items-center rounded-xl border bg-white dark:bg-white/[0.03] transition border-gray-200 dark:border-white/[0.08] focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/15 gestao:rounded-2xl gestao:border-2 gestao:border-transparent gestao:bg-muted gestao:focus-within:border-ring gestao:focus-within:ring-0',
               error && 'border-rose-300 dark:border-rose-500/40 focus-within:border-rose-400 focus-within:ring-rose-500/15 gestao:border-grave',
             )}
           >
@@ -39,9 +40,9 @@ function AuthField({ label, icon: Icon, hint, hintId, error, errorId, children }
             {children}
           </div>
         </label>
-        {hint && <p id={hintId} className="mt-1.5 text-[12px] leading-snug text-gray-500 dark:text-neutral-400 gestao:text-[13px] gestao:text-muted-foreground">{hint}</p>}
+        {hint && <p id={hintId} className="mt-1.5 text-[12px] leading-snug text-gray-500 dark:text-neutral-400 gestao:text-[14px] gestao:text-foreground">{hint}</p>}
         <div aria-live="polite">
-          {error && <p id={errorId} className="mt-1.5 text-[12px] font-medium leading-snug text-rose-600 dark:text-rose-400 gestao:text-[14px]">{error}</p>}
+          {error && <p id={errorId} className="mt-1.5 text-[12px] font-medium leading-snug text-rose-600 dark:text-rose-400 gestao:text-[15px] gestao:font-semibold gestao:text-foreground">{error}</p>}
         </div>
       </div>
     </LabelIdContext.Provider>
@@ -57,7 +58,7 @@ function AuthInput({ className, ...props }) {
     <input
       aria-labelledby={labelId}
       className={cn(
-        'w-full h-12 bg-transparent outline-none text-[14px] px-3 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-neutral-500 gestao:px-4 gestao:text-[16px] gestao:text-foreground gestao:placeholder:text-muted-foreground',
+        'w-full h-12 bg-transparent outline-none text-[14px] px-3 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-neutral-500 gestao:rounded-2xl gestao:px-4 gestao:text-[16px] gestao:text-foreground gestao:placeholder:text-muted-foreground gestao:autofill:shadow-[inset_0_0_0_3rem_var(--muted)] gestao:autofill:[-webkit-text-fill-color:var(--foreground)]',
         className,
       )}
       {...props}

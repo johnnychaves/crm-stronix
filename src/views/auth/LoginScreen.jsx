@@ -7,7 +7,7 @@ import { AuthLayout, AuthTenantChip } from './AuthLayout.jsx';
 import { telaDaStronix } from '../../lib/marca.js';
 import { AuthField, AuthInput, AuthPasswordToggle } from './AuthField.jsx';
 import { AuthAlert, AuthStatus } from './AuthNotice.jsx';
-import { NA_STRONIX } from './entrada.js';
+import { NA_STRONIX, TITULO_NA_STRONIX } from './entrada.js';
 import { RESET_PATH, PASSWORD_SAVED_MESSAGE, TOO_MANY_MESSAGE, readLoginArrival, resetLinkState, clearResetMemory } from '../../lib/passwordReset.js';
 
 // O que a pessoa lê quando o Firebase recusa a entrada. O código do erro fica só
@@ -93,19 +93,20 @@ function LoginScreen({ authSetupError, urlTenant }) {
 
   // O "Esqueci a senha" recebe o e-mail digitado e a academia do endereço.
   const resetState = resetLinkState(email, urlTenant);
+  const naStronix = telaDaStronix(urlTenant?.slug);
 
   return (
     <AuthLayout academia={urlTenant?.slug}>
-      <div className="mb-7 gestao:text-center">
+      <div className="mb-7">
         {urlTenant?.found && <AuthTenantChip name={urlTenant.displayName} />}
-        <h1 className="font-display text-[26px] font-semibold tracking-tight gestao:text-[30px] gestao:font-bold">Bem-vindo de volta</h1>
-        <p className="text-[14px] text-gray-500 dark:text-neutral-400 mt-1.5 gestao:text-[15px] gestao:text-muted-foreground">
+        <h1 className={`font-display text-[26px] font-semibold tracking-tight ${TITULO_NA_STRONIX}`}>{naStronix ? 'Entrar' : 'Bem-vindo de volta'}</h1>
+        <p className="text-[14px] text-gray-500 dark:text-neutral-400 mt-1.5 gestao:hidden">
           {urlTenant?.found
             ? <>Entre para acessar o painel da <span className="font-semibold text-gray-700 dark:text-neutral-200">{urlTenant.displayName}</span>.</>
             : 'Entre para acessar seu painel de vendas.'}
         </p>
         {urlTenant && urlTenant.found === false && (
-          <p className="mt-2 text-[12px] text-amber-600 dark:text-amber-400 gestao:text-[14px]">
+          <p className="mt-2 text-[12px] text-amber-600 dark:text-amber-400 gestao:text-[15px] gestao:font-medium gestao:text-foreground">
             Academia “{urlTenant.slug}” não encontrada. Confira o link. Você ainda pode entrar normalmente.
           </p>
         )}
@@ -117,7 +118,7 @@ function LoginScreen({ authSetupError, urlTenant }) {
 
       <form ref={formRef} onSubmit={handleLogin} className="space-y-4">
         <AuthField label="E-mail" icon={Mail}>
-          <AuthInput type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={telaDaStronix(urlTenant?.slug) ? 'voce@email.com' : 'voce@stronilead.com.br'} autoComplete="username" required />
+          <AuthInput type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={naStronix ? 'voce@email.com' : 'voce@stronilead.com.br'} autoComplete="username" required />
         </AuthField>
 
         <div>
@@ -138,12 +139,12 @@ function LoginScreen({ authSetupError, urlTenant }) {
           </AuthField>
           <div className="mt-2.5 flex items-center justify-between">
             <button type="button" onClick={() => setRemember(r => !r)} aria-pressed={remember} className="inline-flex items-center gap-2 group gestao:min-h-11 gestao:rounded-lg gestao:outline-none gestao:focus-visible:anel-foco">
-              <span className={`w-[18px] h-[18px] rounded-[6px] grid place-items-center border transition ${remember ? 'bg-brand-600 border-brand-600 text-white' : 'border-gray-300 dark:border-white/20 text-transparent group-hover:border-gray-400'}`}>
+              <span className={`w-[18px] h-[18px] rounded-[6px] gestao:size-5 grid place-items-center border transition ${remember ? 'bg-brand-600 border-brand-600 text-white' : 'border-gray-300 dark:border-white/20 text-transparent group-hover:border-gray-400 gestao:border-transparent gestao:bg-card'}`}>
                 <Check className="w-3 h-3" />
               </span>
-              <span className="text-[12.5px] text-gray-600 dark:text-neutral-300 font-medium gestao:text-[14px] gestao:text-foreground">Manter conectado</span>
+              <span className="text-[12.5px] text-gray-600 dark:text-neutral-300 font-medium gestao:text-[15px] gestao:text-foreground">Manter conectado</span>
             </button>
-            <Link to={RESET_PATH} state={resetState} className="text-[12.5px] font-semibold text-brand-600 dark:text-brand-400 hover:text-brand-700 hover:underline gestao:inline-flex gestao:min-h-11 gestao:items-center gestao:rounded-lg gestao:text-[14px] gestao:font-medium gestao:text-marca-texto gestao:outline-none gestao:focus-visible:anel-foco">
+            <Link to={RESET_PATH} state={resetState} className="text-[12.5px] font-semibold text-brand-600 dark:text-brand-400 hover:text-brand-700 hover:underline gestao:inline-flex gestao:min-h-11 gestao:items-center gestao:rounded-lg gestao:text-[15px] gestao:font-semibold gestao:text-marca-texto gestao:outline-none gestao:focus-visible:anel-foco">
               Esqueci a senha
             </Link>
           </div>

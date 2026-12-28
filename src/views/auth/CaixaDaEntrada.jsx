@@ -6,7 +6,7 @@ import { EntradaStronix } from './EntradaStronix.jsx';
 // O cartão das telas de entrada que não são o login: o convite e os avisos de
 // acesso. Na STRONIX não há cartão, e a moldura é a da entrada dela.
 export function CaixaDaEntrada({ academia, centro = false, className, children }) {
-  if (telaDaStronix(academia)) return <EntradaStronix><div className={cn(centro && 'text-center')}>{children}</div></EntradaStronix>;
+  if (telaDaStronix(academia)) return <EntradaStronix>{children}</EntradaStronix>;
   return (
     <main className={cn('min-h-screen bg-paper-50 dark:bg-ink-950 flex flex-col items-center justify-center p-6', centro && 'text-center')}>
       <div className={cn('w-full max-w-md rounded-3xl border border-gray-200 dark:border-white/[0.08] bg-white dark:bg-white/[0.03] shadow-card-lg p-8', className)}>

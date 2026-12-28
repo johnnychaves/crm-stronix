@@ -7,7 +7,7 @@ import { Check, User, Lock, ArrowRight } from 'lucide-react';
 import { AuthField, AuthInput, AuthPasswordToggle } from './AuthField.jsx';
 import { AuthAlert } from './AuthNotice.jsx';
 import { CaixaDaEntrada } from './CaixaDaEntrada.jsx';
-import { NA_STRONIX } from './entrada.js';
+import { NA_STRONIX, TEXTO_NA_STRONIX, TITULO_NA_STRONIX } from './entrada.js';
 
 // Tela pública de aceite de convite (/?invite=<token>&t=<tenantId>). Cria a
 // conta do convidado (e-mail vem do convite) e faz login automático.
@@ -59,18 +59,18 @@ function AcceptInviteScreen({ token, tenantId }) {
   return (
     <CaixaDaEntrada academia={tenantId} className="max-w-[400px]">
       {done ? (
-        <div className="text-center">
-          <span className="mx-auto mb-4 w-12 h-12 rounded-2xl grid place-items-center bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300 gestao:rounded-full">
+        <div className="text-center gestao:text-left">
+          <span className="mx-auto mb-4 w-12 h-12 rounded-2xl grid place-items-center bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300 gestao:mx-0 gestao:rounded-full gestao:bg-card gestao:text-tranquilo-texto">
             <Check className="w-6 h-6" />
           </span>
-          <h1 className="font-display text-[20px] font-semibold tracking-tight text-gray-900 dark:text-white gestao:text-[26px] gestao:font-bold">Conta criada!</h1>
-          <p className="mt-2 text-[13.5px] text-gray-500 dark:text-neutral-400 gestao:text-[15px]">Faça login com seu e-mail e a senha que você acabou de definir.</p>
+          <h1 className={`font-display text-[20px] font-semibold tracking-tight text-gray-900 dark:text-white ${TITULO_NA_STRONIX}`}>Conta criada!</h1>
+          <p className={`mt-2 text-[13.5px] text-gray-500 dark:text-neutral-400 ${TEXTO_NA_STRONIX}`}>Faça login com seu e-mail e a senha que você acabou de definir.</p>
           <button onClick={() => window.location.replace('/')} className={`mt-6 w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-semibold transition ${NA_STRONIX}`}>Ir para o login</button>
         </div>
       ) : (
         <>
-          <h1 className="font-display text-[22px] font-semibold tracking-tight text-gray-900 dark:text-white gestao:text-center gestao:text-[30px] gestao:font-bold">Você foi convidado</h1>
-          <p className="mt-1.5 text-[13.5px] text-gray-500 dark:text-neutral-400 gestao:text-center gestao:text-[15px]">
+          <h1 className={`font-display text-[22px] font-semibold tracking-tight text-gray-900 dark:text-white ${TITULO_NA_STRONIX}`}>Você foi convidado</h1>
+          <p className={`mt-1.5 text-[13.5px] text-gray-500 dark:text-neutral-400 ${TEXTO_NA_STRONIX}`}>
             {telaDaStronix(tenantId)
               ? 'Crie sua conta para entrar no sistema da academia.'
               : <>Crie sua conta para acessar a academia <span className="font-semibold text-gray-700 dark:text-neutral-200 num">{tenantId}</span>.</>}
