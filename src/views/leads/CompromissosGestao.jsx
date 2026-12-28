@@ -144,7 +144,7 @@ export function CompromissosGestao({ appUser, usersList, db, appointmentType }) 
                 const ligado = !range && dayTab === d.id;
                 return (
                   <button key={d.id} type="button" aria-pressed={ligado} onClick={() => lista.pickDayTab(d.id)} className={classeDoDia(ligado)}>
-                    {d.label}<span className="ml-1.5 tabular-nums opacity-60">{d.count}</span>
+                    {d.label}<span className="ml-1.5 font-normal text-muted-foreground tabular-nums">{d.count}</span>
                   </button>
                 );
               })}

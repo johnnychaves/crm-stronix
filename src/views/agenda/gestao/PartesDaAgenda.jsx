@@ -131,7 +131,7 @@ export function BlocoDaAula({ assunto, titulo, direita, baixo, corDoBaixo, fraca
         <span className={cn('min-w-0 flex-1 truncate text-[14px] leading-5 font-semibold', cancelada && 'text-muted-foreground line-through')}>{titulo}</span>
         {!cancelada && <span className="text-[13px] font-medium text-assunto-texto tabular-nums">{direita}</span>}
       </span>
-      <span className={cn('relative block truncate text-[13px] leading-[18px]', corDoBaixo || 'text-muted-foreground')}>{cancelada ? 'Cancelada' : baixo || ' '}</span>
+      <span className={cn('relative block truncate text-[13px] leading-[18px]', corDoBaixo || (cancelada ? 'text-muted-foreground' : 'text-foreground/70'))}>{cancelada ? 'Cancelada' : baixo || ' '}</span>
     </Como>
   );
 }
@@ -183,7 +183,7 @@ export function Pessoa({ leadId, nome, etiquetas, nota, corDaNota, antes = null,
         <Rosto nome={nome} className={cn(apagada && 'opacity-60')} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[15px] leading-5 font-semibold">
-            {leadId ? <LeadLink leadId={leadId} className="rounded-md outline-none hover:underline focus-visible:anel-foco">{nome}</LeadLink> : nome}
+            {leadId ? <LeadLink leadId={leadId} className="relative rounded-md outline-none after:absolute after:-inset-x-1 after:-inset-y-3 hover:underline focus-visible:anel-foco">{nome}</LeadLink> : nome}
             {etiquetas}
           </span>
           {nota && <span className={cn('block text-[14px] leading-5', corDaNota || 'text-muted-foreground')}>{nota}</span>}

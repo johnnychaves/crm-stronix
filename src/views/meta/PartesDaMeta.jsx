@@ -34,8 +34,10 @@ export function TelaDaMeta({ frase, seletor, aviso = null, children }) {
   );
 }
 
+// O fundo da página por baixo: no quadro tingido, as duas tintas somadas
+// deixariam o texto sem contraste.
 export const Etiqueta = ({ assunto = 'neutro', className, children }) => (
-  <span data-assunto={assunto} className={cn('inline-flex h-6 shrink-0 items-center rounded-full bg-tinta-forte px-2.5 text-[13px] font-medium whitespace-nowrap text-assunto-texto tabular-nums', className)}>{children}</span>
+  <span data-assunto={assunto} className={cn('inline-flex h-6 shrink-0 items-center rounded-full bg-background bg-[linear-gradient(var(--tinta-forte),var(--tinta-forte))] px-2.5 text-[13px] font-medium whitespace-nowrap text-assunto-texto tabular-nums', className)}>{children}</span>
 );
 
 // Uma barra só. O ponto vermelho diz que há tarefa que já passou da hora.
@@ -56,7 +58,7 @@ export function Grupos({ itens, valor, onMudar }) {
             )}
           >
             {g.label}
-            <span className={cn('tabular-nums', g.dot === 'late' ? 'font-semibold text-grave-texto' : 'font-normal text-muted-foreground')}>{g.pending}</span>
+            <span className={cn('tabular-nums', g.dot === 'late' ? 'font-semibold text-grave-texto' : cn('font-normal', valor === g.id ? 'text-foreground/75' : 'text-muted-foreground'))}>{g.pending}</span>
             {g.why && <span className="sr-only">. {g.why}</span>}
           </button>
         ))}

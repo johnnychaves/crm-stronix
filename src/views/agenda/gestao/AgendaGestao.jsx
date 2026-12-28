@@ -167,7 +167,7 @@ function VistaDeTurmas({ db, appUser, modalities = [], professores = [], contrat
               const presenca = i.texto === 'A conferir' || i.texto === 'Confirmada';
               return (
                 <BlocoDaAula
-                  assunto={assuntoDaModalidade(t.modalidadeId, modalities)} titulo={nomeMod(t.modalidadeId)} direita={i.estado === 'cheia' ? 'Lotada' : i.curto} fracao={i.fracao} rotulo={i.rotulo}
+                  assunto={assuntoDaModalidade(t.modalidadeId, modalities)} titulo={nomeMod(t.modalidadeId)} direita={i.estado === 'cheia' ? 'Lotada' : i.curto} fracao={presenca ? 0 : i.fracao} rotulo={i.rotulo}
                   baixo={presenca ? i.texto : i.fila ? `${i.fila} na fila` : primeiroNome(t.professorName)} corDoBaixo={i.texto === 'A conferir' ? 'font-medium text-atencao-texto' : null}
                   aceso={aberta?.chave === t.chave} apagado={i.estado === 'passou' && i.texto !== 'A conferir'} cancelada={i.estado === 'cancelada'} data-tutorial={blocoDoTutorial(i)} onClick={() => abrir(t.chave)}
                 />

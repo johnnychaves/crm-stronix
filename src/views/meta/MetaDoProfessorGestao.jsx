@@ -41,7 +41,7 @@ function AgoraDaFalta({ ref, estado, lead, now, hojeDia, entrando, ultimo, zapOn
   return (
     <section ref={ref} tabIndex={-1} aria-label={`Agora: ${nome}`} data-assunto={assunto} data-slot="quadro" className={cn(QUADRO, 'scroll-mt-6 px-4 py-3.5 outline-none sm:px-5 sm:py-4', entrando && 'meta-entra')}>
       <div className="flex items-center gap-3">
-        <Rosto nome={nome} foto={lead?.photoUrl} className="size-10 [&_[data-slot=avatar-fallback]]:bg-tinta-forte [&_[data-slot=avatar-fallback]]:text-assunto-texto" />
+        <Rosto nome={nome} foto={lead?.photoUrl} className="size-10 [&_[data-slot=avatar-fallback]]:bg-background dark:[&_[data-slot=avatar-fallback]]:bg-tinta-forte [&_[data-slot=avatar-fallback]]:text-assunto-texto" />
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] leading-[22px] font-semibold tracking-[-.01em]">
             <LeadLink leadId={estado.id} draggable={false} className="relative inline-flex max-w-full items-center gap-0.5 rounded-md outline-none after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline focus-visible:anel-foco">
@@ -87,7 +87,7 @@ export function AgendaDoProfessor({ aulas, now, nomeVisto, gestorVendo, idDoProf
               return (
                 <LinhaDoDia
                   key={a.id} hora={formatHourLabel(a.em)}
-                  nome={<LeadLink leadId={a.leadId} className="rounded-md outline-none hover:underline focus-visible:anel-foco pointer-coarse:inline-block pointer-coarse:py-2.5">{a.leadName || 'Aluno'}</LeadLink>}
+                  nome={<LeadLink leadId={a.leadId} className="rounded-md outline-none hover:underline focus-visible:anel-foco pointer-coarse:inline-block pointer-coarse:py-3">{a.leadName || 'Aluno'}</LeadLink>}
                   nota={`${a.modality || 'Aula experimental'}${outros.length ? ` com ${nomesJuntos(outros)}` : ''}`}
                   ao={texto && <Etiqueta assunto={cor}>{texto}</Etiqueta>}
                 />

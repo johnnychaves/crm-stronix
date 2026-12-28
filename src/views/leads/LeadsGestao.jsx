@@ -59,7 +59,7 @@ export function LeadsGestao({ appUser, interactions, statuses, usersList, funnel
                     curto={(u) => (u.name || '').split(' ')[0] || 'Consultor'}
                     valor={consultantFilters} onValor={(ids) => setParams({ resp: ids })}
                   />
-                  <Escolha rotulo="Origem" largo={largo} valor={origemFilter || null} onValor={(v) => setParams({ origem: v })} itens={[{ id: null, name: 'Todas as origens', curto: 'Origem' }, ...lista.origens.map((nome) => ({ id: nome, name: nome }))]} />
+                  {lista.origens.length > 0 && <Escolha rotulo="Origem" largo={largo} valor={origemFilter || null} onValor={(v) => setParams({ origem: v })} itens={[{ id: null, name: 'Todas as origens', curto: 'Origem' }, ...lista.origens.map((nome) => ({ id: nome, name: nome }))]} />}
                   <Escolha rotulo="Ordem" largo={largo} padrao="cadastro" valor={order} onValor={(v) => setParams({ order: v })} itens={ORDENS} />
                 </>
               )}

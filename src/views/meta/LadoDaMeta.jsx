@@ -37,7 +37,7 @@ export function DesfechoNaLinha({ desfecho, passou = true, podeDesfazer = false,
           aria-disabled={salvando || undefined}
           aria-label={desfecho ? `${texto}: ${titulo}. Corrigir` : `Marcar desfecho: ${titulo}`}
           onPointerDown={(e) => { if (salvando) e.preventDefault(); }}
-          className="relative inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-tinta-forte pr-1.5 pl-2.5 text-[13px] font-medium whitespace-nowrap text-assunto-texto outline-none after:absolute after:-inset-x-1 after:-inset-y-2.5 focus-visible:anel-foco aria-disabled:opacity-60"
+          className="relative inline-flex h-6 shrink-0 items-center gap-0.5 rounded-full bg-background bg-[linear-gradient(var(--tinta-forte),var(--tinta-forte))] pr-1.5 pl-2.5 text-[13px] font-medium whitespace-nowrap text-assunto-texto outline-none after:absolute after:-inset-x-1 after:-inset-y-2.5 focus-visible:anel-foco aria-disabled:opacity-60"
         >
           {texto}<ChevronDown aria-hidden="true" className="size-3.5" />
         </button>
@@ -209,7 +209,7 @@ const TIPO_DE_AMANHA = (lead) => {
   const ft = String(lead?.nextFollowUpType || '');
   return /liga/i.test(ft) ? 'Ligação' : /mensagem|whats/i.test(ft) ? 'Mensagem' : 'Contato';
 };
-const NOME = 'rounded-md pointer-coarse:inline-block pointer-coarse:py-2.5 outline-none hover:underline focus-visible:anel-foco';
+const NOME = 'rounded-md pointer-coarse:inline-block pointer-coarse:py-3 outline-none hover:underline focus-visible:anel-foco';
 
 export const LinhaDeAmanha = ({ lead, when }) => (
   <LinhaDoDia
