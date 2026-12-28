@@ -421,7 +421,7 @@ function AppointmentTrackingView({ usersList, db, appointmentType }) {
     <>
       {/* Full-bleed: mesmo padrão do Kanban — header de página colado no
           header global e conteúdo de borda a borda sobre paper-50. */}
-      <div className="-m-4 md:-m-8 h-[calc(100vh-4rem)] flex flex-col animate-fade-in">
+      <div className="-m-4 md:-m-8 h-[calc(100%+2rem)] md:h-[calc(100%+4rem)] flex flex-col animate-fade-in">
         {/* Header da página: atalhos de dia + período + resumo + filtro */}
         <div className="h-16 shrink-0 relative z-20 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800 flex items-center gap-3 md:gap-5 px-4 md:px-7">
           <div className="h-full flex items-stretch gap-0.5">

@@ -20,6 +20,9 @@ const Icone = ({ aceso, children }) => (
   <span aria-hidden="true" className={cn('shrink-0 [&_svg]:stroke-[1.7]', aceso ? 'text-marca' : 'text-muted-foreground')}>{children}</span>
 );
 
+// O balão é irmão do link, nunca filho (ver o SidebarItem).
+const comNovo = (linha, novo) => <div className="relative">{linha}<div className="absolute top-1/2 right-2 flex -translate-y-1/2">{novo}</div></div>;
+
 export function ItemDaGestao({ icon, label, active, badge, href, onNavigate, onClick, novo }) {
   const linha = (
     <Linha href={href} onNavigate={onNavigate} onClick={onClick} active={active} className="h-9 gap-3 px-3 pointer-coarse:h-11">
@@ -29,8 +32,7 @@ export function ItemDaGestao({ icon, label, active, badge, href, onNavigate, onC
     </Linha>
   );
   if (!novo) return linha;
-  // O balão é irmão do link, nunca filho (ver o SidebarItem).
-  return <div className="relative">{linha}<div className="absolute top-1/2 right-2 flex -translate-y-1/2">{novo}</div></div>;
+  return comNovo(linha, novo);
 }
 
 export function GrupoDaGestao({ icon, label, active, open, onToggle, children }) {
@@ -49,11 +51,14 @@ export function GrupoDaGestao({ icon, label, active, open, onToggle, children })
   );
 }
 
-export function SubItemDaGestao({ label, active, badge, badgeTexto, href, onNavigate, onClick }) {
-  return (
+export function SubItemDaGestao({ label, active, badge, badgeTexto, href, onNavigate, onClick, novo }) {
+  const linha = (
     <Linha href={href} onNavigate={onNavigate} onClick={onClick} active={active} className={cn('h-8 gap-2 pr-3 pl-[42px] pointer-coarse:h-11', !active && 'text-muted-foreground')}>
       <span className="min-w-0 truncate">{label}</span>
       {badge > 0 && <span className={NUMERO}>{badge}{badgeTexto && <span className="sr-only"> {badgeTexto}</span>}</span>}
     </Linha>
   );
+  if (!novo) return linha;
+  // O ponto do "Novo" fica no recuo, à esquerda, e o nome usa a linha inteira.
+  return <div className="relative">{linha}<div className="absolute top-1/2 left-[17px] flex -translate-y-1/2">{novo}</div></div>;
 }

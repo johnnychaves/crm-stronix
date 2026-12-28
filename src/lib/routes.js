@@ -257,7 +257,7 @@ export const SCREENS = Object.freeze({
   rotinas: tela(['rotinas'], 'Rotinas', { perm: ACTIONS.ROTINAS_MONTAR, subs: ROTINAS_TABS, subPadrao: 'modelos' }),
   // As mensagens automáticas aos alunos, só com o Stronix 2.0 e só de quem
   // tem mensagens.montar (o gestor, ou o perfil que ganhou a permissão).
-  mensagens: tela(['mensagens'], 'Mensagens', { modulo: MODULES.FALTOSOS, perm: ACTIONS.MENSAGENS_MONTAR, subs: MENSAGENS_SUBS, subPadrao: 'automacoes' }),
+  mensagens: tela(['mensagens'], 'Automações', { modulo: MODULES.FALTOSOS, perm: ACTIONS.MENSAGENS_MONTAR, subs: MENSAGENS_SUBS, subPadrao: 'automacoes' }),
   // O Feed da academia no app do aluno, só com o Stronix 2.0 e só de quem tem
   // feed.postar (o gestor, ou o perfil que ganhou a permissão).
   feed: tela(['feed'], 'Feed', { modulo: MODULES.FALTOSOS, perm: ACTIONS.FEED_POSTAR, subs: FEED_SUBS, subPadrao: 'postagens' }),

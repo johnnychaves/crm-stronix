@@ -389,7 +389,7 @@ export function MensagensView({ db, appUser, tenantName = '', funnels = [], list
 
   return (
     <div className="-m-4 font-sans md:-m-8">
-      <FilterBar title="Mensagens" subline="Mensagens que saem sozinhas aos alunos e aos leads, pelo app, WhatsApp e e-mail.">
+      <FilterBar title="Automações" subline="Mensagens que saem sozinhas aos alunos e aos leads, pelo app, WhatsApp e e-mail.">
         {pronto && !primeiraVez && abaAtual === 'automacoes' && (
           <button type="button" onClick={() => setNova(true)} className={BOTAO_CHEIO}>
             <Plus size={15} aria-hidden="true" /> Nova automação

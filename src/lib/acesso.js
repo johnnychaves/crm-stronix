@@ -169,7 +169,7 @@ export const AREAS = Object.freeze([
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
   area('carreira', 'Carreira', [], [A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR]),
   area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA]),
-  area('mensagens', 'Mensagens automáticas', [], [A.MENSAGENS_MONTAR]),
+  area('mensagens', 'Automações', [], [A.MENSAGENS_MONTAR]),
   area('feed', 'Feed da academia', [], [A.FEED_POSTAR]),
   area('pesquisas', 'Pesquisas dos alunos', [], [A.PESQUISAS_MONTAR]),
   area('clube', 'Clube de recompensas', [], [A.CLUBE_ENTREGAR, A.CLUBE_MONTAR]),
