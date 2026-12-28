@@ -1260,6 +1260,11 @@ São duas telas sobre as mesmas regras: o `LeadProfileView` (Stronilead) e a `Fi
   - **Qualquer data para a frente.** Os 5 dias (`DIAS_NO_AGENDAR`) e os 30 do início do freepass valem só para o Stronilead, a Agenda diária e a ponte. A leitura dos horários ocupados começa com 60 dias e cresce até o mês aberto (`lerHorariosAte`, no `useFicha`).
   - O pedido tem as mesmas chaves do `ScheduleWizard`, e quem grava é o `gravarAgendamento`: mudou um, confira o outro. Aqui a aula aceita vários professores também sem horário cadastrado.
   - O Remarcar abre no Dia e horário com o resto pronto (`estadoInicial`) e vai direto para conferir. Recusada, a janela fica aberta como estava.
+- **As janelas de contrato** (Johnny, 27/12/2026: "TODAS as telas") usam a `JanelaDaFicha` e os campos de `CamposDaJanela.jsx`, e cabem numa tela só: o que muda aparece no quadro tingido (`Muda`), e o que falta, ao lado do botão. São Trancar, Mudar a volta, Desfazer, Reativar, Cancelar (com o recorrente), Transferir, Dar dias, Corrigir, Ativar agora, Assinatura, Cartão do plano e Encerrar o freepass.
+  - Nas que o Stronilead também abre, as regras moram num hook (`useDesfecho`, `useCorrigirContrato`, `useAtivarContrato`), e o arquivo de sempre em `src/modals/` só escolhe a tela pelo módulo.
+  - O Trancar abre pedindo o dia da volta, sem nenhum já marcado. Quem tem parcela vencida vê o `BarradoPelaParcela`, com o Receber ali mesmo.
+  - Escolher outra pessoa é o `PessoaDaJanela`, e dinheiro numa linha, o `CampoNaLinha`, sempre já formatado.
+  - **Encerrar o freepass** (`EncerrarFreepassModal`) não cancela aula marcada: a janela diz quantas continuam na Agenda. A folha que se imprime do contrato assinado é a `FolhaDaAssinatura.jsx`, sempre em papel branco.
 - **As cores dizem a gravidade**, sempre com texto: no Financeiro, recebido verde, em aberto amarelo e vencido vermelho, e o total em aberto não conta o vencido. Na Frequência, quem está sem vir fica em vermelho no quadro, no ponto da aba e no cartão, urgente ou não.
 - Testes: `fichaTopo`, `fichaGestao`, `agendarGestao`, `agendarDaFicha.behavior`, `indicacoesDaFicha.behavior`, `visualDaGestao`, e os das abas, que rodam o mesmo caso nas duas telas.
 

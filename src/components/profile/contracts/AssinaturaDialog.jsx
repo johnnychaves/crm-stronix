@@ -39,7 +39,7 @@ function Assinado({ linha, verAberto, onVer, onImprimir }) {
         <Linha nome="Texto">{linha.versao ? `Versão ${linha.versao}` : linha.codigo}</Linha>
         {a.aparelho && <Linha nome="Aparelho"><span className="block max-w-[220px] truncate" title={a.aparelho}>{a.aparelho}</span></Linha>}
       </Grupo>
-      {a.desenho && <img src={a.desenho} alt={`Assinatura de ${a.nome}`} data-slot="papel-codigo" className="h-20 w-full rounded-2xl object-contain p-3" />}
+      {a.desenho && <img src={a.desenho} alt={`Assinatura de ${a.nome}`} className="h-20 w-full rounded-2xl bg-white object-contain p-3 ring-1 ring-border" />}
       <div className="grid grid-cols-2 gap-2">
         <Button type="button" size="lg" variant="secondary" className={BOTAO} aria-expanded={verAberto} onClick={onVer}>{verAberto ? 'Esconder' : 'Ver o contrato'}</Button>
         <Button type="button" size="lg" variant="secondary" className={BOTAO} onClick={onImprimir}>Salvar em PDF</Button>
