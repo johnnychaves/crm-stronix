@@ -1549,7 +1549,7 @@ Operacional, CRM e Gerencial têm dois desenhos sobre as mesmas regras: o do Str
 - **Os textos que as duas telas dizem** ficam em `src/lib/crm/faixas.js`, `src/lib/operacional/topo.js` (com o topo e a escala da base) e `src/lib/gerencial/` (`texts.js` e `curva.js`).
 - **Um quadro por assunto, sem frase** (Johnny, 28/12/2026: "Muita coisa escrita na visão geral, quero um novo, mais minimalista"): na tela ficam o nome, o número, a mudança e um desenho pequeno (`Quadro`, em `pecas.jsx`). O toque abre a gaveta com o detalhe, os textos e as explicações (`OperacionalDetalhes`, `CrmDetalhes`, `GerencialDetalhes`). Texto novo vai para a gaveta, nunca para o quadro. A frase da comparação fica dentro do filtro "Contra…".
 - **As peças:** `PainelDaGestao` é a casca, `BarraDoPainel` tem o mês e os filtros, e os desenhos dos quadros (`Fatias`, `MiniColunas`, `MiniLinha`, `Gente`) são enfeite para o leitor de tela. O quadro é cinza, com cor só no ícone e no desenho.
-- Cada painel tem um assunto (Operacional roxo, CRM azul, Gerencial ciano). Verde, amarelo e vermelho só dizem a gravidade.
+- **Uma cor só nos três painéis, o laranja da STRONIX** (Johnny, 28/12/2026: "a única coisa que não curti foi as cores no visão geral que não estão Combinando"). As partes de um desenho são tons dela (`TOM`, em `cores.js`), os mesmos no quadro e na legenda da gaveta. Quadro novo não escolhe cor. Verde, amarelo e vermelho só dizem a gravidade, no texto e nos avisos.
 - O texto dentro de um desenho SVG encolhe com ele: use o `TEXTO_DO_DESENHO`.
 - `paineisDaGestao.behavior.test.js` monta os dois desenhos com o mesmo painel e reprova o número que faltar no novo (no quadro ou na gaveta) e o texto longo fora da gaveta.
 

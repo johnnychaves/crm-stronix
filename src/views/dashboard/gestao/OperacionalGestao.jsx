@@ -9,6 +9,7 @@ import { TASK_ROWS } from '../../../lib/operacional/routine.js';
 import { textoDaMeta, textoDaProspeccao, topoDoOperacional } from '../../../lib/operacional/topo.js';
 import { META_HELP, PROSP_HELP } from '../OperacionalGoalsHero.jsx';
 import { comTom } from './comTom.js';
+import { TOM } from './cores.js';
 import {
   Anel, Base, DetalheDaMeta, LegendaDaMeta, LegendaDaProspeccao, LinhasDaMeta, LinhasDaProspeccao, Marcos, PorQueSaem, QuemVence, Tarefas,
 } from './OperacionalDetalhes.jsx';
@@ -33,13 +34,13 @@ function Corpo({ cur, cmp, series, team, compareOn, shownName, cmpName, person, 
     <div className="flex flex-col gap-2.5">
       <div className="grid grid-cols-1 gap-2.5 @4xl:grid-cols-2">
         <Quadro
-          titulo="Meta diária" icone={Trophy} assunto="roxo"
+          titulo="Meta diária" icone={Trophy}
           detalhe={<DetalheDaMeta titulo="Meta diária" ajuda={META_HELP} texto={textoDaMeta(meta)} delta={meta?.delta} cmpName={cmpName} legenda={<LegendaDaMeta />}>{linhas && <LinhasDaMeta {...linhas} dias />}</DetalheDaMeta>}
         >
           <Meta valor={textoDaMeta(meta).valor} delta={meta?.delta}>{linhas && <LinhasDaMeta {...linhas} />}</Meta>
         </Quadro>
         <Quadro
-          titulo="Prospecção" icone={Target} assunto="azul"
+          titulo="Prospecção" icone={Target}
           detalhe={<DetalheDaMeta titulo="Meta de prospecção" ajuda={PROSP_HELP} texto={alvo} delta={alvo.desligada ? null : prosp?.delta} cmpName={cmpName} legenda={<LegendaDaProspeccao />}>{linhas && !alvo.desligada && <LinhasDaProspeccao {...linhas} dias />}</DetalheDaMeta>}
         >
           <Meta valor={alvo.valor} delta={alvo.desligada ? null : prosp?.delta}>{linhas && !alvo.desligada && <LinhasDaProspeccao {...linhas} />}</Meta>
@@ -47,35 +48,35 @@ function Corpo({ cur, cmp, series, team, compareOn, shownName, cmpName, person, 
       </div>
       <div className={TRES}>
         <Quadro
-          titulo="Clientes ativos" icone={Users} assunto="roxo" valor={n.active.valor} delta={n.active.delta}
+          titulo="Clientes ativos" icone={Users} valor={n.active.valor} delta={n.active.delta}
           desenho={<MiniLinha valores={(series?.active || []).map((p) => p.value)} />}
           detalhe={<><Numeros titulo="Clientes ativos" numeros={[n.active]} /><Base movement={cur.base.movement} known={cur.base.known} points={series?.active || []} {...doMes} person={Boolean(person)} /></>}
         />
         <Quadro
-          titulo="Renovação" icone={RefreshCw} assunto="ciano" valor={n.renew.valor} delta={n.renew.delta}
-          desenho={<Fatias partes={[{ n: contagem.renew, assunto: 'tranquilo' }, { n: contagem.wont, assunto: 'atencao' }, { n: contagem.lapsed, assunto: 'grave' }, { n: contagem.pending, assunto: 'neutro' }]} />}
+          titulo="Renovação" icone={RefreshCw} valor={n.renew.valor} delta={n.renew.delta}
+          desenho={<Fatias partes={[{ n: contagem.renew, tom: TOM.cheio }, { n: contagem.wont, tom: TOM.medio }, { n: contagem.lapsed, tom: TOM.claro }, { n: contagem.pending, tom: TOM.resto }]} />}
           detalhe={<><Numeros titulo="Taxa de renovação" numeros={[n.renew]} /><QuemVence renewal={cur.renewal} {...doMes} personFirst={personFirst} /></>}
         />
         <Quadro
-          titulo="Tarefas" icone={CircleCheckBig} assunto="azul" valor={n.tasks.valor} delta={n.tasks.delta}
+          titulo="Tarefas" icone={CircleCheckBig} valor={n.tasks.valor} delta={n.tasks.delta}
           desenho={cur.tasks && <MiniColunas valores={TASK_ROWS.map((r) => cur.tasks[r.id])} />}
           detalhe={<Tarefas tasks={cur.tasks} compareTasks={cmp?.tasks} cmpName={compareOn ? cmpName : null} running={running} shownName={shownName} />}
         />
-        <Quadro titulo="Contatos de renovação" icone={MessageCircle} assunto="laranja" detalhe={<Marcos items={milestoneItems} />}>
+        <Quadro titulo="Contatos de renovação" icone={MessageCircle} detalhe={<Marcos items={milestoneItems} />}>
           <ul className="mt-4 grid grid-cols-3 gap-4">
             {(milestoneItems || []).map((m) => (
-              <li key={m.days} data-assunto={m.pct != null && m.pct < 70 ? 'atencao' : 'roxo'} className="text-center">
+              <li key={m.days} className="text-center">
                 <Anel pct={m.pct} className="max-w-[72px]" /><span className="mt-1.5 block text-[13px] leading-[18px] text-muted-foreground">{`${m.days} dias`}</span>
               </li>
             ))}
           </ul>
         </Quadro>
         <Quadro
-          titulo="Cancelados" icone={UserRoundX} assunto="grave" valor={fmtNum(cur.base.cancels?.total || 0)}
+          titulo="Cancelados" icone={UserRoundX} valor={fmtNum(cur.base.cancels?.total || 0)}
           desenho={<Fatias partes={(cur.base.cancels?.items || []).map((it) => ({ n: it.count }))} />}
           detalhe={<PorQueSaem cancels={cur.base.cancels} wont={cur.renewal.wontReasons} person={Boolean(person)} />}
         />
-        <Quadro titulo={running ? 'Atrasados agora' : 'Atrasados'} icone={Clock} assunto="grave" valor={n.late.valor} tom={n.late.tom} detalhe={<Numeros titulo="Atrasados" numeros={[n.late]} />} />
+        <Quadro titulo={running ? 'Atrasados agora' : 'Atrasados'} icone={Clock} valor={n.late.valor} tom={n.late.tom} detalhe={<Numeros titulo="Atrasados" numeros={[n.late]} />} />
       </div>
     </div>
   );
@@ -83,5 +84,5 @@ function Corpo({ cur, cmp, series, team, compareOn, shownName, cmpName, person, 
 
 export function OperacionalGestao(props) {
   const { barra, avisos, loading, painel } = useOperacional(props);
-  return <PainelDaGestao titulo="Operacional" assunto="roxo" barra={barra} avisos={avisos} loading={loading}><Corpo {...painel} /></PainelDaGestao>;
+  return <PainelDaGestao titulo="Operacional" barra={barra} avisos={avisos} loading={loading}><Corpo {...painel} /></PainelDaGestao>;
 }

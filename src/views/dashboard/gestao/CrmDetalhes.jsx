@@ -17,19 +17,20 @@ import { Button } from '../../../components/gestao/button.jsx';
 import { CAIXA, FOCO, NOTA, SO_LARGO, TD, TH } from '../../financeiro/aparencia.js';
 import { Alerta, Foto, Selo, Vazio } from '../../financeiro/pecas.jsx';
 import { comTom } from './comTom.js';
+import { TOM } from './cores.js';
 import { Legenda, LinhaDaBarra, Marca, Parte, Variacao, VariacaoCheia } from './pecas.jsx';
 
 const parteDe = (v, total) => (total > 0 ? Math.round(((v || 0) / total) * 100) : 0);
 const Leitura = ({ children }) => (children ? <p className="mt-3 text-[13px] leading-[18px] text-pretty text-muted-foreground">{children}</p> : null);
 
-// Uma barra partida: { nome, n, assunto, className, dica }. O nome e o número de
+// Uma barra partida: { nome, n, tom, dica }. O nome e o número de
 // cada parte ficam na legenda de quem usa.
 function BarraPartida({ partes, className }) {
   const total = partes.reduce((a, p) => a + p.n, 0);
   return (
     <div className={cn('flex h-3 gap-[2px]', className)}>
       {partes.filter((p) => p.n > 0).map((p) => (
-        <Marca key={p.nome} dica={p.dica} assunto={p.assunto} className={cn('block h-full min-w-1.5 first:rounded-l-full last:rounded-r-full', p.className)} style={{ width: `${(p.n / total) * 100}%` }} />
+        <Marca key={p.nome} dica={p.dica} className={cn('block h-full min-w-1.5 first:rounded-l-full last:rounded-r-full', p.tom)} style={{ width: `${(p.n / total) * 100}%` }} />
       ))}
     </div>
   );
@@ -41,9 +42,9 @@ export function Safra({ cohort, monthName, delta, cmpName }) {
   const passos = passosDaSafra(cohort);
   const total = Math.max(1, (cohort?.enrolled || 0) + (cohort?.open || 0) + (cohort?.lost || 0));
   const fim = [
-    { nome: 'matricularam', um: 'matriculou', n: cohort?.enrolled || 0, assunto: 'tranquilo' },
-    { nome: 'em jogo', um: 'em jogo', n: cohort?.open || 0, assunto: 'azul' },
-    { nome: 'perdidos', um: 'perdido', n: cohort?.lost || 0, assunto: 'grave' },
+    { nome: 'matricularam', um: 'matriculou', n: cohort?.enrolled || 0, tom: TOM.cheio },
+    { nome: 'em jogo', um: 'em jogo', n: cohort?.open || 0, tom: TOM.claro },
+    { nome: 'perdidos', um: 'perdido', n: cohort?.lost || 0, tom: TOM.resto },
   ].map((o) => { const palavra = o.n === 1 ? o.um : o.nome; return { ...o, palavra, dica: `${fmtNum(o.n)} ${palavra} de ${fmtNum(total)} leads da safra` }; });
   return (
     <Parte titulo={`Conversão da safra de ${monthName}`} ajuda={SAFRA_HELP}>
@@ -66,7 +67,7 @@ export function Safra({ cohort, monthName, delta, cmpName }) {
               <li key={s.name} className="grid grid-cols-[104px_minmax(0,1fr)_40px] items-center gap-x-3 text-[14px] leading-5">
                 <span>{s.name}</span>
                 <span className="flex h-2.5 rounded-full bg-foreground/[.07]">
-                  <Marca dica={`${s.name}: ${fmtNum(s.count)} (${s.width}% da safra)`} assunto={s.green ? 'tranquilo' : 'azul'} className="block h-full rounded-full" style={{ width: `${Math.max(s.width, 2)}%` }} />
+                  <Marca dica={`${s.name}: ${fmtNum(s.count)} (${s.width}% da safra)`} className="block h-full rounded-full" style={{ width: `${Math.max(s.width, 2)}%` }} />
                 </span>
                 <b className="text-right text-[15px] font-semibold tabular-nums">{fmtNum(s.count)}</b>
                 {s.hint && <span className="col-start-2 col-end-4 mt-0.5 text-[13px] leading-[18px] text-muted-foreground">{s.hint}</span>}
@@ -74,7 +75,7 @@ export function Safra({ cohort, monthName, delta, cmpName }) {
             ))}
           </ol>
           <BarraPartida partes={fim} className="mt-5 h-2" />
-          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px] text-muted-foreground tabular-nums">{fim.map((o) => <Legenda key={o.nome} assunto={o.assunto}>{`${fmtNum(o.n)} ${o.palavra}`}</Legenda>)}</p>
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px] text-muted-foreground tabular-nums">{fim.map((o) => <Legenda key={o.nome} className={o.tom}>{`${fmtNum(o.n)} ${o.palavra}`}</Legenda>)}</p>
         </div>
       )}
     </Parte>
@@ -83,9 +84,9 @@ export function Safra({ cohort, monthName, delta, cmpName }) {
 
 // ---------- Onde os leads travam ----------
 const CAMINHOS = [
-  { key: 'advanced', assunto: 'tranquilo', nome: 'avançaram para a próxima etapa' },
-  { key: 'lost', assunto: 'grave', nome: 'foram perdidos' },
-  { key: 'stuck', assunto: 'atencao', nome: 'entraram e ainda não saíram' },
+  { key: 'advanced', tom: TOM.cheio, nome: 'avançaram para a próxima etapa' },
+  { key: 'lost', tom: TOM.resto, nome: 'foram perdidos' },
+  { key: 'stuck', tom: TOM.claro, nome: 'entraram e ainda não saíram' },
 ];
 
 export function OndeTravam({ passage, nowRows, needFunnel, hasBase, funnelName, monthName, since, academyMedian }) {
@@ -126,7 +127,7 @@ export function OndeTravam({ passage, nowRows, needFunnel, hasBase, funnelName, 
                 <th scope="row" className={cn(TD, 'w-full text-left font-normal')}>
                   <span className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">{r.name}{gargalo?.name === r.name && <Selo tom="aberto">Gargalo</Selo>}</span>
                   <span className="mt-1.5 block" style={{ width: `${Math.max(parteDe(r.entered, maior), 6)}%` }}>
-                    <BarraPartida className="h-2.5" partes={CAMINHOS.map((c) => ({ nome: c.key, n: n[c.key], assunto: c.assunto, dica }))} />
+                    <BarraPartida className="h-2.5" partes={CAMINHOS.map((c) => ({ nome: c.key, n: n[c.key], tom: c.tom, dica }))} />
                   </span>
                   <span className="mt-1.5 block text-[13px] leading-[18px] text-muted-foreground tabular-nums @3xl:hidden">
                     {`${avancou}% avançaram · ${plural(r.lost, 'perdido', 'perdidos')} · ${plural(parados, 'parado', 'parados')} · ${fmtDuration(r.medianMin)} na etapa · ${fila} agora`}
@@ -143,7 +144,7 @@ export function OndeTravam({ passage, nowRows, needFunnel, hasBase, funnelName, 
         </tbody>
       </table>
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] leading-[18px] text-muted-foreground">
-        {CAMINHOS.map((c) => <Legenda key={c.key} assunto={c.assunto}>{c.nome}</Legenda>)}
+        {CAMINHOS.map((c) => <Legenda key={c.key} className={c.tom}>{c.nome}</Legenda>)}
         {academyMedian && <span>O tempo na etapa é a mediana da academia.</span>}
       </p>
     </Parte>
@@ -203,14 +204,14 @@ export function Perdas({ losses, lossStages, stageBase, monthName }) {
     <Parte titulo="Perdas" nota={`${plural(total, 'lead perdido', 'leads perdidos')} em ${monthName}. O motivo mais comum é ${motivos[0].name}.`}>
       <ul className="-mt-2.5">
         {motivos.map((r) => (
-          <LinhaDaBarra key={r.name} nome={r.name} largura={parteDe(r.count, maior)} assunto="neutro" dica={`${r.name}: ${fmtNum(r.count)} de ${fmtNum(total)} · ${pct(r.count, total)}%`}
+          <LinhaDaBarra key={r.name} nome={r.name} largura={parteDe(r.count, maior)} dica={`${r.name}: ${fmtNum(r.count)} de ${fmtNum(total)} · ${pct(r.count, total)}%`}
             valor={<>{fmtNum(r.count)}<span className="ml-2 inline-block w-9 text-right text-[13px] font-normal text-muted-foreground">{`${pct(r.count, total)}%`}</span></>} />
         ))}
       </ul>
       <h3 className="mt-5 text-[15px] font-semibold">Etapa em que se perdeu</h3>
       {!stageBase ? <Leitura>{`A etapa da perda só existe a partir de setembro de 2026, quando o sistema passou a gravar a troca de etapa. Em ${monthName} os motivos estão completos, a etapa não tem base.`}</Leitura>
         : !etapas.length ? <Leitura>Nenhuma perda com etapa gravada neste mês.</Leitura> : (
-          <ul>{etapas.map((s) => <LinhaDaBarra key={s.name} nome={s.name} valor={fmtNum(s.count)} largura={parteDe(s.count, maiorEtapa)} assunto="neutro" dica={`Perdidos na etapa ${s.name}: ${fmtNum(s.count)} de ${fmtNum(naEtapa)}`} />)}</ul>
+          <ul>{etapas.map((s) => <LinhaDaBarra key={s.name} nome={s.name} valor={fmtNum(s.count)} largura={parteDe(s.count, maiorEtapa)} dica={`Perdidos na etapa ${s.name}: ${fmtNum(s.count)} de ${fmtNum(naEtapa)}`} />)}</ul>
         )}
     </Parte>
   );
@@ -293,8 +294,8 @@ const Mediana = ({ valor, delta }) => (
 export function PrimeiroContato({ fc, delta }) {
   const total = fc?.total || 0;
   const faixas = total ? [
-    { nome: 'Até 1 hora', n: fc.h1, assunto: 'tranquilo' }, { nome: 'Até 24 horas', n: fc.h24, assunto: 'atencao' },
-    { nome: 'Mais de 24 horas', n: fc.over, assunto: 'grave' }, { nome: 'Sem contato', n: fc.none, assunto: 'neutro' },
+    { nome: 'Até 1 hora', n: fc.h1, tom: TOM.cheio }, { nome: 'Até 24 horas', n: fc.h24, tom: TOM.medio },
+    { nome: 'Mais de 24 horas', n: fc.over, tom: TOM.claro }, { nome: 'Sem contato', n: fc.none, tom: TOM.resto },
   ].map((b) => ({ ...b, dica: `${b.nome}: ${plural(b.n, 'lead', 'leads')} de ${fmtNum(total)} (${pct(b.n, total)}%)` })) : [];
   return (
     <Parte titulo="Tempo até o primeiro contato" ajuda={FC_HELP} nota="Do cadastro até a primeira interação da equipe.">
@@ -305,7 +306,7 @@ export function PrimeiroContato({ fc, delta }) {
           <ul className="mt-3 text-[14px] leading-6">
             {faixas.map((b) => (
               <li key={b.nome} className="flex items-baseline gap-3">
-                <span className="min-w-0 flex-1"><Legenda assunto={b.assunto}>{b.nome}</Legenda></span>
+                <span className="min-w-0 flex-1"><Legenda className={b.tom}>{b.nome}</Legenda></span>
                 <b className="font-semibold tabular-nums">{fmtNum(b.n)}</b>
                 <span className="w-10 text-right text-[13px] text-muted-foreground tabular-nums">{`${pct(b.n, total)}%`}</span>
               </li>
@@ -424,7 +425,7 @@ export function Professores({ professors, monthName, recortada }) {
                 <td className={cn(TD, 'min-w-20 text-right')}>
                   <span className="block text-[15px] font-semibold tabular-nums">{pctText(p.conv)}</span>
                   <span className="mt-1 flex h-1.5 rounded-full bg-foreground/[.07]">
-                    {p.conv > 0 && <Marca dica={dicaDoProfessor(p)} assunto={p.solo ? 'neutro' : undefined} className="block h-full rounded-full" style={{ width: `${Math.min(100, Math.max(3, p.conv))}%` }} />}
+                    {p.conv > 0 && <Marca dica={dicaDoProfessor(p)} className={cn('block h-full rounded-full', p.solo && TOM.resto)} style={{ width: `${Math.min(100, Math.max(3, p.conv))}%` }} />}
                   </span>
                 </td>
               </tr>

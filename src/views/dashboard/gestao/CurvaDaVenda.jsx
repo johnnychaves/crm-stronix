@@ -21,7 +21,7 @@ export function CurvaDaVenda({ days, cur, prev, prevAtCut = null, cutDay, curNam
     .filter(Boolean).join(' ');
   const temAntes = prev && lastPrev != null;
   return (
-    <figure data-assunto="ciano" className="min-w-0">
+    <figure className="min-w-0">
       <svg viewBox={`0 0 ${W} ${BASE + 28}`} width="100%" role="img" aria-label={summary} className="block overflow-visible">
         {[0, top / 2, top].map((v) => (
           <g key={v}>

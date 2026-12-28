@@ -8,6 +8,7 @@ import { HELP } from '../../../lib/gerencial/texts.js';
 import { sharesOf } from '../../../lib/gerencial/viewModel.js';
 import { Button } from '../../../components/gestao/button.jsx';
 import { Aviso, Vazio } from '../../financeiro/pecas.jsx';
+import { TOM } from './cores.js';
 import { CurvaDaVenda } from './CurvaDaVenda.jsx';
 import { contratos, parteDe, pessoasDe, quantos, soma, TIPOS } from './gerencialContas.js';
 import { DeOndeVeio, QuemVendeu, Ranking, Sai, Vence, Vendido } from './GerencialDetalhes.jsx';
@@ -23,7 +24,7 @@ function quadrosDaVenda({ sold, period, curve, sellers, plans, sources }) {
   const lider = (r) => { const i = maiorDe(r?.items || [], (x) => x.count); return { valor: i?.name || '—', unidade: i && `${parteDe(i.count, r.total)}%`, desenho: <Fatias partes={(r?.items || []).map((x) => ({ n: Number(x.count) || 0 }))} /> }; };
   return {
     alto: (
-      <Quadro titulo={`Vendido em ${period?.monthName || ''}`} icone={ShoppingBag} assunto="ciano" detalhe={<Vendido sold={sold} period={period} curve={curve} />}>
+      <Quadro titulo={`Vendido em ${period?.monthName || ''}`} icone={ShoppingBag} detalhe={<Vendido sold={sold} period={period} curve={curve} />}>
         <div className="grid grid-cols-1 items-center gap-x-8 gap-y-4 @4xl:grid-cols-[auto_minmax(0,1fr)]">
           <div className="mt-3 @4xl:min-w-64">
             <p className="text-[clamp(30px,5cqw,40px)] leading-tight font-bold tracking-[-.03em] tabular-nums">{fmtMoney(soma(mix, (m) => m.value))}</p>
@@ -36,13 +37,13 @@ function quadrosDaVenda({ sold, period, curve, sellers, plans, sources }) {
     quadros: (
       <>
         <Quadro
-          titulo="Tipo de venda" icone={Tag} assunto="roxo" valor={tipo ? TIPOS[tipo.type]?.nome ?? tipo.type : '—'} unidade={tipo && `${partes[mix.indexOf(tipo)]}%`}
-          desenho={<Fatias partes={mix.map((m) => ({ n: Number(m.value) || 0, assunto: TIPOS[m.type]?.assunto || 'neutro' }))} />}
+          titulo="Tipo de venda" icone={Tag} valor={tipo ? TIPOS[tipo.type]?.nome ?? tipo.type : '—'} unidade={tipo && `${partes[mix.indexOf(tipo)]}%`}
+          desenho={<Fatias partes={mix.map((m) => ({ n: Number(m.value) || 0, tom: TIPOS[m.type]?.tom || TOM.resto }))} />}
           detalhe={<DeOndeVeio mix={sold?.mix} discount={sold?.discount} clawback={sold?.clawback} />}
         />
-        <Quadro titulo="Planos" icone={Layers} assunto="azul" {...lider(plans)} detalhe={<Ranking titulo="Planos" nota="Valor vendido no mês, por plano." ajuda={HELP.plans} items={plans?.items} total={plans?.total} />} />
-        <Quadro titulo="Origem" icone={Megaphone} assunto="laranja" {...lider(sources)} detalhe={<Ranking titulo="Origem das vendas" nota="De onde veio o lead que fechou." ajuda={HELP.sources} items={sources?.items} total={sources?.total} />} />
-        <Quadro titulo="Quem vendeu" icone={UsersRound} assunto="ciano" detalhe={<QuemVendeu rows={sellers?.rows} />}>
+        <Quadro titulo="Planos" icone={Layers} {...lider(plans)} detalhe={<Ranking titulo="Planos" nota="Valor vendido no mês, por plano." ajuda={HELP.plans} items={plans?.items} total={plans?.total} />} />
+        <Quadro titulo="Origem" icone={Megaphone} {...lider(sources)} detalhe={<Ranking titulo="Origem das vendas" nota="De onde veio o lead que fechou." ajuda={HELP.sources} items={sources?.items} total={sources?.total} />} />
+        <Quadro titulo="Quem vendeu" icone={UsersRound} detalhe={<QuemVendeu rows={sellers?.rows} />}>
           <Gente pessoas={(sellers?.rows || []).slice(0, 4).map((r) => ({ id: r.id || r.name, nome: r.name, valor: fmtMoneyShort(r.value) }))} />
         </Quadro>
       </>
@@ -81,20 +82,20 @@ function Corpo({ period, curve, sold, wallet, risk, exits, churn, sellers, plans
     <div className="flex flex-col gap-2.5">
       {venda ? venda.alto : <Vazio titulo={texts?.emptyMonth?.title}>{texts?.emptyMonth?.text}</Vazio>}
       <div className={TRES}>
-        <Quadro titulo="Carteira por mês" icone={Wallet} assunto="ciano" valor={carteira.valor} detalhe={<Numeros titulo="Carteira" numeros={[carteira, ticket]} />} unidade={`ticket de ${ticket.valor}`} />
+        <Quadro titulo="Carteira por mês" icone={Wallet} valor={carteira.valor} detalhe={<Numeros titulo="Carteira" numeros={[carteira, ticket]} />} unidade={`ticket de ${ticket.valor}`} />
         <Quadro
-          titulo="Churn" icone={UserRoundX} assunto="laranja" valor={doChurn.valor} delta={doChurn.delta}
+          titulo="Churn" icone={UserRoundX} valor={doChurn.valor} delta={doChurn.delta}
           detalhe={<Numeros titulo="Churn" numeros={[doChurn]} />}
         />
-        <Quadro titulo="Vencidos sem renovar" icone={FileText} assunto="grave" valor={semRenovar.valor} tom={semRenovar.tom} detalhe={<Numeros titulo="Vencidos sem renovar" numeros={[semRenovar]} />} />
+        <Quadro titulo="Vencidos sem renovar" icone={FileText} valor={semRenovar.valor} tom={semRenovar.tom} detalhe={<Numeros titulo="Vencidos sem renovar" numeros={[semRenovar]} />} />
         {venda?.quadros}
         <Quadro
-          titulo="Vence em 90 dias" icone={CalendarClock} assunto="atencao" valor={fmtNum(soma(horizonte, pessoasDe))} unidade="contratos"
+          titulo="Vence em 90 dias" icone={CalendarClock} valor={fmtNum(soma(horizonte, pessoasDe))} unidade="contratos"
           desenho={<MiniColunas valores={horizonte.map((h) => Number(h.v) || 0)} />} detalhe={<Vence horizon={horizonte} />}
         />
         <Quadro
-          titulo="Cancelado ou trancado" icone={Undo2} assunto="grave" valor={fmtMoney(soma(saidas, (e) => e.v))} unidade="/mês"
-          desenho={<Fatias partes={saidas.map((e) => ({ n: Number(e.v) || 0, assunto: e.kind === 'cancelamento' ? 'grave' : 'atencao' }))} />} detalhe={<Sai exits={saidas} />}
+          titulo="Cancelado ou trancado" icone={Undo2} valor={fmtMoney(soma(saidas, (e) => e.v))} unidade="/mês"
+          desenho={<Fatias partes={saidas.map((e) => ({ n: Number(e.v) || 0, tom: e.kind === 'cancelamento' ? TOM.cheio : TOM.claro }))} />} detalhe={<Sai exits={saidas} />}
         />
       </div>
     </div>
@@ -103,5 +104,5 @@ function Corpo({ period, curve, sold, wallet, risk, exits, churn, sellers, plans
 
 export function GerencialGestao(props) {
   const { barra, painel } = useGerencial(props);
-  return <PainelDaGestao titulo="Gerencial" assunto="ciano" barra={barra}><Corpo {...painel} /></PainelDaGestao>;
+  return <PainelDaGestao titulo="Gerencial" barra={barra}><Corpo {...painel} /></PainelDaGestao>;
 }
