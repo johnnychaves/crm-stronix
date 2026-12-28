@@ -6,6 +6,7 @@ import { AuthLayout, AuthTenantChip } from './AuthLayout.jsx';
 import { telaDaStronix } from '../../lib/marca.js';
 import { AuthField, AuthInput, AuthPasswordToggle } from './AuthField.jsx';
 import { AuthAlert, AuthStatus } from './AuthNotice.jsx';
+import { NA_STRONIX } from './entrada.js';
 import { PASSWORD_RULE_TEXT, passwordPolicyError } from '../../lib/passwordPolicy.js';
 import {
   RESET_ACTION_REQUEST, RESET_ACTION_CONFIRM, RESET_CODE_TTL_MS, RESET_CODE_MAX_ATTEMPTS,
@@ -14,8 +15,8 @@ import {
   readResetApiError, postResetAction, loginPathFor,
 } from '../../lib/passwordReset.js';
 
-const TITLE = 'font-display text-[26px] font-semibold tracking-tight';
-const LEAD = 'text-[14px] text-gray-500 dark:text-neutral-400 mt-1.5';
+const TITLE = 'font-display text-[26px] font-semibold tracking-tight gestao:text-[30px] gestao:font-bold';
+const LEAD = 'text-[14px] text-gray-500 dark:text-neutral-400 mt-1.5 gestao:text-[15px] gestao:text-muted-foreground';
 // Enquanto espera a resposta, os botões ficam com aria-disabled e não com
 // disabled: no Chrome, o botão focado que vira disabled solta o foco no body, e
 // o foco não volta. O clique que chega nesse meio tempo é barrado pelo inFlight,
@@ -23,7 +24,7 @@ const LEAD = 'text-[14px] text-gray-500 dark:text-neutral-400 mt-1.5';
 // botão disabled ainda encolhia ao ser apertado (o Chrome aplica :active a ele),
 // e o aria-disabled:active:scale-100 faz o botão indisponível não responder ao
 // aperto.
-const PRIMARY = 'w-full h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition active:scale-[.99] shadow-sm shadow-brand-600/20 aria-disabled:opacity-90 aria-disabled:cursor-default aria-disabled:active:scale-100';
+const PRIMARY = `w-full h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition active:scale-[.99] shadow-sm shadow-brand-600/20 aria-disabled:opacity-90 aria-disabled:cursor-default aria-disabled:active:scale-100 ${NA_STRONIX}`;
 const CODE_TTL_MINUTES = RESET_CODE_TTL_MS / 60000;
 
 // Junta os ids do aria-describedby, sem os vazios.
@@ -224,7 +225,7 @@ function ForgotPasswordScreen() {
   }
 
   const header = (title, children) => (
-    <div className="mb-7">
+    <div className="mb-7 gestao:text-center">
       {tenantName && <AuthTenantChip name={tenantName} />}
       <h1 className={TITLE}>{title}</h1>
       {children}
@@ -261,8 +262,8 @@ function ForgotPasswordScreen() {
               {busy ? <><Spinner /> Enviando…</> : 'Enviar código'}
             </button>
           </div>
-          <p className="mt-7 text-center text-[12.5px]">
-            <Link to={loginPath} className="inline-flex items-center gap-1.5 font-semibold text-brand-600 dark:text-brand-400 hover:underline">
+          <p className="mt-7 text-center text-[12.5px] gestao:text-[14px]">
+            <Link to={loginPath} className="inline-flex items-center gap-1.5 font-semibold text-brand-600 dark:text-brand-400 hover:underline gestao:rounded-lg gestao:font-medium gestao:text-marca-texto gestao:outline-none gestao:focus-visible:anel-foco">
               <ArrowLeft className="size-3.5" /> Voltar para o login
             </Link>
           </p>
@@ -275,9 +276,9 @@ function ForgotPasswordScreen() {
           {header('Criar senha nova', (
             <>
               <p id="esqueci-codigo-intro" className={cn(LEAD, 'wrap-anywhere')}>
-                Digite o código que mandamos para <strong className="font-semibold text-gray-700 dark:text-neutral-200">{email}</strong>. Ele vale por {CODE_TTL_MINUTES} minutos e aceita até {RESET_CODE_MAX_ATTEMPTS} tentativas.
+                Digite o código que mandamos para <strong className="font-semibold text-gray-700 dark:text-neutral-200 gestao:text-foreground">{email}</strong>. Ele vale por {CODE_TTL_MINUTES} minutos e aceita até {RESET_CODE_MAX_ATTEMPTS} tentativas.
               </p>
-              <p className="mt-2 text-[12.5px] text-gray-500 dark:text-neutral-400">
+              <p className="mt-2 text-[12.5px] text-gray-500 dark:text-neutral-400 gestao:text-[13px] gestao:text-muted-foreground">
                 Se esse e-mail tiver conta {telaDaStronix(entry.tenant?.slug) ? 'aqui' : 'no Stronilead'}, o código chega em alguns minutos. Confira também o spam.
               </p>
             </>
@@ -340,7 +341,7 @@ function ForgotPasswordScreen() {
               {busy ? <><Spinner /> Salvando…</> : 'Salvar senha nova'}
             </button>
           </div>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] font-semibold">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] font-semibold gestao:text-[14px] gestao:font-medium">
             {/* Durante a contagem o botão está de fato indisponível, por isso disabled.
                 Enquanto espera a resposta, só aria-disabled, pelo motivo do PRIMARY. */}
             <button
@@ -350,7 +351,8 @@ function ForgotPasswordScreen() {
               aria-disabled={busy || undefined}
               className={cn(
                 'hover:underline disabled:cursor-default disabled:no-underline aria-disabled:cursor-default aria-disabled:no-underline',
-                waitSeconds > 0 ? 'text-gray-500 dark:text-neutral-400' : 'text-brand-600 dark:text-brand-400',
+                waitSeconds > 0 ? 'text-gray-500 dark:text-neutral-400 gestao:text-muted-foreground' : 'text-brand-600 dark:text-brand-400 gestao:text-marca-texto',
+                'gestao:rounded-lg gestao:outline-none gestao:focus-visible:anel-foco',
               )}
             >
               {waitSeconds > 0 ? `Mandar outro código em ${waitSeconds}s` : 'Mandar outro código'}
@@ -359,7 +361,7 @@ function ForgotPasswordScreen() {
               type="button"
               onClick={onOtherEmail}
               aria-disabled={busy || undefined}
-              className="text-gray-700 dark:text-neutral-200 hover:underline aria-disabled:cursor-default aria-disabled:no-underline"
+              className="text-gray-700 dark:text-neutral-200 gestao:rounded-lg gestao:text-foreground gestao:outline-none gestao:focus-visible:anel-foco hover:underline aria-disabled:cursor-default aria-disabled:no-underline"
             >
               Usar outro e-mail
             </button>
