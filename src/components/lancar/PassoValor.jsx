@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { Info } from 'lucide-react';
 import { DISCOUNT_MODES, DISCOUNT_REASONS } from '../../lib/renewal.js';
 import { fmtBRL } from '../../lib/format.js';
-import { maskReais } from '../../lib/financeiro/recebimento.js';
+import { digitarReais } from '../../lib/digitarReais.js';
 import { maskPercentual, valorPorMes } from '../../lib/lancarContrato.js';
 import { cn } from '../../lib/utils.js';
 import { Switch } from '../ui/switch.jsx';
@@ -12,24 +12,27 @@ import { Switch } from '../ui/switch.jsx';
 // desligada (o cliente paga a tabela) e, desligada, não há mais nada; ligada, abre os três
 // jeitos e um campo grande com a máscara de reais. O motivo só existe quando é obrigatório
 // (desconto no plano ou preço de adicional fora da tabela). O desconto vale só para o
-// plano, inclusive o valor final.
+// plano. O valor final é o total do contrato, com os adicionais dentro. O adicional se isenta
+// na chave dele, com ou sem desconto no plano; cobrar menos é no passo Plano (valor por mês).
 const pctTexto = (v) => `${(Math.round((v.discountValue / v.listValue) * 1000) / 10).toLocaleString('pt-BR')}%`;
 
-export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = '', onLigar, onModo, onValor, onMotivo }) {
+export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = '', onLigar, onModo, onValor, onMotivo, onIsentar }) {
   const id = useId();
   const resultadoId = `${id}-res`;
   const porcentagem = modo === DISCOUNT_MODES.PERCENT;
-  const comAdicional = v.linhas.length > 0;
-  const rotuloFinal = comAdicional ? 'Valor final do plano' : 'Valor final';
-  const rotuloCampo = porcentagem ? 'Porcentagem de desconto' : modo === DISCOUNT_MODES.REAIS ? 'Desconto em reais' : (comAdicional ? 'Valor final do plano' : 'Valor final do contrato');
-  const pago = v.listValue > 0 ? Math.max(0, Math.min(100, ((v.listValue - v.discountValue) / v.listValue) * 100)) : 100;
+  const comAdicional = v.linhas.some((l) => l.total > 0);
+  const final = modo === DISCOUNT_MODES.FINAL;
+  // No valor final, a régua é a do contrato inteiro; nos outros, a do plano.
+  const [cheio, pagar] = final ? [v.semDesconto, v.total] : [v.listValue, v.finalValue];
+  const rotuloCampo = porcentagem ? 'Porcentagem de desconto' : modo === DISCOUNT_MODES.REAIS ? 'Desconto em reais' : 'Valor final do contrato';
+  const pago = cheio > 0 ? Math.max(0, Math.min(100, (pagar / cheio) * 100)) : 100;
   const resultado = v.hasDiscount
     ? `− ${fmtBRL(v.discountValue)} (${pctTexto(v)}), o plano fica em ${fmtBRL(v.finalValue)}`
-    : v.acima ? 'O valor final não pode passar da tabela do plano.' : 'Digite e a conta atualiza na hora.';
+    : v.foraDoFinal || 'Digite e a conta atualiza na hora.';
   const tipos = [
     { id: DISCOUNT_MODES.PERCENT, label: '%', nome: '% de desconto' },
     { id: DISCOUNT_MODES.REAIS, label: 'R$', nome: 'R$ de desconto' },
-    { id: DISCOUNT_MODES.FINAL, label: rotuloFinal },
+    { id: DISCOUNT_MODES.FINAL, label: 'Valor final' },
   ];
 
   return (
@@ -47,7 +50,7 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
           {v.linhas.map((l) => (
             <div key={l.id} className="flex justify-between gap-3">
               <dt className="min-w-0 text-slate-300">Adicional, {l.nome}, {l.meses} meses</dt>
-              <dd className="num flex-none font-semibold">{fmtBRL(l.total)}{l.valorMensal !== l.valorMensalTabela && <em className="ml-1.5 text-[12px] font-normal not-italic text-slate-300">tabela {fmtBRL(l.totalTabela)}</em>}</dd>
+              <dd className="num flex-none font-semibold">{l.valorMensal === 0 ? 'Isento' : fmtBRL(l.total)}{l.valorMensal !== l.valorMensalTabela && <em className="ml-1.5 text-[12px] font-normal not-italic text-slate-300">tabela {fmtBRL(l.totalTabela)}</em>}</dd>
             </div>
           ))}
           {v.hasDiscount && (
@@ -64,10 +67,23 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
         </p>
       )}
 
+      {v.linhas.filter((l) => l.valorMensalTabela > 0).map((l) => {
+        const isento = l.valorMensal === 0;
+        return (
+          <div key={l.id} data-slot="isentar" className="flex items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
+            <div className="min-w-0">
+              <span className="block text-[14px] font-semibold">Isentar {l.nome}</span>
+              <span className="num block text-[12.5px] text-slate-500 dark:text-slate-400">{isento ? 'O cliente não paga o adicional.' : `O cliente paga ${fmtBRL(l.total)} de adicional.`}</span>
+            </div>
+            <Switch checked={isento} onCheckedChange={(sim) => onIsentar(l.id, sim)} aria-label={`Isentar ${l.nome}`} />
+          </div>
+        );
+      })}
+
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
         <div className="min-w-0">
           <span className="block text-[14px] font-semibold">Dar desconto</span>
-          <span className="block text-[12.5px] text-slate-500 dark:text-slate-400">{ligado ? 'Vale só para o plano.' : 'O cliente paga a tabela.'}</span>
+          <span className="block text-[12.5px] text-slate-500 dark:text-slate-400">{!ligado ? 'O cliente paga a tabela.' : final && comAdicional ? 'O valor final já inclui o adicional.' : 'Vale só para o plano.'}</span>
         </div>
         <Switch checked={ligado} onCheckedChange={onLigar} aria-label="Dar desconto" />
       </div>
@@ -101,18 +117,18 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
               aria-label={rotuloCampo}
               aria-describedby={resultadoId}
               placeholder={porcentagem ? '0' : '0,00'}
-              onChange={(e) => onValor(porcentagem ? maskPercentual(e.target.value, valor) : maskReais(e.target.value))}
+              onChange={(e) => onValor(porcentagem ? maskPercentual(e.target.value, valor) : digitarReais(e))}
               className="num h-12 w-full rounded-xl border-[1.5px] border-brand-200 bg-white pl-11 pr-3 font-display text-[20px] font-bold outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-brand-600 focus-visible:anel-foco dark:border-brand-500/45 dark:bg-white/[0.04] dark:focus:border-brand-400"
             />
           </div>
-          <p id={resultadoId} data-slot="desconto-resultado" className={cn('num text-[13px]', v.hasDiscount ? 'font-semibold text-emerald-700 dark:text-emerald-300' : v.acima ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}>{resultado}</p>
+          <p id={resultadoId} data-slot="desconto-resultado" className={cn('num text-[13px]', v.hasDiscount ? 'font-semibold text-emerald-700 dark:text-emerald-300' : v.foraDoFinal ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}>{resultado}</p>
           <div>
             <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/[0.08]">
               <i className="block h-full rounded-full bg-brand-600" style={{ width: `${pago}%` }} />
             </div>
             <div className="num mt-1.5 flex justify-between gap-3 text-[12px] text-slate-500 dark:text-slate-400">
-              <span>Cliente paga {fmtBRL(v.finalValue)} no plano</span>
-              <span>Tabela {fmtBRL(v.listValue)}</span>
+              <span>Cliente paga {fmtBRL(pagar)}{final ? '' : ' no plano'}</span>
+              <span className="text-right">{final && comAdicional ? 'Sem desconto' : 'Tabela'} {fmtBRL(cheio)}</span>
             </div>
           </div>
         </div>

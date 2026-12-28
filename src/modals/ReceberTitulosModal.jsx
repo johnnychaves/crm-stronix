@@ -18,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { RadioGroup, RadioGroupOption } from '../components/ui/radio-group.jsx';
 import { Switch } from '../components/ui/switch.jsx';
 import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
+import { digitarReais } from '../lib/digitarReais.js';
 import { fmtBRL } from '../lib/format.js';
 import { BANDEIRAS, CODIGO_CARTAO_MAX, cpfFinal, cpfValido, ehCartao, lerReais, limparCodigoCartao, maskCpf, maskReais, PASSA_DO_TOTAL } from '../lib/financeiro/recebimento.js';
 import { CREDITO, ddmmaaaa, destinoDaParcela, DETALHE, FORMAS_PRINCIPAIS, nomeDaForma, OUTRAS_FORMAS, OUTRO_MOTIVO, PAY, parcelasVisiveis, PARCELAS_MOSTRA } from '../lib/financeiro/receberTela.js';
@@ -204,8 +205,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
     flushSync(() => { setErro(''); setValorDigitado(null); });
     focar('valor');
   };
-  const digitarValor = (texto) => {
-    const novo = maskReais(texto);
+  const digitarValor = (novo) => {
     setErro('');
     setValorDigitado(devidoCentavos > 0 && lerReais(novo) === devidoCentavos ? null : novo);
   };
@@ -535,7 +535,7 @@ export function ReceberTitulosModal({ db, lead, appUser, titulo, titulos, contra
                     aria-invalid={Boolean(problemaDoValor) || undefined}
                     value={valorTexto}
                     onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => digitarValor(e.target.value)}
+                    onChange={(e) => digitarValor(digitarReais(e))}
                     className="num w-full min-w-0 bg-transparent font-display text-[34px] font-semibold leading-none tracking-[-0.035em] text-foreground outline-none"
                   />
                 </div>

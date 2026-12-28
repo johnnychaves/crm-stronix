@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../comp
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/ui/select.jsx';
 import { Campo } from '../../../components/financeiro/receberPartes.jsx';
 import { cn } from '../../../lib/utils.js';
-import { maskReais } from '../../../lib/financeiro/recebimento.js';
+import { digitarReais } from '../../../lib/digitarReais.js';
 import { LIMITES_DA_CONTA } from '../../../lib/contasPagar/contas.js';
 import { acharFornecedor, aoEscolher, sugerirFornecedores } from '../../../lib/contasPagar/fornecedores.js';
 import { BOTAO_PEQUENO } from '../estilos.js';
@@ -51,7 +51,7 @@ export function CampoDoValor({ id, rotulo, valor, onChange, dica }) {
     <Campo id={id} rotulo={rotulo} dica={dica}>
       <span className="relative block">
         <span aria-hidden="true" className="absolute inset-y-0 left-3 grid place-items-center text-[14px] text-muted-foreground">R$</span>
-        <input id={id} data-campo="valor" inputMode="numeric" value={valor} placeholder="0,00" autoComplete="off" onChange={(e) => onChange(maskReais(e.target.value))} className={cn(CAMPO, 'num pl-10')} />
+        <input id={id} data-campo="valor" inputMode="numeric" value={valor} placeholder="0,00" autoComplete="off" onChange={(e) => onChange(digitarReais(e))} className={cn(CAMPO, 'num pl-10')} />
       </span>
     </Campo>
   );

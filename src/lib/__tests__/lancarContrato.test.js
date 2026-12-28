@@ -207,9 +207,9 @@ describe('maskPercentual e valoresDoLancamento', () => {
     expect(maskPercentual('100,1', '100')).toBe('100');
     expect(maskPercentual('1000', '100')).toBe('100');
   });
-  it('valor final acima da tabela trava o passo Valor', () => {
-    expect(faltaParaContinuar({ passo: 'valor', estado: { plano: {}, descontoLigado: true, descontoValor: '3.000,00', acima: true } }))
-      .toBe('O valor final não pode passar da tabela do plano.');
+  it('valor final que não serve trava o passo Valor com a frase dele', () => {
+    expect(faltaParaContinuar({ passo: 'valor', estado: { plano: {}, descontoLigado: true, descontoValor: '3.000,00', foraDoFinal: 'Não serve.' } }))
+      .toBe('Não serve.');
   });
   const plano = { id: 'p', value: 1200, durationMonths: 12, modalityIds: ['m1'], adicionaisAceitos: ['a1'] };
   const catalogo = [{ id: 'a1', name: 'Pilates', modalidadeId: 'm2', valorMensal: 10, ativo: true }];
@@ -225,9 +225,24 @@ describe('maskPercentual e valoresDoLancamento', () => {
   });
   it('valor final acima da tabela não dá desconto e o contrato sai pela tabela', () => {
     const v = valoresDoLancamento({ plano, catalogo, est: { descontoLigado: true, descontoModo: 'final', descontoValor: '1.500,00' } });
-    expect(v.acima).toBe(true);
+    expect(v.foraDoFinal.replace(/\s/g, ' ')).toBe('O valor final não pode passar de R$ 1.200,00, o contrato sem desconto.');
     expect(v.hasDiscount).toBe(false);
     expect(v.total).toBe(1200);
+  });
+  // O bug: com adicional, digitar o total combinado passava da tabela do plano e o contrato
+  // ficava parado no valor cheio (plano 2.988,00, adicional 118,80, combinado 3.001,50).
+  it('valor final é o total do contrato, com o adicional dentro', () => {
+    const conta = (descontoValor) => valoresDoLancamento({
+      plano: { ...plano, value: 2988 }, catalogo, est: { descontoLigado: true, descontoModo: 'final', descontoValor, adicionais: { a1: '9,90' } },
+    });
+    const v = conta('3.001,50');
+    expect(v).toMatchObject({ total: 3001.5, finalValue: 2882.7, discountValue: 105.3, foraDoFinal: null });
+    expect(conta('3.106,80')).toMatchObject({ total: 3106.8, hasDiscount: false, foraDoFinal: null });
+    expect(conta('3.106,81').foraDoFinal.replace(/\s/g, ' ')).toContain('não pode passar de R$ 3.106,80');
+    expect(conta('118,80')).toMatchObject({ total: 118.8, finalValue: 0, foraDoFinal: null });
+    expect(conta('100,00').foraDoFinal.replace(/\s/g, ' ')).toContain('não pode ser menor que R$ 118,80');
+    expect(conta('100,00').total).toBe(3106.8);
+    expect(conta('')).toMatchObject({ total: 3106.8, foraDoFinal: null });
   });
 });
 

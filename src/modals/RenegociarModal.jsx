@@ -11,6 +11,7 @@ import { POPUP_ALERT, POPUP_FIELD } from '../components/dailygoal/popup/popupKit
 import { fmtBRL } from '../lib/format.js';
 import { descontoDaRenegociacao, problemaRenegociacao, RENEGOCIACAO_MAX, somaDosTitulos, vezesTexto } from '../lib/financeiro/cobranca.js';
 import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { digitarReais } from '../lib/digitarReais.js';
 import { hojeEmBrasilia, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { renegociar } from '../lib/financeiro/titulosWrites.js';
 import { diaCurto } from '../lib/financeiro/telaFinanceiro.js';
@@ -113,7 +114,7 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
             id={totalId}
             inputMode="numeric"
             value={totalTexto}
-            onChange={(e) => { setErro(''); setTotalDigitado(maskReais(e.target.value)); }}
+            onChange={(e) => { setErro(''); setTotalDigitado(digitarReais(e)); }}
             className={cn(POPUP_FIELD, 'num w-full')}
           />
         </div>

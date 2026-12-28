@@ -10,7 +10,8 @@ import { ChoiceChips, PopupButton, PopupLabel, PopupNote, PopupShell } from '../
 import { POPUP_ALERT, POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { ReferrerPicker } from '../components/profile/ReferrerPicker.jsx';
 import { comNomeNaTela, problemaNovaCobranca } from '../lib/financeiro/cobranca.js';
-import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { lerReais } from '../lib/financeiro/recebimento.js';
+import { digitarReais } from '../lib/digitarReais.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { lancarCobranca } from '../lib/financeiro/titulosWrites.js';
 import { cn } from '../lib/utils.js';
@@ -152,7 +153,7 @@ export function NovaCobrancaModal({ db, lead = null, appUser, contratos = [], on
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <PopupLabel htmlFor={valorId}>Valor</PopupLabel>
-              <input id={valorId} inputMode="numeric" value={valor} onChange={(e) => mexeu(setValor)(maskReais(e.target.value))} placeholder="0,00" className={cn(POPUP_FIELD, 'num w-full')} />
+              <input id={valorId} inputMode="numeric" value={valor} onChange={(e) => mexeu(setValor)(digitarReais(e))} placeholder="0,00" className={cn(POPUP_FIELD, 'num w-full')} />
             </div>
             <div>
               <PopupLabel htmlFor={vencId}>Vencimento</PopupLabel>

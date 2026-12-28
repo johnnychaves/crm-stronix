@@ -1059,10 +1059,11 @@ Com o módulo, matrícula e renovação abrem uma gaveta em passos no lugar do `
 - **Passos** (`passosDe({ gestor })`): Plano, Início, Valor e desconto, Responsável pela venda (só gestor) e Parcelas. Editar um passo não apaga os seguintes.
   - **Plano:** começa vazio; combobox com os 3 mais vendidos. O cartão leva a oferta do adicional (`AdicionalBloco`). Trocar zera o desconto e desliga os adicionais que o novo não aceita; na renovação pré-marca os do contrato anterior, sem repor os tirados (`adicionaisTirados`).
   - **Início:** o do `ContractModal` (`inicioDoLancamento`, espelho: mexeu num, mexa no outro).
-  - **Valor e desconto:** chave desligada por padrão; desconto só no plano (adicionais por fora); motivo só quando obrigatório. **Valor final acima da tabela bloqueia** (diferença de propósito do `ContractModal`).
+  - **Valor e desconto:** chave desligada por padrão; desconto só no plano (adicionais por fora); motivo só quando obrigatório. **O "Valor final" é o total do contrato, com os adicionais dentro** (Johnny, 28/12/2026), e o plano fica com o que sobra. Acima do contrato sem desconto, ou abaixo dos adicionais, bloqueia (`foraDoFinal`; as duas são diferenças de propósito do `ContractModal`). A chave "Isentar" de cada adicional grava zero por mês e pede motivo; cobrar menos é o valor por mês do passo Plano.
   - **Parcelas:** À vista, Entrada + parcelado ou Parcelado, até o `limiteDeParcelas` (`parcelasCartao`, ou 12). As datas editadas valem só com a `chaveDoLancamento` de agora; data fora de ordem desliga as saídas.
 - **Dados do aluno:** passo entre o Plano e o Início, só quando falta algo do Cadastro obrigatório.
 - **Saídas:** "Lançar e receber depois" e "Receber agora" (abre o `ReceberTitulosModal`; o `onDone` só quando ele fecha). Gravação igual à do `ContractModal`; duplo clique grava uma vez (ref). Durante o envio os passos ficam `inert` e o X continua ligado; falha no rodapé em `role="alert"`.
+- **Campo de dinheiro com máscara** usa o `digitarReais(e)` (`src/lib/digitarReais.js`) no `onChange`, nunca `maskReais(e.target.value)`: sem ele o cursor pula para o fim ao corrigir um número no meio (`digitarReais.behavior.test.js` cobra).
 - **Paridade:** `lancarGravarParidade.test.js`, `lancarValorParidade.test.js`, `lancarInicioParidade.test.js`.
 - **Limites:** nunca testado num navegador real nem logado com dado real; com entrada, o número de títulos pode chegar a limite mais um.
 

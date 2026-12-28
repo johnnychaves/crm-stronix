@@ -5,7 +5,7 @@ import {
   PROBLEMA_ORDEM, adicionaisAoTrocarPlano, linhasDaCobranca, resumoDasParcelas, chaveDoLancamento, faltaParaContinuar, limiteDeParcelas, maisVendidos, parcelasDoLancamento,
   passosDe, textoDoValorMensal, valoresDoLancamento, valorPorMes,
 } from '../lib/lancarContrato.js';
-import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
+import { lerReais } from '../lib/financeiro/recebimento.js';
 import { toDateInputValue } from '../lib/dates.js';
 import { fmtBRL } from '../lib/format.js';
 import { fmtDate, inicioDoLancamento } from '../lib/lancarInicio.js';
@@ -70,6 +70,7 @@ const ESTADO_INICIAL = {
   descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null, adicionais: {},
   responsavelId: null, motivoTroca: '',
   adicionaisTirados: [],
+  adicionaisAntes: {}, // o valor por mês de antes de isentar, para o desfazer da chave
   parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: DATAS_VAZIAS },
   // O contrato para assinar: `canais` null é o padrão do cadastro (canaisPadrao).
   assinatura: { mandar: true, canais: null, dados: {} },
@@ -178,6 +179,13 @@ function LancarContratoGaveta({
     adicionais: Object.fromEntries(Object.entries(est.adicionais).filter(([k]) => k !== id)),
   });
 
+  // Isentar é cobrar zero por mês; desligar a chave devolve o valor que estava (ou a tabela).
+  const isentarAdicional = (id, isento) => atualizarValor({
+    adicionaisAntes: { ...est.adicionaisAntes, [id]: isento ? est.adicionais[id] : undefined },
+    adicionais: { ...est.adicionais, [id]: isento ? textoDoValorMensal(0)
+      : est.adicionaisAntes[id] ?? textoDoValorMensal(valores.oferecidos.find((a) => a.id === id)?.valorMensal) },
+  });
+
   // ---- as parcelas: o que gera os títulos e as datas editadas ----
   // Com recorrência não há escolha: uma parcela por mês do plano, no dia do início.
   const limite = recorrente ? Math.max(valores.meses, 1) : limiteDeParcelas(plano);
@@ -216,7 +224,7 @@ function LancarContratoGaveta({
     responsavel: { troca: venda.troca, motivo: est.motivoTroca },
     plano,
     inicioProblema: inicio.startProblem || (inicio.startsAt ? null : 'Escolha a data de início.'),
-    descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, acima: valores.acima, adicionalInvalido: valores.adicionalInvalido,
+    descontoLigado: est.descontoLigado, descontoValor: est.descontoValor, foraDoFinal: valores.foraDoFinal, adicionalInvalido: valores.adicionalInvalido,
     pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
     payDesligado: recorrente && !payLigado(appUser),
   };
@@ -457,8 +465,9 @@ function LancarContratoGaveta({
                           meses={valores.meses}
                           fallbackSelector='[data-slot="plano-cartao"] [data-trocar-plano]'
                           animar
+                          comMascara
                           onIncluir={incluirAdicional}
-                          onValor={(id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: maskReais(texto) } })}
+                          onValor={(id, texto) => atualizarValor({ adicionais: { ...est.adicionais, [id]: texto } })}
                           onTirar={tirarAdicional}
                         />
                       )}
@@ -493,6 +502,7 @@ function LancarContratoGaveta({
                       onModo={(descontoModo) => atualizarValor({ descontoModo, descontoValor: '' })}
                       onValor={(descontoValor) => atualizarValor({ descontoValor })}
                       onMotivo={(motivo) => set({ motivo })}
+                      onIsentar={isentarAdicional}
                     />
                   )}
                   {id === 'responsavel' && (
@@ -518,7 +528,7 @@ function LancarContratoGaveta({
                       algumaEditada={parc.parcelas.some((p) => p.editada)}
                       onJeito={(j) => mudarParcelas({ jeito: j })}
                       onVezes={(n) => mudarParcelas({ vezes: n })}
-                      onEntrada={(texto) => mudarParcelas({ entradaTexto: maskReais(texto) })}
+                      onEntrada={(texto) => mudarParcelas({ entradaTexto: texto })}
                       onData={mudarData}
                       onPadrao={() => setEst((e) => ({ ...e, parcelas: { ...e.parcelas, datasEditadas: DATAS_VAZIAS } }))}
                     />
