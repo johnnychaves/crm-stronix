@@ -6,7 +6,7 @@ import { AuthLayout, AuthTenantChip } from './AuthLayout.jsx';
 import { telaDaStronix } from '../../lib/marca.js';
 import { AuthField, AuthInput, AuthPasswordToggle } from './AuthField.jsx';
 import { AuthAlert, AuthStatus } from './AuthNotice.jsx';
-import { NA_STRONIX } from './entrada.js';
+import { NA_STRONIX, TEXTO_NA_STRONIX, TITULO_NA_STRONIX } from './entrada.js';
 import { PASSWORD_RULE_TEXT, passwordPolicyError } from '../../lib/passwordPolicy.js';
 import {
   RESET_ACTION_REQUEST, RESET_ACTION_CONFIRM, RESET_CODE_TTL_MS, RESET_CODE_MAX_ATTEMPTS,
@@ -15,8 +15,8 @@ import {
   readResetApiError, postResetAction, loginPathFor,
 } from '../../lib/passwordReset.js';
 
-const TITLE = 'font-display text-[26px] font-semibold tracking-tight gestao:text-[30px] gestao:font-bold';
-const LEAD = 'text-[14px] text-gray-500 dark:text-neutral-400 mt-1.5 gestao:text-[15px] gestao:text-muted-foreground';
+const TITLE = `font-display text-[26px] font-semibold tracking-tight ${TITULO_NA_STRONIX}`;
+const LEAD = `text-[14px] text-gray-500 dark:text-neutral-400 mt-1.5 ${TEXTO_NA_STRONIX}`;
 // Enquanto espera a resposta, os botões ficam com aria-disabled e não com
 // disabled: no Chrome, o botão focado que vira disabled solta o foco no body, e
 // o foco não volta. O clique que chega nesse meio tempo é barrado pelo inFlight,
@@ -225,7 +225,7 @@ function ForgotPasswordScreen() {
   }
 
   const header = (title, children) => (
-    <div className="mb-7 gestao:text-center">
+    <div className="mb-7">
       {tenantName && <AuthTenantChip name={tenantName} />}
       <h1 className={TITLE}>{title}</h1>
       {children}
@@ -262,8 +262,8 @@ function ForgotPasswordScreen() {
               {busy ? <><Spinner /> Enviando…</> : 'Enviar código'}
             </button>
           </div>
-          <p className="mt-7 text-center text-[12.5px] gestao:text-[14px]">
-            <Link to={loginPath} className="inline-flex items-center gap-1.5 font-semibold text-brand-600 dark:text-brand-400 hover:underline gestao:rounded-lg gestao:font-medium gestao:text-marca-texto gestao:outline-none gestao:focus-visible:anel-foco">
+          <p className="mt-7 text-center text-[12.5px] gestao:mt-5 gestao:text-left gestao:text-[15px]">
+            <Link to={loginPath} className="inline-flex items-center gap-1.5 font-semibold text-brand-600 dark:text-brand-400 hover:underline gestao:rounded-lg gestao:pointer-coarse:min-h-11 gestao:text-marca-texto gestao:outline-none gestao:focus-visible:anel-foco">
               <ArrowLeft className="size-3.5" /> Voltar para o login
             </Link>
           </p>
@@ -278,7 +278,7 @@ function ForgotPasswordScreen() {
               <p id="esqueci-codigo-intro" className={cn(LEAD, 'wrap-anywhere')}>
                 Digite o código que mandamos para <strong className="font-semibold text-gray-700 dark:text-neutral-200 gestao:text-foreground">{email}</strong>. Ele vale por {CODE_TTL_MINUTES} minutos e aceita até {RESET_CODE_MAX_ATTEMPTS} tentativas.
               </p>
-              <p className="mt-2 text-[12.5px] text-gray-500 dark:text-neutral-400 gestao:text-[13px] gestao:text-muted-foreground">
+              <p className="mt-2 text-[12.5px] text-gray-500 dark:text-neutral-400 gestao:text-[14px] gestao:text-foreground">
                 Se esse e-mail tiver conta {telaDaStronix(entry.tenant?.slug) ? 'aqui' : 'no Stronilead'}, o código chega em alguns minutos. Confira também o spam.
               </p>
             </>
@@ -341,7 +341,7 @@ function ForgotPasswordScreen() {
               {busy ? <><Spinner /> Salvando…</> : 'Salvar senha nova'}
             </button>
           </div>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] font-semibold gestao:text-[14px] gestao:font-medium">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12.5px] font-semibold gestao:text-[15px]">
             {/* Durante a contagem o botão está de fato indisponível, por isso disabled.
                 Enquanto espera a resposta, só aria-disabled, pelo motivo do PRIMARY. */}
             <button
@@ -351,7 +351,7 @@ function ForgotPasswordScreen() {
               aria-disabled={busy || undefined}
               className={cn(
                 'hover:underline disabled:cursor-default disabled:no-underline aria-disabled:cursor-default aria-disabled:no-underline',
-                waitSeconds > 0 ? 'text-gray-500 dark:text-neutral-400 gestao:text-muted-foreground' : 'text-brand-600 dark:text-brand-400 gestao:text-marca-texto',
+                waitSeconds > 0 ? 'text-gray-500 dark:text-neutral-400 gestao:font-normal gestao:text-foreground' : 'text-brand-600 dark:text-brand-400 gestao:text-marca-texto',
                 'gestao:rounded-lg gestao:outline-none gestao:focus-visible:anel-foco',
               )}
             >
