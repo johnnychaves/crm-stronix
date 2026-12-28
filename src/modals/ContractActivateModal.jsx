@@ -1,85 +1,26 @@
-import { useState } from 'react';
 import { Play } from 'lucide-react';
-import { buildContractActivate, renewalStartProblem } from '../lib/contracts.js';
-import { commitContractPatch } from '../lib/contractsWrites.js';
-import { getSafeDateOrNull } from '../lib/dates.js';
+import { hasModule, MODULES } from '../lib/modules.js';
+import { useAtivarContrato } from '../hooks/useAtivarContrato.js';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.jsx';
+import { AtivarGestao } from './AtivarGestao.jsx';
 
-// Ativar agora: o contrato que ainda não começou passa a começar hoje, com a
-// duração vendida (buildContractActivate). Com o contrato em uso em vigor, ele
-// passa a terminar ontem, e o modal mostra a data nova dele e os dias que se
-// perdem. Vale para renovação marcada e para matrícula agendada.
-//
-// O que gravar vive em lib/contracts.js; o como, em lib/contractsWrites.js.
-// Segue o molde do ContractEditModal: o contrato renovado sai da coleção
-// assinada (contratos), e o que a tela mostra congela ao confirmar (`sent`),
-// porque a escrita local chega à ficha antes de o servidor responder e o
-// contrato passaria a "já começou" ao lado de "Ativando...".
-// Mockup: docs/superpowers/specs/mockups/2026-09-30-aba-contratos-em-uso.html
+// Ativar agora. As regras moram em hooks/useAtivarContrato.js, que a janela da
+// Gestão (AtivarGestao) também usa. O desenho daqui é o do Stronilead.
 
 const fmtDate = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
 
-function ContractActivateModal({ lead, appUser, db, contract, onClose, onDone }) {
+export function ContractActivateModal(props) {
+  return hasModule(props.appUser?.tenantModules, MODULES.FALTOSOS) ? <AtivarGestao {...props} /> : <AtivarStronilead {...props} />;
+}
+
+function AtivarStronilead(props) {
+  const { lead, onClose } = props;
   const toast = useToast();
-  const { contratos } = useGeneralConfig();
-  const previous = contract?.renewedFromId
-    ? (contratos || []).find((c) => c.id === contract.renewedFromId) || null
-    : null;
-  const [submitting, setSubmitting] = useState(false);
-  const [sent, setSent] = useState(null);
-  const agora = new Date();
-  // A regra de início da renovação, a mesma do Corrigir (renewalStartProblem,
-  // em `correcting`): a renovação começa no mínimo dois dias depois do início
-  // do contrato renovado. No dia seguinte ao início dele, o Ativar agora não
-  // encurtaria nada, a renovação perderia a marca de emendada e os dois
-  // contratos valeriam juntos (revisão final de 01/10/2026). Só o em uso
-  // ligado (previous) tem a regra; a matrícula agendada ativa como sempre.
-  const startProblem = previous
-    ? renewalStartProblem({ startsAt: previous.startsAt || previous.createdAt }, agora, { correcting: true, now: agora })
-    : null;
-  const built = sent || buildContractActivate({ contract, previous, now: agora });
-  const inicio = getSafeDateOrNull(built.contractPatch.startsAt);
-  const fim = getSafeDateOrNull(built.contractPatch.endsAt);
-  const anteriorFim = getSafeDateOrNull(built.previousPatch?.endsAt);
-  const encurta = Boolean(anteriorFim && built.previousPatch?.shortenedById);
-  const plano = contract?.planName || 'Plano';
-  const planoAnterior = previous?.planName || 'O contrato em uso';
-
-  const handleClose = (open) => { if (!open && !submitting) onClose && onClose(); };
-
-  const handleConfirm = async () => {
-    if (startProblem) { toast.warning(startProblem); return; }
-    setSubmitting(true);
-    setSent(built);
-    try {
-      // O fim novo do contrato em uso vai no mesmo batch.
-      await commitContractPatch({
-        db,
-        lead,
-        appUser,
-        contractId: contract.id,
-        contractPatch: built.contractPatch,
-        leadPatch: built.leadPatch,
-        interactionText: built.interactionText,
-        linkedContractId: built.previousPatch ? previous.id : null,
-        linkedContractPatch: built.previousPatch || null,
-        registro: { acao: 'ativar', contract, linkedContract: previous || null }
-      });
-      toast.success('Contrato ativado.');
-      onDone && onDone();
-    } catch (e) {
-      console.error('Erro ao ativar o contrato:', e);
-      toast.error('Não foi possível salvar. Tente novamente.');
-      setSent(null);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const { anteriorFim, built, confirmar, encurta, fim, inicio, plano, planoAnterior, startProblem, submitting } = useAtivarContrato({ ...props, onErro: (texto) => toast.error(texto) });
 
   return (
-    <Dialog open onOpenChange={handleClose}>
+    <Dialog open onOpenChange={(open) => { if (!open && !submitting) onClose?.(); }}>
       <DialogContent
         overlayClassName="z-[210]"
         className="z-[210] max-w-[460px] gap-0 p-0 block overflow-hidden rounded-2xl border-border"
@@ -132,7 +73,7 @@ function ContractActivateModal({ lead, appUser, db, contract, onClose, onDone })
           >Voltar</button>
           <button
             type="button"
-            onClick={handleConfirm}
+            onClick={confirmar}
             disabled={submitting || Boolean(startProblem)}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[10px] text-[13px] font-semibold bg-brand-600 text-white hover:bg-brand-700 transition disabled:opacity-50"
           >
@@ -144,5 +85,3 @@ function ContractActivateModal({ lead, appUser, db, contract, onClose, onDone })
     </Dialog>
   );
 }
-
-export { ContractActivateModal };
