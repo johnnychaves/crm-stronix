@@ -355,7 +355,7 @@ export const WIKI_ARTICLES = [
 
       { t: 'h', text: 'Quando o prazo acaba' },
       { t: 'p', text: 'Passado o prazo, o cliente sai da Meta Diária. Daí para frente a conversa é outra: não é mais renovar um contrato recente, é reativar um ex-aluno, trabalho de campanha e lista.' },
-      { t: 'tip', text: 'O prazo fica em Configurações, Metas & ritmo, no painel Funil de vencidos. O padrão é 15 dias e vai de 0 a 90. Com 0, o cliente é cobrado só no dia em que o contrato vence.' },
+      { t: 'tip', text: 'O prazo fica em Configurações: na STRONIX Gestão, em Renovação; no Stronilead, em Metas & ritmo, no painel Funil de vencidos. O padrão é 15 dias e vai de 0 a 90. Com 0, o cliente é cobrado só no dia em que o contrato vence.' },
       { t: 'warn', text: 'Os marcos de renovação valem só até o vencimento. Se você quer falar com o cliente antes de ele vencer, mexa lá, não aqui.' },
     ],
   },

@@ -6,7 +6,9 @@ export const TITULO = 'leading-[1.15] font-bold tracking-[-.025em] text-balance 
 // data-slot="quadro" junto, que deixa os campos brancos.
 export const QUADRO = 'rounded-[20px] bg-tinta px-5 max-sm:px-4';
 // O dia da semana ligado ou desligado, em bolinha.
-export const DIA = `size-11 rounded-full bg-muted text-[15px] font-semibold text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-assunto-texto aria-pressed:text-background motion-reduce:transition-none ${FOCO} focus-visible:ring-offset-2 focus-visible:ring-offset-background`;
+// Os sete cabem numa linha no celular; o ::after devolve os 44 px do toque.
+export const DIAS_DA_SEMANA = 'flex gap-1 sm:gap-2';
+export const DIA = `relative aspect-square min-w-0 max-w-11 flex-1 rounded-full after:absolute after:-inset-x-0.5 after:-inset-y-1 bg-muted text-[15px] font-semibold text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-assunto-texto aria-pressed:text-background motion-reduce:transition-none ${FOCO} focus-visible:ring-offset-2 focus-visible:ring-offset-background`;
 export const CAMPO = `h-9 rounded-xl bg-muted text-[16px] text-foreground md:text-[15px] pointer-coarse:h-11 ${FOCO}`;
 // O campo solto, que ocupa a largura do formulário.
 export const FIELD_INPUT = `${CAMPO} w-full px-3.5 placeholder:text-muted-foreground`;

@@ -733,7 +733,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
       <>
         {(sources || []).length === 0 ? (
           <>
-            <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhuma origem cadastrada. O gestor cria em Configurações → Origens. Dá para cadastrar sem origem.</p>
+            <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhuma origem cadastrada. O gestor cria em Configurações, nas origens. Dá para cadastrar sem origem.</p>
             {continueBtn('origem', true, 'Continuar sem origem')}
           </>
         ) : (
@@ -759,7 +759,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
           value={form.dor} onPick={(v) => { set({ dor: v }); setEditing(null); }}
         />
       ) : (
-        <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhuma dor cadastrada. Adicione em Configurações → Catálogos → Dores.</p>
+        <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhuma dor cadastrada. Adicione em Configurações, nas dores.</p>
       )
     ),
     modalidade: () => (
@@ -781,7 +781,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
       <>
         <Label>Funil</Label>
         {pickerFunnels.length === 0 ? (
-          <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhum funil disponível. Crie um em Configurações → Funil Pipeline.</p>
+          <p className="text-[13px] text-slate-500 dark:text-slate-400">Nenhum funil disponível. Crie um em Configurações, nos funis.</p>
         ) : (
           <Chips
             label="Funil"

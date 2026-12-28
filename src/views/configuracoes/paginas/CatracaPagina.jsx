@@ -17,7 +17,7 @@ import { hojeEmBrasilia } from '../../../lib/faltosos/dias.js';
 import { appId, CATRACA_VINCULOS_PATH } from '../../../lib/firebase.js';
 import { normalize } from '../../../lib/globalSearch.js';
 import { useConfirmar } from '../confirmar.jsx';
-import { CAMPO, DIA } from '../estilos.js';
+import { CAMPO, DIA, DIAS_DA_SEMANA } from '../estilos.js';
 import { Bloco, CampoQueGrava, Gaveta, Linha, LinhaQueAbre } from '../pecas.jsx';
 import { acoesDaChave, quando } from './conexoes.js';
 import { ChaveDeConexao, EsperaDaLeitura, Situacao, Valor } from './conexoes.jsx';
@@ -141,7 +141,7 @@ function Horario({ gravado, gravar }) {
   };
   return (
     <Bloco nome="Horário da academia" ajuda="Fora dele, o programa em silêncio não vira aviso.">
-      <div role="group" aria-label="Dias de funcionamento" className="mt-3 mb-2 flex flex-wrap gap-2">
+      <div role="group" aria-label="Dias de funcionamento" className={`mt-3 mb-2 ${DIAS_DA_SEMANA}`}>
         {DIAS.map(([letra, nome, dia]) => {
           const ligado = horario.dias.includes(dia);
           return (

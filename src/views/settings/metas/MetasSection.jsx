@@ -1,4 +1,4 @@
-// Configurações → Metas, só com o Stronix 2.0 (spec 2026-11-29-comissao-no-
+// Configurações → Vendas → Metas, só com o Stronix 2.0 (spec 2026-11-29-comissao-no-
 // contrato-e-metas, Partes 2 e 3). O mês e a meta aberta moram no endereço
 // (`mes` e `meta`, na tabela `settings` do screenParams). A página é a lista das
 // metas do mês, medidas pelo medirMetas com os contratos do App e, quando há

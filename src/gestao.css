@@ -164,6 +164,11 @@
    dentro dele, para não virar cinza em cima de cor. */
 :where(.gestao, .gestao *)[data-slot=quadro] { --muted: var(--background); --secondary: var(--background); }
 
+/* No escuro a janela e a gaveta têm a cor do cinza dos campos, que sumiriam
+   dentro delas. Ali o cinza sobe um degrau. */
+.dark :where(.gestao, .gestao *)[data-slot=dialog-content],
+.dark :where(.gestao, .gestao *)[data-slot=sheet-content] { --muted: #2c2c2e; --secondary: #323235; --border: #3a3a3c; }
+
 /* `gestao:` nas telas que os dois produtos abrem: vale só dentro da Gestão. */
 @custom-variant gestao (&:where(.gestao, .gestao *));
 

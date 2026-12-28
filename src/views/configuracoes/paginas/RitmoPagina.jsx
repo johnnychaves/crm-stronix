@@ -1,7 +1,7 @@
 // Leads e alunos → Ritmo do atendimento: os dias em que a equipe é cobrada, a
 // prospecção de cada consultor e quando um lead vira atrasado.
 import { useRitmo } from '../../../hooks/useRitmo.js';
-import { DIA } from '../estilos.js';
+import { DIA, DIAS_DA_SEMANA } from '../estilos.js';
 import { Bloco, CampoQueGrava, Linha } from '../pecas.jsx';
 
 const DIAS = [
@@ -13,7 +13,7 @@ export function RitmoPagina({ db, usersList, metaWeekdays }) {
   return (
     <>
       <Bloco solto nome="Dias de meta" ajuda="Nos outros dias ninguém é cobrado.">
-        <div role="group" aria-label="Dias de meta" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Dias de meta" className={DIAS_DA_SEMANA}>
           {DIAS.map(([letra, nome], i) => {
             const ligado = activeDays.includes(i);
             return (

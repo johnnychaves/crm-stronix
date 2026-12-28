@@ -1,4 +1,4 @@
-// Configurações → Administrativo → Comissões, só com o Stronix 2.0 (spec
+// Configurações → Vendas → Comissões, só com o Stronix 2.0 (spec
 // 2026-11-29-comissoes, seção 1; mockup tela 1). O gestor monta as regras: por
 // venda, por meta batida e prêmio da equipe, agrupadas por tipo; a linha abre a
 // gaveta da regra. O que se ajusta uma vez só (quando a venda conta, a cancelada
@@ -8,7 +8,7 @@
 // a seção abre, a "Comissão por venda" dos contratos vira regra
 // (migrarComissaoDosContratos), uma vez só. A aba do mês (ComissoesMes, PR 2)
 // mostra a conta da equipe; a aba e o mês moram no endereço (`aba` e `mes`).
-// Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4), o linha
+// Com os níveis de meta (spec 2026-11-29-niveis-de-meta, seção 4), a linha
 // "Quem bate mais de um nível da mesma meta" grava o niveisMeta, e a regra por
 // meta batida mostra o nível. O prêmio da equipe (spec
 // 2026-11-29-premio-da-equipe) é o terceiro tipo de regra, e a gaveta simula a

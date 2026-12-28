@@ -135,6 +135,12 @@ describe('trilho das Configurações', () => {
 });
 
 describe('trilho do Stronix 2.0', () => {
+  it('cada grupo tem a cor dele, sem repetir', () => {
+    const cores = SETTINGS_RAIL_GROUPS_2.map((g) => g.assunto);
+    expect(cores.every(Boolean)).toBe(true);
+    expect(new Set(cores).size).toBe(cores.length);
+  });
+
   const grupos2 = (canImport = false) => settingsRailGroups(canImport, MOD);
   const ids2 = (canImport = false) => grupos2(canImport).flatMap((g) => g.items.map((i) => i.id));
 

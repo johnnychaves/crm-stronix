@@ -81,6 +81,14 @@ describe('perm em SCREENS', () => {
     }
   });
 
+  it('na Gestão, o perfil e o plano são páginas das Configurações; no Stronilead seguem telas', () => {
+    for (const caminho of ['perfil-da-academia', 'plano-e-faturas']) {
+      const ir = (modulos) => routeDecision(parseAppPath(`/acad/${caminho}`), { ...gestor, tenantId: 'acad', tenantModules: modulos });
+      expect(ir(['faltosos'])).toMatchObject({ kind: 'redirect', to: `/acad/configuracoes/${caminho}` });
+      expect(ir([]).kind, caminho).toBe('ok');
+    }
+  });
+
   it('Agenda para todas as academias, Ocupação só com o módulo, e a Ocupação não é do professor', () => {
     expect(SCREENS.agenda.perm).toBe('tela.agenda');
     expect(SCREENS.ocupacao.perm).toBe('tela.ocupacao');

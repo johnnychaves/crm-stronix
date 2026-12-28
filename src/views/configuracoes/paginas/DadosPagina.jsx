@@ -38,6 +38,9 @@ const DETALHES = {
   responsibleBirth: { type: 'date' }, state: { maxLength: 2 },
 };
 
+// No celular o campo de texto vai para baixo do nome, na largura toda.
+const CAMPO_EMBAIXO = 'max-sm:flex-col max-sm:items-stretch max-sm:gap-1.5 max-sm:[&_input]:w-full max-sm:[&_input]:text-left';
+
 // O que a consulta trouxe, sem trocar por vazio o que já estava escrito.
 const soComValor = (campos) => Object.fromEntries(Object.entries(campos).filter(([, v]) => v));
 
@@ -81,7 +84,7 @@ export function DadosPagina() {
       {BLOCOS.map(([nome, campos]) => (
         <Bloco key={nome} nome={nome}>
           {campos.map(([k, rotulo, ajuda, opcional]) => (
-            <Linha key={k} nome={rotulo} ajuda={buscando === k ? 'Buscando…' : ajuda}>
+            <Linha key={k} nome={rotulo} ajuda={buscando === k ? 'Buscando…' : ajuda} className={CAMPO_EMBAIXO}>
               <CampoQueGrava
                 {...DETALHES[k]} nome={rotulo} valor={String(form[k] ?? '')}
                 placeholder={opcional ? 'Opcional' : 'Falta preencher'} gravar={(t) => gravarCampo(k, t)}

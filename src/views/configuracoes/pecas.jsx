@@ -1,7 +1,7 @@
 // As peças das páginas de Configurações da STRONIX Gestão: a linha com um
 // controle à direita, o campo que grava ao sair, o bloco com título, as pílulas
 // e a lista. Nenhuma grava sozinha: quem usa diz o que fazer.
-import { useContext, useId, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, Ellipsis, Plus, TriangleAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -91,15 +91,22 @@ export function Bloco({ nome, ajuda, acao, children, apagado = false, solto = fa
   );
 }
 
-const PILULAS = 'in-data-[slot=quadro]:bg-tinta-forte inline-flex max-w-full overflow-x-auto overscroll-x-contain rounded-full bg-muted p-[3px] [scrollbar-width:none]';
+const PILULAS = 'relative in-data-[slot=quadro]:bg-tinta-forte inline-flex max-w-full overflow-x-auto overscroll-x-contain rounded-full bg-muted p-[3px] [scrollbar-width:none]';
 const PILULA = `relative inline-grid shrink-0 grid-flow-col place-items-center rounded-full font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none ${FOCO} focus-visible:ring-inset pointer-coarse:h-11`;
 const ACESA = 'bg-background text-foreground shadow-sm data-assunto:text-assunto-texto dark:bg-foreground/15';
 
 // `itens` é [{ id, nome, pede, assunto }]; `pede` põe o ponto amarelo, e
 // `assunto` é a cor do nome quando a pílula está acesa.
 export function Pilulas({ itens, valor, mudar, rotulo, grande = false }) {
+  const barraRef = useRef(null);
+  // No celular a barra rola de lado: a acesa nunca fica cortada na beirada.
+  useEffect(() => {
+    const barra = barraRef.current;
+    const acesa = barra?.querySelector('[aria-pressed=true]');
+    if (acesa) barra.scrollLeft = acesa.offsetLeft - (barra.clientWidth - acesa.offsetWidth) / 2;
+  }, [valor]);
   return (
-    <div role="group" aria-label={rotulo} className={PILULAS}>
+    <div ref={barraRef} role="group" aria-label={rotulo} className={PILULAS}>
       {itens.map((it) => (
         <button
           key={it.id}

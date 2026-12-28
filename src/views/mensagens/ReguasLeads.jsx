@@ -182,7 +182,7 @@ function CamposDaConfig({ rc, setRc, modalidades, freepassTypes, comEsgotado = f
         ) : (
           <p className="mt-3 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] text-muted-foreground">Nenhuma modalidade cadastrada. Cadastre em Configurações → Modalidades e unidades.</p>
         )}
-        <p className="mt-2 text-[12px] text-muted-foreground">Modalidade sem preço não recebe as mensagens que falam de valor. O passe é o freepass que a oferta dá ao lead daquela modalidade. Sem escolha, vale o padrão marcado em Configurações → Contratos; sem nenhum, a oferta de passe pula o lead.</p>
+        <p className="mt-2 text-[12px] text-muted-foreground">Modalidade sem preço não recebe as mensagens que falam de valor. O passe é o freepass que a oferta dá ao lead daquela modalidade. Sem escolha, vale o padrão marcado em Configurações → Planos; sem nenhum, a oferta de passe pula o lead.</p>
       </div>
       <div>
         <p className="text-[14px] font-semibold">Passes livres por semana</p>

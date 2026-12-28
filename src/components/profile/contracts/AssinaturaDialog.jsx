@@ -214,7 +214,7 @@ export function AssinaturaDialog({ db, appUser, contrato, modeloId = null, temMo
           {!erro && !linhas && <p role="status" className="flex items-center gap-2 text-[13.5px] text-muted-foreground"><Loader2 size={15} className="animate-spin" aria-hidden="true" />Lendo…</p>}
           {linhas && !linhas.length && (
             <p className="text-[13.5px] text-muted-foreground">
-              {temModelo ? 'Este contrato ainda não foi mandado para assinar.' : 'O contrato vendido não tem modelo para assinar. Escolha um em Configurações, Contratos.'}
+              {temModelo ? 'Este contrato ainda não foi mandado para assinar.' : 'O contrato vendido não tem modelo para assinar. Escolha um em Configurações, em Planos.'}
             </p>
           )}
           {mudou && (

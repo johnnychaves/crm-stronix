@@ -95,7 +95,7 @@ export function TodayTab({ db, people, models, modelsLoading = false, tenantId, 
 
       {people.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border p-6 text-[13px] text-muted-foreground">
-          Cadastre os consultores em Configurações, em Equipe & acessos, e escolha o modelo de cada um na aba Modelos.
+          Cadastre os consultores em Configurações, em Equipe, e escolha o modelo de cada um na aba Modelos.
         </p>
       ) : (
         <div className="grid items-start gap-[18px] lg:grid-cols-[minmax(0,1fr)_320px]">

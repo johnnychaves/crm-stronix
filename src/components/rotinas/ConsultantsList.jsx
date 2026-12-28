@@ -50,7 +50,7 @@ export function ConsultantsList({ db, appUser, people, models, loading = false, 
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         {loading && <p className="p-5 text-[13px] text-muted-foreground">Carregando os modelos de cada consultor…</p>}
         {!loading && people.length === 0 && (
-          <p className="p-5 text-[13px] text-muted-foreground">Nenhum consultor na equipe ainda. Cadastre em Configurações, em Equipe & acessos.</p>
+          <p className="p-5 text-[13px] text-muted-foreground">Nenhum consultor na equipe ainda. Cadastre em Configurações, em Equipe.</p>
         )}
         {!loading && people.map((person) => {
           const model = modelOfUser(models, person.id);

@@ -43,7 +43,7 @@ export function ListasPagina({ db, secao, leads, onLeadsChanged, sources, dores,
   const lista = LISTAS[secao];
   return (
     <ItensDaLista
-      key={secao} contar db={db} leads={leads} onLeadsChanged={onLeadsChanged} qual={secao}
+      key={secao} contar db={db} leads={leads} onLeadsChanged={onLeadsChanged} qual={secao === 'dores' ? 'objetivo' : secao}
       itens={{ sources, dores, tags }[secao]}
       ajuda={lista.frase} campo={lista.campo} comCor={lista.comCor} exemplo={lista.exemplo} vazio={lista.vazio}
     />

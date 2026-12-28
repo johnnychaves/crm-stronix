@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { getSafeDateOrNull } from '../../../lib/dates.js';
 import { foraDoPlano } from '../../../lib/carreira/trilhas.js';
+import { QUADRO } from '../../configuracoes/estilos.js';
 import { Confirmacao } from '../../professores/Confirmacao.jsx';
 import { SeloDoNivel } from '../../professores/ProfessoresTabela.jsx';
 import { TrilhaNivelPopover } from '../../professores/TrilhaNivelPopover.jsx';
@@ -86,7 +87,7 @@ export function TrilhaPessoas({ trilha, trilhas, equipe, podeMudar = () => true,
         {naTrilha.length === 0 ? (
           <p className="py-4 text-[15px] text-muted-foreground">Ninguém nesta trilha ainda. Ponha alguém pela lista de baixo.</p>
         ) : (
-          <ul aria-label="Pessoas na trilha" className="m-0 list-none p-0">
+          <ul aria-label="Pessoas na trilha" data-slot="quadro" className={`m-0 list-none py-1.5 ${QUADRO}`}>
             {naTrilha.map((p) => <Pessoa key={p.id} quem={p} trilha={trilha} podeMudar={podeMudar(p)} onGravar={onGravar} onTirar={onTirar} />)}
           </ul>
         )}
@@ -98,7 +99,7 @@ export function TrilhaPessoas({ trilha, trilhas, equipe, podeMudar = () => true,
           <h2 id="pessoas-de-fora" className="mb-1.5 text-[17px] font-semibold tracking-[-.01em]">
             Pode entrar <span className="text-muted-foreground">({deFora.length})</span>
           </h2>
-          <ul aria-label="Pessoas que podem entrar na trilha" className="m-0 list-none p-0">
+          <ul aria-label="Pessoas que podem entrar na trilha" data-slot="quadro" className={`m-0 list-none py-1.5 ${QUADRO}`}>
             {deFora.map((p) => (
               <li key={p.id} className={LINHA}>
                 <b className="min-w-[160px] flex-1 text-[16px] font-medium">{p.nome || 'Sem nome'}</b>

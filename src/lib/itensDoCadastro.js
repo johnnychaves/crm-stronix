@@ -16,6 +16,8 @@ export const ITENS_DO_CADASTRO = {
   sources: { path: SOURCES_PATH, singular: 'origem', genero: 'f', ...igual('source') },
   loss: { path: LOSS_REASONS_PATH, singular: 'motivo', genero: 'm', ...igual('lossReason') },
   dores: { path: DORES_PATH, singular: 'dor', genero: 'f', ...igual('dor') },
+  // A mesma lista, com o nome que a Gestão dá a ela.
+  objetivo: { path: DORES_PATH, singular: 'objetivo', genero: 'm', ...igual('dor') },
   // As duas têm ordem própria, a de quem foi criada. O lead só guarda a da aula
   // ou visita marcada: plano e professor apontam para o id e não entram na conta.
   modalidade: { path: MODALITIES_PATH, singular: 'modalidade', genero: 'f', ordenada: true, aoExcluir: 'Nenhum lead tem aula marcada nela, mas confira antes os planos e os professores que a usam. Não dá para desfazer.', ...igual('appointmentModality') },
