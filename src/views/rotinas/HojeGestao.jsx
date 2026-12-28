@@ -73,7 +73,7 @@ function QuadroDaPessoa({ card, now, escolhidaId, onEscolher, modelLink, onChoos
         <Foto nome={quem.name} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-[17px] leading-6 font-semibold tracking-tight">{quem.name}</h3>
-          <AppLink {...modelLink(model.id)} className={cn('block w-fit max-w-full truncate rounded text-[14px] leading-5 text-muted-foreground hover:underline', FOCO)}>{model.name}</AppLink>
+          <AppLink {...modelLink(model.id)} className={cn('block w-fit max-w-full truncate rounded text-[14px] leading-5 text-muted-foreground hover:underline pointer-coarse:py-3', FOCO)}>{model.name}</AppLink>
         </div>
         {total > 0 && (
           <p className="shrink-0 text-right">

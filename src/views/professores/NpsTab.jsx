@@ -221,7 +221,7 @@ export function NpsTab({ nps, metaNps, semestral = false, pode, professorLogado,
                     <tbody>
                       {respostasNaTela.map((resposta) => (
                         <tr key={resposta.id} className={LINHA_DA_TABELA}>
-                          <td className={TD}><LeadLink leadId={resposta.leadId} className={NOME}>{nomeCurto(resposta.nome)}</LeadLink></td>
+                          <td className={TD}><LeadLink leadId={resposta.leadId} className={cn(NOME, 'pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center')}>{nomeCurto(resposta.nome)}</LeadLink></td>
                           {perguntas.map((q) => <td key={q.id} className={cn(TD, 'text-center')}><NotaNaTabela valor={resposta.notas?.[q.id]} /></td>)}
                           {pesquisa.perguntaAcademia && <td className={cn(TD, 'text-center')}><NotaNaTabela valor={resposta.notaAcademia} /></td>}
                           <td className={cn(TD, 'min-w-[180px]')}>{resposta.comentario || <span className="text-muted-foreground">Sem comentário</span>}</td>
