@@ -19,6 +19,7 @@ import { ContractActivateModal } from '../../modals/ContractActivateModal.jsx';
 import { QuickReferralModal } from '../../modals/QuickReferralModal.jsx';
 import { ComunidadeNomeModal } from '../../modals/ComunidadeNomeModal.jsx';
 import { CartaoDoContratoModal } from '../../modals/CartaoDoContratoModal.jsx';
+import { podeMarcarPedido } from '../../lib/coordenacao.js';
 import { QuerCancelarModal } from '../../modals/QuerCancelarModal.jsx';
 import { Handshake } from 'lucide-react';
 
@@ -37,7 +38,7 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
     handleSaveReferral, handleRemoveReferral, firstName, isClient, reactivateFunnels, referralFunnel,
     titulos, titulosErro, hojeDia, referralEntry, quickReferralOpen, setQuickReferralOpen, querCancelarOpen,
     setQuerCancelarOpen, comunidadeOpen, setComunidadeOpen, contratoDoCartao, currentContract,
-    reloadReferrals,
+    reloadReferrals, querCancelarOn, faltoso,
   } = ficha;
 
   return (
@@ -145,6 +146,8 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
           titulos={financeiroOn ? titulos : null}
           titulosErro={financeiroOn && titulosErro}
           titulosCarregando={financeiroOn && !titulosErro && titulos === null}
+          onConversar={querCancelarOn && !podeMarcarPedido(lead, { estado: faltoso, agora: new Date(), hojeDia })
+            ? () => { setContractAction(null); setQuerCancelarOpen(true); } : null}
           onClose={() => setContractAction(null)}
           onDone={() => setContractAction(null)}
         />

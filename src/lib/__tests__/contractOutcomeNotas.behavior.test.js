@@ -50,11 +50,7 @@ const clicar = async (rotulo) => {
   expect(b, `botão "${rotulo}"`).toBeTruthy();
   await act(async () => { b.click(); });
 };
-const responder = async (rotulo) => {
-  const r = [...document.querySelectorAll('[role="radio"]')].find((x) => document.getElementById(x.getAttribute('aria-labelledby'))?.textContent === rotulo);
-  expect(r, `opção "${rotulo}"`).toBeTruthy();
-  await act(async () => { r.click(); });
-};
+const responder = clicar;
 const PERGUNTA = 'Você vai devolver o que falta no cartão?';
 
 describe('cancelar o contrato com notas fiscais marcadas', () => {
@@ -74,17 +70,17 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     expect(texto()).toContain('2 notas fiscais marcadas');
     expect(texto()).toMatch(/R\$\s400,00/);
     await clicar('Preço');
-    await clicar('Confirmar cancelamento');
+    await clicar('Cancelar contrato');
     expect(commitContractPatch).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledWith('Responda se vai devolver o que falta no cartão.');
+    expect(texto()).toContain('Responda se vai devolver no cartão.');
   });
 
   it('devolvendo, cancela o contrato e depois para as notas', async () => {
     await montar();
     await clicar('Preço');
-    await responder('Sim, vou devolver');
+    await responder('Sim, devolver');
     expect(texto()).toContain('A devolução do dinheiro você faz na maquininha.');
-    await clicar('Confirmar cancelamento');
+    await clicar('Cancelar contrato');
     expect(pedirNota).toHaveBeenCalledWith('nota-parar-contrato', { contratoId: 'k1' });
     expect(commitContractPatch.mock.invocationCallOrder[0]).toBeLessThan(pedirNota.mock.invocationCallOrder[0]);
     expect(toast.success).toHaveBeenCalledWith('2 notas fiscais futuras não vão mais sair.');
@@ -94,8 +90,8 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
   it('sem devolver, as notas ficam como estão', async () => {
     await montar();
     await clicar('Preço');
-    await responder('Não vou devolver');
-    await clicar('Confirmar cancelamento');
+    await responder('Não');
+    await clicar('Cancelar contrato');
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     expect(pedirNota).not.toHaveBeenCalled();
   });
@@ -105,8 +101,8 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
     await montar();
     await clicar('Preço');
-    await responder('Sim, vou devolver');
-    await clicar('Confirmar cancelamento');
+    await responder('Sim, devolver');
+    await clicar('Cancelar contrato');
     expect(toast.success).toHaveBeenCalledWith('Contrato cancelado.');
     expect(toast.warning).toHaveBeenCalledWith(expect.stringContaining('Pare cada uma em Financeiro, Notas fiscais.'));
     expect(toast.error).not.toHaveBeenCalled();
@@ -119,10 +115,11 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
     await montar();
     await clicar('Preço');
-    await responder('Sim, vou devolver');
-    await clicar('Confirmar cancelamento');
+    await responder('Sim, devolver');
+    await clicar('Cancelar contrato');
     expect(pedirNota).not.toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]').textContent).toBe('Não foi possível salvar. Tente novamente.');
     erro.mockRestore();
   });
 
@@ -131,7 +128,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     expect(texto()).not.toContain(PERGUNTA);
     expect(texto()).toContain('peça ao gestor para parar as notas');
     await clicar('Preço');
-    await clicar('Confirmar cancelamento');
+    await clicar('Cancelar contrato');
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     expect(pedirNota).not.toHaveBeenCalled();
   });
@@ -139,13 +136,15 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
   it('espera a leitura das notas e, se ela falha, avisa e deixa cancelar', async () => {
     s.notas = null;
     await montar();
-    const botao = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Confirmar cancelamento');
-    expect(botao().disabled).toBe(true);
+    const botao = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar contrato');
+    expect(botao().getAttribute('aria-disabled')).toBe('true');
     await act(async () => { root.unmount(); });
     document.body.innerHTML = '';
     s.erro = true;
     await montar();
-    expect(botao().disabled).toBe(false);
+    expect(botao().getAttribute('aria-disabled')).toBe('true');
+    await clicar('Preço');
+    expect(botao().getAttribute('aria-disabled')).toBe(null);
     expect(texto()).toContain('Não deu para ler as notas fiscais.');
   });
 
