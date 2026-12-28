@@ -96,6 +96,12 @@ const click = async (el) => {
   expect(el).toBeTruthy();
   await act(async () => { el.click(); });
 };
+// O menu do Radix abre pelo teclado no jsdom.
+const abrirMenu = async (el) => {
+  expect(el).toBeTruthy();
+  await act(async () => { el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+};
+const opcaoDoMenu = (comeco) => [...document.body.querySelectorAll('[role="menuitemradio"]')].find((el) => el.textContent.startsWith(comeco));
 const linhas = () => [...document.body.querySelectorAll('li a')];
 
 describe('a lista Carreira', () => {
@@ -132,9 +138,8 @@ describe('a lista Carreira', () => {
 
   it('a pílula Trilha filtra e grava no endereço', async () => {
     await render('/acad/carreira');
-    const pilula = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Trilha'));
-    await click(pilula);
-    const opcao = [...document.body.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.includes('Estagiário'));
+    await abrirMenu(button('Trilha'));
+    const opcao = opcaoDoMenu('Estagiário');
     await click(opcao);
     expect(nav.location.search).toBe('?trilha=estagiario');
     expect(nav.type).toBe('REPLACE');
@@ -156,14 +161,14 @@ describe('a lista Carreira', () => {
   it('com uma trilha escolhida, trocar o período troca o endereço, com replace', async () => {
     await render('/acad/carreira?trilha=professor');
     expect(document.body.textContent).toContain('dez/2026 a nov/2027');
-    expect(button('Próximo período').disabled).toBe(true);
+    expect(button('Próximo período').getAttribute('aria-disabled')).toBe('true');
     await click(button('Período anterior'));
     expect(nav.location.search).toBe('?trilha=professor&ciclo=2026');
     expect(nav.type).toBe('REPLACE');
     expect(document.body.textContent).toContain('dez/2025 a nov/2026');
     expect(s.args.inicioMs).toBe(new Date(2025, 11, 1).getTime());
     // O período de 2026 é o primeiro: não há anterior.
-    expect(button('Período anterior').disabled).toBe(true);
+    expect(button('Período anterior').getAttribute('aria-disabled')).toBe('true');
     await click(button('Próximo período'));
     expect(nav.location.search).toBe('?trilha=professor');
   });
@@ -211,9 +216,8 @@ describe('os consultores na lista (PR 4)', () => {
   it('a pílula Trilha tem a Consultor, e escolher ela deixa só a consultora', async () => {
     comConsultora();
     await render('/acad/carreira');
-    const pilula = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Trilha'));
-    await click(pilula);
-    const opcao = [...document.body.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.startsWith('Consultor'));
+    await abrirMenu(button('Trilha'));
+    const opcao = opcaoDoMenu('Consultor');
     expect(opcao.textContent).toContain('1');
     await click(opcao);
     expect(nav.location.search).toBe('?trilha=consultor');

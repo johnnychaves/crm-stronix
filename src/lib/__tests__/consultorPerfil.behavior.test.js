@@ -108,7 +108,7 @@ describe('perfil do consultor', () => {
     expect(texto).toContain('Trilha Consultor');
     expect(button('Trilha e nível')).toBeTruthy();
     expect(texto).toContain('Renovação');
-    expect(texto).toContain('valor dos contratos, não o que entrou no caixa');
+    expect(texto).toMatch(/valor dos contratos.*não o que entrou no caixa/);
     const link = [...document.body.querySelectorAll('a')].find((a) => a.textContent === 'Carla Souza');
     expect(link?.getAttribute('href')).toBe('/acad/ficha/l1');
   });
@@ -181,9 +181,9 @@ describe('perfil do consultor', () => {
     s.renovacoes = [linha('futuro'), linha('adiantado', { outcome: 'renew' }), linha('passado', { aVencer: false })];
     await render('/acad/carreira/consultor/ana/renovacao');
     const textos = [...document.body.querySelectorAll('[aria-label="Contratos que vencem no período"] > li')].map((li) => li.textContent);
-    expect(textos[0]).toMatch(/^Vence em .*A vencer$/);
-    expect(textos[1]).toMatch(/^Vence em .*Renovou$/);
-    expect(textos[2]).toMatch(/^Venceu em .*Na tolerância$/);
+    expect(textos[0]).toMatch(/Vence em .*A vencer$/);
+    expect(textos[1]).toMatch(/Vence em .*Renovou$/);
+    expect(textos[2]).toMatch(/Venceu em .*Na tolerância$/);
   });
 
   it('o consultor que não existe mostra o aviso', async () => {

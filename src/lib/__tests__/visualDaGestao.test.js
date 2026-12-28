@@ -30,6 +30,7 @@ const TELAS_DO_VISUAL_NOVO = [
   'views/financeiro/FinanceiroView.jsx',
   'views/leads/LeadsGestao.jsx', 'views/leads/CompromissosGestao.jsx',
   'views/meta/PartesDaMeta.jsx', 'views/agenda/gestao/PartesDaAgenda.jsx',
+  'views/professores/ProfessoresView.jsx', 'views/professores/PerfilPartes.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
@@ -48,6 +49,7 @@ const PARTES_DAS_TELAS = [
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
   ...['AgendarDaFicha', 'AssistentesDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'CalendarioDaFicha', 'ContratosDaFicha', 'DiaEHora', 'FinanceiroDaFicha', 'FrequenciaDaFicha', 'HistoricoDaFicha', 'FotoDaFicha', 'IndicacaoDaFicha', 'IndicacoesDaFicha', 'JanelaDaFicha', 'JanelasDaPessoa', 'RegistroDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
   ...['AReceberAba', 'CobrarAba', 'ControlesDaConta', 'FitAba', 'LinksAba', 'MenuDaParcela', 'NotasAba', 'PayPagamentosAba', 'PayRepassesAba', 'PayResumoAba', 'RecorrentesAba', 'filtros', 'pecas', 'pagar/Anexos', 'pagar/BarraDoPagar', 'pagar/CadastrosGaveta', 'pagar/LinhaDaConta', 'pagar/PagarAba'].map((nome) => `views/financeiro/${nome}.jsx`),
+  ...['AderenciaTab', 'AulasTab', 'CarteiraTab', 'ConsultorAbas', 'ConsultorPerfilView', 'NpsTab', 'PerfilCabecalho', 'PerfilLista', 'PerfilNumeros', 'PlacarDaCarreira', 'ProfessorPerfilView', 'ProfessoresTabela', 'TrilhaNivelPopover', 'pecas'].map((nome) => `views/professores/${nome}.jsx`),
   ...['EditorDoItem', 'bits', 'confirmar', 'pecas'].map((nome) => `views/configuracoes/${nome}.jsx`),
   ...['CatracaPagina', 'CoachPagina', 'CobrancaPagina', 'DadosDaPessoa', 'FaltasPagina', 'FotoDaPessoa', 'FunisPagina', 'ItensDaLista', 'MarcaPagina', 'PayPagina', 'PessoaFicha', 'PessoasPagina', 'TransferirPagina', 'PlanoPagina', 'conexoes'].map((nome) => `views/configuracoes/paginas/${nome}.jsx`),
   ...['CarreiraSettingsSection', 'TrilhaEditor', 'TrilhaGrade', 'TrilhaRegras'].map((nome) => `views/settings/carreira/${nome}.jsx`),

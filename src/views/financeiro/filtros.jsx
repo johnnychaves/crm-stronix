@@ -41,7 +41,8 @@ export function Passador({ rotulo, texto, antes, depois, valor, opcoes, onValor 
   );
 }
 
-// Uma escolha só. O botão acende com o nome dela quando não é o padrão.
+// Uma escolha só. O botão acende com o nome dela quando não é o padrão. A
+// `nota` da opção é um número ao lado do nome, como quantas pessoas ela tem.
 export function UmFiltro({ rotulo, opcoes, valor, padrao, onValor }) {
   const ligado = valor !== padrao;
   const texto = opcoes.find((o) => o.id === valor)?.nome || 'Outra';
@@ -52,7 +53,12 @@ export function UmFiltro({ rotulo, opcoes, valor, padrao, onValor }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={LISTA}>
         <DropdownMenuRadioGroup value={valor} onValueChange={onValor}>
-          {opcoes.map((o) => <DropdownMenuRadioItem key={o.id} value={o.id} className="min-h-9"><span className="truncate">{o.nome}</span></DropdownMenuRadioItem>)}
+          {opcoes.map((o) => (
+            <DropdownMenuRadioItem key={o.id} value={o.id} className="min-h-9">
+              <span className="truncate">{o.nome}</span>
+              {o.nota != null && <span className="text-muted-foreground tabular-nums">{o.nota}</span>}
+            </DropdownMenuRadioItem>
+          ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
