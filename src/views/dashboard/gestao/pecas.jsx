@@ -33,7 +33,7 @@ export function Variacao({ delta, className }) {
   const seta = delta.tone === 'quiet' ? '' : delta.up ? '▲ ' : '▼ ';
   return (
     <span title={delta.baseline} className={cn('text-[13px] font-medium whitespace-nowrap tabular-nums', COR[delta.tone] || COR.quiet, className)}>
-      {`${seta}${delta.text}`}{delta.baseline && <span className="sr-only">{`, ${delta.baseline}`}</span>}
+      {`${seta}${seta ? String(delta.text).replace(/^[+−-]\s?/, '') : delta.text}`}{delta.baseline && <span className="sr-only">{`, ${delta.baseline}`}</span>}
     </span>
   );
 }
@@ -66,24 +66,25 @@ export function Marca({ dica, assunto, className, style, children }) {
 }
 
 // Os quadros do alto: cinza, e só o ícone leva cor. Cada número é
-// { key, label, ajuda, valor, unidade, sub, delta, icone, assunto, tom }.
+// { key, label, ajuda, valor, unidade, sub, delta, icone, assunto, tom }. Na tela
+// estreita cada um é uma linha, com o valor à direita.
 export function Quadros({ numeros }) {
   return (
-    <dl data-assunto="neutro" className="grid grid-cols-1 gap-2.5 @md:grid-cols-2 @4xl:grid-cols-4">
+    <dl data-assunto="neutro" className="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @2xl:gap-2.5 @4xl:grid-cols-4">
       {numeros.map((n) => (
-        <div key={n.key} data-numero={n.key} className={cn(CAIXA, 'flex min-w-0 flex-col px-4 py-3.5')}>
-          <dt className="flex items-center gap-2.5 text-[14px] leading-5 font-medium text-muted-foreground">
-            <Icone de={n.icone} assunto={n.assunto} className="size-8" />
-            <span className="min-w-0">{n.label}</span>
-            {n.ajuda && <Ajuda de={n.label}>{n.ajuda}</Ajuda>}
+        <div key={n.key} data-numero={n.key} className={cn(CAIXA, 'grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 @2xl:grid-cols-[auto_minmax(0,1fr)] @2xl:content-start @2xl:gap-x-2.5 @2xl:py-3.5')}>
+          <dt className="contents">
+            <Icone de={n.icone} assunto={n.assunto} className="size-8 @max-2xl:row-span-2" />
+            <span className="flex min-w-0 items-center gap-1.5 text-[14px] leading-5 font-medium text-muted-foreground">{n.label}{n.ajuda && <Ajuda de={n.label}>{n.ajuda}</Ajuda>}</span>
           </dt>
-          <dd className="mt-2">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className={cn('text-[24px] leading-8 font-semibold tracking-tight whitespace-nowrap tabular-nums', n.tom === 'grave' && 'text-grave-texto', n.valor === '—' && 'text-muted-foreground')}>{n.valor}</span>
-              {n.unidade && <span className="text-[14px] text-muted-foreground">{n.unidade}</span>}
-              <span className="ml-auto">{n.delta}</span>
+          <dd className="contents">
+            <span className="flex items-baseline justify-end gap-x-2 @2xl:col-span-2 @2xl:mt-2 @2xl:justify-start">
+              <span className={cn('text-[20px] leading-7 font-semibold tracking-tight whitespace-nowrap tabular-nums @2xl:text-[24px] @2xl:leading-8', n.tom === 'grave' && 'text-grave-texto', n.valor === '—' && 'text-muted-foreground')}>{n.valor}</span>
+              {n.unidade && <span className="text-[14px] text-muted-foreground @max-2xl:hidden">{n.unidade}</span>}
+              <span className="ml-auto @max-2xl:hidden">{n.delta}</span>
             </span>
-            <span className="block text-[13px] leading-[18px] text-muted-foreground">{n.sub}</span>
+            <span className="col-start-2 text-[13px] leading-[18px] text-muted-foreground @2xl:col-span-2 @2xl:col-start-1">{n.sub}</span>
+            <span className="self-start text-right text-[13px] leading-[18px] text-muted-foreground @2xl:hidden">{n.unidade}{n.delta}</span>
           </dd>
         </div>
       ))}
@@ -95,7 +96,7 @@ export function Quadros({ numeros }) {
 export function Parte({ titulo, ajuda, nota, acao, className, children }) {
   return (
     <section aria-label={titulo} className={cn('min-w-0', className)}>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="mb-4 flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className={cn(TITULO, 'flex items-center gap-1.5')}>{titulo}{ajuda && <Ajuda de={titulo}>{ajuda}</Ajuda>}</h2>
           {nota && <p className={NOTA}>{nota}</p>}
@@ -106,6 +107,9 @@ export function Parte({ titulo, ajuda, nota, acao, className, children }) {
     </section>
   );
 }
+
+// O texto dentro de um desenho encolhe junto com ele: na tela estreita sai maior.
+export const TEXTO_DO_DESENHO = 'text-[13px] @max-2xl:text-[23px]';
 
 export const DUAS = 'grid grid-cols-1 gap-x-12 gap-y-10 @4xl:grid-cols-2';
 

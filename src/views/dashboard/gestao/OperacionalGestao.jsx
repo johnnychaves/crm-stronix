@@ -16,7 +16,7 @@ import { CAIXA, FOCO, NOTA } from '../../financeiro/aparencia.js';
 import { Alerta } from '../../financeiro/pecas.jsx';
 import { comTom } from './comTom.js';
 import { PainelDaGestao } from './PainelDaGestao.jsx';
-import { Ajuda, DUAS, Legenda, LinhaDaBarra, Marca, Parte, Quadros, Variacao, VariacaoCheia } from './pecas.jsx';
+import { Ajuda, DUAS, Legenda, LinhaDaBarra, Marca, Parte, Quadros, TEXTO_DO_DESENHO, Variacao, VariacaoCheia } from './pecas.jsx';
 
 const quantos = (n, um, varios) => `${fmtNum(n)} ${n === 1 ? um : varios}`;
 const parteDe = (v, total) => (total > 0 ? Math.round((v / total) * 100) : 0);
@@ -162,6 +162,9 @@ function DuasMetas({ meta, prosp, rows, axis, running, cmpName, picked, onPick }
 }
 
 // ---------- Tarefas concluídas, por tipo ----------
+// O hífen opcional quebra os nomes longos no lugar certo na tela estreita.
+const QUEBRA = { contatos: 'Conta\u00ADtos', atrasados: 'Atra\u00ADsados', renovacoes: 'Renova\u00ADções', vencidos: 'Venci\u00ADdos' };
+
 function Tarefas({ tasks, compareTasks, cmpName, running, shownName }) {
   const compara = Boolean(cmpName && compareTasks);
   const linhas = TASK_ROWS.map((r) => ({ ...r, v: tasks ? tasks[r.id] : null, c: compara ? compareTasks[r.id] : null }));
@@ -191,7 +194,7 @@ function Tarefas({ tasks, compareTasks, cmpName, running, shownName }) {
                   )}
                 </span>
               </div>
-              <span className="mt-2 block text-[11px] leading-[14px] text-balance text-muted-foreground @2xl:text-[13px] @2xl:leading-4">{r.label}</span>
+              <span className="mt-2 block min-h-7 text-[11px] leading-[14px] text-balance text-muted-foreground @2xl:min-h-8 @2xl:text-[13px] @2xl:leading-4">{QUEBRA[r.id] || r.label}</span>
               {compara && <Variacao className="mt-1 block" delta={d == null ? { tone: 'quiet', text: '—' } : d === 0 ? { tone: 'quiet', text: '=' } : { up: d > 0, tone: d > 0 ? 'good' : 'bad', text: fmtNum(Math.abs(d)) }} />}
             </li>
           );
@@ -269,7 +272,7 @@ function LinhaDaBase({ points, running }) {
       {grid.map((g) => (
         <g key={g}>
           <line x1={L} x2={R} y1={y(g)} y2={y(g)} className="stroke-foreground/10" />
-          <text x={L - 8} y={y(g) + 4} textAnchor="end" className="fill-muted-foreground text-[13px]">{fmtNum(g)}</text>
+          <text x={L - 8} y={y(g) + 4} textAnchor="end" className={cn('fill-muted-foreground', TEXTO_DO_DESENHO)}>{fmtNum(g)}</text>
         </g>
       ))}
       <path d={`${caminho(pts)} L${pts[fim][0].toFixed(1)} ${B} L${pts[0][0].toFixed(1)} ${B} Z`} className="fill-assunto/10" />
@@ -280,13 +283,13 @@ function LinhaDaBase({ points, running }) {
           <circle cx={pts[i][0]} cy={pts[i][1]} r={i === fim ? 6 : 4} strokeWidth="2" className="fill-assunto stroke-background">
             <title>{`${mesCurto(p.key)}: ${fmtNum(p.value)} clientes ativos${i === fim && running ? ' hoje' : ' no fim do mês'}`}</title>
           </circle>
-          <text x={i === fim ? pts[i][0] + 10 : pts[i][0]} y={B + 21} textAnchor={i === fim ? 'end' : 'middle'} className={cn('text-[13px]', i === fim ? 'fill-foreground font-semibold' : 'fill-muted-foreground')}>
+          <text x={i === fim ? pts[i][0] + 10 : pts[i][0]} y={B + 21} textAnchor={i === fim ? 'end' : 'middle'} className={cn(TEXTO_DO_DESENHO, i === fim ? 'fill-foreground font-semibold' : 'fill-muted-foreground')}>
             {i === fim && running ? `${mesCurto(p.key)} (hoje)` : mesCurto(p.key)}
           </text>
         </g>
       ))}
-      <text x={pts[0][0] + 6} y={pts[0][1] - 12} className="fill-muted-foreground text-[13px]">{fmtNum(points[0].value)}</text>
-      <text x={pts[fim][0] + 6} y={pts[fim][1] - 14} textAnchor="end" className="fill-foreground text-[17px] font-semibold">{fmtNum(points[fim].value)}</text>
+      <text x={pts[0][0] + 8} y={pts[0][1] + (pts[1][1] < pts[0][1] ? 18 : -12)} className={cn('fill-muted-foreground', TEXTO_DO_DESENHO)}>{fmtNum(points[0].value)}</text>
+      <text x={pts[fim][0] + 6} y={pts[fim][1] - 14} textAnchor="end" className="fill-foreground text-[17px] font-semibold @max-2xl:text-[28px]">{fmtNum(points[fim].value)}</text>
     </svg>
   );
 }

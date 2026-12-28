@@ -32,7 +32,7 @@ function Mes({ barra }) {
         <PopoverTrigger asChild>
           <button type="button" aria-label={`Escolher o mês: ${nome}`} className={cn('h-9 min-w-[116px] rounded-full px-1.5 text-[14px] font-medium pointer-coarse:h-11', FOCO)}>{nome}</button>
         </PopoverTrigger>
-        <PopoverContent align="center" aria-label="Escolher o mês" className={cn(ROLA, 'w-[248px] gap-0 p-1.5')}>
+        <PopoverContent align="center" aria-label="Escolher o mês" className={cn(ROLA, 'w-[272px] gap-0 p-1.5')}>
           {barra.monthOptions.map((o) => (
             <button
               key={o.key}
@@ -40,7 +40,7 @@ function Mes({ barra }) {
               onClick={() => { abrir(false); barra.onMonth(o.key); }}
               className={cn('flex min-h-9 w-full items-center gap-2 rounded-xl px-2.5 text-left text-[14px] hover:bg-accent pointer-coarse:min-h-11', FOCO)}
             >
-              <span className="flex-1">{o.label}</span>
+              <span className="flex-1 whitespace-nowrap">{o.label}</span>
               {o.note && <span className="text-[13px] text-muted-foreground">{o.note}</span>}
               {o.key === barra.monthKey && <Check className="size-4" aria-hidden="true" />}
             </button>

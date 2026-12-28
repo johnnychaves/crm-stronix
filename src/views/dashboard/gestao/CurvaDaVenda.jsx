@@ -3,12 +3,13 @@
 // SalesCurve do Stronilead (contasDaCurva).
 import { contasDaCurva } from '../../../lib/gerencial/curva.js';
 import { fmtMoneyShort } from '../../../lib/format.js';
+import { TEXTO_DO_DESENHO } from './pecas.jsx';
 
 const W = 590;
-const H = 222;
-const L = 44;
+const H = 220;
+const L = 48;
 const R = 576;
-const TOPO = 26;
+const TOPO = 14;
 const BASE = 192;
 
 export function CurvaDaVenda({ days, cur, prev, prevAtCut = null, cutDay, curName, prevName }) {
@@ -18,36 +19,27 @@ export function CurvaDaVenda({ days, cur, prev, prevAtCut = null, cutDay, curNam
   const linha = (vals) => vals
     .map((v, i) => (v == null ? null : `${i === 0 || vals[i - 1] == null ? 'M' : 'L'}${x(i + 1).toFixed(1)} ${y(v).toFixed(1)}`))
     .filter(Boolean).join(' ');
-  const noFim = cutDay > days * 0.7;
-  const ancora = noFim ? 'end' : 'start';
-  const passo = noFim ? -12 : 12;
   const temAntes = prev && lastPrev != null;
-  // O rótulo do mês que está mais alto fica em cima, e o do outro, embaixo.
-  const acima = !temAntes || lastCur >= lastPrev;
   return (
     <figure data-assunto="ciano" className="min-w-0">
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={summary} className="block overflow-visible">
         {[0, top / 2, top].map((v) => (
           <g key={v}>
             <line x1={L} x2={R} y1={y(v)} y2={y(v)} className="stroke-foreground/10" />
-            <text x={L - 8} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[13px]">{v === 0 ? '0' : `${v / 1000}k`}</text>
+            <text x={L - 8} y={y(v) + 4} textAnchor="end" className={`fill-muted-foreground ${TEXTO_DO_DESENHO}`}>{v === 0 ? '0' : `${v / 1000}k`}</text>
           </g>
         ))}
-        {dayTicks.map((d) => <text key={d} x={x(d)} y={214} textAnchor="middle" className="fill-muted-foreground text-[13px]">{d}</text>)}
+        {dayTicks.map((d) => <text key={d} x={x(d)} y={BASE + 22} textAnchor="middle" className={`fill-muted-foreground ${TEXTO_DO_DESENHO}`}>{d}</text>)}
         {prev && <path d={linha(prevVals)} fill="none" strokeWidth="2" strokeDasharray="5 5" className="stroke-(--neutro)" />}
         <path d={`${linha(curVals)} L${x(cutDay).toFixed(1)} ${y(0)} L${x(1).toFixed(1)} ${y(0)} Z`} className="fill-assunto/10" />
         <path d={linha(curVals)} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-assunto" />
-        {!closed && <line x1={x(cutDay)} x2={x(cutDay)} y1={14} y2={BASE} className="stroke-foreground/15" />}
+        {!closed && <line x1={x(cutDay)} x2={x(cutDay)} y1={TOPO} y2={BASE} className="stroke-foreground/15" />}
         {temAntes && <circle cx={x(prevAt + 1)} cy={y(lastPrev)} r="4.5" strokeWidth="2" className="fill-(--neutro) stroke-background" />}
         <circle cx={x(cutDay)} cy={y(lastCur)} r="5.5" strokeWidth="2" className="fill-assunto stroke-background" />
-        <text x={x(cutDay) + passo} y={y(lastCur) + (acima ? -9 : 20)} textAnchor={ancora} className="fill-foreground text-[14px] font-semibold">{fmtMoneyShort(lastCur)}</text>
-        {temAntes && (
-          <text x={x(prevAt + 1) + passo} y={y(lastPrev) + (acima ? 20 : -9)} textAnchor={ancora} className="fill-muted-foreground text-[13px]">{`${fmtMoneyShort(lastPrev)} em ${prevName}`}</text>
-        )}
       </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-x-4 text-[13px] leading-[18px] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-[3px] border-assunto" />{curName}</span>
-        {prev && <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-2 border-dashed border-(--neutro)" />{prevName}</span>}
+      <figcaption className="mt-1 flex flex-wrap gap-x-4 text-[13px] leading-[18px] text-muted-foreground tabular-nums">
+        <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-[3px] border-assunto" />{`${fmtMoneyShort(lastCur)} em ${curName}`}</span>
+        {temAntes && <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-2 border-dashed border-(--neutro)" />{`${fmtMoneyShort(lastPrev)} em ${prevName}`}</span>}
       </figcaption>
     </figure>
   );
