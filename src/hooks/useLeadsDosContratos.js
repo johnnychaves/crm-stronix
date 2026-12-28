@@ -3,7 +3,7 @@
 // e uma vez por id na sessão do navegador (leadsPorIdDaSessao, a mesma memória
 // do Gerencial e do Operacional).
 //
-// Ao contrário do useLeadsPorId, diz quando terminou: metade dos leads daria
+// Ao contrário do useLeadsPorId, diz quem já chegou (tem): metade dos leads daria
 // clientes sem professor e no consultor errado, então a tela espera todos. O
 // lead excluído conta como lido (o contrato fica, e a linha usa o nome dele).
 // Lote que falha tenta de novo com espera crescente e, se ainda falhar, avisa.
@@ -11,7 +11,7 @@
 // `geracao` é para o retrato de agora (Sem vir e Bloqueados): a presença e o
 // último contato mudam o dia todo, e a memória da sessão pode ser de ontem. Com
 // ela, a primeira leitura ignora a memória, e cada geração nova relê tudo.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { documentId, query, where } from 'firebase/firestore';
 import { appId, LEADS_PATH } from '../lib/firebase.js';
 import { normalizeLeadDoc } from '../lib/leads.js';
@@ -70,9 +70,7 @@ export function useLeadsDosContratos({ db, ids, liveLeads, enabled = true, gerac
     vivos.forEach((l, id) => map.set(id, l));
     return map;
   }, [lidos, vivos]);
-  const ready = useMemo(
-    () => !texto || texto.split(',').every((id) => vivos.has(id) || lidos.has(id)),
-    [texto, vivos, lidos]
-  );
-  return { byId, ready, failed };
+  // Quem pede de vários relatórios de uma vez pergunta por id: um fica pronto antes do outro.
+  const tem = useCallback((id) => vivos.has(id) || lidos.has(id), [vivos, lidos]);
+  return { byId, failed, tem };
 }

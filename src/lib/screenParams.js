@@ -669,6 +669,9 @@ const TABELA = {
     plano: escolhidos('planoIds', 'planos'),
     prof: escolhidos('profIds', 'profs'),
     recorte,
+    // A lista inteira de um relatório da STRONIX Gestão ("Ver todos"). Com
+    // recorte, a lista já é a dele e o `lista` não precisa vir.
+    lista: ligado('lista'),
   },
   agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },
   ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },

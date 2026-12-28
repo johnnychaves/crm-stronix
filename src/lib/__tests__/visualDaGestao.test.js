@@ -25,11 +25,13 @@ const TELAS_DO_VISUAL_NOVO = [
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   'views/pipeline/PipelineGestao.jsx',
   'views/clientes/ClientesGestao.jsx', 'views/configuracoes/ConfiguracoesGestao.jsx',
+  'views/relatorios/gestao/RelatoriosGestao.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
+  ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
 ];
 
 function blocos(seletor) {

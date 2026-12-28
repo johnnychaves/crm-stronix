@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Os relatórios de Clientes e do Financeiro na tela de verdade (jsdom). Os contratos vêm do contexto do app e os leads deles por
+// Os relatórios de Clientes do Stronilead na tela de verdade (jsdom). Os da STRONIX
+// Gestão ficam no relatoriosGestao.behavior.test.js. Os contratos vêm do contexto do app e os leads deles por
 // id; só o Date, o Firestore e a carga do painel CRM são trocados.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createElement as h, act } from 'react';
@@ -46,10 +47,6 @@ vi.mock('../../hooks/monthSources.js', async (original) => ({
 }));
 vi.mock('../operacional/queries.js', async (original) => ({ ...(await original()), retryWithBackoff: (fn) => fn() }));
 vi.mock('../csvExport.js', async (original) => ({ ...(await original()), downloadCsv: m.download }));
-
-const grava = vi.hoisted(() => ({ liberarBloqueio: vi.fn(async () => {}), bloquearDeNovo: vi.fn(async () => {}), liberarBloqueioNextFit: vi.fn(async () => {}) }));
-vi.mock('../bloqueioInadimplenciaWrites.js', () => ({ liberarBloqueio: grava.liberarBloqueio, bloquearDeNovo: grava.bloquearDeNovo }));
-vi.mock('../bloqueioNextFitWrites.js', () => ({ liberarBloqueioNextFit: grava.liberarBloqueioNextFit }));
 
 const { ToastProvider } = await import('../../contexts/ToastContext.jsx');
 const { leadsPorIdDaSessao } = await import('../../hooks/monthSources.js');
@@ -194,198 +191,15 @@ describe('Saídas', () => {
   });
 });
 
-describe('Sem vir e Clientes bloqueados, só na Gestão', () => {
-  const NA_GESTAO = { appUser: { ...GESTORA, tenantModules: ['faltosos'] } };
-  const comPresenca = (dia) => ({ presenca: { ultimoDia: dia, ultimaHora: '08:10', dias: [dia] } });
-
-  it('no Stronilead eles não existem: nem na lista ao lado, nem pelo endereço, nem na leitura', async () => {
-    await montar('bloqueados');
-    expect(submenu('Clientes bloqueados')).toBeUndefined();
-    expect(submenu('Sem vir')).toBeUndefined();
-    expect(texto()).not.toContain('Bloqueados hoje');
-    expect(m.lidos).toEqual([]);
-  });
-
-  it('Sem vir: sem período nem dias na barra, com a lista e o aviso de quem não tem registro', async () => {
-    m.leads = LEADS.map((l) => ({ ...l, ...(l.id === 'ativa' ? comPresenca('2026-12-01') : l.id === 'nova' ? comPresenca('2026-12-20') : {}) }));
-    await montar('sem-vir', '', NA_GESTAO);
-    expect(fichas()).toEqual(['ativa']);
-    expect(texto()).toContain('21 dias');
-    expect(texto()).toContain('Ninguém falou');
-    expect(texto()).toContain('1 cliente ativo não tem nenhuma passagem na catraca');
-    expect(container.querySelector('[role="radiogroup"]')).toBeNull();
-    expect(texto()).not.toContain('dezembro de 2026');
-    expect(m.lidos).not.toContain('titulos');
-    await clicar(botao('Exportar'));
-    expect(m.download.mock.calls[0][0]).toBe('clientes-sem-vir-2026-12-22.csv');
-  });
-
-  it('Sem vir relê os leads que a memória da sessão já tinha', async () => {
-    leadsPorIdDaSessao.set('acad', new Map(LEADS.map((l) => [l.id, l])));
-    m.leads = LEADS.map((l) => ({ ...l, ...comPresenca('2026-12-01') }));
-    await montar('sem-vir', '', NA_GESTAO);
-    expect(fichas()).toEqual(['ativa', 'nova', 'vence']);
-  });
-
-  const MARCA = { bloqueioNextFit: { ativo: true, em: '2026-12-20', devendoDesde: '2026-11-10', valorCentavos: 19990 } };
-
-  it('Bloqueados, com o bloqueio da Gestão desligado: só quem veio da Next Fit, sem ler parcela nem a catraca', async () => {
-    m.leads = LEADS.map((l) => (l.id === 'ativa' ? { ...l, ...MARCA, ...comPresenca('2026-12-22') } : l));
-    m.docs = {
-      leads: m.leads.filter((l) => l.bloqueioNextFit),
-      titulos: [{ id: 't1', leadId: 'nova', vencimento: '2026-12-10', valorCentavos: 5000, status: 'aberto' }],
-    };
-    await montar('bloqueados', '', NA_GESTAO);
-    // 'venceu' tem contrato vencido e 'nova' tem parcela em atraso: nenhum é bloqueado lá.
-    expect(fichas()).toEqual(['ativa']);
-    expect(texto()).toContain('O bloqueio por inadimplência está desligado');
-    expect(texto()).toContain('R$ 199,90');
-    expect(texto()).toContain('hoje, bloqueado');
-    expect(m.lidos).not.toContain('titulos');
-    expect(m.lidos.some((n) => n.startsWith('tenants/'))).toBe(false);
-    await clicar(botao('Entraram mesmo assim'));
-    expect(fichas()).toEqual(['ativa']);
-  });
-
-  it('Bloqueados, com o bloqueio ligado: entra quem tem parcela vencida além da folga', async () => {
-    m.docs = {
-      leads: LEADS.filter((l) => l.id === 'nova'),
-      titulos: [{ id: 't1', leadId: 'nova', vencimento: '2026-12-10', valorCentavos: 5000, status: 'aberto' }],
-    };
-    await montar('bloqueados', '', NA_GESTAO, { financeiro: { ...configFinanceiro({ bloqueio: { ligado: true, dias: 5 } }), pronta: true, erro: false } });
-    expect(fichas()).toEqual(['nova']);
-    expect(texto()).toContain('A Gestão bloqueia quem tem parcela vencida há mais de 5 dias.');
-    expect(texto()).toContain('R$ 50,00');
-  });
-
-  // As ações da tela que saiu do menu (Johnny, 25/12/2026).
-  const janela = () => document.querySelector('[role="dialog"]');
-  const nome = (t) => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === t);
-  const LIGADO = { financeiro: { ...configFinanceiro({ bloqueio: { ligado: true, dias: 5 } }), pronta: true, erro: false } };
-  const esperar = () => act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
-
-  it('Bloqueados: libera por alguns dias com motivo, tira o da Next Fit e bloqueia de novo', async () => {
-    m.docs = {
-      leads: [LEADS[1], { ...LEADS[4], bloqueioLiberado: { ate: '2026-12-24', motivo: 'Paga na sexta' } }, { ...LEADS[0], ...MARCA }],
-      titulos: ['nova', 'vence'].map((leadId) => ({ id: `t-${leadId}`, leadId, vencimento: '2026-12-10', valorCentavos: 5000, status: 'aberto' })),
-    };
-    await montar('bloqueados', '', NA_GESTAO, LIGADO);
-    expect([...fichas()].sort()).toEqual(['ativa', 'nova']);
-    expect(container.querySelector('a[href="/acad/configuracoes/financeiro"]').textContent).toBe('Configurar o bloqueio');
-
-    await clicar(nome('Liberar por alguns dias Pessoa nova'));
-    const confirmar = (t) => [...janela().querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(t));
-    await clicar(confirmar('Liberar até'));
-    expect(grava.liberarBloqueio).not.toHaveBeenCalled();
-    const area = janela().querySelector('textarea');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(area, 'Paga na sexta');
-      area.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await clicar(confirmar('Liberar até'));
-    expect(grava.liberarBloqueio).toHaveBeenCalledWith(expect.objectContaining({ motivo: 'Paga na sexta', lead: expect.objectContaining({ id: 'nova' }) }));
-    await esperar();
-    expect(janela()).toBeNull();
-    expect(document.activeElement.getAttribute('aria-label')).toBe('Lista de clientes');
-
-    await clicar(nome('Liberar da Next Fit Pessoa ativa'));
-    expect(janela().textContent).toContain('desbloqueie lá também');
-    await clicar(confirmar('Liberar'));
-    expect(grava.liberarBloqueioNextFit).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ id: 'ativa' }) }));
-    await esperar();
-
-    await clicar(botao('Liberados'));
-    expect(fichas()).toEqual(['vence']);
-    expect(texto()).toContain('Liberado: Paga na sexta');
-    await clicar(nome('Bloquear de novo Pessoa vence'));
-    expect(grava.bloquearDeNovo).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ id: 'vence' }) }));
-  });
-
-  it('Bloqueados: sem o Receber, ou para quem não atende, a lista não tem o Liberar', async () => {
-    for (const acesso of [{ atende: true, permissoes: ['tela.relatorios'] }, { atende: false, permissoes: ['tela.relatorios', 'fin.receber'] }]) {
-      m.docs = { leads: [{ ...LEADS[0], ...MARCA }] };
-      await montar('bloqueados', '', { appUser: { ...EQUIPE[1], tenantModules: ['faltosos'], acesso } });
-      expect(fichas()).toEqual(['ativa']);
-      expect(botao('Liberar')).toBeUndefined();
-      expect(texto()).not.toContain('Configurar o bloqueio');
+describe('os que só existem na Gestão', () => {
+  it('no Stronilead não estão na lista ao lado, o endereço abre a Entrada, e nada é lido', async () => {
+    for (const section of ['bloqueados', 'sem-vir', 'inadimplencia', 'recebimentos', 'clientes']) {
+      await montar(section);
+      for (const nome of ['Clientes bloqueados', 'Sem vir', 'Inadimplência']) expect(submenu(nome)).toBeUndefined();
+      expect(texto(), section).toContain('Entrada de leads');
+      expect(m.lidos, section).toEqual([]);
       await act(async () => { root.unmount(); });
       document.body.innerHTML = '';
     }
-  });
-
-  it('quem não abre o Financeiro vê quem está bloqueado sem o valor, e a tela diz isso', async () => {
-    const appUser = { ...EQUIPE[1], tenantModules: ['faltosos'], acesso: { atende: true, permissoes: ['tela.relatorios'] } };
-    m.docs = { leads: [{ ...LEADS[0], ...MARCA }] };
-    await montar('bloqueados', '', { appUser });
-    expect(fichas()).toEqual(['ativa']);
-    expect(texto()).not.toContain('R$ 199,90');
-    expect(texto()).toContain('não abre o Financeiro');
-  });
-});
-
-describe('Financeiro: Recebimentos, Inadimplência e A receber, só na Gestão', () => {
-  const NA_GESTAO = { appUser: { ...GESTORA, tenantModules: ['faltosos'] } };
-  const COM_MULTA = { financeiro: { pronta: true, erro: false, multaPercent: 2, jurosMesPercent: 1, toleranciaDias: 0 } };
-  const parcela = (id, leadId, over) => ({ id, leadId, contratoId: `c-${leadId}`, rotulo: 'Parcela 1 de 2', valorCentavos: 20000, status: 'aberto', ...over });
-  const VENCIDAS = [
-    parcela('t1', 'ativa', { vencimento: '2026-12-19' }),
-    parcela('t2', 'ativa', { vencimento: '2026-11-10', valorCentavos: 30000 }),
-    parcela('t3', 'nova', { vencimento: '2026-12-10', valorCentavos: 10000 }),
-  ];
-  const paga = (id, leadId, data, over = {}) => parcela(id, leadId, {
-    status: 'pago', recebimento: { valorCentavos: 20000, forma: 'Pix', data, porId: 'ana', porNome: 'Ana Ribeiro', ...over },
-  });
-
-  it('no Stronilead, e sem a tela Financeiro, o grupo não existe e nada é lido', async () => {
-    await montar('inadimplencia');
-    expect(submenu('Inadimplência')).toBeUndefined();
-    expect(m.lidos).toEqual([]);
-    await act(async () => { root.unmount(); });
-    document.body.innerHTML = '';
-    const appUser = { ...EQUIPE[1], tenantModules: ['faltosos'], acesso: { atende: true, permissoes: ['tela.relatorios'] } };
-    await montar('recebimentos', '', { appUser });
-    expect(submenu('Recebimentos')).toBeUndefined();
-    expect(submenu('Sem vir')).toBeDefined();
-    expect(texto()).not.toContain('O que entrou no período');
-    expect(m.lidos).not.toContain('titulos');
-  });
-
-  it('Recebimentos: o total, a lista por pagamento e o filtro por forma', async () => {
-    m.docs = { titulos: [paga('p1', 'ativa', '2026-12-05'), paga('p2', 'nova', '2026-12-18', { valorCentavos: 15050, forma: 'Dinheiro' })] };
-    await montar('recebimentos', '', NA_GESTAO);
-    expect(texto()).toMatch(/R\$\s*351/);
-    expect(texto()).toContain('2 pagamentos');
-    expect(texto()).toMatch(/R\$\s*150,50/);
-    expect(fichas()).toEqual(['ativa', 'nova']);
-    await clicar(botao('Dinheiro'));
-    expect(fichas()).toEqual(['nova']);
-    expect(texto()).toMatch(/R\$\s*351/);
-  });
-
-  it('Inadimplência espera a multa e os juros, e o filtro corta a parcela', async () => {
-    m.docs = { titulos: VENCIDAS };
-    await montar('inadimplencia', '', NA_GESTAO, { financeiro: { pronta: false, erro: false } });
-    expect(texto()).toContain('Carregando as parcelas.');
-    await act(async () => { root.unmount(); });
-    document.body.innerHTML = '';
-    await montar('inadimplencia', '', NA_GESTAO, COM_MULTA);
-    expect(texto()).toContain('2 clientes, 3 parcelas');
-    expect(texto()).toMatch(/R\$\s*600/);
-    expect(fichas()).toEqual(['ativa', 'nova']);
-    await clicar(botao('31 a 60 dias'));
-    expect(fichas()).toEqual(['ativa']);
-    expect(container.querySelector('tbody').textContent).toMatch(/R\$\s*300,00/);
-    expect(container.querySelector('tbody').textContent).not.toMatch(/R\$\s*500,00/);
-  });
-
-  it('A receber: as parcelas a vencer, sem período na barra, com o arquivo do dia', async () => {
-    m.docs = { titulos: [parcela('a1', 'ativa', { vencimento: '2026-12-28' }), parcela('a2', 'ativa', { vencimento: '2027-01-28' })] };
-    await montar('a-receber', '', NA_GESTAO);
-    expect(texto()).toMatch(/R\$\s*400/);
-    expect(texto()).toContain('2 parcelas');
-    expect(fichas()).toEqual(['ativa', 'ativa']);
-    expect(container.querySelector('[role="radiogroup"]')).toBeNull();
-    await clicar(botao('Exportar'));
-    expect(m.download.mock.calls[0][0]).toBe('financeiro-a-receber-2026-12-22.csv');
   });
 });

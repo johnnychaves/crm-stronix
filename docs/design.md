@@ -35,7 +35,7 @@ Escolhido pelo Johnny em 27/12/2026, vale só para a Gestão. O Stronilead conti
 - **Chave principal da tela** em laranja: `<Switch className="data-[state=checked]:border-marca data-[state=checked]:bg-marca" />`. As outras ficam em grafite.
 - **Botão que ainda não pode gravar** usa `aria-disabled` e diz o que falta. A peça já o desenha apagado; o clique quem segura é a tela.
 - **Para usar numa tela:** `gestao` e `bg-background` na raiz, e o arquivo na lista `TELAS_DO_VISUAL_NOVO` do `visualDaGestao.test.js`, que também confere contraste, letra e cor solta nas peças.
-- **As telas atuais** mudam todas de uma vez, no PR 553 (Johnny, 27/12/2026), cada uma com o desenho aprovado antes. Prontos: Pipeline (`src/views/pipeline/`), Clientes (`src/views/clientes/`) e o menu com o topo (`src/components/layout/MenuDaGestao.jsx` e `cascaDaGestao.js`). Trocar só as cores não basta: a maior parte das telas tem cor e caixa escritas à mão.
+- **As telas atuais** mudam todas de uma vez, no PR 553 (Johnny, 27/12/2026), cada uma com o desenho aprovado antes. Prontos: Pipeline (`src/views/pipeline/`), Clientes (`src/views/clientes/`), Relatórios (`src/views/relatorios/gestao/`) e o menu com o topo (`src/components/layout/MenuDaGestao.jsx` e `cascaDaGestao.js`). Trocar só as cores não basta: a maior parte das telas tem cor e caixa escritas à mão.
 
 ## Componentes
 
