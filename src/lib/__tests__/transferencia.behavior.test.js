@@ -21,7 +21,6 @@ vi.mock('firebase/firestore', async (original) => ({
 }));
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 vi.mock('../../hooks/useLeadSearch.js', () => ({ useLeadSearch: ({ query }) => ({ candidates: query ? [pedro] : [], loading: false }) }));
-const { commitContractPatch } = await import('../contractsWrites.js');
 const { gravarTransferencia } = await import('../transferenciaWrites.js');
 const { ContractOutcomeModal } = await import('../../modals/ContractOutcomeModal.jsx');
 
@@ -138,35 +137,5 @@ describe('Transferir contrato', () => {
     await clicar(document.querySelector('[aria-label="Trocar a pessoa"]'));
     expect(busca()).toBeTruthy();
     expect(document.activeElement).toBe(busca());
-  });
-});
-
-describe('Dar dias', () => {
-  it('escolhe os dias e o motivo, e grava com o registro', async () => {
-    await montar({ action: 'darDias' });
-    expect(texto()).toContain('O contrato termina em');
-    expect(texto()).toContain('11/05/2027');
-    expect(travado('Dar 15 dias')).toBe(true);
-    await clicar(botao('30 dias'));
-    await clicar(botao('Cortesia'));
-    expect(texto()).toContain('26/05/2027');
-    expect(texto()).toContain('As parcelas não mudam.');
-    await clicar(botao('Dar 30 dias'));
-    const args = commitContractPatch.mock.calls[0][0];
-    expect(args.contractPatch).toMatchObject({ endsAt: D(2027, 5, 26), diasAjustados: 30 });
-    expect(args.registro).toMatchObject({ acao: 'darDias', motivo: 'Cortesia' });
-  });
-
-  it('aceita outro número de dias, e a falha fica na janela', async () => {
-    await montar({ action: 'darDias' });
-    await clicar(botao('Outro número'));
-    await clicar(botao('Compensação'));
-    expect(travado('Dar dias')).toBe(true);
-    await digitar(campo('Dias'), '45');
-    commitContractPatch.mockRejectedValueOnce(new Error('sem rede'));
-    await clicar(botao('Dar 45 dias'));
-    expect(document.querySelector('[role="alert"]').textContent).toContain('Não deu para salvar');
-    await clicar(botao('Dar 45 dias'));
-    expect(commitContractPatch.mock.calls[1][0].contractPatch.diasAjustados).toBe(45);
   });
 });

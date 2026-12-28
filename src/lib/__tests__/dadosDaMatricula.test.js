@@ -1,9 +1,11 @@
 // O passo "Dados do aluno" de quem lança o contrato: o que se pergunta, o que
 // vai para o lead e o que o contrato para assinar deixa de pedir.
 import { describe, it, expect } from 'vitest';
-import { configDoCadastro, SUGESTAO } from '../cadastroObrigatorio.js';
+import { avisoDaFicha, configDoCadastro, problemaDasPerguntas, SUGESTAO } from '../cadastroObrigatorio.js';
+import { readClientRegistration } from '../clientRegistration.js';
 import { passoDosDados, patchDosDados, previaComDados, professoresDoPlano } from '../dadosDaMatricula.js';
 import { passosDe } from '../lancarContrato.js';
+import { SEM_PROFESSOR } from '../professorHistory.js';
 
 const HOJE = '2026-12-27';
 const CPF = '529.982.247-25';
@@ -16,8 +18,8 @@ const professores = [
 ];
 const base = { config, modalities, professores, sources: [{ id: 's1', name: 'Instagram' }], dores: [{ id: 'd1', name: 'Emagrecer' }], hoje: HOJE };
 const completo = {
-  id: 'l1', name: 'Ana', whatsapp: '51999990000', source: 'Instagram', dor: 'Emagrecer', modalidade: 'Musculação', melhorHorario: 'noite',
-  cpf: CPF, birthDate: new Date(1990, 0, 10), sexo: 'Feminino', email: 'ana@exemplo.com', professorId: 'p1', professorName: 'Bruno', diasSemana: 3,
+  id: 'l1', name: 'Ana', whatsapp: '51999990000', source: 'Instagram', dor: 'Emagrecer', modalidade: 'Musculação',
+  cpf: CPF, birthDate: new Date(1990, 0, 10), sexo: 'Feminino', email: 'ana@exemplo.com', professorId: 'p1', professorName: 'Bruno',
   address: { cep: '90000-000', street: 'Rua A', number: '10', complement: '', neighborhood: 'Centro', city: 'Porto Alegre', state: 'RS' },
 };
 const umaModalidade = { id: 'x', modalityIds: ['mu'] };
@@ -29,9 +31,9 @@ describe('o que o passo pergunta', () => {
   });
 
   it('só o que falta, e responder não tira a pergunta da tela', () => {
-    const lead = { ...completo, cpf: '', diasSemana: null };
-    expect(passoDosDados({ ...base, lead, plano: umaModalidade }).ids).toEqual(['cpf', 'dias']);
-    expect(passoDosDados({ ...base, lead, plano: umaModalidade, respostas: { cpf: CPF } }).ids).toEqual(['cpf', 'dias']);
+    const lead = { ...completo, cpf: '', professorId: null };
+    expect(passoDosDados({ ...base, lead, plano: umaModalidade }).ids).toEqual(['cpf', 'professor']);
+    expect(passoDosDados({ ...base, lead, plano: umaModalidade, respostas: { cpf: CPF } }).ids).toEqual(['cpf', 'professor']);
   });
 
   it('plano de uma modalidade não pergunta a modalidade; com duas, oferece as do plano', () => {
@@ -53,6 +55,22 @@ describe('o que o passo pergunta', () => {
     expect(passoDosDados({ ...base, lead, plano: { modalityIds: ['pi'] }, respostas: { professorId: 'p1' } }).form.professorId).toBe('');
   });
 
+  it('Sem professor é a primeira opção, vale em qualquer plano e não volta a ser perguntado', () => {
+    const lead = { ...completo, professorId: null };
+    const p = passoDosDados({ ...base, lead, plano: umaModalidade, respostas: { professorId: SEM_PROFESSOR } });
+    expect(p.catalogos.professor.map((o) => o.nome)).toEqual(['Sem professor', 'Bruno']);
+    expect(p.form.professorId).toBe(SEM_PROFESSOR);
+    expect(problemaDasPerguntas(config, 'cliente', p.ids, p.form, HOJE)).toBeNull();
+    const patch = patchDosDados({ config, lead, ids: p.ids, form: p.form, professores });
+    expect(patch).toEqual({ professorId: null, professorName: null, semProfessor: true });
+    expect(passoDosDados({ ...base, lead: { ...lead, ...patch }, plano: umaModalidade }).ids).toEqual([]);
+    expect(avisoDaFicha(config, 'cliente', readClientRegistration({ ...lead, ...patch }), { hoje: HOJE })).toBeNull();
+  });
+
+  it('academia sem professor cadastrado não é perguntada', () => {
+    expect(passoDosDados({ ...base, professores: [], lead: { ...completo, professorId: null }, plano: umaModalidade }).ids).toEqual([]);
+  });
+
   it('o passo entra logo depois do plano', () => {
     expect(passosDe({ gestor: true, dados: true, assinatura: true })).toEqual(['plano', 'dados', 'inicio', 'valor', 'responsavel', 'parcelas', 'assinatura']);
   });
@@ -61,10 +79,10 @@ describe('o que o passo pergunta', () => {
 describe('o que vai para o lead', () => {
   it('só os campos perguntados, com os derivados', () => {
     const lead = { id: 'l1', name: 'Ana', whatsapp: '51999990000', source: 'Instagram' };
-    const form = { cpf: CPF, birthDate: '1990-01-10', email: ' ana@exemplo.com ', professorId: 'p1', source: 'Outra', cep: '90000-000', street: 'Rua A', number: '10', neighborhood: 'Centro', city: 'Porto Alegre', state: 'RS', diasSemana: 3 };
-    const patch = patchDosDados({ config, lead, ids: ['cpf', 'nascimento', 'email', 'cep', 'rua', 'professor', 'dias'], form, professores });
+    const form = { cpf: CPF, birthDate: '1990-01-10', email: ' ana@exemplo.com ', professorId: 'p1', source: 'Outra', cep: '90000-000', street: 'Rua A', number: '10', neighborhood: 'Centro', city: 'Porto Alegre', state: 'RS' };
+    const patch = patchDosDados({ config, lead, ids: ['cpf', 'nascimento', 'email', 'cep', 'rua', 'professor'], form, professores });
     expect(patch).toMatchObject({
-      cpf: CPF, cpfDigits: '52998224725', birthMonthDay: '01-10', email: 'ana@exemplo.com', professorId: 'p1', professorName: 'Bruno', diasSemana: 3,
+      cpf: CPF, cpfDigits: '52998224725', birthMonthDay: '01-10', email: 'ana@exemplo.com', professorId: 'p1', professorName: 'Bruno',
       address: { cep: '90000-000', street: 'Rua A', number: '10', complement: '', neighborhood: 'Centro', city: 'Porto Alegre', state: 'RS' },
     });
     for (const k of ['source', 'sexo', 'name', 'whatsapp', 'modalidade', 'guardianCpf', 'professorHistory']) expect(patch).not.toHaveProperty(k);

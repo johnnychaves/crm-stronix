@@ -3,8 +3,8 @@
 // grava, as linhas do Registro geral e a frase da janela.
 import { describe, it, expect } from 'vitest';
 import {
-  MOTIVO_TRANSFERENCIA, SEM_DESTINO, SEM_MOTIVO, diasRestantes, fimComDias, inicioDoDestino,
-  montarDarDias, montarTransferencia, planoDaTransferencia, problemaDosDias, problemaParaDarDias, problemaParaTransferir,
+  MOTIVO_TRANSFERENCIA, SEM_DESTINO, SEM_MOTIVO, diasDaValidade, diasRestantes, inicioDoDestino,
+  montarTransferencia, montarValidade, planoDaTransferencia, problemaDaValidade, problemaParaMudarValidade, problemaParaTransferir,
   registroDaTransferencia,
 } from '../transferencia.js';
 import { contractOriginOf, historyStatusOf, HISTORY_STATUS, CONTRACT_ORIGIN } from '../contractHistory.js';
@@ -190,31 +190,82 @@ describe('o Histórico mostra Transferido e a origem do contrato recebido', () =
   });
 });
 
-describe('Dar dias', () => {
-  it('vale no ativo, trancado e agendado, só no último contrato', () => {
-    expect(problemaParaDarDias({ contrato: contrato(), lead, agora: AGORA })).toBeNull();
-    expect(problemaParaDarDias({ contrato: contrato({ status: 'trancado' }), lead, agora: AGORA })).toBeNull();
-    expect(problemaParaDarDias({ contrato: contrato({ startsAt: D(2027, 1, 1) }), lead, agora: AGORA })).toBeNull();
-    expect(problemaParaDarDias({ contrato: contrato({ status: 'cancelado' }), lead, agora: AGORA })).toMatch(/cancelado/);
-    expect(problemaParaDarDias({ contrato: contrato(), lead: { ...lead, currentContractId: 'k2' }, agora: AGORA })).toMatch(/renovação marcada/);
+describe('Mudar validade', () => {
+  const pode = (c, l = lead) => problemaParaMudarValidade({ contrato: c, lead: l, agora: AGORA });
+  const p = (dias, c = contrato(), motivo = 'Mês bônus') => problemaDaValidade({ contrato: c, lead, dias, motivo, agora: AGORA });
+
+  it('vale em todos os estados menos no cancelado, só no último contrato', () => {
+    expect(pode(contrato())).toBeNull();
+    expect(pode(contrato({ status: 'trancado' }))).toBeNull();
+    expect(pode(contrato({ startsAt: D(2027, 1, 1) }))).toBeNull();
+    expect(pode(contrato({ startsAt: D(2025, 11, 1), endsAt: D(2026, 11, 1) }))).toBeNull();
+    expect(pode(contrato({ status: 'cancelado' }))).toBe('Contrato cancelado não muda de validade.');
+    expect(pode(contrato(), { ...lead, currentContractId: 'k2' })).toMatch(/renovação marcada/);
   });
-  it('pede dias inteiros até o teto e o motivo da lista', () => {
-    const p = (dias, motivo = 'Cortesia') => problemaDosDias({ contrato: contrato(), lead, dias, motivo, agora: AGORA });
-    expect(p(15)).toBeNull();
-    expect(p(0)).toMatch(/quantos dias/);
-    expect(p(1.5)).toMatch(/quantos dias/);
-    expect(p(400)).toMatch(/até 366/);
-    expect(p(15, null)).toBe('Escolha o motivo.');
+
+  it('o mês é o do calendário, e a data escolhida vira a diferença em dias', () => {
+    const c = contrato({ endsAt: D(2027, 1, 31) });
+    expect(diasDaValidade(c, { atalho: 'm1' })).toBe(28);
+    expect(diasDaValidade(c, { atalho: 'm3' })).toBe(89);
+    expect(diasDaValidade(c, { atalho: 'd15' })).toBe(15);
+    expect(diasDaValidade(c, { data: '2026-12-31' })).toBe(-31);
+    expect(diasDaValidade(c)).toBeNull();
+    expect(diasDaValidade(c, { data: '' })).toBeNull();
   });
-  it('soma ao fim, acumula os dias ajustados e escreve a linha do tempo', () => {
+
+  it('pede uma data diferente, dentro do limite, e o motivo da lista', () => {
+    expect(p(30)).toBeNull();
+    expect(p(-100)).toBeNull();
+    expect(p(null)).toBe('Escolha a nova data.');
+    expect(p(0)).toMatch(/diferente da atual/);
+    expect(p(367)).toMatch(/até 366 dias/);
+    expect(p(30, contrato(), null)).toBe('Escolha o motivo.');
+  });
+
+  it('não encurta para antes de hoje, do início nem do dia em que trancou', () => {
+    const c = contrato();
+    expect(p(diasDaValidade(c, { data: '2026-12-04' }))).toBeNull();
+    expect(p(diasDaValidade(c, { data: '2026-12-03' }))).toBe('A nova data precisa ser a partir de 04/12/2026.');
+    const agendado = contrato({ startsAt: D(2027, 1, 10) });
+    expect(p(diasDaValidade(agendado, { data: '2027-01-09' }), agendado)).toMatch(/a partir de 10\/01\/2027/);
+    const trancado = contrato({ status: 'trancado', pausedAt: D(2026, 11, 20) });
+    expect(p(diasDaValidade(trancado, { data: '2026-11-20' }), trancado)).toBeNull();
+    expect(p(diasDaValidade(trancado, { data: '2026-11-19' }), trancado)).toMatch(/a partir de 20\/11\/2026/);
+  });
+
+  // Com o fim encurtado, a renovação automática nasceria no meio do plano e o
+  // mês de agora seria cobrado duas vezes no cartão.
+  it('o recorrente ganha dias, mas só termina antes pelo Cancelar', () => {
+    const c = contrato({ recorrenciaRegra: { renova: true, avisoDias: 30 }, recorrencia: { status: 'ativa' } });
+    expect(p(30, c)).toBeNull();
+    expect(p(-30, c)).toMatch(/pelo Cancelar contrato/);
+    expect(p(-30, contrato({ ...c, recorrencia: { status: 'encerrada' } }))).toBeNull();
+  });
+
+  it('muda o fim, acumula os dias ajustados e escreve a linha do tempo', () => {
     const c = contrato({ diasAjustados: -10 });
-    const r = montarDarDias({ contrato: c, lead, dias: 15, motivo: 'Indicação', obs: 'Indicou três amigos.', appUser, agora: AGORA });
-    expect(fimComDias(c, 15)).toEqual(D(2027, 5, 11));
-    expect(r.contractPatch.endsAt).toEqual(D(2027, 5, 11));
-    expect(r.contractPatch.diasAjustados).toBe(5);
-    expect(r.contractPatch.diasDados).toEqual([{ dias: 15, motivo: 'Indicação', obs: 'Indicou três amigos.', porId: 'g1', porNome: 'Gil', em: AGORA }]);
-    expect(r.leadPatch).toEqual({ currentContractEndsAt: D(2027, 5, 11) });
-    expect(r.interactionText).toBe('Dias de bônus — Plano Musculação Anual — +15 dias, Indicação (Indicou três amigos.). O término vai de 26/04/2027 para 11/05/2027.');
-    expect(r.motivoDoRegistro).toBe('Indicação · Indicou três amigos.');
+    const r = montarValidade({ contrato: c, lead, dias: 30, motivo: 'Mês bônus', obs: 'Indicou três amigos.', appUser, agora: AGORA });
+    expect(r.contractPatch).toEqual({
+      endsAt: D(2027, 5, 26), diasAjustados: 20,
+      diasDados: [{ dias: 30, motivo: 'Mês bônus', obs: 'Indicou três amigos.', porId: 'g1', porNome: 'Gil', em: AGORA }],
+    });
+    expect(r.leadPatch).toEqual({ currentContractEndsAt: D(2027, 5, 26) });
+    expect(r.interactionText).toBe('Validade mudada — Plano Musculação Anual — 30 dias a mais, Mês bônus (Indicou três amigos.). O término vai de 26/04/2027 para 26/05/2027.');
+    expect(r.motivoDoRegistro).toBe('Mês bônus · Indicou três amigos.');
+    const menos = montarValidade({ contrato: contrato(), lead, dias: -1, motivo: 'Correção', appUser, agora: AGORA });
+    expect(menos.contractPatch).toMatchObject({ endsAt: D(2027, 4, 25), diasAjustados: -1 });
+    expect(menos.interactionText).toContain('1 dia a menos, Correção.');
+  });
+
+  // A Meta só cobra um marco de renovação uma vez: sem soltar os que voltaram a
+  // ficar à frente, ninguém seria cobrado na data nova.
+  it('solta os marcos de renovação que voltam a ficar à frente e, no vencido, o "não vai renovar"', () => {
+    const l = { ...lead, renewalDeclined: true, renewalHandledCheckpoints: [60, 30, 15] };
+    const aVencer = contrato({ endsAt: D(2026, 12, 14) });
+    const monta = (c, dias) => montarValidade({ contrato: c, lead: l, dias, motivo: 'Cortesia', appUser, agora: AGORA }).leadPatch;
+    expect(monta(aVencer, 31)).toEqual({ currentContractEndsAt: D(2027, 1, 14), renewalHandledCheckpoints: [60] });
+    expect(monta(aVencer, -1)).toEqual({ currentContractEndsAt: D(2026, 12, 13) });
+    const vencido = contrato({ endsAt: D(2026, 11, 30) });
+    expect(monta(vencido, 90)).toMatchObject({ renewalDeclined: false, renewalHandledCheckpoints: [] });
   });
 });

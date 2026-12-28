@@ -12,7 +12,6 @@ import { CamposDaGestao } from '../components/lancar/CamposDaMatricula.jsx';
 import { LeadLink } from '../components/nav/AppLink.jsx';
 import { GuardianNameField } from '../components/profile/GuardianLink.jsx';
 import { useNovoLead } from '../hooks/useNovoLead.js';
-import { HORARIOS } from '../lib/cadastroObrigatorio.js';
 import { GUARDIAN_RELATIONSHIPS } from '../lib/guardian.js';
 import { getKanbanInitials } from '../lib/kanban.js';
 import { STEP_HINT, STEP_TITLE } from '../lib/leadSignupSteps.js';
@@ -303,7 +302,6 @@ export function NovoLeadGestao({ onClose, appUser, sources, statuses, tags, db, 
         {!n.pedeNoLead('modalidade') && pular(() => n.pickModalidade(''))}
       </>
     ),
-    horario: () => <Opcoes nome={titulo('horario')} foco itens={HORARIOS.map((h) => ({ valor: h.id, texto: h.nome }))} valor={form.melhorHorario} onEscolher={n.pickHorario} />,
     dados: () => (
       <>
         <CamposDaGestao

@@ -11,20 +11,16 @@ import {
   registrationGuardianIssue,
 } from './clientRegistration.js';
 import { isValidCpf } from './brazilLookups.js';
-import { horarioTexto } from './cadastroObrigatorio.js';
 
 export const CADASTRO_SECTIONS = Object.freeze([
   { id: 'identidade', title: 'Identidade' },
   { id: 'endereco', title: 'Endereço' },
   { id: 'emergencia', title: 'Contato de emergência' },
   { id: 'pessoais', title: 'Dados pessoais' },
-  // Só na STRONIX Gestão: quem decide é a aba (CadastroTab).
-  { id: 'rotina', title: 'Rotina de treino' },
 ]);
 
 // As chaves do formulário (readClientRegistration) que cada seção edita.
 const FORM_KEYS = Object.freeze({
-  rotina: ['melhorHorario', 'diasSemana'],
   identidade: [
     'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
     'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId', 'guardianCpf',
@@ -39,7 +35,6 @@ const FORM_KEYS = Object.freeze({
 // As do responsável só entram quando o patch as traz (quem fez 18 anos sem
 // WhatsApp próprio não tem o responsável tocado).
 const PATCH_KEYS = Object.freeze({
-  rotina: ['melhorHorario', 'diasSemana'],
   identidade: [
     'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'birthMonthDay', 'sexo', 'email',
     'nameLower', 'nameTokens', 'whatsappDigits', 'whatsappDigitsRev', 'cpfDigits', 'zapMatchKey',
@@ -96,14 +91,8 @@ export function joinList(items) {
 
 export const capFirst = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
 
-// A rotina de treino fica fora do anel: o Stronilead não a tem, e a porcentagem
-// é a mesma nos dois produtos.
-const ROTINA = [{ label: 'o melhor horário', key: 'melhorHorario' }, { label: 'os dias por semana', key: 'diasSemana' }];
-
 export function sectionStatus(sectionId, form) {
-  const faltando = sectionId === 'rotina'
-    ? ROTINA.filter((r) => !str(form[r.key]))
-    : missingOf(form).filter((m) => m.section === sectionId);
+  const faltando = missingOf(form).filter((m) => m.section === sectionId);
   if (!faltando.length) return { ok: true, n: 0, text: 'Completo' };
   return { ok: false, n: faltando.length, text: `Falta ${joinList(faltando.map((m) => m.label))}` };
 }
@@ -186,11 +175,6 @@ export function viewRowsOf(sectionId, form, now = new Date()) {
         row('emgName', 'Nome', form.emgName),
         row('emgPhone', 'Telefone', form.emgPhone),
         row('emgRelation', 'Parentesco', form.emgRelation),
-      ];
-    case 'rotina':
-      return [
-        row('melhorHorario', 'Melhor horário', horarioTexto(form.melhorHorario)),
-        row('diasSemana', 'Dias por semana', form.diasSemana),
       ];
     default:
       return [

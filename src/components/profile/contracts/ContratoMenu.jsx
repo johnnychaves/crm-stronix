@@ -2,7 +2,7 @@
 // fica separado, em vermelho. A ação só roda depois de o menu fechar, senão ele
 // tiraria o foco da janela que ela abre.
 import { useRef } from 'react';
-import { ArrowRightLeft, Ban, CalendarClock, CalendarPlus, Ellipsis, FileSignature, PauseCircle, Pencil, PlayCircle, Undo2 } from 'lucide-react';
+import { ArrowRightLeft, Ban, CalendarClock, Ellipsis, FileSignature, PauseCircle, Pencil, PlayCircle, Undo2 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../ui/dropdown-menu.jsx';
 import { BOTAO_CONTORNO, BOTAO_GRANDE } from '../../../views/financeiro/estilos.js';
 import { cn } from '../../../lib/utils.js';
@@ -15,7 +15,6 @@ const ITEM = {
   mudarVolta: { rotulo: 'Mudar a volta', Icone: CalendarClock },
   desfazer: { rotulo: 'Desfazer trancamento', Icone: Undo2 },
   transferir: { rotulo: 'Transferir', Icone: ArrowRightLeft },
-  darDias: { rotulo: 'Dar dias', Icone: CalendarPlus },
   assinatura: { rotulo: 'Assinatura', Icone: FileSignature },
   cancelar: { rotulo: 'Cancelar contrato', Icone: Ban },
 };

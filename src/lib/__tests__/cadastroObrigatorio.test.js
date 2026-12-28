@@ -9,9 +9,9 @@ const HOJE = '2026-12-27';
 const LISTA = configDoCadastro(SUGESTAO);
 const CPF = '529.982.247-25';
 const COMPLETO = {
-  name: 'Ana', whatsapp: '(51) 99999-0000', source: 'Google', dor: 'Emagrecer', modalidade: 'Musculação', melhorHorario: 'manha',
+  name: 'Ana', whatsapp: '(51) 99999-0000', source: 'Google', dor: 'Emagrecer', modalidade: 'Musculação',
   cpf: CPF, birthDate: '1990-05-10', sexo: 'Feminino', email: 'ana@exemplo.com', cep: '90000-000', street: 'Rua A', number: 'S/N',
-  complement: '', neighborhood: 'Centro', city: 'Porto Alegre', state: 'RS', professorId: 'p1', diasSemana: 3,
+  complement: '', neighborhood: 'Centro', city: 'Porto Alegre', state: 'RS', professorId: 'p1',
 };
 const ids = (l) => l.map((c) => c.id);
 
@@ -34,11 +34,17 @@ describe('a configuração', () => {
     expect(pede(null, 'cliente', 'cpf')).toBe(false);
   });
 
-  it('professor e dias não existem no lead, nem com a chave gravada', () => {
-    const c = configDoCadastro({ lead: { professor: true, dias: true }, cliente: { professor: true } });
+  it('professor não existe no lead, nem com a chave gravada', () => {
+    const c = configDoCadastro({ lead: { professor: true }, cliente: { professor: true } });
     expect(pede(c, 'lead', 'professor')).toBe(false);
-    expect(marcaDoCampo(c, 'lead', campoDoCadastro('dias'))).toBe(null);
+    expect(marcaDoCampo(c, 'lead', campoDoCadastro('professor'))).toBe(null);
     expect(pede(c, 'cliente', 'professor')).toBe(true);
+  });
+
+  it('melhor horário e dias por semana saíram: a marca antiga não pede nada (Johnny, 28/12/2026)', () => {
+    const c = configDoCadastro({ lead: { horario: true }, cliente: { horario: true, dias: true } });
+    expect(idsPedidos(c, 'lead')).toEqual(['nome', 'whatsapp', 'origem', 'objetivo']);
+    expect(idsPedidos(c, 'cliente')).toEqual(['nome', 'whatsapp']);
   });
 
   it('o endereço é separado, com o complemento fora da sugestão', () => {
@@ -47,8 +53,8 @@ describe('a configuração', () => {
   });
 
   it('conta os campos, os de sempre incluídos', () => {
-    expect(quantosPede(LISTA, 'lead')).toBe(6);
-    expect(quantosPede(LISTA, 'cliente')).toBe(16);
+    expect(quantosPede(LISTA, 'lead')).toBe(5);
+    expect(quantosPede(LISTA, 'cliente')).toBe(14);
   });
 
   it('toda chave existe no formulário do cadastro', () => {
@@ -63,8 +69,8 @@ describe('o que falta', () => {
   });
 
   it('tudo no vazio, só o do lead no lead, e nada antes de a configuração chegar', () => {
-    expect(ids(faltaNoCadastro(LISTA, 'lead', {}))).toEqual(['nome', 'whatsapp', 'origem', 'objetivo', 'modalidade', 'horario']);
-    expect(faltaNoCadastro(LISTA, 'cliente', {})).toHaveLength(16);
+    expect(ids(faltaNoCadastro(LISTA, 'lead', {}))).toEqual(['nome', 'whatsapp', 'origem', 'objetivo', 'modalidade']);
+    expect(faltaNoCadastro(LISTA, 'cliente', {})).toHaveLength(14);
     expect(faltaNoCadastro({ ...LISTA, pronta: false }, 'cliente', {})).toEqual([]);
     expect(faltaNoCadastro(null, 'cliente', {})).toEqual([]);
   });
@@ -77,7 +83,7 @@ describe('o que falta', () => {
 
   it.each([
     ['cpf', '111.111.111-11'], ['nascimento', '2026-02-31'], ['nascimento', '2027-01-01'], ['nascimento', '0090-05-10'],
-    ['email', 'ana@exemplo'], ['cep', '9000-000'], ['dias', 7], ['dias', 2.5], ['horario', 'madrugada'],
+    ['email', 'ana@exemplo'], ['cep', '9000-000'],
   ])('%s errado (%s) não passa', (id, valor) => {
     expect(problemaDoCampo(id, { [campoDoCadastro(id).chave]: valor }, HOJE)).toMatch(/./);
   });
@@ -98,7 +104,7 @@ describe('o que falta', () => {
 describe('as perguntas da matrícula', () => {
   it('só o que falta, sem nome nem WhatsApp', () => {
     expect(perguntasDaMatricula(LISTA, COMPLETO, { hoje: HOJE })).toEqual([]);
-    expect(perguntasDaMatricula(LISTA, { ...COMPLETO, name: '', whatsapp: '', email: '', diasSemana: '' }, { hoje: HOJE })).toEqual(['email', 'dias']);
+    expect(perguntasDaMatricula(LISTA, { ...COMPLETO, name: '', whatsapp: '', email: '', professorId: '' }, { hoje: HOJE })).toEqual(['email', 'professor']);
   });
 
   it('faltando um pedaço do endereço, vem o endereço inteiro', () => {

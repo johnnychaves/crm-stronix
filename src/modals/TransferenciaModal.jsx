@@ -1,17 +1,12 @@
-// Transferir contrato e Dar dias (Registro geral, fase 2), no visual novo: só a
-// Gestão abre as duas. A conta mora em lib/transferencia.js; a
-// gravação da transferência, em lib/transferenciaWrites.js (um lote só, com as
-// duas fichas); o Dar dias grava pelo commitContractPatch.
+// Transferir contrato (Registro geral, fase 2), no visual novo: só a Gestão abre.
+// A conta mora em lib/transferencia.js; a gravação, em
+// lib/transferenciaWrites.js (um lote só, com as duas fichas).
 // Mockup aprovado pelo Johnny em 04/12/2026: https://claude.ai/artifact/XmEasVoaZLuN2JVtdvo7sQ
 import { useRef, useState } from 'react';
-import { ArrowLeftRight, CalendarPlus } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { appId, LEADS_PATH } from '../lib/firebase.js';
-import { commitContractPatch } from '../lib/contractsWrites.js';
-import {
-  DIAS_SUGERIDOS, MAX_DIAS_DADOS, MOTIVOS_DOS_DIAS, diasRestantes, fimComDias,
-  montarDarDias, planoDaTransferencia, problemaDosDias,
-} from '../lib/transferencia.js';
+import { diasRestantes, planoDaTransferencia } from '../lib/transferencia.js';
 import { gravarTransferencia } from '../lib/transferenciaWrites.js';
 import { ACTIONS, can } from '../lib/acesso.js';
 import { getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
@@ -26,8 +21,8 @@ import { fmtBRL } from '../lib/format.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { BarradoPelaParcela } from '../views/ficha/BarradoPelaParcela.jsx';
-import { CampoDaJanela, CampoNaLinha, Pilulas, Segmento } from '../views/ficha/CamposDaJanela.jsx';
-import { Aviso, Chave, Grupo, JanelaDaFicha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
+import { CampoDaJanela, CampoNaLinha, DiaDaJanela, Pilulas, Segmento } from '../views/ficha/CamposDaJanela.jsx';
+import { Aviso, Chave, Grupo, JanelaDaFicha, Linha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
 import { PessoaDaJanela } from '../views/ficha/PessoaDaJanela.jsx';
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
@@ -252,83 +247,4 @@ function TransferirContratoModal({
   );
 }
 
-// Dar dias: soma dias ao fim do contrato, com motivo. As parcelas não mudam.
-function DarDiasModal({ lead, appUser, db, contract, onClose, onDone, agora = null }) {
-  const toast = useToast();
-  const now = agora || new Date();
-  const planName = contract?.planName || lead?.currentPlanName || 'Plano';
-  const [dias, setDias] = useState(DIAS_SUGERIDOS[1]);
-  const [outro, setOutro] = useState('');
-  const [motivo, setMotivo] = useState(null);
-  const [obs, setObs] = useState('');
-  const [erro, setErro] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  const outroLigado = dias === 'outro';
-  const n = outroLigado ? Number(outro) : dias;
-  const problema = problemaDosDias({ contrato: contract, lead, dias: n, motivo, agora: now });
-  const fim = Number.isInteger(n) && n > 0 ? fimComDias(contract, n) : null;
-
-  const gravar = async () => {
-    if (problema || submitting) return;
-    setSubmitting(true);
-    setErro('');
-    try {
-      const built = montarDarDias({ contrato: contract, lead, dias: n, motivo, obs, appUser, agora: new Date() });
-      await commitContractPatch({
-        db, lead, appUser,
-        contractId: contract.id,
-        contractPatch: built.contractPatch,
-        leadPatch: built.leadPatch,
-        interactionText: built.interactionText,
-        linkedContractId: null,
-        linkedContractPatch: null,
-        registro: { acao: 'darDias', contract, motivo: built.motivoDoRegistro, parcelas: [] },
-      });
-      toast.success(`${plural(n, 'dia somado', 'dias somados')} ao contrato.`);
-      onDone && onDone();
-    } catch (e) {
-      console.error('Erro no Dar dias:', e?.code || e?.message || 'erro');
-      setErro('Não deu para salvar. Tente de novo.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <JanelaDaFicha
-      titulo="Dar dias" sub={`${lead?.name || 'Cliente'}, ${planName}`}
-      assunto="tranquilo" Icone={CalendarPlus} acima
-      botao={fim ? `Dar ${plural(n, 'dia', 'dias')}` : 'Dar dias'}
-      falta={problema || ''} salvando={submitting} salvandoTexto="Salvando…" erro={erro}
-      onConfirmar={gravar} onFechar={() => onClose?.()}
-    >
-      <section>
-        <h4 className="px-1 pb-1.5 text-[14px] font-semibold">Quantos dias?</h4>
-        <Pilulas
-          nome="Quantos dias" valor={dias} onMudar={setDias}
-          itens={[...DIAS_SUGERIDOS.map((d) => [d, plural(d, 'dia', 'dias')]), ['outro', 'Outro número']]}
-        />
-        {outroLigado && (
-          <Grupo className="mt-2" falta={!fim}>
-            <CampoNaLinha
-              nome="Dias" nota={`Até ${MAX_DIAS_DADOS}`} prefixo={null} placeholder="0" valor={outro} autoFocus
-              onMudar={(v) => setOutro(soDigitos(v).slice(0, String(MAX_DIAS_DADOS).length))}
-            />
-          </Grupo>
-        )}
-      </section>
-      <section data-falta={!motivo || undefined}>
-        <h4 className="px-1 pb-1.5 text-[14px] font-semibold">Por quê?</h4>
-        <Pilulas nome="Motivo" valor={motivo} onMudar={setMotivo} itens={MOTIVOS_DOS_DIAS} />
-      </section>
-      <CampoDaJanela
-        id="dd-obs" nome="Observação, se quiser" value={obs} onChange={(e) => setObs(e.target.value)} maxLength={200}
-        placeholder="O que aconteceu, em uma linha"
-      />
-      <Muda nome="O contrato termina em" de={fim ? fmtDia(contract?.endsAt) : null} para={fmtDia(fim || contract?.endsAt)}>As parcelas não mudam.</Muda>
-    </JanelaDaFicha>
-  );
-}
-
-export { DarDiasModal, TransferirContratoModal };
+export { TransferirContratoModal };

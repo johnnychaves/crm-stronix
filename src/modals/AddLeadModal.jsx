@@ -7,7 +7,6 @@ import { formatCPF, formatPhone } from '../lib/masks.js';
 import { GUARDIAN_RELATIONSHIPS } from '../lib/guardian.js';
 import { GuardianLinkCard, GuardianNameField } from '../components/profile/GuardianLink.jsx';
 import { STEP_HINT, STEP_TITLE } from '../lib/leadSignupSteps.js';
-import { HORARIOS } from '../lib/cadastroObrigatorio.js';
 import { CamposObrigatorios } from '../components/cadastro/CamposObrigatorios.jsx';
 import { ReferrerPicker } from '../components/profile/ReferrerPicker.jsx';
 import { LeadLink } from '../components/nav/AppLink.jsx';
@@ -211,7 +210,7 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
     flow, active, stepNumber, stepDone, stepState, summaryOf, setEditing, confirmStep, onEnter,
     contactValid, contactTooShort, duplicate, numero, numeroDoAluno, ownNotice, setMinor, adultByDate, nameOk, guardianNameOk,
     isReferral, referrer, pickSource, pickReferrer, pickModalidade, toggleTag, modalities,
-    pickDor, pickHorario, pularOrigem, pularDor, pickerFunnels, funnel, stageList, statusObj, handleFunnel, pickEtapa,
+    pickDor, pularOrigem, pularDor, pickerFunnels, funnel, stageList, statusObj, handleFunnel, pickEtapa,
     pedeNoLead, podePular, hoje, pedidos, faltaNosDados,
     moreOpen, setMore, maisDetalhes, statusLine, canSubmit, handleSubmit, onFormKeyDown,
     askDiscard, dismissDiscard, requestClose, reset,
@@ -400,13 +399,6 @@ function AddLeadModal({ onClose, appUser, sources, statuses, tags, db, funnels, 
         />
         {!pedeNoLead('modalidade') && pularBtn(() => pickModalidade(''))}
       </>
-    ),
-    horario: () => (
-      <Chips
-        label="Melhor horário" autoFocusFirst
-        options={HORARIOS.map((h) => ({ value: h.id, label: h.nome }))}
-        value={form.melhorHorario} onPick={pickHorario}
-      />
     ),
     dados: () => (
       <>

@@ -19,14 +19,14 @@ globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
 const appUser = { id: 'ana', name: 'Ana Souza', authUid: 'uid-ana', role: 'consultant', tenantModules: ['faltosos'] };
 const lead = { id: 'l1', name: 'Rafael Moreira', status: 'Negociação', consultantId: 'ana', consultantName: 'Ana Souza', consultantAuthUid: 'uid-ana' };
-const nada = Object.fromEntries(['origem', 'objetivo', 'modalidade', 'horario', 'cpf', 'nascimento', 'sexo', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'professor', 'dias'].map((k) => [k, false]));
+const nada = Object.fromEntries(['origem', 'objetivo', 'modalidade', 'cpf', 'nascimento', 'sexo', 'email', 'cep', 'rua', 'numero', 'complemento', 'bairro', 'professor'].map((k) => [k, false]));
 
 let root = null;
-async function montar(cadastro, dadosDoLead = {}) {
+async function montar(cadastro, dadosDoLead = {}, professores = []) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  const valor = { planos: [{ id: 'flow', name: 'Flow', value: 1200, durationMonths: 12, active: true, modalityIds: ['mu'] }], contratos: [], adicionais: [], modalities: [{ id: 'mu', name: 'Musculação' }], professores: [], sources: [], dores: [], cadastro };
+  const valor = { planos: [{ id: 'flow', name: 'Flow', value: 1200, durationMonths: 12, active: true, modalityIds: ['mu'] }], contratos: [], adicionais: [], modalities: [{ id: 'mu', name: 'Musculação' }], professores, sources: [], dores: [], cadastro };
   await act(async () => {
     root.render(h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: valor },
       h(LancarContratoGaveta, { appUser, db: {}, lead: { ...lead, ...dadosDoLead }, mode: 'matricula', usersList: [], onClose: vi.fn(), onDone: vi.fn() }))));
@@ -68,18 +68,26 @@ describe('com campos marcados', () => {
   });
 
   it('o que é escolha se responde num toque, e quem é menor pela data é avisado', async () => {
-    await montar(configDoCadastro({ cliente: { ...nada, nascimento: true, sexo: true, horario: true, dias: true } }));
+    await montar(configDoCadastro({ cliente: { ...nada, nascimento: true, sexo: true } }));
     await irAte('dados');
     await digitar(campo('birthDate'), `${new Date().getFullYear() - 10}-01-01`);
     expect(passo().textContent).toContain('Pela data, tem menos de 18 anos.');
     await clicar(opcao('Sexo', 'Feminino'));
-    await clicar(opcao('Melhor horário', 'Noite'));
-    expect(status()).toBe('Escolha os dias por semana.');
-    await clicar(opcao('Dias por semana', '3'));
-    expect(opcao('Dias por semana', '3').getAttribute('aria-label')).toBe('3 dias por semana');
     await irAte('pagamento');
     await clicar(botao('Receber depois'));
-    expect(commitMatricula.mock.calls[0][0].leadExtra).toMatchObject({ sexo: 'Feminino', melhorHorario: 'noite', diasSemana: 3 });
+    expect(commitMatricula.mock.calls[0][0].leadExtra).toMatchObject({ sexo: 'Feminino' });
+  });
+
+  it('Sem professor é resposta: libera a venda e fica marcado no lead', async () => {
+    await montar(configDoCadastro({ cliente: { ...nada, professor: true } }), {}, [{ id: 'p1', nome: 'Bruno', modalidadeIds: ['mu'] }]);
+    await irAte('dados');
+    expect(status()).toBe('Escolha o professor ou Sem professor.');
+    const lista = document.body.querySelector('select[name="professorId"]');
+    expect([...lista.options].map((o) => o.textContent)).toEqual(['Selecione…', 'Sem professor', 'Bruno']);
+    await act(async () => { lista.value = lista.options[1].value; lista.dispatchEvent(new Event('change', { bubbles: true })); });
+    await irAte('pagamento');
+    await clicar(botao('Receber depois'));
+    expect(commitMatricula.mock.calls[0][0].leadExtra).toEqual({ professorId: null, professorName: null, semProfessor: true });
   });
 
   it('com o cadastro completo, o passo não existe', async () => {

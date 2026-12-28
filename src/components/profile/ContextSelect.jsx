@@ -21,7 +21,8 @@ const blockTypeahead = (e) => {
 export function ContextSelect({ label, labelClassName, display, valueClassName, emptyText, value, options, emptyLabel = null, onPick, className, children }) {
   const id = useId();
   return (
-    <Select value={value || ''} onValueChange={(v) => onPick(v === NONE ? null : v)}>
+    // Com a opção vazia escolhida de propósito ("Sem professor"), ela é o valor.
+    <Select value={value || (emptyLabel && display === emptyLabel ? NONE : '')} onValueChange={(v) => onPick(v === NONE ? null : v)}>
       <SelectPrimitive.Trigger aria-labelledby={`${id}e ${id}l ${id}v`} onKeyDown={blockTypeahead} className={className}>
         <span id={`${id}e`} className="sr-only">Editar </span>
         <span id={`${id}l`} className={labelClassName}>{label}</span>

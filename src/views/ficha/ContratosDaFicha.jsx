@@ -4,7 +4,7 @@
 // do quadro é a mesma do quadro Contrato, no topo da ficha.
 import { useId, useState } from 'react';
 import {
-  ArrowRightLeft, Ban, CalendarClock, CalendarPlus, CalendarX2, ChevronDown, Ellipsis, FileSignature, PauseCircle, Pencil, PlayCircle, Undo2,
+  ArrowRightLeft, Ban, CalendarClock, CalendarX2, ChevronDown, Ellipsis, FileSignature, PauseCircle, Pencil, PlayCircle, Undo2,
 } from 'lucide-react';
 import { Button } from '../../components/gestao/button.jsx';
 import { AssinaturaDialog } from '../../components/profile/contracts/AssinaturaDialog.jsx';
@@ -35,7 +35,6 @@ const ITEM = {
   mudarVolta: ['Mudar a volta', CalendarClock],
   desfazer: ['Desfazer trancamento', Undo2],
   transferir: ['Transferir', ArrowRightLeft],
-  darDias: ['Dar dias', CalendarPlus],
   assinatura: ['Assinatura', FileSignature],
   cancelar: ['Cancelar contrato', Ban],
 };
@@ -191,6 +190,7 @@ function Destaque({ destaque, lead, isReadOnly, loading, freepassesLoading, onRe
               <>
                 {onEnroll && <Button size="lg" className={cn('max-sm:flex-1', TOQUE)} onClick={onEnroll} disabled={loading}>Nova matrícula</Button>}
                 {onLaunchFreepass && <Button size="lg" variant="secondary" className={cn('max-sm:flex-1', TOQUE)} onClick={onLaunchFreepass} disabled={loading || freepassesLoading}>Lançar freepass</Button>}
+                {actions.actions.length > 0 && <MenuDoContrato itens={menu} rotulo="Mais ações do contrato" loading={loading} />}
               </>
             ) : (
               <>

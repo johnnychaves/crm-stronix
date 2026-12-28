@@ -12,20 +12,6 @@ import { hasPhone } from './guardian.js';
 
 export const CONFIG_CADASTRO_ID = 'cadastro';
 
-// O id de cada opção vai gravado no lead (`melhorHorario`): nunca mude um.
-export const HORARIOS = Object.freeze([
-  { id: 'manha', nome: 'Manhã' },
-  { id: 'tarde', nome: 'Tarde' },
-  { id: 'noite', nome: 'Noite' },
-  { id: 'varia', nome: 'Varia' },
-]);
-export const horarioTexto = (id) => HORARIOS.find((h) => h.id === id)?.nome ?? '';
-
-export const DIAS_MIN = 1;
-export const DIAS_MAX = 6;
-export const DIAS_SEMANA = Object.freeze([1, 2, 3, 4, 5, 6]);
-export const diasTexto = (n) => (n ? `${n} ${Number(n) === 1 ? 'dia' : 'dias'} por semana` : '');
-
 // `lead` e `cliente`: 'sempre' não tem chave, null não se aplica, e true ou
 // false é a sugestão. `chave` é o campo no formulário do cadastro
 // (`readClientRegistration`).
@@ -40,7 +26,6 @@ export const GRUPOS_DO_CADASTRO = Object.freeze([
       { id: 'origem', nome: 'Origem', ajuda: 'Como conheceu a academia', chave: 'source', lead: true, cliente: true },
       { id: 'objetivo', nome: 'Objetivo', ajuda: 'O campo que hoje se chama Dor', chave: 'dor', lead: true, cliente: true },
       { id: 'modalidade', nome: 'Modalidade', ajuda: 'Na matrícula, vem do plano quando ele tem uma só', chave: 'modalidade', lead: true, cliente: true },
-      { id: 'horario', nome: 'Melhor horário', ajuda: 'Manhã, tarde, noite ou varia', chave: 'melhorHorario', lead: true, cliente: true },
     ],
   },
   {
@@ -62,10 +47,9 @@ export const GRUPOS_DO_CADASTRO = Object.freeze([
   {
     id: 'acompanhar',
     nome: 'Para acompanhar o aluno',
-    ajuda: 'Mostra quem cuida dele e se ele está vindo o combinado.',
+    ajuda: 'Mostra quem cuida dele.',
     campos: [
-      { id: 'professor', nome: 'Professor', chave: 'professorId', lead: null, cliente: true },
-      { id: 'dias', nome: 'Dias por semana', ajuda: 'De 1 a 6, o combinado na matrícula', chave: 'diasSemana', lead: null, cliente: true },
+      { id: 'professor', nome: 'Professor', ajuda: 'Dá para responder Sem professor', chave: 'professorId', lead: null, cliente: true },
     ],
   },
 ]);
@@ -143,7 +127,6 @@ export function problemaDoCampo(id, form = {}, hoje = '') {
     case 'origem': return v ? null : 'Escolha a origem.';
     case 'objetivo': return v ? null : 'Escolha o objetivo.';
     case 'modalidade': return v ? null : 'Escolha a modalidade.';
-    case 'horario': return HORARIOS.some((h) => h.id === v) ? null : 'Escolha o melhor horário.';
     case 'cpf':
       if (v) return isValidCpf(v) ? null : 'Confira o CPF.';
       if (form.isMinor && isValidCpf(texto(form.guardianCpf))) return null;
@@ -162,11 +145,8 @@ export function problemaDoCampo(id, form = {}, hoje = '') {
     case 'numero': return v ? null : 'Falta o número. Sem número, escreva S/N.';
     case 'complemento': return v ? null : 'Falta o complemento.';
     case 'bairro': return v ? null : 'Falta o bairro.';
-    case 'professor': return v ? null : 'Escolha o professor.';
-    case 'dias': {
-      const n = Number(v);
-      return v && Number.isInteger(n) && n >= DIAS_MIN && n <= DIAS_MAX ? null : 'Escolha os dias por semana.';
-    }
+    // Nem todo aluno treina com professor: "Sem professor" também é resposta.
+    case 'professor': return v || form.semProfessor ? null : 'Escolha o professor ou Sem professor.';
     default: return null;
   }
 }
@@ -194,8 +174,8 @@ const comEnderecoInteiro = (ids) => {
   return CAMPOS_DO_CADASTRO.map((c) => c.id).filter((id) => ids.includes(id) || (temEndereco && ENDERECO.includes(id)));
 };
 
-// O que o passo "Dados da pessoa" do Novo lead pergunta. Origem, objetivo,
-// modalidade e horário têm passo próprio lá.
+// O que o passo "Dados da pessoa" do Novo lead pergunta. Origem, objetivo
+// e modalidade têm passo próprio lá.
 const DO_PASSO_DADOS = GRUPOS_DO_CADASTRO.find((g) => g.id === 'matricular').campos.map((c) => c.id);
 export const perguntasDoNovoLead = (config) => comEnderecoInteiro(DO_PASSO_DADOS.filter((id) => pede(config, 'lead', id)));
 
@@ -211,7 +191,7 @@ export function perguntasDaMatricula(config, form, { hoje = '', catalogos = null
 }
 
 // A ordem em que o CamposObrigatorios desenha as perguntas.
-const ORDEM_NA_TELA = ['cpf', 'nascimento', 'email', 'sexo', ...ENDERECO, 'origem', 'objetivo', 'modalidade', 'horario', 'professor', 'dias'];
+const ORDEM_NA_TELA = ['cpf', 'nascimento', 'email', 'sexo', ...ENDERECO, 'origem', 'objetivo', 'modalidade', 'professor'];
 
 // O primeiro problema das perguntas, de cima para baixo na tela, ou null. O
 // complemento que ninguém marcou é opcional mesmo aparecendo junto do endereço.

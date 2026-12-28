@@ -59,7 +59,7 @@ describe.each([['Stronilead', ContractsTab], ['STRONIX Gestão', ContratosDaFich
       await act(async () => { botao('Renovar contrato').click(); });
       expect(f.onRenew).toHaveBeenCalledTimes(1);
       await abrir();
-      expect(itens()).toEqual(['Corrigir contrato', 'Trancar', 'Transferir', 'Dar dias', 'Cancelar contrato']);
+      expect(itens()).toEqual(['Corrigir contrato', 'Trancar', 'Transferir', 'Cancelar contrato']);
     });
 
     it('cada item age no contrato em uso, depois de o menu fechar', async () => {
@@ -156,11 +156,14 @@ describe('só na STRONIX Gestão', () => {
     expect(g.onEndFreepass).toHaveBeenCalledWith(passe);
   });
 
-  it('o contrato vencido só oferece Nova matrícula, sem o menu', async () => {
+  it('o contrato vencido oferece Nova matrícula e, no menu, o Corrigir da validade', async () => {
     await montar([antigo]);
     expect(document.body.textContent).toContain('Vencido');
-    expect(pontinhos()).toBeNull();
     await act(async () => { botao('Nova matrícula').click(); });
     expect(f.onEnroll).toHaveBeenCalledTimes(1);
+    await abrir();
+    expect(itens()).toEqual(['Corrigir contrato']);
+    await escolher('Corrigir contrato');
+    expect(f.onEditContract).toHaveBeenLastCalledWith(antigo);
   });
 });

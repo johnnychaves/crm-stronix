@@ -1,5 +1,5 @@
-// Transferência de contrato e Dar dias (Registro geral, fase 2). Puro: a tela
-// (TransferirContratoModal, DarDiasModal) pergunta aqui o que pode e o que
+// Transferência de contrato e a validade dele (Registro geral, fase 2). Puro: a
+// tela (TransferirContratoModal, ValidadeModal) pergunta aqui o que pode e o que
 // muda, e a gravação (transferenciaWrites.js) grava o que sai daqui.
 // Regras aprovadas pelo Johnny em 04/12/2026 sobre o mockup
 // https://claude.ai/artifact/XmEasVoaZLuN2JVtdvo7sQ:
@@ -16,11 +16,18 @@
 // - as parcelas em aberto ficam com quem passou ou, passando todos os dias,
 //   passam para quem recebeu com as mesmas datas;
 // - a taxa é opcional e vira uma cobrança avulsa de quem pagar;
-// - Dar dias soma dias ao fim do contrato, com motivo, sem mexer nas parcelas.
+// - Mudar validade (Johnny, 28/12/2026: "Eu não consigo alterar a data de
+//   validade de contratos, isso eu uso bastante quando trabalho com meses
+//   bonus"; tomou o lugar do Dar dias) põe o fim em outro dia, para mais ou para
+//   menos, com motivo e sem mexer nas parcelas. O que se grava continua sendo a
+//   diferença em dias, que o Corrigir respeita.
 import {
   CONTRACT_STATUS, buildContractCancel, buildMatriculaWrites, deriveContractStatus,
 } from './contracts.js';
-import { addDays, calendarDaysBetween, getSafeDateOrNull, startOfLocalDay, toDateInputValue } from './dates.js';
+import {
+  addDays, addMonths, calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, startOfLocalDay, toDateInputValue,
+} from './dates.js';
+import { REC_STATUS, ehContratoRecorrente } from './pay/recorrencia.js';
 import { parcelasVencidas } from './trancamento.js';
 import { isClientLead } from './leads.js';
 import { fmtBRL } from './format.js';
@@ -29,11 +36,18 @@ import {
 } from './registro.js';
 
 export const MOTIVO_TRANSFERENCIA = 'Transferência';
-export const MOTIVOS_DOS_DIAS = Object.freeze(['Cortesia', 'Compensação', 'Indicação', 'Campanha', 'Outro']);
-export const DIAS_SUGERIDOS = Object.freeze([7, 15, 30]);
+export const MOTIVOS_DA_VALIDADE = Object.freeze(['Mês bônus', 'Cortesia', 'Compensação', 'Indicação', 'Campanha', 'Correção', 'Outro']);
+// Os atalhos da janela: `[id, nome, quanto]`, com os meses contados no
+// calendário (28/12 mais um mês é 28/01).
+export const ATALHOS_DA_VALIDADE = Object.freeze([
+  { id: 'm1', nome: '+1 mês', meses: 1 },
+  { id: 'm2', nome: '+2 meses', meses: 2 },
+  { id: 'm3', nome: '+3 meses', meses: 3 },
+  { id: 'd15', nome: '+15 dias', dias: 15 },
+]);
 export const DESCRICAO_DA_TAXA = 'Taxa de transferência';
-// O teto de dias do Dar dias: um ano, para um erro de digitação não virar
-// contrato de dez anos.
+// Quanto a validade cresce de uma vez: um ano, para um erro de digitação não
+// virar contrato de dez anos.
 export const MAX_DIAS_DADOS = 366;
 // O teto da taxa, em centavos (R$ 10.000,00).
 export const MAX_TAXA_CENTAVOS = 1000000;
@@ -56,7 +70,7 @@ export function diasRestantes(contrato, agora = new Date()) {
 }
 
 // O contrato que dá para mexer: o último do lead (sem renovação marcada nem
-// outro em uso) e não importado sem data de fim. `estados` são os status em que
+// outro em uso) e com data de fim. `estados` são os status em que
 // a ação vale.
 function problemaDoContrato({ contrato, lead, agora, estados, nomeDaAcao }) {
   if (!contrato?.id) return 'Contrato não encontrado.';
@@ -66,7 +80,7 @@ function problemaDoContrato({ contrato, lead, agora, estados, nomeDaAcao }) {
   if (!getSafeDateOrNull(contrato.endsAt)) return 'Este contrato não tem data de fim.';
   const status = deriveContractStatus(contrato, agora);
   if (!status) return 'Este contrato não tem vigência.';
-  if (!estados.includes(status)) return `Contrato ${rotuloDoStatus(status)} não ${nomeDaAcao === 'Transferir' ? 'se transfere' : 'ganha dias'}.`;
+  if (!estados.includes(status)) return `Contrato ${rotuloDoStatus(status)} não ${nomeDaAcao === 'Transferir' ? 'se transfere' : 'muda de validade'}.`;
   return null;
 }
 
@@ -89,12 +103,12 @@ export function problemaParaTransferir({ contrato, lead, agora = new Date() }) {
   return null;
 }
 
-// Pode dar dias a este contrato? Vale no ativo, a vencer, trancado e no que
-// ainda não começou.
-export function problemaParaDarDias({ contrato, lead, agora = new Date() }) {
+// Pode mudar a validade deste contrato? Vale em todos, menos no cancelado: o
+// vencido volta a valer quando ganha uma data à frente.
+export function problemaParaMudarValidade({ contrato, lead, agora = new Date() }) {
   return problemaDoContrato({
-    contrato, lead, agora, nomeDaAcao: 'Dar dias',
-    estados: [CONTRACT_STATUS.ATIVO, CONTRACT_STATUS.A_VENCER, CONTRACT_STATUS.TRANCADO, CONTRACT_STATUS.AGENDADO],
+    contrato, lead, agora, nomeDaAcao: 'A validade muda',
+    estados: [CONTRACT_STATUS.ATIVO, CONTRACT_STATUS.A_VENCER, CONTRACT_STATUS.TRANCADO, CONTRACT_STATUS.AGENDADO, CONTRACT_STATUS.VENCIDO],
   });
 }
 
@@ -353,39 +367,80 @@ export function registroDaTransferencia({
   return linhas;
 }
 
-// O Dar dias: quantos dias somar e o motivo. null quando pode.
-export function problemaDosDias({ contrato, lead, dias, motivo, agora = new Date() }) {
-  const doContrato = problemaParaDarDias({ contrato, lead, agora });
+// --- Mudar validade ---------------------------------------------------------------
+
+// O primeiro dia que a validade aceita: hoje ou, no que não começou, o dia do
+// início. No trancado os dias parados ainda entram na volta, então o limite é o
+// dia em que ele parou.
+export function primeiraValidade(contrato, agora = new Date()) {
+  const trancado = deriveContractStatus(contrato, agora) === CONTRACT_STATUS.TRANCADO;
+  const piso = startOfLocalDay((trancado && getSafeDateOrNull(contrato?.pausedAt)) || agora);
+  const inicio = startOfLocalDay(contrato?.startsAt);
+  return inicio && inicio > piso ? inicio : piso;
+}
+export const ultimaValidade = (contrato) => addDays(contrato?.endsAt, MAX_DIAS_DADOS);
+
+// Quantos dias o fim anda para chegar à data escolhida (AAAA-MM-DD) ou ao
+// atalho. Negativo encurta; null sem escolha.
+export function diasDaValidade(contrato, { atalho = null, data = '' } = {}) {
+  const a = ATALHOS_DA_VALIDADE.find((x) => x.id === atalho);
+  const nova = !a ? fromDateInputValue(data)
+    : a.meses ? addMonths(contrato?.endsAt, a.meses) : addDays(contrato?.endsAt, a.dias);
+  return nova ? calendarDaysBetween(contrato?.endsAt, nova) : null;
+}
+
+// O fim novo guarda a hora do de antes.
+export const fimComDias = (contrato, dias) => addDays(contrato?.endsAt, Number(dias));
+
+export const diferencaTexto = (dias) => `${plural(Math.abs(dias), 'dia', 'dias')} a ${dias < 0 ? 'menos' : 'mais'}`;
+
+// O que impede a data escolhida. null quando pode gravar.
+export function problemaDaValidade({ contrato, lead, dias, motivo, agora = new Date() }) {
+  const doContrato = problemaParaMudarValidade({ contrato, lead, agora });
   if (doContrato) return doContrato;
-  const n = Number(dias);
-  if (!Number.isInteger(n) || n < 1) return 'Escolha quantos dias.';
-  if (n > MAX_DIAS_DADOS) return `Dá para dar até ${MAX_DIAS_DADOS} dias de uma vez.`;
-  if (!MOTIVOS_DOS_DIAS.includes(motivo)) return 'Escolha o motivo.';
+  if (!Number.isInteger(dias)) return 'Escolha a nova data.';
+  if (dias === 0) return 'Escolha uma data diferente da atual.';
+  if (dias > MAX_DIAS_DADOS) return `A validade cresce até ${MAX_DIAS_DADOS} dias de uma vez.`;
+  // No recorrente o fim é o dia em que o plano renova no cartão: encurtado por
+  // aqui, o mês de agora seria cobrado duas vezes.
+  if (dias < 0 && ehContratoRecorrente(contrato) && contrato.recorrencia?.status !== REC_STATUS.ENCERRADA) {
+    return 'Plano recorrente termina antes pelo Cancelar contrato.';
+  }
+  const primeira = primeiraValidade(contrato, agora);
+  if (startOfLocalDay(fimComDias(contrato, dias)) < primeira) return `A nova data precisa ser a partir de ${fmtDia(primeira)}.`;
+  if (!MOTIVOS_DA_VALIDADE.includes(motivo)) return 'Escolha o motivo.';
   return null;
 }
 
-// O fim novo do contrato com os dias dados.
-export const fimComDias = (contrato, dias) => addDays(contrato?.endsAt, Number(dias));
-
-// O que o Dar dias grava. `role` 'current' grava o fim no resumo do lead.
-export function montarDarDias({ contrato, lead, dias, motivo, obs = '', appUser, agora = new Date() }) {
-  const problema = problemaDosDias({ contrato, lead, dias, motivo, agora });
+// O que o Mudar validade grava, no contrato e no resumo do lead. O vencido que
+// volta a valer perde a marca de quem não ia renovar, senão ninguém cobraria a
+// renovação dele de novo.
+export function montarValidade({ contrato, lead, dias, motivo, obs = '', appUser, agora = new Date() }) {
+  const problema = problemaDaValidade({ contrato, lead, dias, motivo, agora });
   if (problema) throw new Error(problema);
-  const n = Number(dias);
-  const fim = fimComDias(contrato, n);
+  const fim = fimComDias(contrato, dias);
   const nota = String(obs || '').trim().slice(0, 200) || null;
   const planName = contrato.planName || lead?.currentPlanName || null;
+  // Marco de renovação já tratado que volta a ficar à frente: sem soltar, a Meta
+  // não cobraria a renovação na data nova.
+  const tratados = Array.isArray(lead?.renewalHandledCheckpoints) ? lead.renewalHandledCheckpoints : [];
+  const passados = tratados.filter((marco) => marco >= calendarDaysBetween(agora, fim));
+  const voltaAValer = deriveContractStatus(contrato, agora) === CONTRACT_STATUS.VENCIDO && lead?.renewalDeclined;
   return {
     contractPatch: {
       endsAt: fim,
-      diasAjustados: (Number.isInteger(contrato.diasAjustados) ? contrato.diasAjustados : 0) + n,
+      diasAjustados: (Number.isInteger(contrato.diasAjustados) ? contrato.diasAjustados : 0) + dias,
       diasDados: [
         ...(Array.isArray(contrato.diasDados) ? contrato.diasDados : []),
-        { dias: n, motivo, obs: nota, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: agora },
+        { dias, motivo, obs: nota, porId: appUser?.id ?? null, porNome: appUser?.name ?? null, em: agora },
       ],
     },
-    leadPatch: { currentContractEndsAt: fim },
-    interactionText: `Dias de bônus${planName ? ` — Plano ${planName}` : ''} — +${plural(n, 'dia', 'dias')}, ${motivo}${nota ? ` (${nota})` : ''}. O término vai de ${fmtDia(contrato.endsAt)} para ${fmtDia(fim)}.`,
+    leadPatch: {
+      currentContractEndsAt: fim,
+      ...(voltaAValer ? { renewalDeclined: false } : {}),
+      ...(passados.length < tratados.length ? { renewalHandledCheckpoints: passados } : {}),
+    },
+    interactionText: `Validade mudada${planName ? ` — Plano ${planName}` : ''} — ${diferencaTexto(dias)}, ${motivo}${nota ? ` (${nota})` : ''}. O término vai de ${fmtDia(contrato.endsAt)} para ${fmtDia(fim)}.`,
     motivoDoRegistro: [motivo, nota].filter(Boolean).join(' · '),
   };
 }

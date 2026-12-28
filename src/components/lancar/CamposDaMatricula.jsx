@@ -1,8 +1,8 @@
 // Os campos do Cadastro obrigatório no visual da Gestão: no passo "Dados do aluno" de quem
 // lança o contrato (só o que o cadastro ainda não tem, pelo passoDosDados de
 // src/lib/dadosDaMatricula.js) e no Novo lead. O CEP e os erros vêm do useCamposObrigatorios.
-import { campoDoCadastro, DIAS_SEMANA, HORARIOS } from '../../lib/cadastroObrigatorio.js';
-import { falaDosDias, opcoesDe, SEXOS, useCamposObrigatorios } from '../../hooks/useCamposObrigatorios.js';
+import { campoDoCadastro } from '../../lib/cadastroObrigatorio.js';
+import { opcoesDe, SEXOS, useCamposObrigatorios } from '../../hooks/useCamposObrigatorios.js';
 import { formatCPF } from '../../lib/masks.js';
 import { cn } from '../../lib/utils.js';
 import { CampoDaJanela, Pilulas } from '../../views/ficha/CamposDaJanela.jsx';
@@ -50,9 +50,7 @@ export function CamposDaGestao({ ids, form, onChange, hoje, catalogos = {}, opci
   };
   const pilulas = (id, itens) => {
     const { chave, nome } = campoDoCadastro(id);
-    // O número de dias vem do campo como texto, e o da lista é número.
-    const valor = itens.find(([v]) => String(v) === String(form[chave] ?? ''))?.[0];
-    return <Escolha key={id} nome={nome}><Pilulas nome={nome} itens={itens} valor={valor} onMudar={(v) => onChange({ [chave]: v })} /></Escolha>;
+    return <Escolha key={id} nome={nome}><Pilulas nome={nome} itens={itens} valor={form[chave]} onMudar={(v) => onChange({ [chave]: v })} /></Escolha>;
   };
   const cpf = { inputMode: 'numeric', placeholder: '000.000.000-00', mascara: formatCPF };
 
@@ -96,9 +94,7 @@ export function CamposDaGestao({ ids, form, onChange, hoje, catalogos = {}, opci
         {tem('origem') && lista('origem')}
         {tem('objetivo') && lista('objetivo')}
         {tem('modalidade') && pilulas('modalidade', opcoesDe(catalogos.modalidade).map((o) => [o.valor, o.nome]))}
-        {tem('horario') && pilulas('horario', HORARIOS.map((h) => [h.id, h.nome]))}
         {tem('professor') && lista('professor', '@md:col-span-2')}
-        {tem('dias') && pilulas('dias', DIAS_SEMANA.map((n) => [n, String(n), falaDosDias(n)]))}
       </div>
     </div>
   );

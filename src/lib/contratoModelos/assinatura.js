@@ -129,7 +129,7 @@ const centavos = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.
 
 // O que o aluno assinou do contrato vendido: plano, valor, tabela, duração, o
 // dia do início e os adicionais. O fim fica de fora de propósito: trancar,
-// reativar, Dar dias e a renovação que encurta mudam o fim sem mudar o que foi
+// reativar, Mudar validade e a renovação que encurta mudam o fim sem mudar o que foi
 // combinado. O envio guarda esta marca; o Corrigir que muda um destes campos
 // deixa o envio e a assinatura desatualizados (code review de 15/12/2026).
 export function termosDoContrato(contrato) {

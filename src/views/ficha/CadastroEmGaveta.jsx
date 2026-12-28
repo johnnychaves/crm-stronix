@@ -17,7 +17,7 @@ import { useToast } from '../../contexts/ToastContext.jsx';
 import { useBuscaCep } from '../../hooks/useBuscaCep.js';
 import { useAvisosDaIdentidade, whatsappDeOutroLead } from '../../hooks/useCadastro.js';
 import { isValidCpf } from '../../lib/brazilLookups.js';
-import { avisoDaFicha, DIAS_SEMANA, HORARIOS } from '../../lib/cadastroObrigatorio.js';
+import { avisoDaFicha } from '../../lib/cadastroObrigatorio.js';
 import { CADASTRO_SECTIONS, capFirst, missingOf, readSectionForm, sectionIssue, shortcutFieldOf } from '../../lib/cadastroSections.js';
 import { MARITAL_STATUS_OPTIONS, computeCompleteness, readClientRegistration } from '../../lib/clientRegistration.js';
 import { GUARDIAN_RELATIONSHIPS } from '../../lib/guardian.js';
@@ -268,10 +268,6 @@ function Cadastro({ lead, db, campo, obrigatorio, onFechar, onSave, perguntar, s
           <Campo rotulo="Nome" nome="emgName" form={form} set={set} />
           <Campo rotulo="Telefone" nome="emgPhone" form={form} set={set} mascara={formatPhone} inputMode="numeric" />
           <Campo rotulo="Parentesco" nome="emgRelation" form={form} set={set} />
-        </Grupo>
-        <Grupo titulo="Rotina de treino">
-          <Escolha rotulo="Melhor horário" nome="melhorHorario" form={form} set={set} opcoes={HORARIOS.map((h) => ({ valor: h.id, nome: h.nome }))} />
-          <Escolha rotulo="Dias por semana" nome="diasSemana" form={form} set={set} opcoes={DIAS_SEMANA.map((n) => ({ valor: String(n), nome: String(n) }))} />
         </Grupo>
         <Grupo titulo="Dados pessoais">
           <Escolha rotulo="Estado civil" nome="maritalStatus" form={form} set={set} opcoes={MARITAL_STATUS_OPTIONS} />

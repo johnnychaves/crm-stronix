@@ -2,7 +2,7 @@
 // das escritas existentes do lead. Consultas por campo único (índice automático).
 import { collection, doc, addDoc, getDoc, getDocs, updateDoc, query, where, serverTimestamp } from 'firebase/firestore';
 import { appId, AULAS_PATH, LEADS_PATH } from './firebase.js';
-import { professorChangePatch } from './professorHistory.js';
+import { professorChangePatch, treinaSemProfessor } from './professorHistory.js';
 import {
   AULA_STATUS, APPOINTMENT_RECORD_TYPES, isAulaRecord, outcomeToAulaStatus, pickConvertingAula, aulaRecordFields,
   recordPlanFor, recordMatchesAppointment
@@ -291,7 +291,10 @@ export async function markConvertingAula({ db, leadId, carimbaProfessor = true }
     // mesmo professor não regrava nada.
     const leadRef = doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, leadId);
     const leadSnap = await getDoc(leadRef);
-    const patch = professorChangePatch(leadSnap.exists() ? leadSnap.data() : {}, chosen.professorId, chosen.professorName || null);
+    const lead = leadSnap.exists() ? leadSnap.data() : {};
+    // Quem disse "Sem professor" fica sem: o da aula não entra no lugar.
+    if (treinaSemProfessor(lead)) return;
+    const patch = professorChangePatch(lead, chosen.professorId, chosen.professorName || null);
     if (patch) await updateDoc(leadRef, patch);
   }
 }

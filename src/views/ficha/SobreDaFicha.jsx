@@ -30,7 +30,8 @@ const Valor = ({ id, vazio, children }) => (
 function Escolha({ campo, valor, atual, opcoes, vazio, onPick }) {
   const id = useId();
   return (
-    <Select value={atual || ''} onValueChange={(v) => onPick(v === NENHUM ? null : v)}>
+    // Com a opção vazia escolhida de propósito ("Sem professor"), ela é o valor.
+    <Select value={atual || (campo.emptyLabel && valor === campo.emptyLabel ? NENHUM : '')} onValueChange={(v) => onPick(v === NENHUM ? null : v)}>
       <SelectPrimitive.Trigger aria-labelledby={`${id}e ${id}l ${id}v`} onKeyDown={semBusca} className={cn(LINHA, BOTAO)}>
         <span id={`${id}e`} className="sr-only">Editar </span>
         <span id={`${id}l`} className="text-muted-foreground">{campo.label}</span>

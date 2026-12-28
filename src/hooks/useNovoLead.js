@@ -23,7 +23,7 @@ import { isUpgradeFunnel } from '../lib/upgradeFunnel.js';
 import { commitReferralLink } from '../lib/referralsWrites.js';
 import { signupFlow, firstOpenStep, missingText } from '../lib/leadSignupSteps.js';
 import {
-  campoDoCadastro, horarioTexto, listaDeCampos, pede, perguntasDoNovoLead, problemaDasPerguntas,
+  campoDoCadastro, listaDeCampos, pede, perguntasDoNovoLead, problemaDasPerguntas,
 } from '../lib/cadastroObrigatorio.js';
 
 const onlyDigits = (s) => String(s || '').replace(/\D/g, '');
@@ -92,7 +92,6 @@ export function useNovoLead({ onClose, appUser, sources, statuses, db, funnels, 
     sexo: '',
     email: '',
     observation: '',
-    melhorHorario: '',
     guardianCpf: '',
     cep: '', street: '', number: '', complement: '', neighborhood: '', city: '', state: '',
   });
@@ -220,7 +219,7 @@ export function useNovoLead({ onClose, appUser, sources, statuses, db, funnels, 
   const pedidos = perguntasDoNovoLead(cadastro);
   const faltaNosDados = problemaDasPerguntas(cadastro, 'lead', pedidos, form, hoje);
   const flow = signupFlow({
-    isMinor: form.isMinor, withModality: modalities.length > 0, withHorario: pedeNoLead('horario'), withDados: pedidos.length > 0,
+    isMinor: form.isMinor, withModality: modalities.length > 0, withDados: pedidos.length > 0,
   });
   const stepDone = {
     contato: Boolean(confirmed.contato) && contactValid,
@@ -233,7 +232,6 @@ export function useNovoLead({ onClose, appUser, sources, statuses, db, funnels, 
     dor: dorOk || (podePular('objetivo') && Boolean(confirmed.dor)),
     // Escolher a modalidade ou pular conta como feito: o valor pode ficar vazio.
     modalidade: Boolean(confirmed.modalidade) && (!pedeNoLead('modalidade') || Boolean(form.modalidade)),
-    horario: Boolean(form.melhorHorario),
     dados: Boolean(confirmed.dados) && !faltaNosDados,
     // Na indicação o destino é fixo e já está feito. Nos outros casos a pessoa
     // confirma a etapa, mesmo com o funil padrão já marcado.
@@ -296,7 +294,7 @@ export function useNovoLead({ onClose, appUser, sources, statuses, db, funnels, 
   const dirty = !saved && Boolean(
     phoneDigits || guardianDigits || form.name.trim() || form.guardianName.trim() || form.source || form.dor
     || form.modalidade || form.tags.length || form.cpf || form.email || form.birthDate || form.observation.trim()
-    || form.melhorHorario || form.cep || form.street || form.number || form.neighborhood || form.guardianCpf
+    || form.cep || form.street || form.number || form.neighborhood || form.guardianCpf
   );
   const dismissDiscard = () => {
     setAskDiscard(false);
@@ -420,7 +418,6 @@ export function useNovoLead({ onClose, appUser, sources, statuses, db, funnels, 
     origem: () => (!form.source ? 'Sem origem' : referrer ? `${form.source} · ${referrer.name}` : form.source),
     dor: () => form.dor || 'Ainda não sabe',
     modalidade: () => form.modalidade || 'Sem preferência',
-    horario: () => horarioTexto(form.melhorHorario),
     dados: () => listaDeCampos(pedidos.filter(pedeNoLead).map(campoDoCadastro)),
     funil: () => (isReferral
       ? `${referralFunnel?.name || REFERRAL_FUNNEL_NAME} › ${referralEntry?.name}`
@@ -439,7 +436,6 @@ export function useNovoLead({ onClose, appUser, sources, statuses, db, funnels, 
     // Escolhas
     isReferral, referrer, pickSource, pickReferrer, pickModalidade, toggleTag, modalities,
     pickDor: (v) => { set({ dor: v }); setEditing(null); },
-    pickHorario: (v) => { set({ melhorHorario: v }); setEditing(null); },
     pularOrigem: () => { set({ source: '' }); confirmStep('origem', true); },
     pularDor: () => { set({ dor: '' }); confirmStep('dor', true); },
     pickerFunnels, funnel, stageList, statusObj, handleFunnel,

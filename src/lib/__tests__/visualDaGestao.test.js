@@ -238,6 +238,8 @@ describe('o tema fica preso à classe gestao', () => {
       // O quadro tingido das Configurações, o papel da maquininha do Receber e, no
       // escuro, a janela e a gaveta.
       if (s.split(',\n').every((x) => DE_SLOT.test(x))) continue;
+      // A mãozinha de arrastar do tema claro, com teste próprio.
+      if (s.split(',\n').every((x) => /^:root:not\(\.dark\) \.gestao \.[\w\\:-]*cursor-grab(bing)?(:active)?$/.test(x))) continue;
       expect(s).toMatch(/^(\.gestao|\.dark \.gestao|:where\(\.gestao(, \.gestao \*(::before|::after)?)*\))$/);
     }
     expect(seletores.filter((s) => s.startsWith('@'))).toEqual(['@theme inline', '@layer base']);
@@ -315,6 +317,21 @@ describe('as peças', () => {
       expect(fonte, nome).not.toMatch(/\bcn-[a-z]|IconPlaceholder|React\.ComponentProps|>Close</);
       expect(fonte, nome).not.toMatch(/data-(open|closed|checked|unchecked|active|disabled|placeholder|horizontal|vertical|inset)[:/]/);
     }
+  });
+});
+
+describe('a mãozinha de arrastar', () => {
+  // Bug de 28/12/2026: no Windows ela é branca e sumia no Pipeline claro.
+  it('no claro tem desenho escuro com a borda branca, e a do aparelho de reserva', () => {
+    const regras = [...css.matchAll(/([^{};]+)\{ cursor: url\("data:image\/svg\+xml,([^"]+)"\) 14 14, (\w+); \}/g)];
+    expect(regras.map((r) => r[3])).toEqual(['grab', 'grabbing']);
+    for (const [, seletores, desenho] of regras) {
+      for (const s of seletores.split(',')) expect(s.trim()).toMatch(/^:root:not\(\.dark\) \.gestao \./);
+      const svg = decodeURIComponent(desenho);
+      expect(svg).toMatch(/fill='#1d1d1f'/);
+      expect(svg).toMatch(/stroke='#fff' stroke-width='4'/);
+    }
+    expect(regras[1][1]).toContain('.active\\:cursor-grabbing:active');
   });
 });
 

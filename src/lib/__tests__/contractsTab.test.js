@@ -185,7 +185,7 @@ describe('heroActionsOf: os botões em cada situação', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, hasNext: true, podeTrancar: false })).toEqual({ primary: null, actions: ['reativar', 'mudarVolta', 'cancelar'] });
   });
   it('com o encerramento programado, some o que mexe no fim do contrato', () => {
-    const pode = { transferir: true, darDias: true };
+    const pode = { transferir: true };
     expect(heroActionsOf({ status: CONTRACT_STATUS.ATIVO, encerra: true, pode })).toEqual({ primary: null, actions: ['corrigir', 'trancar'] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.TRANCADO, encerra: true }).actions).not.toContain('cancelar');
   });
@@ -225,6 +225,9 @@ describe('heroActionsOf: os botões em cada situação', () => {
   it('vencido ou cancelado: só a matrícula nova', () => {
     expect(heroActionsOf({ status: CONTRACT_STATUS.VENCIDO })).toEqual({ primary: 'matricula', actions: [] });
     expect(heroActionsOf({ status: CONTRACT_STATUS.CANCELADO })).toEqual({ primary: 'matricula', actions: [] });
+    // Quem pode mudar a validade abre o Corrigir também no vencido; no cancelado, não.
+    expect(heroActionsOf({ status: CONTRACT_STATUS.VENCIDO, pode: { darDias: true } })).toEqual({ primary: 'matricula', actions: ['corrigir'] });
+    expect(heroActionsOf({ status: CONTRACT_STATUS.CANCELADO, pode: { darDias: true } })).toEqual({ primary: 'matricula', actions: [] });
   });
   // No último dia do contrato em uso (fim gravado à meia-noite), o status por
   // instante já diz vencido, mas com próximo contrato o card continua o em

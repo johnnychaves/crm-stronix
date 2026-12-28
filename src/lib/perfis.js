@@ -246,7 +246,7 @@ export const NOMES_DAS_PERMISSOES = Object.freeze({
   'contrato.cancelar': 'Cancelar contrato',
   'contrato.responsavel': 'Registrar a venda para outra pessoa',
   'contrato.transferir': 'Transferir contrato para outra pessoa',
-  'contrato.darDias': 'Dar dias de bônus no contrato',
+  'contrato.darDias': 'Mudar a validade do contrato (mês bônus)',
   'freepass.lancar': 'Lançar freepass',
   'freepass.repetir': 'Segundo freepass na mesma modalidade',
   'fin.receber': 'Receber parcela',

@@ -76,7 +76,7 @@ const { commitOpsInChunks } = await import('../funnels.js');
 const { opDoRegistro } = await import('../registroWrites.js');
 const { registroDoConsultor } = await import('../registro.js');
 const { gravarTransferencia } = await import('../transferenciaWrites.js');
-const { planoDaTransferencia, montarDarDias } = await import('../transferencia.js');
+const { planoDaTransferencia, montarValidade } = await import('../transferencia.js');
 
 vi.useFakeTimers({ toFake: ['Date'] });
 vi.setSystemTime(new Date(Date.UTC(2026, 11, 2, 15)));
@@ -242,7 +242,7 @@ describe('cada caminho grava a sua linha', () => {
 // Registro geral cabe na regra, e cada parcela nova tem só as chaves que a
 // regra de create de stronix_titulos aceita, com o dono do lead de quem fica
 // com ela. Nenhuma regra nova é precisa.
-describe('a transferência e o Dar dias', () => {
+describe('a transferência e o Mudar validade', () => {
   const titulosBloco = (() => {
     const i = RULES.indexOf('match /artifacts/{appId}/public/data/stronix_titulos/{id}');
     const j = RULES.indexOf('allow create:', i);
@@ -286,8 +286,8 @@ describe('a transferência e o Dar dias', () => {
     expect(novo.data).toMatchObject({ leadId: 'l2', value: 0, consultantId: 'c2', consultantAuthUid: 'u2' });
   });
 
-  it('o Dar dias grava a linha Dias de bônus', async () => {
-    const built = montarDarDias({ contrato, lead: origem, dias: 15, motivo: 'Cortesia', appUser: gestor, agora });
+  it('o Mudar validade grava a linha Validade mudada', async () => {
+    const built = montarValidade({ contrato, lead: origem, dias: 15, motivo: 'Cortesia', appUser: gestor, agora });
     await commitContractPatch({
       db: {}, lead: origem, appUser: gestor, contractId: 'k1', contractPatch: built.contractPatch, leadPatch: built.leadPatch,
       interactionText: built.interactionText, registro: { acao: 'darDias', contract: contrato, motivo: built.motivoDoRegistro, parcelas: [] },
