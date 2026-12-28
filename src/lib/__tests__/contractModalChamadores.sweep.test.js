@@ -148,8 +148,8 @@ describe('a varredura aceita as formas corretas e recusa as erradas', () => {
 });
 
 describe('os chamadores do LancarContrato só fecham o modal quando o onDone não é atrasado', () => {
-  it('a ficha (LeadProfileView)', () => {
-    exigeFecharSoSeNaoAtrasado(corpoDoOnDone(ler('../../views/LeadProfileView.jsx')), 'setMatriculaOpen(false)');
+  it('a ficha (FichaJanelas)', () => {
+    exigeFecharSoSeNaoAtrasado(corpoDoOnDone(ler('../../components/profile/FichaJanelas.jsx')), 'setMatriculaOpen(false)');
   });
 
   it('a Meta Diária (DailyGoalView)', () => {
@@ -204,7 +204,7 @@ describe('os chamadores do LancarContrato só fecham o modal quando o onDone nã
 // de valer para os dois.
 describe('os chamadores usam o componente que escolhe entre a gaveta e o modal', () => {
   it.each([
-    ['a ficha', '../../views/LeadProfileView.jsx'],
+    ['a ficha', '../../components/profile/FichaJanelas.jsx'],
     ['a Meta Diária', '../../views/DailyGoalView.jsx'],
     ['o Kanban', '../../components/pipeline/LancarDoQuadro.jsx'],
   ])('%s', (_nome, arquivo) => {
