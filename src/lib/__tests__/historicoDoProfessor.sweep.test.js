@@ -57,7 +57,7 @@ const REVISADOS = {
   'src/views/DailyGoalView.jsx': 'registro da aula do Remarcar',
   'api/_zapSchedule.js': 'registro da aula do agendamento pelo Stronizap',
   // Só mostram ou contam.
-  'src/components/profile/ContextCard.jsx': 'opções e valores da tela',
+  'src/hooks/useContexto.js': 'opções e valores da tela',
   'src/modals/RescheduleModal.jsx': 'id do campo no JSX',
   'src/lib/dashboardMetrics.js': 'contagem por professor',
   'src/lib/carreira/professor.js': 'contas da carreira do professor, só passa o id às contas',

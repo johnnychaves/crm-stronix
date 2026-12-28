@@ -21,6 +21,10 @@ vi.mock('../../views/LeadProfileView.jsx', () => ({
   ),
 }));
 
+vi.mock('../../views/ficha/FichaGestao.jsx', () => ({
+  FichaGestao: (p) => createElement('div', { 'data-ficha-gestao': p.lead.id }, `voltar=${typeof p.onBack} aba=${p.tab}`),
+}));
+
 const { LeadProfileRoute, FichaPanel } = await import('../../views/LeadProfileRoute.jsx');
 
 const LEAD = { id: 'AbC123xyz', name: 'Ana Duarte', lifecycleStage: 'cliente' };
@@ -63,6 +67,20 @@ describe('LeadProfileRoute', () => {
     const html = renderRoute();
     expect(html).toContain('data-ficha="AbC123xyz"');
     expect(html).toContain('ficha Ana Duarte ativa=true voltar=function inicio-exclusao=function falha-exclusao=function');
+  });
+
+  it('a STRONIX Gestão abre o desenho novo, e o Stronilead continua no de sempre', () => {
+    setHook('ready', LEAD);
+    const gestao = { appUser: { ...BASE.appUser, tenantModules: ['faltosos'] }, tab: 'contratos' };
+    const html = renderRoute(gestao);
+    expect(html).toContain('data-ficha-gestao="AbC123xyz"');
+    expect(html).toContain('voltar=function aba=contratos');
+    expect(html).not.toContain('data-ficha="');
+    expect(renderRoute()).not.toContain('data-ficha-gestao');
+    // Carregando e os avisos também saem com as cores e a letra da Gestão.
+    setHook('missing');
+    expect(renderRoute(gestao)).toContain('class="gestao');
+    expect(renderRoute()).not.toContain('class="gestao');
   });
 
   it('doc ausente mostra "não encontrada" sem esperar a carga', () => {

@@ -1,17 +1,11 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { AlertTriangle, Baby, Briefcase, Calendar, IdCard, Mail, Phone, User, Users } from 'lucide-react';
-import { zapMatchKey } from '../../../../api/_zapPhone.js';
-import { isCepComplete, isCpfComplete, isValidCpf, lookupCep } from '../../../lib/brazilLookups.js';
+import { isValidCpf } from '../../../lib/brazilLookups.js';
 import { MARITAL_STATUS_OPTIONS } from '../../../lib/clientRegistration.js';
-import { fromDateInputValue, toDateInputValue } from '../../../lib/dates.js';
-import { GUARDIAN_RELATIONSHIPS, adultSince } from '../../../lib/guardian.js';
-import { sameContactPhone } from '../../../lib/leadDerived.js';
+import { GUARDIAN_RELATIONSHIPS } from '../../../lib/guardian.js';
 import { formatCPF, formatPhone } from '../../../lib/masks.js';
-import { phoneNoticeLines } from '../../../lib/phoneNotice.js';
 import { cn } from '../../../lib/utils.js';
-import { useToast } from '../../../contexts/ToastContext.jsx';
-import { useDuplicateLead } from '../../../hooks/useDuplicateLead.js';
-import { useGuardianMatches } from '../../../hooks/useGuardianMatches.js';
+import { useAvisosDaIdentidade, useBuscaDoCep } from '../../../hooks/useCadastro.js';
 import { StyledInput, StyledSelect } from '../../ui/Field.jsx';
 import { Switch } from '../../ui/switch.jsx';
 import { GuardianLinkCard, GuardianNameField } from '../GuardianLink.jsx';
@@ -40,47 +34,14 @@ export function Fld({ label, required, hint, error, msgId, className, children }
   );
 }
 
-const digitsOf = (v) => String(v || '').replace(/\D/g, '');
-
 function IdentityForm({ form, set, setMany, lead, db }) {
   const ids = useId();
-  const linked = Boolean(form.guardianLeadId);
   const cpfMsgId = `${ids}-cpf`;
   const zapMsgId = `${ids}-zap`;
-  const guardianDigits = digitsOf(form.guardianPhone);
-  const guardianTooShort = guardianDigits.length > 0 && guardianDigits.length < 10;
-  // Vinculado, o número é do próprio cadastro dele: o aviso de "já existe" só repetiria.
-  const guardianMatches = useGuardianMatches({ db, phoneDigits: form.isMinor && !linked ? guardianDigits : '', excludeId: lead.id });
-  const guardianNotice = phoneNoticeLines({ field: 'guardian', ...guardianMatches });
-  // O WhatsApp do aluno pode ser o número de um responsável de outro menor
-  // (irmãos, ou o adulto que cadastra os filhos). Só avisa, não barra.
-  // withOwner: false porque o dono do número é o useDuplicateLead que procura.
-  const studentDigits = digitsOf(form.whatsapp);
-  const ownMatches = useGuardianMatches({ db, phoneDigits: studentDigits, excludeId: lead.id, withOwner: false });
-  // Número trocado para o de outro lead não salva, como no Novo lead. Foi pela
-  // edição que nasceu a cópia da Maria Fernanda na Shape One (29/09/2026). Só
-  // confere quando a chave do telefone mudou: o par que já divide um número
-  // continua salvando, e pôr o nono dígito no mesmo número não é troca. A
-  // conferência fresca, que barra o Salvar, é da aba (CadastroTab).
-  const numberChanged = zapMatchKey(form.whatsapp) !== zapMatchKey(lead.whatsapp);
-  const { duplicate } = useDuplicateLead({ db, phoneDigits: numberChanged ? studentDigits : '', excludeId: lead.id });
-  const ownNotice = duplicate ? [] : phoneNoticeLines({ field: 'own', ...ownMatches });
-  // O aluno não pode ter o mesmo número do responsável: recriaria o problema que
-  // a chave de menor resolve. O Salvar fica barrado por sectionIssue; aqui é o aviso.
-  const sameAsGuardian = form.isMinor && sameContactPhone(form.whatsapp, form.guardianPhone);
-  const cpfInvalid = isCpfComplete(form.cpf) && !isValidCpf(form.cpf);
   const guardianCpfMsgId = `${ids}-guardian-cpf`;
-  const guardianCpfInvalid = isCpfComplete(form.guardianCpf) && !isValidCpf(form.guardianCpf);
-  // form.adultSince só diz que a chave estava ligada na abertura e a pessoa já
-  // tinha 18 anos; a data mostrada sai do nascimento ATUAL do campo.
-  const currentAdultSince = form.adultSince ? adultSince(fromDateInputValue(form.birthDate)) : null;
-  // `new Date()` e não `Date.now()`: o eslint react-hooks/purity barra o segundo no render.
-  const stillAdultByDate = Boolean(currentAdultSince) && new Date() >= currentAdultSince;
-  const adultNote = !currentAdultSince
-    ? null
-    : stillAdultByDate
-      ? `Fez 18 anos em ${toDateInputValue(currentAdultSince).split('-').reverse().join('/')}.`
-      : (form.isMinor ? null : 'Pela data, é menor. Ligue a chave se o contato for o responsável.');
+  const {
+    linked, guardianDigits, guardianTooShort, guardianNotice, duplicate, ownNotice, sameAsGuardian, cpfInvalid, guardianCpfInvalid, adultNote,
+  } = useAvisosDaIdentidade({ form, lead, db });
 
   return (
     <div className={GRID}>
@@ -210,22 +171,7 @@ function IdentityForm({ form, set, setMany, lead, db }) {
 }
 
 export function AddressForm({ form, set, setForm }) {
-  const toast = useToast();
-  const [cepBusy, setCepBusy] = useState(false);
-  const onCepBlur = async () => {
-    if (!isCepComplete(form.cep)) return;
-    setCepBusy(true);
-    const r = await lookupCep(form.cep);
-    setCepBusy(false);
-    if (r) {
-      setForm((f) => ({
-        ...f, street: r.street || f.street, neighborhood: r.neighborhood || f.neighborhood,
-        city: r.city || f.city, state: r.state || f.state,
-      }));
-    } else {
-      toast.warning('CEP não encontrado. Confira o número.');
-    }
-  };
+  const { cepBusy, onCepBlur } = useBuscaDoCep({ cep: form.cep, setForm });
   return (
     <div className={GRID}>
       <Fld label="CEP" hint={cepBusy ? 'Buscando…' : undefined} className="@xs:col-span-2">

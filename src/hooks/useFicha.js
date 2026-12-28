@@ -837,19 +837,22 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   // Abre o Cadastro, opcionalmente já numa seção e num campo (o "Fez 18
   // anos"). Sem seção, só troca de aba: a seção que estiver aberta lá continua.
   const openCadastro = (sectionId = null, field = null) => {
-    if (sectionId) setCadastroRequest({ sectionId, field, at: Date.now() });
+    // Sem seção, o pedido velho sai: a gaveta da Gestão não abre no campo de antes.
+    setCadastroRequest(sectionId ? { sectionId, field, at: Date.now() } : null);
     onTab('cadastro');
   };
 
   // Grava uma seção do Cadastro (lib/cadastroWrites.js), só com as chaves dela.
   // A trava é a do cadastro, a mesma do Contexto comercial. Devolve false quando
   // não gravou, e a seção continua aberta com o que foi digitado.
-  const handleCadastroSave = async (sectionId, form) => {
+  // `avisa: false` é da gaveta da Gestão, que grava várias seções num Salvar só e
+  // dá um aviso no fim.
+  const handleCadastroSave = async (sectionId, form, { avisa = true } = {}) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return false; }
     if (!canEditCadastro) { negarAcesso(); return false; }
     try {
       await saveCadastroSection({ db, lead, sectionId, form });
-      toast.success('Cadastro salvo!');
+      if (avisa) toast.success('Cadastro salvo!');
       return true;
     } catch (e) {
       console.error(e);

@@ -1896,7 +1896,7 @@ useEffect(() => {
   // O menu e o topo da STRONIX Gestão têm o visual novo (Johnny, 27/12/2026); o
   // Stronilead fica como está. O conteúdo é o mesmo nos dois.
   const gestao = ehGestao(appUser?.tenantModules);
-  const telaNova = gestao && !fichaOpen && telaComVisualNovo(activeTab);
+  const telaNova = gestao && telaComVisualNovo(fichaOpen ? 'ficha' : activeTab);
   const tituloDoMenu = gestao
     ? 'px-3 pt-5 pb-1.5 text-[13px] text-muted-foreground'
     : `px-2.5 mt-6 mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-400 dark:text-neutral-500 whitespace-nowrap ${SIDEBAR_EXPANDED_ONLY}`;
