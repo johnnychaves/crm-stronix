@@ -52,18 +52,19 @@ export const Segmento = ({ nome, itens, valor, onMudar }) => (
   </div>
 );
 
-// Uma escolha entre várias palavras curtas, que quebram de linha.
+// Uma escolha entre várias palavras curtas, que quebram de linha. O item é o texto ou
+// [valor, texto]; com `valor` em lista, dá para marcar mais de uma.
 export const Pilulas = ({ nome, itens, valor, onMudar, className }) => (
   <div role="group" aria-label={nome} className={cn('flex flex-wrap gap-2', className)}>
-    {itens.map((texto) => (
+    {itens.map((item) => (Array.isArray(item) ? item : [item, item])).map(([id, texto]) => ({ id, texto, ligada: Array.isArray(valor) ? valor.includes(id) : valor === id })).map(({ id, texto, ligada }) => (
       <button
-        key={texto}
+        key={id}
         type="button"
-        aria-pressed={valor === texto}
-        onClick={() => onMudar(texto)}
+        aria-pressed={ligada}
+        onClick={() => onMudar(id)}
         className={cn(
           'inline-flex min-h-9 items-center rounded-full px-3.5 text-[14px] outline-none transition-colors focus-visible:anel-foco pointer-coarse:min-h-11',
-          valor === texto ? 'bg-marca/14 font-semibold text-marca-texto ring-[1.5px] ring-marca ring-inset' : 'bg-foreground/[.06] hover:bg-foreground/10 dark:bg-foreground/[.11]',
+          ligada ? 'bg-marca/14 font-semibold text-marca-texto ring-[1.5px] ring-marca ring-inset' : 'bg-foreground/[.06] hover:bg-foreground/10 dark:bg-foreground/[.11]',
         )}
       >{texto}</button>
     ))}
