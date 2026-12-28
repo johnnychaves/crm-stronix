@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/gestao/popover.jsx';
 import { isClientFunnel } from '../../lib/crm/scope.js';
+import { corDaEtapa } from './coresDasEtapas.js';
 
 // Os funis de clientes não têm etapa contada no navegador (cada um carrega o
 // próprio quadro só quando abre), então a lista diz o que cada um reúne.
@@ -13,15 +14,12 @@ const CLIENT_NOTES = {
   expired: 'Contratos vencidos',
   upgrade: 'Clientes para um plano maior',
 };
-// Do cinza ao grafite, da primeira etapa à última.
-const TONS = ['bg-foreground/20', 'bg-foreground/35', 'bg-foreground/50', 'bg-foreground/70', 'bg-foreground'];
 
 function BarraDasEtapas({ partes }) {
-  const passo = Math.max(1, partes.length - 1);
   return (
     <span aria-hidden="true" className="mt-2 flex h-1.5 gap-[2px] overflow-hidden rounded-full">
       {partes.map((p, i) => p.count > 0 && (
-        <span key={p.name} style={{ flexGrow: p.count }} className={cn('basis-0', TONS[Math.round((i / passo) * 4)])} />
+        <span key={p.name} style={{ flexGrow: p.count }} data-assunto={corDaEtapa(i)} className="basis-0 bg-assunto" />
       ))}
     </span>
   );

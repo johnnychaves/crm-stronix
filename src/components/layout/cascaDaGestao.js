@@ -2,7 +2,7 @@
 // diz pelo contexto que a academia é da Gestão, e as peças do menu e do topo
 // trocam só o desenho: a lista de itens, as travas e os números são os mesmos
 // do Stronilead, que continua como está.
-import { createContext } from 'react';
+import { createContext, useContext } from 'react';
 
 export const CascaDaGestao = createContext(false);
 
@@ -24,6 +24,11 @@ export const colunaDoMenu = (aberto) =>
 
 // Dentro da casca das Configurações da Gestão (ConfiguracoesGestao.jsx) o título
 // da página é da casca, e as ações de cada seção vão para o lado dele. O valor é
-// `{ lugar }`, o elemento que recebe as ações (null enquanto ele não montou);
-// fora da casca é null, e a seção desenha o próprio cabeçalho.
+// `{ lugar, assunto }`: o elemento que recebe as ações (null enquanto ele não
+// montou) e a cor do grupo; fora da casca é null, e a seção desenha o próprio cabeçalho.
 export const CascaDasConfiguracoes = createContext(null);
+
+// O que abre no body fica fora do elemento que leva a cor do grupo, então a
+// gaveta e a janela a escrevem em si mesmas. Fora das Configurações da Gestão é
+// undefined, e nada é escrito.
+export const useAssunto = () => useContext(CascaDasConfiguracoes)?.assunto;

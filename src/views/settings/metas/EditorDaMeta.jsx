@@ -9,6 +9,7 @@
 // passo 2 tem um campo por nível e o passo 3 vira uma grade, com uma coluna por
 // nível usado, o "Proporcional à Meta" e a célula trocada à mão marcada.
 import { useEffect, useId, useRef, useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { Info, WandSparkles } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/gestao/dialog.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
@@ -69,6 +70,7 @@ const camposDe = (tipo, divisao) => Object.fromEntries((divisao || []).map((d) =
 // `vendedores` são quem entra na divisão (vendedoresDaDivisao), e `niveis`, a
 // lista de níveis da academia.
 export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, vendedores, niveis = SO_A_META, onClose }) {
+  const assunto = useAssunto();
   const toast = useToast();
   const [passo, setPasso] = useState(0);
   const editandoId = meta?.id || null;
@@ -175,7 +177,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
 
   return (
     <Dialog open onOpenChange={fechar}>
-      <DialogContent
+      <DialogContent data-assunto={assunto}
         className={cn(
           'z-[130] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground',
           // O primitivo traz sm:max-w-lg; a grade e os campos por nível pedem mais largura.
@@ -207,7 +209,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                       value={t.id}
                       className={cn(
                         'flex items-start gap-3 rounded-2xl border-[1.5px] p-4 text-left transition',
-                        tipo === t.id ? 'border-foreground bg-muted' : 'border-border bg-card hover:border-border'
+                        tipo === t.id ? 'border-assunto-texto bg-tinta' : 'border-border bg-card hover:border-border'
                       )}
                     >
                       <ChipDoTipo tipo={t.id} />
@@ -233,7 +235,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
             {passo === 1 && !acima.length && (
               <div>
                 <label htmlFor={ids.alvo} className="sr-only">{tituloDoPasso(1, tipo, mes, planos, planoId)}</label>
-                <div className="flex h-[72px] items-center gap-2.5 rounded-2xl border-[1.5px] border-foreground bg-card px-5 focus-within:anel-foco">
+                <div className="flex h-[72px] items-center gap-2.5 rounded-2xl border-[1.5px] border-assunto-texto bg-card px-5 focus-within:anel-foco">
                   {dinheiro && <span className="text-[22px] text-muted-foreground">R$</span>}
                   <input
                     id={ids.alvo}
@@ -262,7 +264,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                     <div key={n.id} className="grid grid-cols-[34px_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[34px_120px_minmax(0,1fr)_96px]">
                       <NumeroDoNivel i={i} />
                       <label htmlFor={id} className="truncate text-[15px] font-semibold">{n.nome}</label>
-                      <div className={cn('col-span-2 flex h-[52px] items-center gap-2 rounded-2xl border-[1.5px] bg-card px-4 focus-within:anel-foco sm:col-span-1', meta ? 'border-foreground' : 'border-border')}>
+                      <div className={cn('col-span-2 flex h-[52px] items-center gap-2 rounded-2xl border-[1.5px] bg-card px-4 focus-within:anel-foco sm:col-span-1', meta ? 'border-assunto-texto' : 'border-border')}>
                         {dinheiro && <span className="text-[17px] text-muted-foreground">R$</span>}
                         <input
                           id={id}
@@ -357,7 +359,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                                 const maoId = `${ids.alvo}-mao-${n.id}-${u.id}`;
                                 return (
                                   <td key={n.id} className="px-1.5">
-                                    <span className={cn('relative flex h-[38px] min-w-[118px] items-center gap-1 rounded-xl border bg-card px-2.5 focus-within:anel-foco', mao ? 'border-foreground bg-muted' : 'border-border')}>
+                                    <span className={cn('relative flex h-[38px] min-w-[118px] items-center gap-1 rounded-xl border bg-card px-2.5 focus-within:anel-foco', mao ? 'border-assunto-texto bg-tinta' : 'border-border')}>
                                       {mao && <span id={maoId} className="text-[13px] font-semibold text-foreground">à mão</span>}
                                       {dinheiro && <span className="text-[13px] text-muted-foreground">R$</span>}
                                       <input

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { Check, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
@@ -48,6 +49,7 @@ function Anunciador({ texto }) {
 }
 
 export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnabled, modalities, professores, usersList = [], seats, consultantCount, onAbrirFicha, agora = new Date() }) {
+  const assunto = useAssunto();
   const toast = useToast();
   const [form, setForm] = useState(() => formVazio(agora));
   const [confirmados, setConfirmados] = useState(() => new Set());
@@ -314,7 +316,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
 
   return (
     <Sheet open={open} onOpenChange={(v) => { if (!v) pedirFechar(); }}>
-      <SheetContent
+      <SheetContent data-assunto={assunto}
         side="right" showCloseButton={false}
         onOpenAutoFocus={(e) => { abridorRef.current = document.activeElement; e.preventDefault(); focarPassoAberto(); }}
         onCloseAutoFocus={focoAoFechar}

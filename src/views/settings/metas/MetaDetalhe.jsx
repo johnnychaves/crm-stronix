@@ -28,7 +28,7 @@ const TOM_DA_PILULA = {
 export function Barra({ pct, cheia = false, className }) {
   return (
     <span aria-hidden="true" className={cn('block h-1.5 overflow-hidden rounded-full bg-border', className)}>
-      <span className={cn('block h-full rounded-full', cheia ? 'bg-tranquilo' : 'bg-primary')} style={{ width: `${Math.max(0, Math.min(100, (Number(pct) || 0) * 100))}%` }} />
+      <span className={cn('block h-full rounded-full', cheia ? 'bg-tranquilo' : 'bg-assunto')} style={{ width: `${Math.max(0, Math.min(100, (Number(pct) || 0) * 100))}%` }} />
     </span>
   );
 }
@@ -78,7 +78,7 @@ function Trilha({ m, fmt }) {
   return (
     <div role="img" aria-label={descricao}>
       <div className="relative h-2.5 rounded-full bg-border">
-        <div className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: pos(m.feito) }} />
+        <div className="absolute inset-y-0 left-0 rounded-full bg-assunto" style={{ width: pos(m.feito) }} />
         {m.trilha.map((n) => <span key={n.id} className={cn('absolute -top-1.5 h-[22px] w-0.5 rounded-full', n.batido ? 'bg-tranquilo' : 'bg-muted-foreground')} style={{ left: pos(n.alvo) }} />)}
       </div>
       <div className="mt-3 grid gap-3 text-[13px]" style={{ gridTemplateColumns: `repeat(${m.trilha.length}, minmax(0, 1fr))` }}>
@@ -251,7 +251,7 @@ function PessoaNosNiveis({ p, nome, tipo, fmt }) {
   return (
     <Pessoa nome={nome} valor={valor}>
       <span aria-hidden="true" className="relative mt-2 block h-1.5 rounded-full bg-border">
-        <span className={cn('absolute inset-y-0 left-0 rounded-full', p.nivelBatido ? 'bg-tranquilo' : 'bg-primary')} style={{ width: pos(p.feito) }} />
+        <span className={cn('absolute inset-y-0 left-0 rounded-full', p.nivelBatido ? 'bg-tranquilo' : 'bg-assunto')} style={{ width: pos(p.feito) }} />
         {p.trilha.map((n) => <span key={n.id} className="absolute -top-[3px] h-3 w-0.5 bg-muted-foreground" style={{ left: pos(n.alvo) }} />)}
       </span>
     </Pessoa>

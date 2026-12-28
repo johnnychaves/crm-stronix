@@ -11,7 +11,7 @@ export function FotoDaPessoa({ pessoa, grande = false }) {
   return (
     <Avatar className={grande ? 'size-[72px]' : 'size-10'} aria-hidden="true">
       {url && <AvatarImage src={url} alt="" className="object-cover" />}
-      <AvatarFallback className={cn('bg-secondary font-semibold text-secondary-foreground', grande ? 'text-[24px]' : 'text-[14px]')}>{iniciais(pessoa?.nome)}</AvatarFallback>
+      <AvatarFallback className={cn('bg-tinta-forte font-semibold text-assunto-texto', grande ? 'text-[24px]' : 'text-[14px]')}>{iniciais(pessoa?.nome)}</AvatarFallback>
     </Avatar>
   );
 }

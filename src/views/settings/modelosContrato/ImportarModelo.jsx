@@ -2,6 +2,7 @@
 // texto ou o texto colado. Os espaços em branco e os pontinhos do arquivo
 // viram campos (com a sugestão marcada), e o modelo novo abre no editor.
 import { useRef, useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { ArrowRight, Check, ClipboardPaste, FileText, FileType2, Upload } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/gestao/dialog.jsx';
@@ -28,6 +29,7 @@ const MENSAGENS = {
 const semExtensao = (nome) => String(nome || '').replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, NOME_MAX);
 
 export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
+  const assunto = useAssunto();
   const [passo, setPasso] = useState('arquivo');
   const [tipo, setTipo] = useState('word');
   const [texto, setTexto] = useState('');
@@ -104,7 +106,7 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
 
   return (
     <Dialog open={open} onOpenChange={fechar}>
-      <DialogContent className="max-h-[92dvh] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[760px]">
+      <DialogContent data-assunto={assunto} className="max-h-[92dvh] gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-[760px]">
         <div className="border-b border-border px-6 pb-4 pt-5">
           <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold">
             <span className={cn('inline-flex items-center gap-1', passo === 'arquivo' ? 'text-foreground' : 'text-tranquilo-texto')}>
@@ -152,7 +154,7 @@ export function ImportarModelo({ open, onOpenChange, db, appUser, onCriado }) {
                     aria-checked={on}
                     onClick={() => { setTipo(t.id); setErro(''); }}
                     className={cn('flex flex-col items-start gap-1 rounded-2xl border px-3.5 py-3 text-left transition focus-visible:outline-none focus-visible:anel-foco',
-                      on ? 'border-foreground bg-muted' : 'border-border hover:bg-muted/60')}
+                      on ? 'border-assunto-texto bg-tinta' : 'border-border hover:bg-muted/60')}
                   >
                     <Icone size={18} aria-hidden className={on ? 'text-foreground' : 'text-muted-foreground'} />
                     <span className="text-[14px] font-semibold text-foreground">{t.titulo}</span>

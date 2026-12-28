@@ -15,6 +15,7 @@
 // validação e o que se grava moram em
 // src/lib/comissoes/regras.js, e a gravação em comissoesWrites.js.
 import { useMemo, useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { ChartNoAxesColumn, Check, Equal } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
@@ -37,7 +38,7 @@ import { Bloco, Campo } from '../contratos/ContratoGaveta.jsx';
 
 const HINT = 'mt-2 text-[13px] leading-snug text-muted-foreground';
 const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold outline-none focus-visible:anel-foco';
-const OPCAO_ON = 'border-foreground bg-muted text-foreground';
+const OPCAO_ON = 'border-assunto-texto bg-tinta text-foreground';
 const OPCAO_OFF = 'border-border bg-card text-foreground hover:bg-muted';
 
 // Uma pílula que liga e desliga, para as listas de escolha múltipla.
@@ -277,7 +278,7 @@ function Simulacao({ d, simular, nomes, doPremio }) {
             <li key={p.userId} className="grid grid-cols-[minmax(72px,130px)_minmax(0,1fr)_auto] items-center gap-2.5">
               <span className="truncate">{nomes?.[p.userId] || 'Fora da equipe'}</span>
               <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-border">
-                <span className="block h-full rounded-full bg-primary" style={{ width: `${igual ? 100 / partes.length : (p.feito / total) * 100}%` }} />
+                <span className="block h-full rounded-full bg-assunto" style={{ width: `${igual ? 100 / partes.length : (p.feito / total) * 100}%` }} />
               </span>
               <b className="num whitespace-nowrap text-right font-semibold text-foreground">{fmtBRL(p.valor / 100)}</b>
             </li>
@@ -388,7 +389,7 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
             <RadioGroupOption
               key={id}
               value={id}
-              className={cn(OPCAO_CARTAO, d.rateio === id ? 'border-foreground bg-muted' : 'border-border bg-card hover:bg-muted')}
+              className={cn(OPCAO_CARTAO, d.rateio === id ? 'border-assunto-texto bg-tinta' : 'border-border bg-card hover:bg-muted')}
             >
               <Icone size={18} strokeWidth={1.7} aria-hidden="true" className="mt-0.5 flex-none text-muted-foreground" />
               <span>
@@ -416,6 +417,8 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
 // medidas), `noMes(regra)` (o que a regra sozinha pagaria no mês, ou null
 // enquanto as leituras chegam) e `mesTexto`.
 export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, onClose, simular, nomes, config, medidas, noMes, mesTexto }) {
+  // A gaveta abre no body, fora de quem tem a cor do grupo.
+  const assunto = useAssunto();
   const toast = useToast();
   const novo = !regra;
   const [d, setD] = useState(() => rascunhoDaRegra(regra));
@@ -456,6 +459,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
   return (
     <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent
+        data-assunto={assunto}
         className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px] data-[side=right]:xl:max-w-[940px]"
       >
         <header className="px-6 pt-6 pb-2 pr-14">

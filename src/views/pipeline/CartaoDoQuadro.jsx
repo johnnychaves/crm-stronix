@@ -99,7 +99,7 @@ export const CartaoDoQuadro = memo(function CartaoDoQuadro({
       onDragStart={(e) => onDragStart(e, lead.id)}
       onDragEnd={onDragEnd}
       className={cn(
-        'group relative shrink-0 rounded-2xl bg-muted transition-[background-color,opacity] hover:bg-secondary motion-reduce:transition-none dark:hover:bg-accent',
+        'group relative shrink-0 rounded-2xl bg-card shadow-sm transition-[background-color,box-shadow,opacity] hover:shadow-md motion-reduce:transition-none dark:hover:bg-accent',
         podeMover && 'cursor-grab active:cursor-grabbing',
         levando && 'opacity-35'
       )}
@@ -122,7 +122,7 @@ export const CartaoDoQuadro = memo(function CartaoDoQuadro({
             <span className="shrink-0 text-[14px] leading-[18px] font-semibold tabular-nums">{valorDoContrato(lead)}</span>
           ) : lead.consultantName ? (
             <Avatar className="-my-0.5 size-[22px]" title={`Consultor: ${lead.consultantName}`}>
-              <AvatarFallback className="bg-foreground/10 text-[10px] font-semibold text-foreground">
+              <AvatarFallback className="text-[10px]">
                 <span aria-hidden="true">{getKanbanInitials(lead.consultantName)}</span>
                 <span className="sr-only">Consultor: {lead.consultantName}</span>
               </AvatarFallback>

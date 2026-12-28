@@ -106,7 +106,8 @@ export function FunisPagina({ db, funnels, statuses, leads, onLeadsChanged }) {
       {funis.length === 0 && <p className="mt-7 text-[15px] text-muted-foreground">Nenhum funil ainda. O Pipeline precisa de um.</p>}
       {funis.map((f) => (
         <Funil
-          key={f.id} funil={f} regras={regras} abrirFunil={() => editorDoFunil.abrir({ id: f.id })}
+          key={f.id}
+          funil={f} regras={regras} abrirFunil={() => editorDoFunil.abrir({ id: f.id })}
           abrirEtapa={(s) => editorDaEtapa.abrir({ funilId: f.id, id: s?.id || null })}
         />
       ))}

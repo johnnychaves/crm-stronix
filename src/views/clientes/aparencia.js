@@ -1,17 +1,27 @@
-// As cores e a grade de Clientes na Gestão. A situação do contrato vai em tons de
-// grafite, e só "A vencer" leva o laranja da marca: vermelho, amarelo e verde
-// são do risco (Johnny, 27/12/2026).
+// As cores e a grade de Clientes na Gestão. A situação do contrato usa as cores da
+// ficha: ativo em verde, trancado em amarelo e quem saiu em cinza (Johnny,
+// 27/12/2026). O nome da situação vai sempre ao lado da cor.
 import { CONTRACT_STATUS } from '../../lib/contracts.js';
 import { SEM_CONTRATO } from '../../lib/screenParams.js';
 
+export const ASSUNTO_DA_SITUACAO = Object.freeze({
+  [CONTRACT_STATUS.ATIVO]: 'tranquilo',
+  [CONTRACT_STATUS.A_VENCER]: 'laranja',
+  [CONTRACT_STATUS.AGENDADO]: 'azul',
+  [CONTRACT_STATUS.TRANCADO]: 'atencao',
+  [CONTRACT_STATUS.VENCIDO]: 'neutro',
+  [CONTRACT_STATUS.CANCELADO]: 'neutro',
+  [SEM_CONTRATO]: 'neutro',
+});
+// Os três cinzas se separam na faixa pela força.
 export const COR_DA_SITUACAO = Object.freeze({
-  [CONTRACT_STATUS.ATIVO]: 'bg-foreground',
-  [CONTRACT_STATUS.A_VENCER]: 'bg-marca',
-  [CONTRACT_STATUS.AGENDADO]: 'bg-foreground/55',
-  [CONTRACT_STATUS.TRANCADO]: 'bg-foreground/42',
-  [CONTRACT_STATUS.VENCIDO]: 'bg-foreground/30',
-  [CONTRACT_STATUS.CANCELADO]: 'bg-foreground/20',
-  [SEM_CONTRATO]: 'bg-foreground/12',
+  [CONTRACT_STATUS.ATIVO]: 'bg-assunto',
+  [CONTRACT_STATUS.A_VENCER]: 'bg-assunto',
+  [CONTRACT_STATUS.AGENDADO]: 'bg-assunto',
+  [CONTRACT_STATUS.TRANCADO]: 'bg-assunto',
+  [CONTRACT_STATUS.VENCIDO]: 'bg-assunto',
+  [CONTRACT_STATUS.CANCELADO]: 'bg-assunto/60',
+  [SEM_CONTRATO]: 'bg-assunto/35',
 });
 
 export const PONTO_DO_RISCO = Object.freeze({

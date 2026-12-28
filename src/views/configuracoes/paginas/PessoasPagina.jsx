@@ -12,7 +12,7 @@ import { professorModalityNames } from '../../../lib/professores.js';
 import { CadastrarPessoa } from '../../settings/equipe/CadastrarPessoa.jsx';
 import { useConfirmar } from '../confirmar.jsx';
 import { FIELD_INPUT } from '../estilos.js';
-import { AoLadoDoTitulo, Aviso, LinhaQueAbre, Pilulas } from '../pecas.jsx';
+import { AoLadoDoTitulo, Aviso, LinhaQueAbre, ListaDaPagina, Pilulas } from '../pecas.jsx';
 import { DialogosDaPessoa } from './DialogosDaPessoa.jsx';
 import { FotoDaPessoa } from './FotoDaPessoa.jsx';
 import { PessoaFicha, SemPessoa } from './PessoaFicha.jsx';
@@ -87,7 +87,7 @@ function Lista({ eq, leads }) {
       {vagas && <p className="mt-4 text-[14px] text-muted-foreground">{vagas}</p>}
       {erro && <p role="alert" className="mt-4 text-[15px]"><Aviso>Não deu para ler as fichas da equipe.</Aviso></p>}
       {visiveis.length > 0 ? (
-        <ul className="mt-4" aria-label="Pessoas">
+        <ListaDaPagina aria-label="Pessoas">
           {visiveis.map((p) => (
             <LinhaQueAbre
               key={p.id}
@@ -98,7 +98,7 @@ function Lista({ eq, leads }) {
               valor={<span className="text-[14px] max-sm:sr-only">{p.desligada ? desligadoEmTexto(p.ficha) : ACESSO[p.acesso]}</span>}
             />
           ))}
-        </ul>
+        </ListaDaPagina>
       ) : (
         <p role="status" className="mt-8 text-[16px] text-muted-foreground">{!pronto && !erro && !pessoas.length ? 'Abrindo a equipe…' : 'Ninguém aqui com esse filtro.'}</p>
       )}
@@ -117,9 +117,11 @@ export function PessoasPagina({ db, appUser, usersList, leads, focusId, onFocusH
     else if (!eq.pronto) corpo = <SemPessoa voltarHref={eq.listaHref}>Abrindo a ficha…</SemPessoa>;
     else if (!eq.pessoa) corpo = <SemPessoa voltarHref={eq.listaHref}>Não achamos essa pessoa na equipe.</SemPessoa>;
     else {
+      // Uma ficha por vez: trocar de pessoa começa a ficha de novo.
+      const fichaId = eq.pessoa.id;
       corpo = (
         <>
-          <PessoaFicha key={eq.pessoa.id} db={db} appUser={appUser} eq={eq} aba={pessoaAba || 'dados'} leads={leads} onLeadsChanged={onLeadsChanged} />
+          <PessoaFicha key={fichaId} db={db} appUser={appUser} eq={eq} aba={pessoaAba || 'dados'} leads={leads} onLeadsChanged={onLeadsChanged} />
           <DialogosDaPessoa db={db} appUser={appUser} eq={eq} usersList={usersList} onLeadsChanged={onLeadsChanged} />
         </>
       );

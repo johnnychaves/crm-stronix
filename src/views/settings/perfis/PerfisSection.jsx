@@ -9,7 +9,7 @@ import { ChevronLeft, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '../../../components/gestao/button.jsx';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
-import { AoLadoDoTitulo, Aviso, Bloco, LinhaQueAbre } from '../../configuracoes/pecas.jsx';
+import { AoLadoDoTitulo, Aviso, Bloco, LinhaQueAbre, ListaDaPagina } from '../../configuracoes/pecas.jsx';
 import { FOCO, TITULO } from '../../configuracoes/estilos.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { PERFIL_GESTOR, pessoasPorPerfil } from '../../../lib/perfis.js';
@@ -95,7 +95,7 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
         </Button>
       </AoLadoDoTitulo>
       {!perfis ? <Aviso>Carregando os perfis…</Aviso> : (
-        <ul aria-label="Perfis da academia">
+        <ListaDaPagina aria-label="Perfis da academia">
           <LinhaQueAbre to={`${pathname}?perfil=${PERFIL_GESTOR}`} nome="Gestor" sub="Pode tudo, e não se edita" valor={pessoasTexto(gestores.length)} />
           {perfis.map((p) => (
             <LinhaQueAbre
@@ -106,7 +106,7 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
               valor={pessoasTexto((porPerfil[p.id] || []).length)}
             />
           ))}
-        </ul>
+        </ListaDaPagina>
       )}
     </>
   );

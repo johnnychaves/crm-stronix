@@ -23,16 +23,18 @@ Escolhido pelo Johnny em 27/12/2026, vale só para a Gestão. O Stronilead conti
 |---|---|
 | Letra | A do aparelho: San Francisco no Mac, iPhone e iPad, Inter no resto. Uma variável só, `--gestao-letra` |
 | Tamanhos | Só o título do topo é grande, até 40 px. O resto fica entre 13 e 20 px |
-| Cores | Grafite, branco e preto. Vermelho também para erro e exclusão |
+| Cores | A opção "Suave" (Johnny, 27/12/2026: "Muito preto e branco jesus, não fica bom não."): fundo branco e blocos tingidos bem de leve pela cor do assunto. Vermelho também para erro e exclusão |
+| Cor do assunto | `data-assunto` no bloco (`azul`, `roxo`, `ciano`, `rosa`, `laranja`, `neutro` ou uma gravidade) e, dentro dele, `bg-tinta` e `bg-tinta-forte` no fundo, `bg-assunto` em barra e ponto, `text-assunto-texto` no número. Em Relatórios, Leads é azul, Clientes é roxo e Financeiro é ciano |
+| Dinheiro | Recebido é verde, em aberto é amarelo e vencido é vermelho, sempre com o texto junto (Johnny, 27/12/2026) |
 | Gravidade | Vermelho é grave, amarelo pede atenção, verde está bem: `grave`, `atencao` e `tranquilo` pintam ponto e barra, e as `-texto` escrevem. Sem leitura, sem cor. A cor nunca vai sozinha |
 | Laranja da marca | `bg-marca` (`#EA5636`) pinta. Texto pequeno usa `text-marca-texto`, que tem contraste |
-| Botão principal | Grafite, um por tela |
+| Botão principal | Laranja mais fechado (`--primary`, `#CF480F`), porque o branco em cima do `#EA5636` não tem contraste. Um por tela |
 | Ligar e desligar a função da tela | No topo, à direita, nunca no meio |
 
 - **Tema:** `src/gestao.css`, preso à classe `gestao`. Ele entra pelo `src/app.css`, nunca pelo `index.css`, que o programa da catraca também lê. Ela troca os mesmos tokens do shadcn (`--background`, `--primary`, `--ring`...), então `bg-card` e `text-muted-foreground` funcionam nas duas identidades. A borda sem cor escrita sai no cinza do tema.
 - **Peças:** `src/components/gestao/`, do shadcn no estilo Rhea sobre o Radix: `avatar`, `badge`, `button`, `card`, `checkbox`, `dialog`, `dropdown-menu`, `empty`, `field`, `input`, `label`, `popover`, `select`, `separator`, `sheet`, `switch`, `table`, `tabs`, `textarea` e `tooltip`. Peça nova entra quando uma tela precisar dela.
 - **O que abre no body** (janela, gaveta, menu, lista, balão, dica) sai de dentro da tela, por isso leva a classe `gestao` na própria peça.
-- **Chave principal da tela** em laranja: `<Switch className="data-[state=checked]:border-marca data-[state=checked]:bg-marca" />`. As outras ficam em grafite.
+- **Chave ligada** é verde (`tranquilo`), com a bolinha branca, em toda tela.
 - **Botão que ainda não pode gravar** usa `aria-disabled` e diz o que falta. A peça já o desenha apagado; o clique quem segura é a tela.
 - **Para usar numa tela:** `gestao` e `bg-background` na raiz, e o arquivo na lista `TELAS_DO_VISUAL_NOVO` do `visualDaGestao.test.js`, que também confere contraste, letra e cor solta nas peças.
 - **As telas atuais** mudam todas de uma vez, no PR 553 (Johnny, 27/12/2026), cada uma com o desenho aprovado antes. Prontos: Pipeline (`src/views/pipeline/`), Clientes (`src/views/clientes/`), Relatórios (`src/views/relatorios/gestao/`) e o menu com o topo (`src/components/layout/MenuDaGestao.jsx` e `cascaDaGestao.js`). Trocar só as cores não basta: a maior parte das telas tem cor e caixa escritas à mão.

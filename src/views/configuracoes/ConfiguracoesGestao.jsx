@@ -20,12 +20,23 @@ import { isNewFeatureOn } from '../../lib/newFeature.js';
 import { hrefFor } from '../../lib/routes.js';
 import { buscarConfiguracao, grupoDaSecao, itemDaSecao, secoesDoItem } from '../../lib/settingsRail.js';
 import { railCounts, valoresDasPaginas } from '../../lib/settingsSetup.js';
+import { SETTINGS_ITEM_ICONS } from '../settings/settingsRailIcons.js';
 import { FOCO, TITULO } from './estilos.js';
 import { Aviso, Pilulas } from './pecas.jsx';
 import { ConteudoDaPagina, LE_A_BASE } from './ConteudoDaPagina.jsx';
 
 // Página que abre sem estar em nenhum grupo.
 const FORA_DOS_GRUPOS = { billing: { id: 'billing', label: 'Plano e faturas', frase: 'A assinatura da academia' } };
+
+// O ícone da página na cor do grupo dela (data-assunto de quem envolve).
+function IconeDaPagina({ id, className }) {
+  const Icone = SETTINGS_ITEM_ICONS[id];
+  return Icone ? (
+    <span aria-hidden="true" className={cn('grid size-11 shrink-0 place-items-center rounded-[14px] bg-tinta-forte text-assunto-texto', className)}>
+      <Icone className="size-[22px]" strokeWidth={1.9} />
+    </span>
+  ) : null;
+}
 
 function Entradas({ linhas, hrefOf, valores, comGrupo = false }) {
   return (
@@ -34,17 +45,18 @@ function Entradas({ linhas, hrefOf, valores, comGrupo = false }) {
         const valor = valores[item.id];
         const texto = valor && (valor.pede ? <Aviso>{valor.texto}</Aviso> : valor.texto);
         return (
-          <li key={item.id} className="border-b border-border last:border-b-0">
+          <li key={item.id} data-assunto={grupo.assunto} className="border-b border-border last:border-b-0">
             <AppLink
               id={`ir-${item.id}`}
               to={hrefOf(item)}
               state={{ daEntrada: true }}
-              className={cn('-mx-4 flex min-h-[74px] w-[calc(100%+2rem)] items-center gap-4 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-muted motion-reduce:transition-none', FOCO)}
+              className={cn('-mx-4 flex min-h-[74px] w-[calc(100%+2rem)] items-center gap-4 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-tinta motion-reduce:transition-none', FOCO)}
             >
+              <IconeDaPagina id={item.id} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="text-[17px] font-semibold tracking-[-.01em]">{item.label}</span>
-                  {isNewFeatureOn(item.novoAte) && <Badge variant="secondary">Novo</Badge>}
+                  {isNewFeatureOn(item.novoAte) && <Badge className="bg-tinta-forte text-assunto-texto">Novo</Badge>}
                 </span>
                 <span className="block text-[14px] leading-snug text-muted-foreground">{comGrupo && `${grupo.label}. `}{item.frase}</span>
                 {texto && <span className="mt-1 block text-[14px] text-muted-foreground sm:hidden">{texto}</span>}
@@ -98,7 +110,7 @@ function Entrada({ groups, grupo, mudarGrupo, busca, setBusca, hrefOf, valores, 
         <>
           {groups.length > 1 && (
             <div className="mt-6">
-              <Pilulas grande rotulo="Grupos das configurações" itens={groups.map((g) => ({ id: g.id, nome: g.label, pede: pede(g) }))} valor={grupo?.id} mudar={mudarGrupo} />
+              <Pilulas grande rotulo="Grupos das configurações" itens={groups.map((g) => ({ id: g.id, nome: g.label, pede: pede(g), assunto: g.assunto }))} valor={grupo?.id} mudar={mudarGrupo} />
             </div>
           )}
           {grupo && <Entradas key={grupo.id} linhas={grupo.items.map((item) => ({ item, grupo }))} hrefOf={hrefOf} valores={valores} />}
@@ -112,9 +124,9 @@ function Entrada({ groups, grupo, mudarGrupo, busca, setBusca, hrefOf, valores, 
 // modelo) quem traz tudo isso é ela.
 function Pagina({ item, grupo, voltar, secao, abas, mudarAba, tituloRef, subTela, children }) {
   const [lugar, setLugar] = useState(null);
-  const casca = useMemo(() => (subTela ? null : { lugar }), [subTela, lugar]);
+  const casca = useMemo(() => (subTela ? null : { lugar, assunto: grupo?.assunto }), [subTela, lugar, grupo?.assunto]);
   return (
-    <div className={cn('mx-auto', subTela ? 'max-w-[1080px]' : 'max-w-[780px] animate-in duration-200 fade-in-0 slide-in-from-right-3')}>
+    <div data-assunto={grupo?.assunto ?? 'neutro'} className={cn('mx-auto', subTela ? 'max-w-[1080px]' : 'max-w-[780px] animate-in duration-200 fade-in-0 slide-in-from-right-3')}>
       {!subTela && (
         <>
           <Button asChild variant="ghost" size="lg" className="-ml-3 text-muted-foreground">
@@ -123,9 +135,12 @@ function Pagina({ item, grupo, voltar, secao, abas, mudarAba, tituloRef, subTela
             </AppLink>
           </Button>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <IconeDaPagina id={item.id} className="size-13 rounded-2xl max-sm:hidden" />
+              <div className="min-w-0">
               <h1 ref={tituloRef} tabIndex={-1} className={cn(TITULO, 'text-[clamp(26px,2.4vw,32px)]')}>{item.label}</h1>
               <p className="mt-1 text-[15px] text-muted-foreground">{item.frase}</p>
+              </div>
             </div>
             <div ref={setLugar} className="flex shrink-0 flex-wrap items-center gap-2 empty:hidden" />
           </div>

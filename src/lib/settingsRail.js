@@ -77,6 +77,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
   {
     id: 'academia',
     label: 'Academia',
+    assunto: 'laranja',
     items: [
       { id: 'profile', label: 'Dados da academia', frase: 'Nome, CNPJ, endereço e contato', busca: 'perfil telefone responsável razão social', perm: null },
       { id: 'logo', label: 'Logo e cor', frase: 'O que o aluno vê nos links e nos recibos', busca: 'identidade visual marca', perm: null },
@@ -87,6 +88,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
   {
     id: 'equipe',
     label: 'Equipe',
+    assunto: 'roxo',
     items: [
       { id: 'team', label: 'Pessoas', frase: 'Cadastro e acesso de cada um', busca: 'equipe acessos login senha convite professor consultor', perm: P.CFG_EQUIPE },
       { id: 'perfis', label: 'Perfis de acesso', frase: 'O que cada função vê e pode fazer', busca: 'permissões consultor professor recepção coordenação', novoAte: '2027-01-01', perm: null },
@@ -98,6 +100,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
   {
     id: 'vendas',
     label: 'Vendas',
+    assunto: 'ciano',
     items: [
       { id: 'contratos', label: 'Planos', frase: 'Planos, passes livres e adicionais', busca: 'contratos freepass preço parcelas trancamento recorrente', perm: P.CFG_CONTRATOS },
       { id: 'modelosContrato', label: 'Contrato para assinar', frase: 'O texto que o aluno assina no celular', busca: 'modelos de contrato assinatura', novoAte: '2027-01-31', perm: P.CFG_CONTRATOS },
@@ -108,6 +111,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
   {
     id: 'crm',
     label: 'Leads e alunos',
+    assunto: 'azul',
     items: [
       { id: 'funnels', label: 'Funis e etapas', frase: 'O caminho do lead até a matrícula', busca: 'pipeline crm fases negociação', perm: P.CFG_CRM },
       // O que a equipe precisa preencher no lead e no cliente (Johnny, 27/12/2026).
@@ -130,6 +134,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
   {
     id: 'conexoes',
     label: 'Conexões',
+    assunto: 'rosa',
     items: [
       { id: 'zap', label: 'Stronizap', frase: 'WhatsApp e Instagram da equipe', busca: 'chave integração', perm: P.CFG_CONEXOES },
       { id: 'catraca', label: 'Catraca', frase: 'Presença e avisos na recepção', busca: 'computador liberação foto', perm: P.CFG_CONEXOES },

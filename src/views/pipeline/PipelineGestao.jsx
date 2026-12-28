@@ -15,6 +15,7 @@ import { FiltrosDoQuadro } from './FiltrosDoQuadro.jsx';
 import { MotivoDaPerda } from './MotivoDaPerda.jsx';
 import { SaidasDoQuadro } from './SaidasDoQuadro.jsx';
 import { TrocaFunil } from './TrocaFunil.jsx';
+import { corDaEtapa } from './coresDasEtapas.js';
 
 // A borda esfumada mostra que há coluna escondida daquele lado.
 const mascara = ({ left, right }) =>
@@ -126,13 +127,14 @@ export function PipelineGestao({
           board.isPanning ? 'cursor-grabbing select-none' : 'cursor-grab',
         )}
       >
-        {pipelineColumns.map((c) => {
+        {pipelineColumns.map((c, i) => {
           const lista = getLeadsByStatus(c.name);
           const pagina = isExpiredView && c.isEntry;
           return (
             <ColunaDoQuadro
               key={c.id}
               nome={c.name}
+              cor={corDaEtapa(i)}
               leads={lista}
               total={lista.length}
               contaAtraso={!isRenewalView}

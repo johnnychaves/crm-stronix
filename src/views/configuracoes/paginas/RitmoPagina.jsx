@@ -1,8 +1,7 @@
 // Leads e alunos → Ritmo do atendimento: os dias em que a equipe é cobrada, a
 // prospecção de cada consultor e quando um lead vira atrasado.
-import { cn } from '@/lib/utils';
 import { useRitmo } from '../../../hooks/useRitmo.js';
-import { FOCO } from '../estilos.js';
+import { DIA } from '../estilos.js';
 import { Bloco, CampoQueGrava, Linha } from '../pecas.jsx';
 
 const DIAS = [
@@ -13,17 +12,14 @@ export function RitmoPagina({ db, usersList, metaWeekdays }) {
   const { slaOverdueDays, sellers, activeDays, toggleWeekday, saveSla, saveUserTarget } = useRitmo({ db, usersList, metaWeekdays });
   return (
     <>
-      <Bloco nome="Dias de meta" ajuda="Nos outros dias ninguém é cobrado.">
-        <div role="group" aria-label="Dias de meta" className="mt-3 flex flex-wrap gap-2">
+      <Bloco solto nome="Dias de meta" ajuda="Nos outros dias ninguém é cobrado.">
+        <div role="group" aria-label="Dias de meta" className="flex flex-wrap gap-2">
           {DIAS.map(([letra, nome], i) => {
             const ligado = activeDays.includes(i);
             return (
               <button
                 key={nome} type="button" aria-label={nome} aria-pressed={ligado} onClick={() => toggleWeekday(i)}
-                className={cn(
-                  'size-11 rounded-full text-[15px] font-semibold transition-colors motion-reduce:transition-none focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                  FOCO, ligado ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground',
-                )}
+                className={DIA}
               >
                 {letra}
               </button>

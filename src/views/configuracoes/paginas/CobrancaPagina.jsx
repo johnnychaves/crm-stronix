@@ -138,8 +138,8 @@ export function CobrancaPagina({ db, appUser, notaFiscalHref = null, bloqueadosH
       <Bloco nome="Taxas da maquininha" ajuda="Só para mostrar o líquido no Caixa. O aluno paga o mesmo valor.">
         {TAXA_FORMAS.map((f) => <Numero key={f} {...taxa} campo={`taxas.${f}`} nome={f} valor={cfg.taxas[f] ?? null} />)}
       </Bloco>
-      <Bloco nome="Crédito, por número de vezes" ajuda="Em branco, vale a taxa da vez anterior.">
-        <div className="mt-3 grid gap-x-10 gap-y-3 sm:grid-cols-3">
+      <Bloco solto nome="Crédito, por número de vezes" ajuda="Em branco, vale a taxa da vez anterior.">
+        <div className="grid gap-x-10 gap-y-3 sm:grid-cols-3">
           {Array.from({ length: CREDITO_VEZES_NA_TELA }, (_, i) => i + 1).map((n) => (
             <Numero key={n} {...taxa} solto campo={`taxas.credito.${n}`} nome={`${n}x`} valor={cfg.taxas.credito[n] ?? null} vale={taxaDoRecebimento({ forma: 'Cartão de crédito', vezesCartao: n, config: cfg })} />
           ))}

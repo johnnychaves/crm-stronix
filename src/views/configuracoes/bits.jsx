@@ -3,6 +3,7 @@
 // metas, comissões, carreira, perfis e modelos) usam estes; as que o Stronilead
 // também abre continuam nos de lá.
 import { Info, Plus } from 'lucide-react';
+import { useAssunto } from '../../components/layout/cascaDaGestao.js';
 import { cn } from '@/lib/utils';
 import { Button } from '../../components/gestao/button.jsx';
 import {
@@ -87,9 +88,10 @@ export function FormDialog({
   open, onOpenChange, title, description, children,
   onSubmit, submitLabel = 'Salvar', submitting = false, submitDisabled = false, footerLeft, size = 'md'
 }) {
+  const assunto = useAssunto();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn('gap-5', size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg')}>
+      <DialogContent data-assunto={assunto} className={cn('gap-5', size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg')}>
         <DialogHeader>
           <DialogTitle className="pr-8 text-[20px] font-bold tracking-[-.02em]">{title}</DialogTitle>
           {description && <DialogDescription className="text-[15px]">{description}</DialogDescription>}

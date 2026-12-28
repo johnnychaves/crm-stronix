@@ -5,7 +5,6 @@ import { Switch } from '../../../components/gestao/switch.jsx';
 import { chamarIntegracao, useIntegracao } from '../../../hooks/useIntegracao.js';
 import { ESTADO_COACH, coachEstado } from '../../../lib/coachIntegration.js';
 import { useConfirmar } from '../confirmar.jsx';
-import { CHAVE_DA_PAGINA } from '../estilos.js';
 import { AoLadoDoTitulo, Bloco, Linha } from '../pecas.jsx';
 import { quando } from './conexoes.js';
 import { EsperaDaLeitura, Situacao, Valor } from './conexoes.jsx';
@@ -35,7 +34,7 @@ export function CoachPagina({ db, appUser, ativa = true }) {
   return (
     <>
       <AoLadoDoTitulo>
-        <Switch aria-label="STRONIX Coach" className={CHAVE_DA_PAGINA} checked={ligado} disabled={ocupado || estado === ESTADO_COACH.LIGANDO} onCheckedChange={mudar} />
+        <Switch aria-label="STRONIX Coach" checked={ligado} disabled={ocupado || estado === ESTADO_COACH.LIGANDO} onCheckedChange={mudar} />
       </AoLadoDoTitulo>
       <Bloco ajuda={ligado ? null : 'Ligar não manda convite, código nem e-mail a nenhum aluno. O acesso ao app é liberado à parte.'}>
         <Situacao tom={tom} ajuda={estado === ESTADO_COACH.ERRO ? 'O Coach não confirmou a ligação. Espere alguns minutos e tente de novo.' : null}>{texto}</Situacao>

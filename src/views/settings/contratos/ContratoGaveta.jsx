@@ -9,6 +9,7 @@
 // se exclui: saem da venda pela chave. A gravação mora em
 // src/lib/contratosWrites.js.
 import { useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { Check } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL, lerValorMensal, parseValorBRL, valorToInput } from '../../../lib/format.js';
@@ -102,7 +103,7 @@ function TipoCartao({ value, titulo, sub, on = false, disabled }) {
       disabled={disabled}
       className={cn(
         'flex flex-col items-start gap-0.5 rounded-2xl border-[1.5px] px-3 py-2.5 text-left',
-        on ? 'border-foreground bg-muted disabled:opacity-100' : 'border-border'
+        on ? 'border-assunto-texto bg-tinta disabled:opacity-100' : 'border-border'
       )}
     >
       <span className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-foreground">
@@ -240,11 +241,11 @@ function CamposRecorrencia({ d, set, errado, total }) {
       </Bloco>
       <Bloco titulo={Number.isInteger(meses) && meses > 1 ? `Quando os ${meses} meses acabarem` : 'Quando os meses acabarem'}>
         <RadioGroup value={d.renova ? 'renova' : 'nao'} onValueChange={(v) => set('renova', v === 'renova')} aria-label="Quando os meses acabarem" className="grid gap-2">
-          <RadioGroupOption value="nao" className={cn(FIM, d.renova ? 'border-border bg-card' : 'border-foreground bg-muted')}>
+          <RadioGroupOption value="nao" className={cn(FIM, d.renova ? 'border-border bg-card' : 'border-assunto-texto bg-tinta')}>
             <span className="text-[14px] font-semibold text-foreground">Não renova</span>
             <span className="text-[13px] leading-snug text-muted-foreground">As cobranças param na última. A renovação entra na Meta do consultor.</span>
           </RadioGroupOption>
-          <RadioGroupOption value="renova" className={cn(FIM, d.renova ? 'border-foreground bg-muted' : 'border-border bg-card')}>
+          <RadioGroupOption value="renova" className={cn(FIM, d.renova ? 'border-assunto-texto bg-tinta' : 'border-border bg-card')}>
             <span className="text-[14px] font-semibold text-foreground">Renova sozinho</span>
             <span className="text-[13px] leading-snug text-muted-foreground">Começa outro contrato igual, pelo preço do plano no dia do aviso, no mesmo cartão.</span>
           </RadioGroupOption>
@@ -299,7 +300,7 @@ function CamposContrato({ d, set, modalities, adicionais, problema, assinatura }
                   type="button"
                   aria-pressed={on}
                   onClick={() => alternar(m.id)}
-                  className={cn(OPCAO, 'outline-none focus-visible:anel-foco', on ? 'border-foreground bg-muted text-foreground' : OPCAO_OFF)}
+                  className={cn(OPCAO, 'outline-none focus-visible:anel-foco', on ? 'border-assunto-texto bg-tinta text-foreground' : OPCAO_OFF)}
                 >
                   {on && <Check size={13} strokeWidth={3} aria-hidden="true" />}
                   {m.name}
@@ -426,7 +427,7 @@ function CamposAdicional({ d, set, modalities, aceitoPor, problema }) {
               <RadioGroupOption
                 key={m.id}
                 value={m.id}
-                className={cn(OPCAO, d.modalidadeId === m.id ? 'border-foreground bg-muted text-foreground' : OPCAO_OFF)}
+                className={cn(OPCAO, d.modalidadeId === m.id ? 'border-assunto-texto bg-tinta text-foreground' : OPCAO_OFF)}
               >
                 {m.name}
               </RadioGroupOption>
@@ -521,6 +522,8 @@ function campoDoProblemaAdicional(message) {
 }
 
 export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [], modalities, payOn = false, onClose, onLeadsChanged }) {
+  // A gaveta abre no body, fora de quem tem a cor do grupo.
+  const assunto = useAssunto();
   const toast = useToast();
   const { contratos } = useGeneralConfig();
   const novo = !item;
@@ -604,6 +607,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
   return (
     <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent
+        data-assunto={assunto}
         className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
       >
         <header className="px-6 pt-6 pb-2 pr-14">

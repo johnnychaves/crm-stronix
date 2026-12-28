@@ -17,7 +17,7 @@ import { hojeEmBrasilia } from '../../../lib/faltosos/dias.js';
 import { appId, CATRACA_VINCULOS_PATH } from '../../../lib/firebase.js';
 import { normalize } from '../../../lib/globalSearch.js';
 import { useConfirmar } from '../confirmar.jsx';
-import { CAMPO, FOCO } from '../estilos.js';
+import { CAMPO, DIA } from '../estilos.js';
 import { Bloco, CampoQueGrava, Gaveta, Linha, LinhaQueAbre } from '../pecas.jsx';
 import { acoesDaChave, quando } from './conexoes.js';
 import { ChaveDeConexao, EsperaDaLeitura, Situacao, Valor } from './conexoes.jsx';
@@ -147,10 +147,7 @@ function Horario({ gravado, gravar }) {
           return (
             <button
               key={dia} type="button" aria-label={nome} aria-pressed={ligado} onClick={() => trocarDia(dia)}
-              className={cn(
-                'size-11 rounded-full text-[15px] font-semibold transition-colors motion-reduce:transition-none focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                FOCO, ligado ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground',
-              )}
+              className={DIA}
             >
               {letra}
             </button>

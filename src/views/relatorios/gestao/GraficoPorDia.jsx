@@ -25,7 +25,7 @@ export function GraficoPorDia({ dias, um, varios, escreve, melhor, ano }) {
       {ativo && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 z-10 rounded-full bg-primary px-2.5 py-0.5 text-[13px] whitespace-nowrap text-primary-foreground tabular-nums"
+          className="pointer-events-none absolute top-0 z-10 rounded-full bg-foreground px-2.5 py-0.5 text-[13px] whitespace-nowrap text-background tabular-nums"
           style={{ left: `${lugar}%`, transform: `translateX(-${lugar}%)` }}
         >
           {`${nome(ativo)} · ${valor(ativo.count)}`}
@@ -35,7 +35,7 @@ export function GraficoPorDia({ dias, um, varios, escreve, melhor, ano }) {
         {dias.map((d, i) => (
           <span key={d.key} onPointerEnter={() => setEm(i)} onPointerDown={() => setEm(i)} className="flex h-full min-w-0 flex-1 items-end justify-center px-px">
             <i
-              className={cn('block w-full max-w-[22px] rounded-t-[4px] transition-opacity motion-reduce:transition-none', d.today ? 'bg-marca' : 'bg-foreground', em != null && em !== i && 'opacity-35')}
+              className={cn('block w-full max-w-[22px] rounded-t-[4px] transition-opacity motion-reduce:transition-none', d.today ? 'bg-marca' : 'bg-assunto', em != null && em !== i && 'opacity-35')}
               style={{ height: d.count ? `${Math.max(3, (d.count / maior) * 100)}%` : 0 }}
             />
           </span>

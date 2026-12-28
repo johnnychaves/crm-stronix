@@ -9,9 +9,9 @@ import { Button } from '../../components/gestao/button.jsx';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/gestao/dropdown-menu.jsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/gestao/select.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../../components/gestao/sheet.jsx';
-import { CascaDasConfiguracoes } from '../../components/layout/cascaDaGestao.js';
+import { CascaDasConfiguracoes, useAssunto } from '../../components/layout/cascaDaGestao.js';
 import { AppLink } from '../../components/nav/AppLink.jsx';
-import { CAMPO, FOCO } from './estilos.js';
+import { CAMPO, FOCO, QUADRO } from './estilos.js';
 
 export function Aviso({ children }) {
   return (
@@ -75,7 +75,8 @@ export function CampoQueGrava({ valor, gravar, nome, sufixo, numero = false, cla
   );
 }
 
-export function Bloco({ nome, ajuda, acao, children, apagado = false, className }) {
+// `solto` é o quadro sem linhas dentro, que precisa da própria folga.
+export function Bloco({ nome, ajuda, acao, children, apagado = false, solto = false, className }) {
   return (
     <section className={cn('mt-9 first:mt-7', className)} aria-label={typeof nome === 'string' ? nome : undefined}>
       {(nome || acao) && (
@@ -85,16 +86,17 @@ export function Bloco({ nome, ajuda, acao, children, apagado = false, className 
         </div>
       )}
       {ajuda && (nome || !acao) && <p className="max-w-[62ch] text-[14px] leading-snug text-muted-foreground">{ajuda}</p>}
-      <div className={cn('mt-1.5', apagado && 'opacity-45')} inert={apagado}>{children}</div>
+      <div data-slot="quadro" className={cn('mt-2.5', QUADRO, solto ? 'py-5' : 'py-1.5', apagado && 'opacity-45')} inert={apagado}>{children}</div>
     </section>
   );
 }
 
-const PILULAS = 'inline-flex max-w-full overflow-x-auto overscroll-x-contain rounded-full bg-muted p-[3px] [scrollbar-width:none]';
+const PILULAS = 'in-data-[slot=quadro]:bg-tinta-forte inline-flex max-w-full overflow-x-auto overscroll-x-contain rounded-full bg-muted p-[3px] [scrollbar-width:none]';
 const PILULA = `relative inline-grid shrink-0 grid-flow-col place-items-center rounded-full font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground motion-reduce:transition-none ${FOCO} focus-visible:ring-inset pointer-coarse:h-11`;
-const ACESA = 'bg-background text-foreground shadow-sm dark:bg-foreground/15';
+const ACESA = 'bg-background text-foreground shadow-sm data-assunto:text-assunto-texto dark:bg-foreground/15';
 
-// `itens` é [{ id, nome, pede }]; `pede` põe o ponto amarelo.
+// `itens` é [{ id, nome, pede, assunto }]; `pede` põe o ponto amarelo, e
+// `assunto` é a cor do nome quando a pílula está acesa.
 export function Pilulas({ itens, valor, mudar, rotulo, grande = false }) {
   return (
     <div role="group" aria-label={rotulo} className={PILULAS}>
@@ -102,6 +104,7 @@ export function Pilulas({ itens, valor, mudar, rotulo, grande = false }) {
         <button
           key={it.id}
           type="button"
+          data-assunto={it.assunto}
           aria-pressed={valor === it.id}
           onClick={() => mudar(it.id)}
           className={cn(PILULA, grande ? 'h-10 px-5 text-[15px] max-sm:px-4' : 'h-8 px-3.5 text-[14px]', valor === it.id && ACESA)}
@@ -121,6 +124,11 @@ export function Pilulas({ itens, valor, mudar, rotulo, grande = false }) {
 // Uma linha de lista que abre algo: com `to`, é um link; sem ele, um botão.
 // `antes` é o que vem à esquerda do nome, e `acoes`, o que fica fora do clique
 // (o menu dos três pontinhos).
+// A lista que é a página inteira (pessoas, planos, perfis).
+export function ListaDaPagina({ className, ...resto }) {
+  return <ul data-slot="quadro" className={cn('mt-5', QUADRO, 'py-1.5', className)} {...resto} />;
+}
+
 export function LinhaQueAbre({ antes, nome, sub, valor, to, onClick, acoes, children, ...resto }) {
   const Peca = to ? AppLink : 'button';
   return (
@@ -128,7 +136,7 @@ export function LinhaQueAbre({ antes, nome, sub, valor, to, onClick, acoes, chil
       <Peca
         {...(to ? { to } : { type: 'button' })}
         onClick={onClick}
-        className={cn('-mx-3 flex min-h-[62px] min-w-0 flex-1 items-center gap-3.5 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-muted motion-reduce:transition-none', FOCO)}
+        className={cn('-mx-3 flex min-h-[62px] min-w-0 flex-1 items-center gap-3.5 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-tinta-forte motion-reduce:transition-none', FOCO)}
         {...resto}
       >
         {antes}
@@ -228,9 +236,11 @@ export function ListaDeDias({ que, valores, sufixo = 'dias', trocar, tirar, incl
 // A gaveta de editar, com o rodapé fixo. Fechada, guarda o último conteúdo até
 // a animação acabar (quem usa mantém o valor).
 export function Gaveta({ aberta, fechar, titulo, frase, rodape, aoAbrir, children }) {
+  // A gaveta abre no body, fora de quem tem a cor do grupo.
+  const assunto = useAssunto();
   return (
     <Sheet open={aberta} onOpenChange={(v) => { if (!v) fechar(); }}>
-      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]" onOpenAutoFocus={aoAbrir} {...(frase ? {} : { 'aria-describedby': undefined })}>
+      <SheetContent data-assunto={assunto} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[480px]" onOpenAutoFocus={aoAbrir} {...(frase ? {} : { 'aria-describedby': undefined })}>
         <SheetHeader className="px-6 pt-6 pb-2">
           <SheetTitle className="pr-10 text-[22px] font-bold tracking-[-.02em]">{titulo}</SheetTitle>
           {frase && <SheetDescription className="text-[15px]">{frase}</SheetDescription>}

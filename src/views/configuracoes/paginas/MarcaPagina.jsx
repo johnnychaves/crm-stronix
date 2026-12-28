@@ -59,15 +59,15 @@ function Marca({ inicial, nome }) {
         </Button>
       </AoLadoDoTitulo>
       <p role="status" className={cn('text-[14px]', m.status.kind === 'error' ? 'mt-4 text-grave-texto' : 'text-tranquilo-texto', m.status.text && 'mt-4')}>{m.status.text}</p>
-      <Bloco nome="Logo" ajuda="PNG ou WebP de até 5 MB, de preferência com o fundo transparente.">
+      <Bloco solto nome="Logo" ajuda="PNG ou WebP de até 5 MB, de preferência com o fundo transparente.">
         <div className="mt-3 grid gap-x-4 gap-y-7 sm:grid-cols-2">
           {LOGO_SLOTS.map((slot) => (
             <Lugar key={slot} slot={slot} src={m.shown(slot)} ocupado={m.busy === slot} erro={m.slotError[slot]} escolher={m.pick} tirar={m.remove} novo={m.novo(slot)} />
           ))}
         </div>
       </Bloco>
-      <Bloco nome="Cor" ajuda="A cor dos botões que o aluno vê.">
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+      <Bloco solto nome="Cor" ajuda="A cor dos botões que o aluno vê.">
+        <div className="flex flex-wrap items-center gap-2.5">
           {CORES.map(([valor, rotulo]) => (
             <button
               key={valor} type="button" aria-label={rotulo} aria-pressed={m.accent === valor} onClick={() => m.setHex(valor)} style={{ background: valor }}
@@ -80,10 +80,10 @@ function Marca({ inicial, nome }) {
             className={cn(CAMPO, 'ml-1 w-28 px-3 tabular-nums')}
           />
         </div>
-        <p role="status" className="mt-2 min-h-5 text-[14px] text-grave-texto">{m.hexInvalid ? 'Escreva a cor assim: #EA5636.' : ''}</p>
+        <p role="status" className="text-[14px] text-grave-texto not-empty:mt-2">{m.hexInvalid ? 'Escreva a cor assim: #EA5636.' : ''}</p>
       </Bloco>
-      <Bloco nome="Como o aluno vê" ajuda="O começo do link de indicação.">
-        <div className="mt-3"><PreviaDoConvite logo={m.logo} name={nome} accent={m.accent || ''} tenantId={appId} /></div>
+      <Bloco solto nome="Como o aluno vê" ajuda="O começo do link de indicação.">
+        <div><PreviaDoConvite logo={m.logo} name={nome} accent={m.accent || ''} tenantId={appId} /></div>
       </Bloco>
     </>
   );

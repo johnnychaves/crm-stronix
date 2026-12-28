@@ -7,7 +7,6 @@ import { Switch } from '../../../components/gestao/switch.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { chamarPay } from '../../../lib/pay/chamarPay.js';
 import { useConfirmar } from '../confirmar.jsx';
-import { CHAVE_DA_PAGINA } from '../estilos.js';
 import { AoLadoDoTitulo, Aviso, Bloco, Linha } from '../pecas.jsx';
 import { Situacao, Valor } from './conexoes.jsx';
 
@@ -48,7 +47,7 @@ export function PayPagina() {
   return (
     <>
       <AoLadoDoTitulo>
-        <Switch aria-label="STRONIX Pay" className={CHAVE_DA_PAGINA} checked={Boolean(sit.ligado)} disabled={ocupado || (!sit.ligado && !sit.chave)} onCheckedChange={mudar} />
+        <Switch aria-label="STRONIX Pay" checked={Boolean(sit.ligado)} disabled={ocupado || (!sit.ligado && !sit.chave)} onCheckedChange={mudar} />
       </AoLadoDoTitulo>
       <Bloco ajuda="O aluno paga no Pix ou no cartão, e a parcela fica paga sozinha. Quem já está com o sistema aberto vê a mudança quando entrar de novo.">
         <Situacao tom={sit.ligado ? 'bom' : 'neutro'}>{sit.ligado ? 'Ligado' : 'Desligado'}</Situacao>

@@ -97,6 +97,49 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
   });
 });
 
+// Os assuntos: a cor de cada um e a força das tintas, lidas do próprio CSS.
+const DE_ASSUNTO = /:where\(\.gestao, \.gestao \*\)\[data-assunto(?:=([a-z]+))?\]$/;
+const regras = [...css.matchAll(/([^{};]+)\{([^}]*)\}/g)].map((m) => [m[1].trim(), variaveis(m[2])]);
+const doAssunto = regras.filter(([s]) => DE_ASSUNTO.test(s)).map(([s, v]) => ({ nome: DE_ASSUNTO.exec(s)[1], noEscuro: s.startsWith('.dark '), v }));
+const ASSUNTOS = Object.fromEntries(doAssunto.filter((r) => r.v['--assunto'])
+  .map((r) => [r.nome, r.v['--assunto'].match(/var\((--[a-z]+)\)/)[1]]));
+const forca = (nome, tinta, noEscuro) => {
+  const valem = doAssunto.filter((r) => r.v[tinta] && r.noEscuro === noEscuro);
+  const regra = valem.find((r) => r.nome === nome) ?? valem.find((r) => !r.nome);
+  return Number(regra.v[tinta].match(/(\d+)%, transparent/)[1]) / 100;
+};
+
+describe.each([['claro', claro], ['escuro', escuro]])('os assuntos no %s', (qual, tema) => {
+  const cor = (nome) => rgb(tema[nome]);
+  const fundo = (nome, tinta, base = cor('--background')) => mistura(cor(ASSUNTOS[nome]), base, forca(nome, tinta, qual === 'escuro'));
+
+  it('são os nove, cada um com a cor e a cor do texto dele', () => {
+    expect(Object.keys(ASSUNTOS).sort()).toEqual(['atencao', 'azul', 'ciano', 'grave', 'laranja', 'neutro', 'rosa', 'roxo', 'tranquilo']);
+    for (const r of doAssunto.filter((x) => x.v['--assunto'])) expect(r.v['--assunto-texto']).toBe(`var(${ASSUNTOS[r.nome]}-texto)`);
+  });
+
+  it.each(Object.keys(ASSUNTOS))('%s: o texto se lê na tinta, na tinta forte e com o mouse em cima', (nome) => {
+    const tinta = fundo(nome, '--tinta');
+    const texto = cor(`${ASSUNTOS[nome]}-texto`);
+    for (const [onde, f] of [['tinta', tinta], ['tinta forte', fundo(nome, '--tinta-forte')], ['tinta sobre tinta', fundo(nome, '--tinta', tinta)]]) {
+      expect(razao(texto, f), onde).toBeGreaterThanOrEqual(4.5);
+      expect(razao(cor('--foreground'), f), onde).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(Object.keys(ASSUNTOS))('%s: o cinza e a gravidade se leem na tinta', (nome) => {
+    for (const texto of ['--muted-foreground', '--grave-texto', '--atencao-texto', '--tranquilo-texto']) {
+      expect(razao(cor(texto), fundo(nome, '--tinta')), texto).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('o item aceso do menu, a pílula escolhida e as iniciais se leem na marca suave', () => {
+    for (const a of qual === 'claro' ? [0.13, 0.16, 0.18] : [0.16, 0.2, 0.25]) {
+      expect(razao(cor('--marca-texto'), mistura(cor('--marca'), cor('--background'), a)), `${a}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
 describe('o tema fica preso à classe gestao', () => {
   it('o app.css traz o index.css e depois o tema, e é a folha do app', () => {
     const linhas = semComentario(readFileSync(join(SRC, 'app.css'), 'utf8')).split('\n').map((l) => l.trim()).filter(Boolean);
@@ -110,14 +153,17 @@ describe('o tema fica preso à classe gestao', () => {
     expect(indexCss).not.toContain('gestao');
   });
 
-  it('toda regra do arquivo começa pela classe; do tema do Tailwind, só a marca e a gravidade', () => {
+  it('toda regra do arquivo começa pela classe; do tema do Tailwind, só a marca, a gravidade e o assunto', () => {
     const seletores = [...css.matchAll(/([^{};]+)\{/g)].map((m) => m[1].trim());
     for (const s of seletores.filter((x) => !x.startsWith('@'))) {
+      if (DE_ASSUNTO.test(s)) continue;
+      // O quadro tingido das Configurações, com campo e botão brancos dentro.
+      if (s === ':where(.gestao, .gestao *)[data-slot=quadro]') continue;
       expect(s).toMatch(/^(\.gestao|\.dark \.gestao|:where\(\.gestao(, \.gestao \*(::before|::after)?)*\))$/);
     }
     expect(seletores.filter((s) => s.startsWith('@'))).toEqual(['@theme inline', '@layer base']);
     expect(Object.keys(variaveis(blocos('@theme inline')[0]))).toEqual(
-      ['marca', 'grave', 'atencao', 'tranquilo'].flatMap((c) => [`--color-${c}`, `--color-${c}-texto`]));
+      [...['marca', 'grave', 'atencao', 'tranquilo', 'assunto'].flatMap((c) => [`--color-${c}`, `--color-${c}-texto`]), '--color-tinta', '--color-tinta-forte']);
   });
 
   it('o escuro troca toda cor do claro', () => {

@@ -13,7 +13,7 @@ import {
 } from '../../../lib/contratosRegras.js';
 import { useScreenParams } from '../../../hooks/useScreenParams.js';
 import { Button } from '../../../components/gestao/button.jsx';
-import { AoLadoDoTitulo, Escolha, LinhaQueAbre, Pilulas } from '../../configuracoes/pecas.jsx';
+import { AoLadoDoTitulo, Escolha, LinhaQueAbre, ListaDaPagina, Pilulas } from '../../configuracoes/pecas.jsx';
 import { EmptyState } from '../../configuracoes/bits.jsx';
 import { ContratoGaveta } from './ContratoGaveta.jsx';
 
@@ -88,7 +88,7 @@ export function ContratosSection({ db, planos, freepassTypes, adicionais = [], m
       {linhas.length === 0 ? (
         <EmptyState>{filtros.modalidadeContrato ? 'Nada nesta modalidade.' : vazio}</EmptyState>
       ) : (
-        <ul className="mt-3" aria-label={nome}>
+        <ListaDaPagina aria-label={nome}>
           {linhas.map(({ item, ligado, fora, sub, valor, porMes }) => (
             <LinhaQueAbre
               key={item.id}
@@ -98,7 +98,7 @@ export function ContratosSection({ db, planos, freepassTypes, adicionais = [], m
               onClick={() => setAberto({ kind, item })}
             />
           ))}
-        </ul>
+        </ListaDaPagina>
       )}
 
       {aberto && (

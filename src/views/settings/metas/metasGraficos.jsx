@@ -69,8 +69,8 @@ export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, rotulo
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={descricao} className="block overflow-visible">
         <defs>
           <linearGradient id={`area${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--primary)" stopOpacity=".2" />
-            <stop offset="1" stopColor="var(--primary)" stopOpacity="0" />
+            <stop offset="0" stopColor="var(--assunto)" stopOpacity=".2" />
+            <stop offset="1" stopColor="var(--assunto)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {rotulos.map((n) => (
@@ -81,7 +81,7 @@ export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, rotulo
         ))}
         <line x1={X(0)} y1={Y(0)} x2={X(diasDoMes)} y2={Y(alvo)} className="stroke-input" />
         <path d={area} fill={`url(#area${id})`} className="metas-aparece" />
-        <polyline points={pontos.join(' ')} pathLength={1} fill="none" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" className="metas-desenha stroke-primary" />
+        <polyline points={pontos.join(' ')} pathLength={1} fill="none" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" className="metas-desenha stroke-assunto" />
         {projecao != null && (
           <g className="metas-aparece">
             <line x1={X(hoje)} y1={Y(feito)} x2={X(diasDoMes)} y2={Y(projecao)} strokeWidth={2.5} strokeDasharray="6 5" className="stroke-atencao" />
@@ -90,8 +90,8 @@ export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, rotulo
         )}
         {corrente && (
           <g>
-            <circle cx={X(hoje)} cy={Y(feito)} r={6} className="metas-pulsa fill-primary" />
-            <circle cx={X(hoje)} cy={Y(feito)} r={5.5} strokeWidth={3} className="fill-background stroke-primary" />
+            <circle cx={X(hoje)} cy={Y(feito)} r={6} className="metas-pulsa fill-assunto" />
+            <circle cx={X(hoje)} cy={Y(feito)} r={5.5} strokeWidth={3} className="fill-background stroke-assunto" />
           </g>
         )}
         {dias.map((d) => (
@@ -99,7 +99,7 @@ export function CurvaDoMes({ porDia, alvo, diasDoMes, projecao, corrente, rotulo
         ))}
       </svg>
       <figcaption className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
-        <span><b className="text-primary" aria-hidden="true">━</b> feito até {corrente ? 'hoje' : 'o fim do mês'}</span>
+        <span><b className="text-assunto-texto" aria-hidden="true">━</b> feito até {corrente ? 'hoje' : 'o fim do mês'}</span>
         {projecao != null && <span><b className="text-atencao" aria-hidden="true">┅</b> para onde o ritmo leva</span>}
         <span><b className="text-input" aria-hidden="true">━</b> o caminho para bater</span>
       </figcaption>

@@ -29,7 +29,8 @@ export function ItensDaLista({ db, qual, itens, leads, onLeadsChanged, nome, aju
       <ul>
         {lista.map((r) => (
           <LinhaQueAbre
-            key={r.id} nome={r.name} sub={r[campo?.id] || null} valor={contar && leads ? pessoas(quantosUsam(cfg, r.name, leads)) : null}
+            key={r.id}
+            nome={r.name} sub={r[campo?.id] || null} valor={contar && leads ? pessoas(quantosUsam(cfg, r.name, leads)) : null}
             antes={comCor ? <Bolinha cor={r.color} /> : null} onClick={() => abrir({ item: r })}
           />
         ))}

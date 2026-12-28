@@ -12,7 +12,7 @@ import { cn } from '../../lib/utils.js';
 import { CascaDaGestao } from './cascaDaGestao.js';
 
 const Iniciais = ({ name }) => (
-  <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground">{getKanbanInitials(name)}</span>
+  <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-marca/16 text-[13px] font-semibold text-marca-texto">{getKanbanInitials(name)}</span>
 );
 
 // Menu da conta no canto superior direito (ícone de persona). Reúne o perfil da

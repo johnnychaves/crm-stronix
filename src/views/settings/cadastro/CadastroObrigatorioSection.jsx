@@ -81,7 +81,7 @@ export function CadastroObrigatorioSection({ db, appUser }) {
             {sugerida ? 'Desfazer' : 'Usar a lista sugerida'}
           </Button>
           <div className="[&_[data-slot=table-container]]:overflow-visible">
-            <Table className="table-fixed text-[15px]">
+            <Table className="table-fixed border-separate border-spacing-0 text-[15px]">
               <TableHeader className="sticky -top-4 z-10 bg-page md:-top-8">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-auto px-0 pb-3"><span className="sr-only">Campo</span></TableHead>
@@ -96,14 +96,14 @@ export function CadastroObrigatorioSection({ db, appUser }) {
               {GRUPOS_DO_CADASTRO.map((grupo) => (
                 <TableBody key={grupo.id}>
                   <TableRow className="border-0 hover:bg-transparent">
-                    <TableHead colSpan={3} scope="rowgroup" className="h-auto px-0 pt-9 pb-1.5 text-[17px] font-semibold tracking-[-.015em] whitespace-normal">
+                    <TableHead colSpan={3} scope="rowgroup" className="h-auto px-0 pt-9 pb-2.5 text-[17px] font-semibold tracking-[-.015em] whitespace-normal">
                       {grupo.nome}
                       <small className="block text-sm font-normal tracking-normal text-muted-foreground">{grupo.ajuda}</small>
                     </TableHead>
                   </TableRow>
                   {grupo.campos.map((campo) => (
-                    <TableRow key={campo.id} className="h-[58px] border-b! hover:bg-transparent">
-                      <TableCell className="px-0 py-2.5 pr-4 whitespace-normal">
+                    <TableRow key={campo.id} className="group/campo h-[58px] hover:bg-transparent [&>td]:border-b [&>td]:border-border [&>td]:bg-tinta last:[&>td]:border-b-0 last:[&>td]:first:rounded-bl-[20px] last:[&>td]:last:rounded-br-[20px] nth-2:[&>td]:first:rounded-tl-[20px] nth-2:[&>td]:last:rounded-tr-[20px]">
+                      <TableCell className="py-2.5 pr-4 pl-5 whitespace-normal max-sm:pl-4">
                         <span className="text-[16px]">{campo.nome}</span>
                         {campo.ajuda && <small className="block text-[14px] leading-snug text-muted-foreground">{campo.ajuda}</small>}
                       </TableCell>

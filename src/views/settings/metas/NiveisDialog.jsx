@@ -6,6 +6,7 @@
 // comissão por meta batida com o nível também conta como uso (PR 2). A gravação
 // confere de novo (niveisWrites.js).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { ChevronDown, ChevronUp, Info, Plus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../components/gestao/dialog.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
@@ -19,6 +20,7 @@ const SUGESTOES = ['Meta', 'Supermeta', 'Hipermeta'];
 
 // `niveis` é a lista de agora (niveisDaAcademia).
 export function NiveisDialog({ db, appUser, niveis, onClose }) {
+  const assunto = useAssunto();
   const toast = useToast();
   const [rascunho, setRascunho] = useState(() => (niveis || []).map((n) => ({ id: n.id, nome: n.nome })));
   const [emUso, setEmUso] = useState(null);
@@ -95,7 +97,7 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose?.(); }}>
-      <DialogContent
+      <DialogContent data-assunto={assunto}
         className="z-[130] flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-[640px] gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground"
       >
         <div className="px-6 pb-2 pr-12 pt-6">

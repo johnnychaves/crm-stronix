@@ -44,8 +44,8 @@ function Barra({ l, to }) {
           </span>
         </span>
         {l.barra != null && (
-          <span aria-hidden="true" className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-foreground/[.07] dark:bg-foreground/10">
-            <i className={cn('block h-full rounded-full', PINTA[l.tom] ?? 'bg-foreground')} style={{ width: `${l.barra ? Math.max(2, l.barra) : 0}%` }} />
+          <span aria-hidden="true" className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-tinta-forte">
+            <i className={cn('block h-full rounded-full', PINTA[l.tom] ?? 'bg-assunto')} style={{ width: `${l.barra ? Math.max(2, l.barra) : 0}%` }} />
           </span>
         )}
       </span>
@@ -127,7 +127,7 @@ export function Relatorio({ secao, conf, mostrado, dados, aux, tituloRef, divisa
       <h1 ref={tituloRef} tabIndex={-1} className={cn('mt-1', H1)}>{conf.nome}</h1>
       <section aria-label="Resumo" className="mt-5">
         <p className="flex flex-wrap items-baseline gap-x-2.5">
-          <span className="text-[40px] leading-none font-bold tracking-[-.03em] tabular-nums">{topo.valor}</span>
+          <span className="text-[40px] leading-none font-bold tracking-[-.03em] text-assunto-texto tabular-nums">{topo.valor}</span>
           <span className="text-[17px] font-medium">{topo.rotulo}</span>
         </p>
         <p className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[15px] text-muted-foreground"><Mudou m={m} /><span>{conf.achado(r)}</span></p>

@@ -1,6 +1,7 @@
 /* ============================================================================
-   Visual da STRONIX Gestão: grafite, branco e preto, o laranja da marca e a
-   letra do próprio aparelho. Vermelho, amarelo e verde só dizem a gravidade.
+   Visual da STRONIX Gestão: fundo branco, o laranja da marca nos botões, uma cor
+   suave para cada assunto e a letra do próprio aparelho. Vermelho, amarelo e
+   verde só dizem a gravidade ou a situação.
 
    Só vale dentro de um elemento com a classe `gestao`: a tela nova da Gestão
    leva a classe na raiz, e o que abre no body (janela, gaveta, menu, lista,
@@ -33,7 +34,8 @@
   --card-foreground: #1d1d1f;
   --popover: #ffffff;
   --popover-foreground: #1d1d1f;
-  --primary: #1d1d1f;
+  /* O botão é mais escuro que o --marca: branco no #EA5636 não se lê. */
+  --primary: #cf480f;
   --primary-foreground: #ffffff;
   --secondary: #f1f1f4;
   --secondary-foreground: #1d1d1f;
@@ -54,18 +56,32 @@
 
   /* Gravidade (Johnny, 27/12/2026): vermelho é grave, amarelo pede atenção e
      verde está bem. A cor pinta ponto e barra; a -texto escreve. */
-  --grave: #ff3b30;
+  --grave: #e5342a;
   --grave-texto: #c4231a;
   --atencao: #ffcc00;
   --atencao-texto: #806100;
-  --tranquilo: #34c759;
+  --tranquilo: #2fb356;
   --tranquilo-texto: #1d7a38;
+
+  /* Uma cor por assunto (Johnny, 27/12/2026: "Muito preto e branco"). Quem usa
+     escreve data-assunto no elemento e pinta com assunto e tinta, abaixo. */
+  --azul: #0a6cff;
+  --azul-texto: #0058d6;
+  --roxo: #7a4fe0;
+  --roxo-texto: #6439c9;
+  --ciano: #0d8a94;
+  --ciano-texto: #0a6f78;
+  --rosa: #cf3b8f;
+  --rosa-texto: #ad2873;
+  --neutro: #8e8e93;
+  --neutro-texto: #5c5c61;
+
   /* A escala das telas que o Stronilead também abre (brand, slate, accent...)
      vira a da Gestão aqui dentro, sem mudar as classes delas: o azul do produto
-     é grafite, e verde, amarelo e vermelho são os da gravidade. `violet` fica de
+     é o laranja do botão, e verde, amarelo e vermelho são os da gravidade. `violet` fica de
      fora, porque etapa e etiqueta a usam como cor de dado. */
   --color-slate-50: #f5f5f7; --color-slate-100: #f1f1f4; --color-slate-200: #e6e6ea; --color-slate-300: #d9d9df; --color-slate-400: #6a6a70; --color-slate-500: #6a6a70; --color-slate-600: #55555a; --color-slate-700: #3a3a3d; --color-slate-800: #2c2c2e; --color-slate-900: #1d1d1f; --color-slate-950: #0d0d0e;
-  --color-brand-50: #f1f1f4; --color-brand-100: #e6e6ea; --color-brand-200: #d9d9df; --color-brand-300: #a1a1a6; --color-brand-400: #6a6a70; --color-brand-500: #1d1d1f; --color-brand-600: #1d1d1f; --color-brand-700: #1d1d1f; --color-brand-800: #000000;
+  --color-brand-50: #fdf1ed; --color-brand-100: #fbe0d8; --color-brand-200: #f6c6b6; --color-brand-300: #f09a80; --color-brand-400: #cf480f; --color-brand-500: #cf480f; --color-brand-600: #cf480f; --color-brand-700: #a83a0c; --color-brand-800: #7a2a09;
   --color-accent-50: #fdf1ed; --color-accent-100: #fbe0d8; --color-accent-400: #ff8468; --color-accent-500: #ea5636; --color-accent-600: #b93a1d;
   --color-emerald-50: #eefaf1; --color-emerald-100: #d9f3e0; --color-emerald-200: #b5e6c2; --color-emerald-300: #7fd796; --color-emerald-400: #34c759; --color-emerald-500: #34c759; --color-emerald-600: #1d7a38; --color-emerald-700: #1d7a38; --color-emerald-800: #155c2a;
   --color-amber-50: #fff9e0; --color-amber-100: #fff1b8; --color-amber-200: #ffe680; --color-amber-300: #ffd940; --color-amber-400: #ffcc00; --color-amber-500: #ffcc00; --color-amber-600: #806100; --color-amber-700: #806100; --color-amber-800: #665000; --color-amber-900: #4d3c00;
@@ -80,8 +96,8 @@
   --card-foreground: #f5f5f7;
   --popover: #1c1c1e;
   --popover-foreground: #f5f5f7;
-  --primary: #f5f5f7;
-  --primary-foreground: #1d1d1f;
+  --primary: #cf480f;
+  --primary-foreground: #ffffff;
   --secondary: #242427;
   --secondary-foreground: #f5f5f7;
   --muted: #1c1c1e;
@@ -96,18 +112,57 @@
   --marca: #ff6b4a;
   --marca-texto: #ff8468;
   --grave: #ff453a;
-  --grave-texto: #ff6961;
+  --grave-texto: #ff8a82;
   --atencao: #ffd60a;
   --atencao-texto: #ffd60a;
   --tranquilo: #30d158;
-  --tranquilo-texto: #30d158;
+  --tranquilo-texto: #5be07c;
+  --azul: #2f86ff;
+  --azul-texto: #7db4ff;
+  --roxo: #8a63ea;
+  --roxo-texto: #b79cff;
+  --ciano: #1597a1;
+  --ciano-texto: #5fd0d9;
+  --rosa: #d9489b;
+  --rosa-texto: #ff8ccb;
+  --neutro: #98989d;
+  --neutro-texto: #c7c7cc;
   --color-slate-50: #f5f5f7; --color-slate-100: #ececf0; --color-slate-200: #e0e0e5; --color-slate-300: #c7c7cc; --color-slate-400: #a1a1a6; --color-slate-500: #a1a1a6; --color-slate-600: #636366; --color-slate-700: #48484a; --color-slate-800: #2c2c2e; --color-slate-900: #1c1c1e; --color-slate-950: #000000;
-  --color-brand-50: #2c2c2e; --color-brand-100: #3a3a3d; --color-brand-200: #48484c; --color-brand-300: #f5f5f7; --color-brand-400: #f5f5f7; --color-brand-500: #f5f5f7; --color-brand-600: #636366; --color-brand-700: #48484a; --color-brand-800: #2c2c2e;
+  --color-brand-50: #2c1a15; --color-brand-100: #40231b; --color-brand-200: #5a3024; --color-brand-300: #ff8468; --color-brand-400: #ff8468; --color-brand-500: #ff6b4a; --color-brand-600: #cf480f; --color-brand-700: #b03d0d; --color-brand-800: #40231b;
   --color-accent-50: #2c1a15; --color-accent-100: #40231b; --color-accent-400: #ff8468; --color-accent-500: #ff6b4a; --color-accent-600: #ff8468;
   --color-emerald-50: #10301a; --color-emerald-100: #164023; --color-emerald-200: #1d5a30; --color-emerald-300: #30d158; --color-emerald-400: #30d158; --color-emerald-500: #30d158; --color-emerald-600: #30d158; --color-emerald-700: #30d158; --color-emerald-800: #7fe39a;
   --color-amber-50: #332b05; --color-amber-100: #443a08; --color-amber-200: #5c4e0c; --color-amber-300: #ffd60a; --color-amber-400: #ffd60a; --color-amber-500: #ffd60a; --color-amber-600: #ffd60a; --color-amber-700: #ffd60a; --color-amber-800: #ffe45c; --color-amber-900: #fff0a0;
   --color-rose-50: #3a1513; --color-rose-100: #4d1a17; --color-rose-200: #662420; --color-rose-300: #ff9790; --color-rose-400: #ff6961; --color-rose-500: #ff453a; --color-rose-600: #ff6961; --color-rose-700: #ff6961; --color-rose-800: #ffb3ae;
 }
+
+/* data-assunto na própria peça ou em quem a envolve. --assunto pinta barra e
+   ícone, --assunto-texto escreve, --tinta é o fundo do quadro e --tinta-forte o
+   da pílula e do mouse em cima. O amarelo é claro demais e leva mais tinta. */
+:where(.gestao, .gestao *)[data-assunto=azul] { --assunto: var(--azul); --assunto-texto: var(--azul-texto); }
+:where(.gestao, .gestao *)[data-assunto=roxo] { --assunto: var(--roxo); --assunto-texto: var(--roxo-texto); }
+:where(.gestao, .gestao *)[data-assunto=ciano] { --assunto: var(--ciano); --assunto-texto: var(--ciano-texto); }
+:where(.gestao, .gestao *)[data-assunto=rosa] { --assunto: var(--rosa); --assunto-texto: var(--rosa-texto); }
+:where(.gestao, .gestao *)[data-assunto=laranja] { --assunto: var(--marca); --assunto-texto: var(--marca-texto); }
+:where(.gestao, .gestao *)[data-assunto=neutro] { --assunto: var(--neutro); --assunto-texto: var(--neutro-texto); }
+:where(.gestao, .gestao *)[data-assunto=grave] { --assunto: var(--grave); --assunto-texto: var(--grave-texto); }
+:where(.gestao, .gestao *)[data-assunto=atencao] { --assunto: var(--atencao); --assunto-texto: var(--atencao-texto); }
+:where(.gestao, .gestao *)[data-assunto=tranquilo] { --assunto: var(--tranquilo); --assunto-texto: var(--tranquilo-texto); }
+:where(.gestao, .gestao *)[data-assunto] {
+  --tinta: color-mix(in srgb, var(--assunto) 8%, transparent);
+  --tinta-forte: color-mix(in srgb, var(--assunto) 15%, transparent);
+}
+:where(.gestao, .gestao *)[data-assunto=atencao] {
+  --tinta: color-mix(in srgb, var(--assunto) 14%, transparent);
+  --tinta-forte: color-mix(in srgb, var(--assunto) 26%, transparent);
+}
+.dark :where(.gestao, .gestao *)[data-assunto] {
+  --tinta: color-mix(in srgb, var(--assunto) 17%, transparent);
+  --tinta-forte: color-mix(in srgb, var(--assunto) 24%, transparent);
+}
+
+/* O quadro tingido das Configurações: o campo e o botão cinza ficam brancos
+   dentro dele, para não virar cinza em cima de cor. */
+:where(.gestao, .gestao *)[data-slot=quadro] { --muted: var(--background); --secondary: var(--background); }
 
 /* `gestao:` nas telas que os dois produtos abrem: vale só dentro da Gestão. */
 @custom-variant gestao (&:where(.gestao, .gestao *));
@@ -121,6 +176,10 @@
   --color-atencao-texto: var(--atencao-texto);
   --color-tranquilo: var(--tranquilo);
   --color-tranquilo-texto: var(--tranquilo-texto);
+  --color-assunto: var(--assunto);
+  --color-assunto-texto: var(--assunto-texto);
+  --color-tinta: var(--tinta);
+  --color-tinta-forte: var(--tinta-forte);
 }
 
 @layer base {

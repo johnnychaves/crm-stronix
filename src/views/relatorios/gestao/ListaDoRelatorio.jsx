@@ -74,7 +74,7 @@ export function ListaDoRelatorio({ conf, titulo, quando, linhas, colunas, aux, s
               </div>
               <div role="rowgroup" className="pt-1">
                 {linhas.slice(0, mostra).map((l, i) => (
-                  <div key={l.id} role="row" data-linha={i} style={{ gridTemplateColumns: cols }} className="relative -mx-3 grid min-h-12 items-center gap-x-4 rounded-xl px-3 py-1.5 text-[14px] tabular-nums hover:bg-muted">
+                  <div key={l.id} role="row" data-linha={i} style={{ gridTemplateColumns: cols }} className="relative -mx-3 grid min-h-12 items-center gap-x-4 rounded-xl px-3 py-1.5 text-[14px] tabular-nums hover:bg-tinta">
                     {colunas.map((c) => (
                       <span key={c.key} role="cell" className={cn('min-w-0 leading-snug', c.direita && 'text-right')}>
                         {c.key === 'nome'
@@ -91,7 +91,7 @@ export function ListaDoRelatorio({ conf, titulo, quando, linhas, colunas, aux, s
               {linhas.slice(0, mostra).map((l, i) => {
                 const acoes = acoesDe?.(l);
                 return (
-                  <li key={l.id} data-linha={i} className="relative -mx-3 flex min-h-[52px] items-center gap-3 rounded-xl px-3 py-2 hover:bg-muted">
+                  <li key={l.id} data-linha={i} className="relative -mx-3 flex min-h-[52px] items-center gap-3 rounded-xl px-3 py-2 hover:bg-tinta">
                     <span className="min-w-0 flex-1 leading-snug">
                       <LeadLink leadId={fichaDe(l)} draggable={false} className={cn(FICHA, 'block truncate text-[15px] font-medium')}>{l.name}</LeadLink>
                       <span className="block truncate text-[13px] text-muted-foreground">{conf.sub(l, aux)}</span>
