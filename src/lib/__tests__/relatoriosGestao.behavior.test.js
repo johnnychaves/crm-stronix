@@ -404,7 +404,7 @@ describe('Sem vir e Clientes bloqueados', () => {
     expect(document.activeElement.getAttribute('aria-label')).toBe('Lista de clientes');
 
     await clicar(nomeado('Liberar da Next Fit Pessoa ativa'));
-    expect(janela().textContent).toContain('desbloqueie lá também');
+    expect(janela().textContent).toContain('Desbloqueie na Next Fit também');
     await clicar(confirmar('Liberar'));
     expect(grava.liberarBloqueioNextFit).toHaveBeenCalledWith(expect.objectContaining({ lead: expect.objectContaining({ id: 'ativa' }) }));
     await esperar();

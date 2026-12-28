@@ -29,6 +29,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../comp
 import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
 import { Switch } from '../../../components/gestao/switch.jsx';
 import { Checkbox } from '../../../components/gestao/checkbox.jsx';
+import { useConfirmar } from '../../configuracoes/confirmar.jsx';
 import { SettingsBtn } from '../../configuracoes/bits.jsx';
 import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 import { useModelosDeContrato } from '../../../hooks/useModelosDeContrato.js';
@@ -581,6 +582,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
     }
   };
 
+  const { confirmar, pergunta } = useConfirmar();
   const excluir = async () => {
     if (salvando) return;
     let motivo;
@@ -592,7 +594,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
       return;
     }
     if (motivo) { setProblema({ field: null, message: motivo }); return; }
-    if (!window.confirm(`Excluir "${item.name}"?`)) return;
+    if (!(await confirmar({ titulo: `Excluir "${item.name}"?`, frase: 'Não dá para desfazer.', botao: 'Excluir', grave: true }))) return;
     try {
       await excluirContrato(db, item);
     } catch (err) {
@@ -646,6 +648,7 @@ export function ContratoGaveta({ db, kind, item, planos, tipos, adicionais = [],
             <SettingsBtn kind="primary" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</SettingsBtn>
           </div>
         </footer>
+        {pergunta}
       </SheetContent>
     </Sheet>
   );

@@ -30,6 +30,7 @@ Fundação em `components.json`, alias `@/` → `src/`, `cn()` em `@/lib/utils`,
   - **Carreira e Rotinas** (Johnny, 28/12/2026; amostra: https://claude.ai/artifact/EUKGBoiNxhqaBkg9UJKeEE). A Carreira só existe na Gestão, então as telas de `src/views/professores/` foram trocadas no lugar, sem versão antiga ao lado. As Rotinas existem nos dois produtos (ver Rotinas dos consultores). Laranja é a única cor das duas, e verde, amarelo e vermelho dizem a gravidade.
   - **O grupo CRM, a Loja e a entrada** (Johnny, 28/12/2026: "além do visual, preciso também de uma nova organização mais compacta e mais limpa"). Automações, Feed, Clube e Pesquisas só existem na Gestão e foram trocados no lugar; da Loja mudou só a da Gestão (`LojaGestao.jsx`, `ComunidadePagina.jsx`, `NotaFiscalPagina.jsx`). As peças comuns moram em `src/views/crm/` (`TelaDoCrm`, `AbasDoCrm`, `GavetaDoCrm`, `Pergunta`, `LinhaDaChave`, `Dica`), e tela nova do grupo as usa. A explicação não fica escrita na tela: vai para a `Dica`, o "i" que abre no toque.
     - **A entrada** (login, esqueci a senha, convite, aviso de acesso) da STRONIX usa a moldura `EntradaStronix.jsx`; o miolo é o mesmo das outras academias, e só muda pela variante `gestao:`. O "Recuperar acesso" do rodapé só aparece no Stronilead, porque repete o "Esqueci a senha".
+  - **Avisos rápidos, carregando e erro:** o `App.jsx` diz ao `ToastContext` que a academia é da Gestão (`vestirGestao`), e os avisos saem em pílulas no pé da tela. As telas de erro do `ErrorBoundary.jsx` olham o `CascaDaGestao` ou, sem sessão, o `telaDaStronix()`. Teste: `avisosDaGestao.behavior`.
   - Aqui o CLI do shadcn não roda por cima: as peças já vêm com os estilos e os atributos do Radix acertados. Peça que abre no body leva a classe `gestao` nela mesma.
 
 ## Convenções gerais
@@ -1295,6 +1296,8 @@ São duas telas sobre as mesmas regras: o `LeadProfileView` (Stronilead) e a `Fi
   - **Qualquer data para a frente.** Os 5 dias (`DIAS_NO_AGENDAR`) e os 30 do início do freepass valem só para o Stronilead, a Agenda diária e a ponte. A leitura dos horários ocupados começa com 60 dias e cresce até o mês aberto (`lerHorariosAte`, no `useFicha`).
   - O pedido tem as mesmas chaves do `ScheduleWizard`, e quem grava é o `gravarAgendamento`: mudou um, confira o outro. Aqui a aula aceita vários professores também sem horário cadastrado.
   - O Remarcar abre no Dia e horário com o resto pronto (`estadoInicial`) e vai direto para conferir. Recusada, a janela fica aberta como estava.
+- **O Mudar fase é uma janela** (`MudarFaseDaFicha.jsx`), numa tela só: funil, fase e, no funil de Indicações sem indicador, quem indicou. As regras moram no `useMudarFase`, que o `PhaseChanger` do Stronilead também usa. Teste: `mudarFaseDaFicha.behavior`.
+- **Descartar o que foi escrito** (Sobre e Registrar) pergunta pela janela da Gestão (`perguntaDeDescartar.jsx`). O `useContexto` e o `useCompositor` recebem a pergunta pronta e, sem ela, usam a caixinha do navegador, que é a do Stronilead. Teste: `perguntaDeDescartar.behavior`.
 - **As janelas de contrato** (Johnny, 27/12/2026: "TODAS as telas") usam a `JanelaDaFicha` e os campos de `CamposDaJanela.jsx`, e cabem numa tela só: o que muda aparece no quadro tingido (`Muda`), e o que falta, ao lado do botão. São Trancar, Mudar a volta, Desfazer, Reativar, Cancelar (com o recorrente), Transferir, Dar dias, Corrigir, Ativar agora, Assinatura, Cartão do plano e Encerrar o freepass.
   - Nas que o Stronilead também abre, as regras moram num hook (`useDesfecho`, `useCorrigirContrato`, `useAtivarContrato`), e o arquivo de sempre em `src/modals/` só escolhe a tela pelo módulo.
   - O Trancar abre pedindo o dia da volta, sem nenhum já marcado. Quem tem parcela vencida vê o `BarradoPelaParcela`, com o Receber ali mesmo.
@@ -1702,6 +1705,7 @@ As três só existem na STRONIX Gestão e são da mesma família das páginas de
 - Seguem o claro ou o escuro do celular de quem abre, e não o tema do app. Por isso o servidor manda os dois logos (`logoUrl` e `logoEscuroUrl`). A folha do contrato, o quadro de assinar e o comprovante são papel: brancos nos dois.
 - O botão leva a cor da academia, escurecida até o texto se ler (`coresClaras`, em `src/lib/accentColor.js`); sem cor cadastrada, o laranja da Gestão.
 - O erro aparece junto do botão fixo do rodapé, para não ficar fora da tela.
+- A página "Não quero mais receber" do e-mail (`SairScreen.jsx`) é da mesma família, e o `mensagens-sair-info` manda os logos e a cor da academia.
 - O que não vai para o papel leva `ur-nao-imprime`. O recibo imprime em A4 e o cupom em 80 mm.
 - Testes: `assinarScreen.behavior`, `cartaoScreen.behavior`, `comprovanteScreen.behavior`, `avaliarScreen.behavior` e `accentColor`.
 

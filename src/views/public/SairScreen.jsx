@@ -1,26 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Alert } from './IndicacaoPartes.jsx';
+import { Abrindo, PaginaClara, Recado } from './PorLinkPartes.jsx';
 
 // A página PÚBLICA do "Não quero mais receber" (/sair/<academia>/<token>), que
 // chega no fim do e-mail de relacionamento das mensagens automáticas. Pergunta
 // antes de gravar, porque o leitor de links do e-mail abre o link sozinho.
 // Quem decide é o servidor (api/_mensagensSair.js); a página não mostra nome
-// do aluno, e nenhum buscador a indexa.
+// do aluno, e nenhum buscador a indexa. O visual é o das páginas abertas por link.
 
 async function chamar(body) {
   const r = await fetch('/api/tenant-resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const dados = await r.json().catch(() => ({}));
   return { status: r.status, ...dados };
-}
-
-const BOTAO = 'inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-slate-900 px-5 text-[15px] font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 aria-disabled:opacity-60';
-
-function Cartao({ titulo, children }) {
-  return (
-    <div className="w-full max-w-[440px] rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">
-      <h1 className="text-[21px] font-bold text-slate-900">{titulo}</h1>
-      {children}
-    </div>
-  );
 }
 
 export function SairScreen({ slug, token }) {
@@ -29,6 +20,10 @@ export function SairScreen({ slug, token }) {
   const [capa, setCapa] = useState(teste ? { found: false, teste: true } : null);
   const [estado, setEstado] = useState('pergunta');
   const [erro, setErro] = useState('');
+  const pronto = useRef(null);
+
+  // Depois de gravar, o foco vai para o Pronto, que é o que o leitor de tela lê.
+  useEffect(() => { if (estado === 'feito') pronto.current?.focus(); }, [estado]);
 
   useEffect(() => {
     if (teste) return undefined;
@@ -64,46 +59,39 @@ export function SairScreen({ slug, token }) {
   };
 
   let corpo;
-  if (capa === null) corpo = <p className="text-[15px] text-slate-500" role="status">Carregando…</p>;
-  else if (capa.teste) {
+  if (capa === null) corpo = <Abrindo>Carregando…</Abrindo>;
+  else if (capa.teste) corpo = <Recado titulo="Este é um e-mail de teste" texto="No e-mail de verdade, este link tira o aluno da lista das mensagens de relacionamento." />;
+  else if (!capa.found) {
     corpo = (
-      <Cartao titulo="Este é um e-mail de teste">
-        <p className="mt-2 text-[15px] text-slate-600">No e-mail de verdade, este link tira o aluno da lista das mensagens de relacionamento.</p>
-      </Cartao>
-    );
-  } else if (!capa.found) {
-    corpo = (
-      <Cartao titulo={capa.limite ? 'Muitos pedidos seguidos' : capa.falhou ? 'Não deu para abrir agora' : 'Este link não vale'}>
-        <p className="mt-2 text-[15px] text-slate-600">
-          {capa.limite || capa.falhou ? 'Tente de novo daqui a pouco.' : 'Confira se o endereço veio inteiro do e-mail ou fale com a academia.'}
-        </p>
-      </Cartao>
+      <Recado
+        titulo={capa.limite ? 'Muitos pedidos seguidos' : capa.falhou ? 'Não deu para abrir agora' : 'Este link não vale'}
+        texto={capa.limite || capa.falhou ? 'Tente de novo daqui a pouco.' : 'Confira se o endereço veio inteiro do e-mail ou fale com a academia.'}
+      />
     );
   } else if (estado === 'feito') {
     corpo = (
-      <Cartao titulo="Pronto">
-        <p className="mt-2 text-[15px] text-slate-600" role="status">
-          Você não vai mais receber por e-mail as mensagens de relacionamento da {capa.academia}. As mensagens do seu contrato, como parcela e vencimento, continuam chegando.
-        </p>
-      </Cartao>
+      <Recado
+        tituloRef={pronto}
+        titulo="Pronto"
+        texto={`Você não vai mais receber por e-mail as mensagens de relacionamento da ${capa.academia}. As mensagens do seu contrato, como parcela e vencimento, continuam chegando.`}
+      />
     );
   } else {
     corpo = (
-      <Cartao titulo="Não quer mais receber esses e-mails?">
-        <p className="mt-2 text-[15px] text-slate-600">
-          Para de chegar por e-mail as mensagens de relacionamento da {capa.academia}, como aniversário e boas-vindas. As do seu contrato continuam.
-        </p>
-        <button type="button" onClick={confirmar} aria-disabled={estado === 'gravando' || undefined} className={`${BOTAO} mt-5`}>
-          {estado === 'gravando' ? 'Gravando…' : 'Não quero mais receber'}
-        </button>
-        <p className="mt-3 min-h-5 text-[14px] text-rose-700" role="alert">{erro}</p>
-      </Cartao>
+      <>
+        <Recado
+          titulo="Não quer mais receber esses e-mails?"
+          texto={`Para de chegar por e-mail as mensagens de relacionamento da ${capa.academia}, como aniversário e boas-vindas. As do seu contrato continuam.`}
+        />
+        <div className="ur-acao">
+          {erro && <Alert>{erro}</Alert>}
+          <button type="button" onClick={confirmar} aria-disabled={estado === 'gravando' || undefined} className="ur-btn">
+            {estado === 'gravando' ? 'Gravando…' : 'Não quero mais receber'}
+          </button>
+        </div>
+      </>
     );
   }
 
-  return (
-    <main className="flex min-h-dvh items-center justify-center bg-slate-50 px-4 py-10 text-slate-900" lang="pt-BR">
-      {corpo}
-    </main>
-  );
+  return <PaginaClara info={capa}>{corpo}</PaginaClara>;
 }

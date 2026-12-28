@@ -32,6 +32,7 @@ import { faltaParaExemplo, fraseDoExemplo, premioDoMes, regraDoRascunho } from '
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/gestao/sheet.jsx';
 import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
+import { useConfirmar } from '../../configuracoes/confirmar.jsx';
 import { SettingsBtn } from '../../configuracoes/bits.jsx';
 import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 import { Bloco, Campo } from '../contratos/ContratoGaveta.jsx';
@@ -443,8 +444,10 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
     }
   };
 
+  const { confirmar, pergunta } = useConfirmar();
   const excluir = async () => {
-    if (salvando || !window.confirm(`Excluir a regra "${regra.nome}"?`)) return;
+    if (salvando) return;
+    if (!(await confirmar({ titulo: `Excluir a regra "${regra.nome}"?`, frase: 'Ela deixa de contar no mês aberto. Os meses fechados não mudam.', botao: 'Excluir', grave: true }))) return;
     try {
       await excluirRegra({ db, id: regra.id });
     } catch (err) {
@@ -514,6 +517,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
             <SettingsBtn kind="primary" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar regra'}</SettingsBtn>
           </div>
         </footer>
+        {pergunta}
       </SheetContent>
     </Sheet>
   );

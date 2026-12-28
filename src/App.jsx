@@ -88,7 +88,7 @@ import {
   loginBrand, logoutDestination, returnToFrom, savedFunnelKey, readSavedFunnel,
 } from './lib/appShell.js';
 import { sidebarNav, professorAccessOff, suporteOn } from './lib/sidebarNav.js';
-import { ToastProvider } from './contexts/ToastContext.jsx';
+import { ToastProvider, useToast } from './contexts/ToastContext.jsx';
 import { GeneralConfigContext } from './contexts/GeneralConfigContext.jsx';
 import { LeadProfileContext } from './contexts/LeadProfileContext.jsx';
 import { normalizeFreepassTypes } from './lib/visitante.js';
@@ -430,6 +430,10 @@ function AppInner() {
   useEffect(() => {
     document.querySelector('link[rel="icon"]')?.setAttribute('href', daStronix ? ICONE_DA_STRONIX : '/favicon.svg');
   }, [daStronix]);
+  // Os avisos rápidos moram fora desta árvore: é daqui que eles sabem qual visual usar.
+  const { vestirGestao } = useToast();
+  const avisosDaGestao = appUser ? ehGestao(appUser.tenantModules) : daStronix;
+  useEffect(() => { vestirGestao(avisosDaGestao); }, [vestirGestao, avisosDaGestao]);
 
   const [leads, setLeads] = useState([]);
   const [interactions, setInteractions] = useState([]);
@@ -1859,10 +1863,17 @@ useEffect(() => {
   if (isAuthChecking || leaving) {
     return (
       <ScreenErrorBoundary key="carregando">
+        {daStronix ? (
+          <div role="status" className="gestao grid min-h-screen place-items-center bg-background p-4">
+            <LogoStronix className="h-10 animate-pulse" />
+            <span className="sr-only">Carregando…</span>
+          </div>
+        ) : (
         <div className="min-h-screen bg-paper-50 dark:bg-neutral-950 flex flex-col items-center justify-center p-4">
           <Activity className="w-12 h-12 text-brand-600 mb-4 animate-pulse" />
           <p className="text-gray-400 dark:text-neutral-500 text-sm font-bold uppercase tracking-widest">Carregando Sessão...</p>
         </div>
+        )}
       </ScreenErrorBoundary>
     );
   }
@@ -2275,7 +2286,14 @@ useEffect(() => {
           />
         )}
 
-        {loadError && (
+        {loadError && gestao && (
+          <div className="gestao flex shrink-0 items-center justify-center gap-2 bg-muted px-4 py-1.5 text-[14px]">
+            <AlertTriangle className="size-4 shrink-0 text-grave-texto" aria-hidden="true" />
+            <span>Falha ao carregar alguns dados.</span>
+            <button type="button" onClick={() => window.location.reload()} className="h-8 rounded-full px-3 font-semibold text-marca-texto outline-none hover:bg-foreground/[.06] focus-visible:anel-foco pointer-coarse:h-11">Recarregar</button>
+          </div>
+        )}
+        {loadError && !gestao && (
           <div className="shrink-0 px-4 md:px-8 py-2 flex items-center justify-center gap-3 text-[12.5px] font-medium border-b bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/20">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>Falha ao carregar alguns dados.</span>

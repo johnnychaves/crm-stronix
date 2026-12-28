@@ -2,9 +2,10 @@
 // Next Fit. A catraca ainda obedece à Next Fit, então a janela lembra de
 // desbloquear lá também.
 import { useRef, useState } from 'react';
+import { LockOpen } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { PopupButton, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { liberarBloqueioNextFit } from '../lib/bloqueioNextFitWrites.js';
+import { Aviso, JanelaDaFicha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
 
 export function LiberarNextFitModal({ db, lead, appUser, context, onClose }) {
   const toast = useToast();
@@ -30,26 +31,23 @@ export function LiberarNextFitModal({ db, lead, appUser, context, onClose }) {
   };
 
   return (
-    <PopupShell
-      title="Liberar cliente"
-      lead={lead}
-      context={context}
-      busy={busy}
-      onClose={() => onClose(false)}
-      hint={erro}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={() => onClose(false)} disabled={busy}>Voltar</PopupButton>
-          <PopupButton data-autofocus="" onClick={confirmar} disabled={busy}>{busy ? 'Liberando...' : 'Liberar'}</PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo="Liberar cliente"
+      sub={[lead.name, context].filter(Boolean).join(' · ')}
+      assunto="tranquilo"
+      Icone={LockOpen}
+      botao="Liberar"
+      salvando={busy}
+      salvandoTexto="Liberando…"
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={() => onClose(false)}
+      onFechar={() => onClose(false)}
     >
-      <p className="text-[13.5px] leading-snug">
-        O cliente sai da lista de bloqueados da Next Fit, e a linha do tempo guarda quem liberou.
-      </p>
-      <p className="text-[13.5px] leading-snug">
-        A catraca ainda obedece à Next Fit: para ele entrar, desbloqueie lá também.
-      </p>
-    </PopupShell>
+      <Aviso titulo="Desbloqueie na Next Fit também" assunto="atencao">
+        A catraca ainda obedece à Next Fit. Sem isso, o cliente continua sem entrar.
+      </Aviso>
+      <Muda nome="Sai da lista de bloqueados">A linha do tempo guarda quem liberou.</Muda>
+    </JanelaDaFicha>
   );
 }

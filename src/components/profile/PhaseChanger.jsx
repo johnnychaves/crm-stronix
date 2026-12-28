@@ -3,7 +3,7 @@ import { ArrowRight, Ban, Check, Kanban, RefreshCw, TrendingUp } from 'lucide-re
 import { cn } from '../../lib/utils.js';
 import { Btn } from '../ui/Btn.jsx';
 import { phaseToneName, getTone } from '../../lib/leadState.js';
-import { isReferralFunnel } from '../../lib/referrals.js';
+import { PERDA as LOSS_NAME, useMudarFase, VENDA as WIN_NAME } from '../../hooks/useMudarFase.js';
 import { ReferrerPicker } from './ReferrerPicker.jsx';
 import { WizardFrame, WizardStepper, StageHead, WizardSummary, WizardProgress, WizardNote, WizardOption } from './WizardLayout.jsx';
 
@@ -17,9 +17,6 @@ import { WizardFrame, WizardStepper, StageHead, WizardSummary, WizardProgress, W
 //   statuses : [{ id, name, funnelId, color, order }]
 //   onConfirm({ funnelId, targetStatus, note, referrer }) · onCancel()
 // Outcomes do funil são fixos: win = 'Venda', loss = 'Perda'.
-
-const WIN_NAME = 'Venda';
-const LOSS_NAME = 'Perda';
 
 // Chip de fase a partir de {name,color}
 const PhaseBadge = ({ stage, statuses, size = 'md' }) => {
@@ -49,41 +46,15 @@ const noteTexts = (targetName) => {
 };
 
 const PhaseChanger = ({ lead, db = null, funnels = [], statuses = [], onConfirm, onCancel }) => {
-  const originalFunnelId = lead?.funnelId || funnels[0]?.id || '';
-  const originalFunnel = funnels.find((f) => f.id === originalFunnelId) || funnels[0];
-  const originalStage = lead?.status || '';
-  const firstName = (lead?.name || '').split(' ')[0] || 'o lead';
-
-  const [funnelId, setFunnelId] = useState(originalFunnelId);
-  const [target, setTarget] = useState(null); // {name,color}
-  const [note, setNote] = useState('');
-  const [referrer, setReferrer] = useState(null); // cliente indicador (funil de Indicações)
+  const {
+    originalFunnelId, originalStage, firstName, funnel, funnelId, fases, sameFunnel, target, changed,
+    needsReferrer, ready, ehAtual, anda, resumo, note, setNote, referrer, setReferrer, confirmar, ...fase
+  } = useMudarFase({ lead, funnels, statuses, onConfirm });
   const [editing, setEditing] = useState(null); // passo reaberto pelo clique na linha
-
-  const funnel = funnels.find((f) => f.id === funnelId) || funnels[0];
-  // Estágios = statuses filtrados pelo funil + ordenados.
-  const LINEAR = statuses
-    .filter((s) => s.funnelId === funnelId)
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
-  const sameFunnel = funnelId === originalFunnelId;
-  const curIdx = sameFunnel ? LINEAR.findIndex((s) => s.name === originalStage) : -1;
-
-  const targetIdx = target ? LINEAR.findIndex((s) => s.name === target.name) : -1;
-  const hasTarget = !!target;
-  const changed = hasTarget && !(sameFunnel && target.name === originalStage);
-  const isAdvance = changed && targetIdx >= 0 && curIdx >= 0 && targetIdx > curIdx;
-
-  // Mover PRO funil de Indicações sem vínculo exige escolher o indicador —
-  // mantém o coorte do funil 100% rastreável. Venda/Perda ficam de fora:
-  // esses alvos caem nos fluxos próprios sem trocar o funil.
-  const movingToReferral = Boolean(funnel && isReferralFunnel(funnel) && funnelId !== originalFunnelId);
-  const needsReferrer =
-    movingToReferral && !lead?.referredById && hasTarget &&
-    target.name !== WIN_NAME && target.name !== LOSS_NAME;
 
   const curStage = { name: originalStage };
   const idleTone = getTone(phaseToneName(originalStage, statuses));
-  const tgtTone = target ? getTone(phaseToneName(target.name, statuses)) : idleTone;
+  const tgtTone = target ? getTone(phaseToneName(target, statuses)) : idleTone;
   const winTone = getTone(phaseToneName(WIN_NAME, statuses));
   const lossTone = getTone(phaseToneName(LOSS_NAME, statuses));
   const brand = getTone('brand');
@@ -92,23 +63,14 @@ const PhaseChanger = ({ lead, db = null, funnels = [], statuses = [], onConfirm,
   const active = editing || (!target ? 'fase' : needsReferrer && !referrer ? 'indicador' : 'fase');
   const steps = [
     { key: 'funil', title: 'Funil', value: funnel?.name || '' },
-    { key: 'fase', title: 'Nova fase', value: target?.name || '' },
+    { key: 'fase', title: 'Nova fase', value: target },
     ...(needsReferrer ? [{ key: 'indicador', title: 'Indicador', value: referrer?.name || '' }] : []),
   ].map((s) => ({ ...s, state: s.key === active ? 'active' : s.value ? 'done' : 'locked', onEdit: () => setEditing(s.key) }));
   const doneCount = steps.filter((s) => s.value).length;
 
-  const pickFunnel = (id) => {
-    setFunnelId(id);
-    setTarget(null);
-    setReferrer(null);
-    setEditing(null);
-  };
-  const pickTarget = (name) => {
-    setTarget({ name, color: phaseToneName(name, statuses) });
-    setEditing(null);
-  };
-  const ready = changed && !(needsReferrer && !referrer);
-  const nt = noteTexts(target?.name);
+  const pickFunnel = (id) => { fase.pickFunnel(id); setEditing(null); };
+  const pickTarget = (name) => { fase.pickTarget(name); setEditing(null); };
+  const nt = noteTexts(target);
 
   const stage = active === 'funil' ? (
     <>
@@ -136,13 +98,9 @@ const PhaseChanger = ({ lead, db = null, funnels = [], statuses = [], onConfirm,
     <>
       <StageHead key="fase" title="Nova fase" hint={`Para onde ${firstName} vai agora?`} />
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {LINEAR.map((s, i) => {
-          const isCurrent = sameFunnel && s.name === originalStage;
-          const hint = isCurrent
-            ? 'Fase atual'
-            : curIdx >= 0
-              ? `${i > curIdx ? 'Avança' : 'Volta'} ${Math.abs(i - curIdx)} ${Math.abs(i - curIdx) === 1 ? 'etapa' : 'etapas'}`
-              : `Etapa ${i + 1}`;
+        {fases.map((s, i) => {
+          const isCurrent = ehAtual(s.name);
+          const hint = isCurrent ? 'Fase atual' : anda(i);
           return (
             <WizardOption
               key={s.id || s.name}
@@ -150,7 +108,7 @@ const PhaseChanger = ({ lead, db = null, funnels = [], statuses = [], onConfirm,
               tile={<b className="num text-[14px]">{i + 1}</b>}
               label={s.name}
               hint={hint}
-              selected={target?.name === s.name}
+              selected={target === s.name}
               current={isCurrent}
               onClick={() => pickTarget(s.name)}
             />
@@ -160,18 +118,12 @@ const PhaseChanger = ({ lead, db = null, funnels = [], statuses = [], onConfirm,
       <div className="mt-4 border-t border-border pt-3.5">
         <div className="mb-2 text-[12.5px] text-muted-foreground">Encerrar o ciclo</div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <WizardOption tone={winTone} Icon={TrendingUp} label={WIN_NAME} hint="Lead virou matrícula" selected={target?.name === WIN_NAME} onClick={() => pickTarget(WIN_NAME)} />
-          <WizardOption tone={lossTone} Icon={Ban} label={LOSS_NAME} hint="Oportunidade encerrada" selected={target?.name === LOSS_NAME} onClick={() => pickTarget(LOSS_NAME)} />
+          <WizardOption tone={winTone} Icon={TrendingUp} label={WIN_NAME} hint="Lead virou matrícula" selected={target === WIN_NAME} onClick={() => pickTarget(WIN_NAME)} />
+          <WizardOption tone={lossTone} Icon={Ban} label={LOSS_NAME} hint="Oportunidade encerrada" selected={target === LOSS_NAME} onClick={() => pickTarget(LOSS_NAME)} />
         </div>
       </div>
     </>
   );
-
-  const kindText = !changed ? ''
-    : target.name === LOSS_NAME || target.name === WIN_NAME ? 'Encerra o ciclo.'
-      : !sameFunnel ? `${originalFunnel?.name} para ${funnel?.name}.`
-        : isAdvance ? `Avança ${targetIdx - curIdx} ${targetIdx - curIdx === 1 ? 'etapa' : 'etapas'}.`
-          : curIdx >= 0 && targetIdx >= 0 ? `Volta ${curIdx - targetIdx} ${curIdx - targetIdx === 1 ? 'etapa' : 'etapas'}.` : '';
 
   const aside = (
     <>
@@ -181,9 +133,9 @@ const PhaseChanger = ({ lead, db = null, funnels = [], statuses = [], onConfirm,
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {originalStage && <PhaseBadge stage={curStage} statuses={statuses} />}
               <ArrowRight size={14} className="text-slate-400" aria-hidden="true" />
-              <PhaseBadge stage={target} statuses={statuses} />
+              <PhaseBadge stage={{ name: target }} statuses={statuses} />
             </div>
-            {kindText && <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-300">{kindText}</p>}
+            {resumo && <p className="mt-1 text-[13px] text-slate-600 dark:text-slate-300">{resumo}</p>}
           </>
         ) : (
           <p className="mt-0.5 text-[13px] text-slate-600 dark:text-slate-300">
@@ -192,24 +144,24 @@ const PhaseChanger = ({ lead, db = null, funnels = [], statuses = [], onConfirm,
         )}
       </WizardSummary>
       <WizardProgress done={doneCount} total={steps.length} tone={tgtTone} />
-      {hasTarget && <WizardNote id="ph-note" label={nt.label} placeholder={nt.placeholder} value={note} onChange={setNote} />}
+      {target && <WizardNote id="ph-note" label={nt.label} placeholder={nt.placeholder} value={note} onChange={setNote} />}
       <div className="mt-auto flex flex-col gap-2">
         {(target || !sameFunnel) && (
           <button
             type="button"
-            onClick={() => { setTarget(null); setFunnelId(originalFunnelId); setNote(''); setReferrer(null); setEditing(null); }}
+            onClick={() => { fase.limpar(); setEditing(null); }}
             className="self-start text-[12.5px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:anel-foco"
           >
             Limpar seleção
           </button>
         )}
         <Btn
-          kind={target && target.name === WIN_NAME ? 'success' : target && target.name === LOSS_NAME ? 'danger' : 'brand'}
+          kind={target === WIN_NAME ? 'success' : target === LOSS_NAME ? 'danger' : 'brand'}
           icon={<Check size={13} />}
           disabled={!ready}
-          onClick={() => ready && onConfirm?.({ funnelId, targetStatus: target.name, note, referrer })}
+          onClick={confirmar}
         >
-          {changed ? (needsReferrer && !referrer ? 'Vincule o indicador' : `Mover para ${target.name}`) : 'Escolha a nova fase'}
+          {changed ? (needsReferrer && !referrer ? 'Vincule o indicador' : `Mover para ${target}`) : 'Escolha a nova fase'}
         </Btn>
         <Btn kind="soft" onClick={onCancel}>Cancelar</Btn>
       </div>

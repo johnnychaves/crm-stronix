@@ -17,6 +17,7 @@ import { FinanceiroDaFicha } from './FinanceiroDaFicha.jsx';
 import { FrequenciaDaFicha } from './FrequenciaDaFicha.jsx';
 import { IndicacoesDaFicha } from './IndicacoesDaFicha.jsx';
 import { LinhaDaFicha } from './LinhaDaFicha.jsx';
+import { MudarFaseDaFicha } from './MudarFaseDaFicha.jsx';
 import { Conversar, TopoDaFicha } from './TopoDaFicha.jsx';
 
 const ABA = 'h-full flex-none px-0 text-[15px] pointer-coarse:min-h-11';
@@ -90,7 +91,7 @@ export function FichaGestao({
         </div>
 
         <TabsContent value="timeline" className="pt-8">
-          <LinhaDaFicha ficha={ficha} lead={lead} appUser={appUser} statuses={statuses} tags={tags} sources={sources} usersList={usersList} db={db} onTab={onTab} />
+          <LinhaDaFicha ficha={ficha} lead={lead} appUser={appUser} tags={tags} sources={sources} usersList={usersList} />
         </TabsContent>
         <TabsContent value="contratos" className="pt-8">
           <ContratosDaFicha
@@ -130,6 +131,7 @@ export function FichaGestao({
       {canTimeline && composer.mode === 'schedule' && (
         <AgendarDaFicha key={scheduleStart.n} ficha={ficha} lead={lead} appUser={appUser} onFechar={() => { esquecerEncaixe(); closeComposer(); }} />
       )}
+      {canTimeline && ficha.canMudarFase && composer.mode === 'status' && <MudarFaseDaFicha ficha={ficha} db={db} statuses={statuses} onTab={onTab} />}
       {freepassOpen && <AgendarDaFicha modo="passe" ficha={ficha} lead={lead} appUser={appUser} onFechar={() => setFreepassOpen(false)} />}
       {aulaMove && <AgendarDaFicha key={aulaMove.aula.id} modo="aula" ficha={ficha} lead={lead} appUser={appUser} onFechar={() => setAulaMove(null)} />}
       <FichaJanelas agendaPropria ficha={ficha} lead={lead} appUser={appUser} statuses={statuses} lossReasons={lossReasons} usersList={usersList} db={db} />

@@ -68,7 +68,11 @@ export async function handleMensagensSair(req, res, deps = {}) {
     const tenant = await ler(slug);
     if (!tenant || !hasModule(tenant, MODULES.FALTOSOS)) return res.status(404).json(NAO);
     const academia = tenant.displayName || slug;
-    if (req.body.action === 'mensagens-sair-info') return res.status(200).json({ found: true, academia });
+    if (req.body.action === 'mensagens-sair-info') {
+      // A marca pública da academia, como no contrato e no cartão.
+      const s = tenant.settings || {};
+      return res.status(200).json({ found: true, academia, logoUrl: s.logoUrl || null, logoEscuroUrl: s.logoFundoEscuroUrl || null, cor: s.accentColor || null });
+    }
 
     const gravar = deps.gravar ?? (async () => {
       const lead = await dataCollection(slug, LEADS).doc(leadId).get();

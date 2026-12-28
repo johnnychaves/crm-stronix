@@ -4,6 +4,7 @@
 // STRONIX Gestão (RegistrarDaFicha).
 import { useEffect, useRef, useState } from 'react';
 import { EMPTY_DRAFTS } from '../lib/quickTexts.js';
+import { perguntarNoNavegador } from '../lib/perguntar.js';
 
 export const TEXT_MODES = {
   note: { label: 'Anotação', keys: 'Ctrl e Enter registram', placeholder: () => 'O que aconteceu na conversa? Registre o que ajuda no próximo contato.', submit: 'Registrar anotação', empty: 'Escreva a anotação antes de registrar.' },
@@ -13,7 +14,7 @@ export const TEXT_MODES = {
   call: { label: 'Ligação', keys: 'Ctrl e Enter registram', placeholder: () => 'Resumo da ligação e o que combinaram.', submit: 'Registrar ligação', empty: 'Resuma a ligação antes de registrar.' },
 };
 
-export function useCompositor({ open, mode, onClose, drafts = EMPTY_DRAFTS, onDrafts, stronizapOn = false, alwaysOpen = false, loading = false, onSubmitText }) {
+export function useCompositor({ open, mode, onClose, drafts = EMPTY_DRAFTS, onDrafts, stronizapOn = false, alwaysOpen = false, loading = false, onSubmitText, perguntar = perguntarNoNavegador }) {
   // Por onde a mensagem do Conversar sai. Sem o Stronizap conectado na
   // academia, a opção dele aparece apagada e o envio é sempre pelo WhatsApp.
   const [viaEscolhida, setVia] = useState('whatsapp');
@@ -51,10 +52,13 @@ export function useCompositor({ open, mode, onClose, drafts = EMPTY_DRAFTS, onDr
   const setDraft = (value) => { onDrafts((d) => ({ ...d, [mode]: value })); setHint(''); };
   const tryClose = () => {
     if (loading) return;
-    if (dirty && !window.confirm('Descartar o texto digitado?')) return;
-    onDrafts(EMPTY_DRAFTS);
-    setHint('');
-    onClose();
+    const descartar = () => {
+      onDrafts(EMPTY_DRAFTS);
+      setHint('');
+      onClose();
+    };
+    if (dirty) perguntar('Descartar o texto digitado?', descartar);
+    else descartar();
   };
   // Gravação em andamento neste compositor: o botão fica desligado pelo
   // `loading`, e esta trava segura o Ctrl e Enter repetido antes de a ficha

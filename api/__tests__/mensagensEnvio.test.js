@@ -232,7 +232,7 @@ describe('Não quero mais receber', () => {
     const token = assinarSaida('acad', 'ana');
     const r1 = resposta();
     await handleMensagensSair(req({ action: 'mensagens-sair-info', slug: 'acad', token }), r1, deps(gravados));
-    expect(r1.body).toEqual({ found: true, academia: 'STRONIX' });
+    expect(r1.body).toEqual({ found: true, academia: 'STRONIX', logoUrl: null, logoEscuroUrl: null, cor: null });
     expect(gravados).toEqual([]);
     const r2 = resposta();
     await handleMensagensSair(req({ action: 'mensagens-sair', slug: 'acad', token }), r2, deps(gravados));

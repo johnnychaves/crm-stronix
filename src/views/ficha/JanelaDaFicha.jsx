@@ -170,14 +170,15 @@ export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = fa
 export const ACESA = 'bg-marca/14 dark:bg-foreground/[.12] text-marca-texto ring-[1.5px] ring-marca ring-inset';
 
 // Um item que se marca, com o valor ao lado: a parcela que entra, onde a cobrança cai.
-export const Marcar = ({ nome, nota, notaClasse = 'text-muted-foreground', valor, ligada, onClick }) => (
+export const Marcar = ({ nome, nota, notaClasse = 'text-muted-foreground', valor, ligada, desligada = false, onClick }) => (
   <button
     type="button"
     aria-pressed={ligada}
-    onClick={onClick}
-    className={cn('flex min-h-14 items-center gap-3 rounded-[16px] border px-3.5 py-2 text-left outline-none hover:bg-foreground/[.04] focus-visible:anel-foco', ligada && cn('border-transparent hover:bg-marca/14 dark:hover:bg-foreground/[.16]', ACESA))}
+    aria-disabled={desligada || undefined}
+    onClick={() => { if (!desligada) onClick(); }}
+    className={cn('flex min-h-14 items-center gap-3 rounded-[16px] border px-3.5 py-2 text-left outline-none hover:bg-foreground/[.04] focus-visible:anel-foco aria-disabled:cursor-default aria-disabled:hover:bg-transparent', ligada && cn('border-transparent hover:bg-marca/14 dark:hover:bg-foreground/[.16]', ACESA))}
   >
-    <Redondo ligado={ligada} />
+    {!desligada && <Redondo ligado={ligada} />}
     <span className="min-w-0 flex-1">
       <span className="block truncate text-[15px] leading-5 font-medium">{nome}</span>{' '}
       {nota && <span className={cn('block text-[13px] leading-[18px]', notaClasse)}>{nota}</span>}
