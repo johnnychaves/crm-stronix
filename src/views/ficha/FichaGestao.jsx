@@ -5,7 +5,6 @@
 import { useState } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../../components/gestao/avatar.jsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/gestao/tabs.jsx';
-import { ContractsTab } from '../../components/profile/contracts/ContractsTab.jsx';
 import { FichaJanelas } from '../../components/profile/FichaJanelas.jsx';
 import { FinanceiroDaFicha } from './FinanceiroDaFicha.jsx';
 import { FrequenciaTab } from '../../components/profile/frequencia/FrequenciaTab.jsx';
@@ -14,6 +13,7 @@ import { useFicha } from '../../hooks/useFicha.js';
 import { textoDoBloqueio, travaEm } from '../../lib/bloqueioInadimplencia.js';
 import { getKanbanInitials } from '../../lib/kanban.js';
 import { CadastroEmGaveta } from './CadastroEmGaveta.jsx';
+import { ContratosDaFicha } from './ContratosDaFicha.jsx';
 import { LinhaDaFicha } from './LinhaDaFicha.jsx';
 import { Conversar, TopoDaFicha } from './TopoDaFicha.jsx';
 
@@ -77,7 +77,7 @@ export function FichaGestao({
           <LinhaDaFicha ficha={ficha} lead={lead} appUser={appUser} statuses={statuses} tags={tags} sources={sources} usersList={usersList} db={db} onTab={onTab} />
         </TabsContent>
         <TabsContent value="contratos" className="pt-8">
-          <ContractsTab
+          <ContratosDaFicha
             lead={lead} leadContracts={leadContracts} firstName={firstName} isReadOnly={isReadOnly || !algumaDeContrato} pode={podeContrato}
             loading={loading} contractThresholdDays={contractThresholdDays} renewalCheckpoints={renewalCheckpoints}
             onEnroll={handleWin} onRenew={handleRenew} onContractAction={openContractAction} onEditContract={openContractEdit} onActivate={openActivate}

@@ -174,12 +174,12 @@ export function MenuDaFicha({ gatilho, grupos, align = 'end', triggerRef, classN
         sideOffset={8}
         collisionPadding={12}
         className={cn('w-[272px] max-w-[calc(100vw-24px)]', className)}
-        onCloseAutoFocus={(e) => {
+        // O foco volta ao botão antes de a ação rodar: é para ele que a janela o
+        // devolve quando fecha.
+        onCloseAutoFocus={() => {
           const acao = depois.current;
           depois.current = null;
-          if (!acao) return;
-          e.preventDefault();
-          acao();
+          if (acao) setTimeout(acao, 0);
         }}
       >
         {comItens.map((g, n) => (
