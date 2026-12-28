@@ -224,6 +224,30 @@ describe('o adicional de modalidade no cartão do plano', () => {
     expect(document.body.querySelector('[data-passo="Plano"][data-estado="feito"]').textContent).toContain('Flow + Musculação');
   });
 
+  it('isentar o adicional zera só ele, pede motivo e desfaz com o valor de antes', async () => {
+    await montar();
+    await escolher('Flow');
+    await clicar(botaoCom('Incluir Musculação'));
+    await digitar(campoAdicional(), '800');
+    await clicar(botao('Continuar'));
+    await clicar(botao('Continuar'));
+    const isentar = () => document.body.querySelector('[role="switch"][aria-label="Isentar Musculação"]');
+    expect(total()).toContain('R$ 2.856,00');
+    await clicar(isentar());
+    expect(total()).toContain('R$ 2.760,00');
+    expect(texto(document.body.querySelector('[data-slot="valor-cartao"]'))).toContain('Isento');
+    expect(grupoMotivo()).not.toBeNull();
+    // Com o valor final, o contrato fica no digitado e o desconto é só do plano.
+    await clicar(chave());
+    await clicar(botao('Valor final'));
+    await digitar(campoDesconto(), '270000');
+    expect(total()).toContain('R$ 2.700,00');
+    expect(texto(document.body.querySelector('[data-slot="desconto-resultado"]'))).toContain('o plano fica em R$ 2.700,00');
+    await clicar(chave());
+    await clicar(isentar());
+    expect(total()).toContain('R$ 2.856,00');
+  });
+
   it('o desconto incide só no plano, e o valor final é o total do contrato, com o adicional', async () => {
     await montar();
     await escolher('Flow');

@@ -12,14 +12,15 @@ import { Switch } from '../ui/switch.jsx';
 // desligada (o cliente paga a tabela) e, desligada, não há mais nada; ligada, abre os três
 // jeitos e um campo grande com a máscara de reais. O motivo só existe quando é obrigatório
 // (desconto no plano ou preço de adicional fora da tabela). O desconto vale só para o
-// plano. O valor final é o total do contrato, com os adicionais dentro.
+// plano. O valor final é o total do contrato, com os adicionais dentro. O adicional se isenta
+// na chave dele, com ou sem desconto no plano; cobrar menos é no passo Plano (valor por mês).
 const pctTexto = (v) => `${(Math.round((v.discountValue / v.listValue) * 1000) / 10).toLocaleString('pt-BR')}%`;
 
-export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = '', onLigar, onModo, onValor, onMotivo }) {
+export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = '', onLigar, onModo, onValor, onMotivo, onIsentar }) {
   const id = useId();
   const resultadoId = `${id}-res`;
   const porcentagem = modo === DISCOUNT_MODES.PERCENT;
-  const comAdicional = v.linhas.length > 0;
+  const comAdicional = v.linhas.some((l) => l.total > 0);
   const final = modo === DISCOUNT_MODES.FINAL;
   // No valor final, a régua é a do contrato inteiro; nos outros, a do plano.
   const [cheio, pagar] = final ? [v.semDesconto, v.total] : [v.listValue, v.finalValue];
@@ -49,7 +50,7 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
           {v.linhas.map((l) => (
             <div key={l.id} className="flex justify-between gap-3">
               <dt className="min-w-0 text-slate-300">Adicional, {l.nome}, {l.meses} meses</dt>
-              <dd className="num flex-none font-semibold">{fmtBRL(l.total)}{l.valorMensal !== l.valorMensalTabela && <em className="ml-1.5 text-[12px] font-normal not-italic text-slate-300">tabela {fmtBRL(l.totalTabela)}</em>}</dd>
+              <dd className="num flex-none font-semibold">{l.valorMensal === 0 ? 'Isento' : fmtBRL(l.total)}{l.valorMensal !== l.valorMensalTabela && <em className="ml-1.5 text-[12px] font-normal not-italic text-slate-300">tabela {fmtBRL(l.totalTabela)}</em>}</dd>
             </div>
           ))}
           {v.hasDiscount && (
@@ -65,6 +66,19 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
           <span>{avisoResponsavel}</span>
         </p>
       )}
+
+      {v.linhas.filter((l) => l.valorMensalTabela > 0).map((l) => {
+        const isento = l.valorMensal === 0;
+        return (
+          <div key={l.id} data-slot="isentar" className="flex items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
+            <div className="min-w-0">
+              <span className="block text-[14px] font-semibold">Isentar {l.nome}</span>
+              <span className="num block text-[12.5px] text-slate-500 dark:text-slate-400">{isento ? 'O cliente não paga o adicional.' : `O cliente paga ${fmtBRL(l.total)} de adicional.`}</span>
+            </div>
+            <Switch checked={isento} onCheckedChange={(sim) => onIsentar(l.id, sim)} aria-label={`Isentar ${l.nome}`} />
+          </div>
+        );
+      })}
 
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-3">
         <div className="min-w-0">
@@ -113,8 +127,8 @@ export function PassoValor({ v, ligado, modo, valor, motivo, avisoResponsavel = 
               <i className="block h-full rounded-full bg-brand-600" style={{ width: `${pago}%` }} />
             </div>
             <div className="num mt-1.5 flex justify-between gap-3 text-[12px] text-slate-500 dark:text-slate-400">
-              <span>Cliente paga {fmtBRL(pagar)} {final && comAdicional ? 'no contrato' : 'no plano'}</span>
-              <span>{final && comAdicional ? 'Sem desconto' : 'Tabela'} {fmtBRL(cheio)}</span>
+              <span>Cliente paga {fmtBRL(pagar)}{final ? '' : ' no plano'}</span>
+              <span className="text-right">{final && comAdicional ? 'Sem desconto' : 'Tabela'} {fmtBRL(cheio)}</span>
             </div>
           </div>
         </div>

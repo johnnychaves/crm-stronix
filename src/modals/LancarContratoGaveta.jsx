@@ -70,6 +70,7 @@ const ESTADO_INICIAL = {
   descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null, adicionais: {},
   responsavelId: null, motivoTroca: '',
   adicionaisTirados: [],
+  adicionaisAntes: {}, // o valor por mês de antes de isentar, para o desfazer da chave
   parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: DATAS_VAZIAS },
   // O contrato para assinar: `canais` null é o padrão do cadastro (canaisPadrao).
   assinatura: { mandar: true, canais: null, dados: {} },
@@ -176,6 +177,13 @@ function LancarContratoGaveta({
   const tirarAdicional = (id) => atualizarValor({
     adicionaisTirados: [...new Set([...est.adicionaisTirados, id])],
     adicionais: Object.fromEntries(Object.entries(est.adicionais).filter(([k]) => k !== id)),
+  });
+
+  // Isentar é cobrar zero por mês; desligar a chave devolve o valor que estava (ou a tabela).
+  const isentarAdicional = (id, isento) => atualizarValor({
+    adicionaisAntes: { ...est.adicionaisAntes, [id]: isento ? est.adicionais[id] : undefined },
+    adicionais: { ...est.adicionais, [id]: isento ? textoDoValorMensal(0)
+      : est.adicionaisAntes[id] ?? textoDoValorMensal(valores.oferecidos.find((a) => a.id === id)?.valorMensal) },
   });
 
   // ---- as parcelas: o que gera os títulos e as datas editadas ----
@@ -494,6 +502,7 @@ function LancarContratoGaveta({
                       onModo={(descontoModo) => atualizarValor({ descontoModo, descontoValor: '' })}
                       onValor={(descontoValor) => atualizarValor({ descontoValor })}
                       onMotivo={(motivo) => set({ motivo })}
+                      onIsentar={isentarAdicional}
                     />
                   )}
                   {id === 'responsavel' && (
