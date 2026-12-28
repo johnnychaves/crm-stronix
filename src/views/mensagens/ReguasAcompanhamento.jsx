@@ -17,7 +17,7 @@ import { Contagem, Paginas } from '../professores/pecas.jsx';
 function Barra({ rotulo, valor, de }) {
   const pct = de === undefined ? null : pctDe(valor, de);
   return (
-    <div className="grid grid-cols-[108px_minmax(0,1fr)_auto_36px] items-center gap-2.5 text-[14px] leading-6">
+    <div className="grid grid-cols-[116px_minmax(0,1fr)_auto_36px] items-center gap-2.5 text-[14px] leading-6">
       <dt className="text-muted-foreground">{rotulo}</dt>
       <dd aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-foreground/[.07]"><i className="block h-full rounded-full bg-marca" style={{ width: `${pct ?? 100}%` }} /></dd>
       <dd className="text-right font-semibold tabular-nums">{valor}</dd>

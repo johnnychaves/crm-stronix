@@ -50,7 +50,7 @@ function LinhaDaFila({ item }) {
         </div>
         <Canais canais={[item.canal]} className="mt-0.5 sm:mt-0" />
         {item.texto
-          ? <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground" aria-expanded={aberta} aria-label={aberta ? 'Esconder texto' : 'Ver texto'} onClick={() => setAberta((v) => !v)}><ChevronDown className={cn('transition-transform motion-reduce:transition-none', aberta && 'rotate-180')} /></Button>
+          ? <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground pointer-coarse:size-11" aria-expanded={aberta} aria-label={aberta ? 'Esconder texto' : 'Ver texto'} onClick={() => setAberta((v) => !v)}><ChevronDown className={cn('transition-transform motion-reduce:transition-none', aberta && 'rotate-180')} /></Button>
           : <span className="w-7 shrink-0" />}
       </div>
       {aberta && (

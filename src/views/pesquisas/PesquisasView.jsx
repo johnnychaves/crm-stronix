@@ -123,7 +123,7 @@ function Tela({ db, appUser, tenantId, aba, onAba, listenersActive, contratosEst
     <Casca acao={seletor}>
       <AbasDoCrm
         rotulo="Pesquisas" valor={atual} onValor={(v) => onAba(v === 'resultado' ? null : v)}
-        itens={[{ id: 'resultado', nome: 'Resultado' }, { id: 'comentarios', nome: 'Comentários', n: comentarios.length }, { id: 'todas', nome: 'Todas as pesquisas' }]}
+        itens={[{ id: 'resultado', nome: 'Resultado' }, { id: 'comentarios', nome: 'Comentários', n: comentarios.length }, { id: 'todas', nome: 'Todas' }]}
       >
         <TabsContent value="resultado" tabIndex={-1} className={PAINEL}>
           {daPesquisa(() => (

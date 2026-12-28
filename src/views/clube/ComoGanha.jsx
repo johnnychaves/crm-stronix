@@ -50,7 +50,7 @@ function Linha({ titulo, dica, sub, ligada, onLigar, trava, children }) {
         <p className={cn('flex items-center gap-0.5 text-[15px] leading-5', ligada === false && 'text-muted-foreground')}>{titulo}{dica && <Dica sobre={titulo}>{dica}</Dica>}</p>
         {sub && <p className="text-[13px] leading-[18px] text-muted-foreground">{sub}</p>}
       </div>
-      <div className={cn(ligada === false && 'opacity-50')}>{children}</div>
+      <div className={cn(onLigar && 'max-sm:order-last max-sm:basis-full', ligada === false && 'opacity-50')}>{children}</div>
       {onLigar && <Switch checked={ligada} onCheckedChange={onLigar} disabled={trava} aria-label={titulo} />}
     </div>
   );
@@ -84,7 +84,7 @@ function PlanoDoPix({ plano, pix, trava, onMudar }) {
         <p className="text-[13px] leading-[18px] text-muted-foreground tabular-nums">{[meses > 0 && duracao(meses), Number(plano.value) > 0 && reais(Number(plano.value) * 100)].filter(Boolean).join(', ')}</p>
       </div>
       {aberto && (
-        <Numero
+        <div className="max-sm:order-last max-sm:basis-full"><Numero
           rotulo={`Pix do ${nome}`} antes="R$" valor={pix.centavos} paraTexto={(c) => (c ? pixParaCampo(c) : '')} trava={trava} largura="w-[76px]"
           ler={lerPix} erro="Use de R$ 0,01 a R$ 1.000."
           onSalvar={async (centavos) => {
@@ -92,7 +92,7 @@ function PlanoDoPix({ plano, pix, trava, onMudar }) {
             if (ok) setAbrindo(false);
             return ok;
           }}
-        />
+        /></div>
       )}
       <Switch
         checked={aberto} disabled={trava} aria-label={nome}

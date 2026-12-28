@@ -143,7 +143,7 @@ function LoginScreen({ authSetupError, urlTenant }) {
               </span>
               <span className="text-[12.5px] text-gray-600 dark:text-neutral-300 font-medium gestao:text-[14px] gestao:text-foreground">Manter conectado</span>
             </button>
-            <Link to={RESET_PATH} state={resetState} className="text-[12.5px] font-semibold text-brand-600 dark:text-brand-400 hover:text-brand-700 hover:underline gestao:rounded-lg gestao:text-[14px] gestao:font-medium gestao:text-marca-texto gestao:outline-none gestao:focus-visible:anel-foco">
+            <Link to={RESET_PATH} state={resetState} className="text-[12.5px] font-semibold text-brand-600 dark:text-brand-400 hover:text-brand-700 hover:underline gestao:inline-flex gestao:min-h-11 gestao:items-center gestao:rounded-lg gestao:text-[14px] gestao:font-medium gestao:text-marca-texto gestao:outline-none gestao:focus-visible:anel-foco">
               Esqueci a senha
             </Link>
           </div>

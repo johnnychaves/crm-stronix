@@ -235,7 +235,7 @@ export function AutomacaoEditor({ onClose, db, appUser, automacao = null, modelo
                 </>
               )}
               {ref === 'no_dia' && <span>Às</span>}
-              <Input type="time" step={300} aria-label="Horário" value={r.quando.hora || ''} onChange={(e) => mudaQuando({ hora: e.target.value })} className="h-9 w-[108px] rounded-xl px-3 text-[15px] tabular-nums pointer-coarse:h-11 md:text-[15px] dark:scheme-dark" />
+              <Input type="time" step={300} aria-label="Horário" value={r.quando.hora || ''} onChange={(e) => mudaQuando({ hora: e.target.value })} className="h-9 w-[138px] rounded-xl px-3 text-[15px] tabular-nums pointer-coarse:h-11 md:text-[15px] dark:scheme-dark" />
             </div>
           )}
           {gt && ref === 'fato' && <p className="text-[14px] leading-5 text-muted-foreground">Sai na hora. Fora do horário permitido, sai no começo do próximo horário.</p>}

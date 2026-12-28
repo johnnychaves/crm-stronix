@@ -1,6 +1,7 @@
 import { Ban, Clock, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CaixaDaEntrada } from './CaixaDaEntrada.jsx';
+import { telaDaStronix } from '../../lib/marca.js';
 import { NA_STRONIX } from './entrada.js';
 
 // Tela de bloqueio quando a academia está suspensa ou com trial expirado.
@@ -14,16 +15,17 @@ function TenantBlockedScreen({ reason, onLogout, isAdmin = false, invoiceUrl = n
   const danger = suspended || overdue;
   const Icon = danger ? Ban : Clock;
   const title = overdue ? 'Pagamento pendente' : suspended ? 'Academia suspensa' : 'Período de teste encerrado';
+  const suporte = telaDaStronix() ? 'suporte do sistema' : 'suporte do STRONILEAD';
   const payLink = overdue && isAdmin && invoiceUrl ? invoiceUrl : null;
   const message = overdue
     ? (payLink
       ? 'A mensalidade desta academia está em atraso. Pague a fatura e, quando o pagamento entrar, recarregue esta página para voltar ao sistema.'
       : isAdmin
-        ? 'A mensalidade desta academia está em atraso. Assim que a fatura for paga, o acesso é liberado sozinho. Para pegar a fatura, fale com o suporte do STRONILEAD.'
+        ? `A mensalidade desta academia está em atraso. Assim que a fatura for paga, o acesso é liberado sozinho. Para pegar a fatura, fale com o ${suporte}.`
         : 'A mensalidade desta academia está em atraso. Avise o gestor da academia: assim que a fatura for paga, o acesso volta sozinho.')
     : suspended
-      ? 'Esta academia está temporariamente suspensa. Entre em contato com o suporte do STRONILEAD para regularizar o acesso.'
-      : 'O período de teste desta academia terminou. Fale com o suporte do STRONILEAD para ativar um plano e continuar usando o sistema.';
+      ? `Esta academia está temporariamente suspensa. Entre em contato com o ${suporte} para regularizar o acesso.`
+      : `O período de teste desta academia terminou. Fale com o ${suporte} para ativar um plano e continuar usando o sistema.`;
   return (
     <CaixaDaEntrada centro>
       <span className={`mx-auto mb-4 w-14 h-14 rounded-2xl gestao:rounded-full grid place-items-center ${danger ? 'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300' : 'bg-accent-50 text-accent-500 dark:bg-accent-500/10'}`}>

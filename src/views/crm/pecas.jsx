@@ -90,7 +90,7 @@ export function Rotulado({ rotulo, htmlFor, dica, nota, notaId, erro, erroId, cl
 
 // O campo numérico curto, no meio de uma frase ou à direita de uma linha.
 export const CampoCurto = ({ className, ...resto }) => (
-  <Input autoComplete="off" className={cn('h-9 w-16 rounded-xl px-2 text-center text-[15px] font-medium tabular-nums pointer-coarse:h-11 md:text-[15px]', className)} {...resto} />
+  <Input autoComplete="off" className={cn('h-9 w-16 rounded-xl px-2 text-center text-[15px] font-medium tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none pointer-coarse:h-11 md:text-[15px]', className)} {...resto} />
 );
 
 // Uma escolha entre poucas, em pílulas que se tocam. opcoes: [[id, nome]].

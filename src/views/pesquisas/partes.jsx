@@ -29,14 +29,14 @@ const diaCurto = (ms) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digi
 export function Comentario({ item, professor, cliente, comAcademia, curto = false, appUser }) {
   const de = !item.professorId ? 'sem professor' : professor?.nome ? `com ${professor.nome}` : 'professor removido';
   return (
-    <li className="flex gap-3 border-b border-border py-3 last:border-b-0">
+    <li className="flex gap-x-3 gap-y-1.5 border-b border-border py-3 last:border-b-0 max-sm:flex-wrap">
       <Foto lead={cliente} nome={item.nome} className={cn(curto && 'max-sm:hidden')} />
       <div className="min-w-0 flex-1">
         <p className="text-[14px] leading-5"><LeadLink leadId={item.leadId} className={cn(NOME, 'text-[15px]')}>{item.nome}</LeadLink> <span className="text-muted-foreground">{de}{item.ms != null && `, ${diaCurto(item.ms)}`}</span></p>
         <p className={cn('mt-0.5 text-[15px] leading-[22px] [overflow-wrap:anywhere]', curto ? 'line-clamp-2' : 'whitespace-pre-line')}>{item.texto}</p>
         {!curto && item.grupo === 'baixa' && cliente && <div className="mt-2"><Conversar cliente={cliente} appUser={appUser} /></div>}
       </div>
-      <dl className="flex shrink-0 gap-4 text-center text-[13px] leading-[18px] text-muted-foreground">
+      <dl className={cn('flex shrink-0 items-start gap-4 text-center text-[13px] leading-[18px] text-muted-foreground max-sm:basis-full max-sm:text-left max-sm:[&>div]:flex-row-reverse max-sm:[&>div]:items-center max-sm:[&>div]:gap-1.5', !curto && 'max-sm:pl-12')}>
         <div className="flex flex-col-reverse"><dt>{curto ? 'Prof.' : 'Atendimento'}</dt><dd><Nota valor={item.atendimento} /></dd></div>
         {comAcademia && <div className="flex flex-col-reverse"><dt>Academia</dt><dd><Nota valor={item.academia} /></dd></div>}
       </dl>

@@ -102,11 +102,11 @@ function EtapaAberta({ e, i, base, temOutroPasse, podeTirar, erro, config, modal
         <CampoCurto type="number" min={1} max={q.unidade === 'horas' ? HORAS_MAX : DIAS_MAX} value={q.n ?? ''} aria-label={q.unidade === 'horas' ? 'Horas' : 'Dias'} onChange={(ev) => onMuda({ ...e, quando: { ...q, n: numero(ev.target.value) } })} />
         <span>
           {q.unidade === 'horas'
-            ? `${q.n === 1 ? 'hora' : 'horas'} depois do horário da aula`
+            ? `${q.n === 1 ? 'hora' : 'horas'}`
             : `${q.n === 1 ? 'dia' : 'dias'} ${base === 'sem_resposta' ? 'sem resposta' : 'depois'}${e.tipo === 'tarefa' ? '' : ', às'}`}
         </span>
         {q.unidade === 'dias' && e.tipo !== 'tarefa' && (
-          <Input type="time" step={300} value={q.hora || ''} aria-label="Horário" onChange={(ev) => onMuda({ ...e, quando: { ...q, hora: ev.target.value || null } })} className="h-9 w-[108px] rounded-xl px-3 text-[15px] tabular-nums pointer-coarse:h-11 md:text-[15px] dark:scheme-dark" />
+          <Input type="time" step={300} value={q.hora || ''} aria-label="Horário" onChange={(ev) => onMuda({ ...e, quando: { ...q, hora: ev.target.value || null } })} className="h-9 w-[138px] rounded-xl px-3 text-[15px] tabular-nums pointer-coarse:h-11 md:text-[15px] dark:scheme-dark" />
         )}
         <Dica sobre="quando a etapa sai">{quando}</Dica>
       </div>

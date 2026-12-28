@@ -303,7 +303,7 @@ function QuadroDaRegua({ regua, onAbrir, onAlternar, gravando, tela }) {
     <Quadro aria-labelledby={`regua-${r.id}`} className="flex flex-col gap-4 p-5">
       <div className="flex items-center gap-3">
         <IconeDaRegua id={r.id} />
-        <button type="button" onClick={onAbrir} className={cn('min-w-0 flex-1 rounded-lg text-left hover:underline', FOCO)}>
+        <button type="button" onClick={onAbrir} className={cn('min-w-0 flex-1 rounded-lg text-left hover:underline pointer-coarse:min-h-11', FOCO)}>
           <span id={`regua-${r.id}`} className="block text-[16px] leading-5 font-semibold tracking-tight">{r.nome}</span>
         </button>
         <Switch

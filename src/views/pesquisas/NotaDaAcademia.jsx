@@ -17,9 +17,9 @@ import { Nota } from './partes.jsx';
 // respondeu. Só quem cuida das pesquisas chega aqui: o professor não vê a nota
 // da academia nem as respostas.
 const GRUPOS = [
-  { id: 'promotores', nome: 'Recomendariam', notas: '9 e 10', cor: 'bg-tranquilo' },
-  { id: 'neutros', nome: 'Neutros', notas: '7 e 8', cor: 'bg-atencao' },
-  { id: 'detratores', nome: 'Não recomendariam', notas: '0 a 6', cor: 'bg-grave' },
+  { id: 'promotores', curto: 'Recomendam', notas: '9 e 10', cor: 'bg-tranquilo' },
+  { id: 'neutros', curto: 'Neutros', notas: '7 e 8', cor: 'bg-atencao' },
+  { id: 'detratores', curto: 'Não recomendam', notas: '0 a 6', cor: 'bg-grave' },
 ];
 
 export function NotaDaAcademia({ nota, className }) {
@@ -35,10 +35,10 @@ export function NotaDaAcademia({ nota, className }) {
           <div aria-hidden="true" className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full">
             {GRUPOS.filter((g) => nota[g.id] > 0).map((g) => <i key={g.id} className={g.cor} style={{ width: `${(nota[g.id] / nota.respostas) * 100}%` }} />)}
           </div>
-          <dl className="mt-3 grid gap-x-4 gap-y-2 @[400px]:grid-cols-3">
+          <dl className="mt-3 grid gap-x-4 gap-y-2 @[340px]:grid-cols-[auto_auto_auto] @[340px]:justify-between">
             {GRUPOS.map((g) => (
-              <div key={g.id} className="text-[13px] leading-[18px] text-muted-foreground">
-                <dt className="flex items-start gap-1.5"><i aria-hidden="true" className={cn('mt-[5px] size-2 flex-none rounded-full', g.cor)} />{g.nome} ({g.notas})</dt>
+              <div key={g.id} className="flex items-baseline justify-between gap-3 text-[13px] leading-[18px] text-muted-foreground @[340px]:block">
+                <dt className="flex items-start gap-1.5"><i aria-hidden="true" className={cn('mt-[5px] size-2 flex-none rounded-full', g.cor)} /><span>{g.curto}<span className="sr-only">,</span><span className="@[340px]:block"><span aria-hidden="true" className="@[340px]:hidden"> </span>nota {g.notas}</span></span></dt>
                 <dd className="mt-0.5 text-[17px] font-semibold text-foreground tabular-nums">{nota[g.id]} <span className="text-[13px] font-normal text-muted-foreground">{pct(nota[g.id], nota.respostas)}%</span></dd>
               </div>
             ))}

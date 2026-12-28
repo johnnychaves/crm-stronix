@@ -12,7 +12,7 @@ import { CampoCurto, Dica, GavetaDoCrm, PeDaGaveta, Rotulado } from '../crm/peca
 import { NumeroDoZap } from './NumeroDoZap.jsx';
 import { ICONE_DO_CANAL } from './partes.jsx';
 
-const HORA = 'h-10 w-[112px] rounded-xl px-3 text-[16px] tabular-nums pointer-coarse:h-11 md:text-[15px] dark:scheme-dark';
+const HORA = 'h-10 w-[138px] rounded-xl px-3 text-[16px] tabular-nums pointer-coarse:h-11 md:text-[15px] dark:scheme-dark';
 
 function Canal({ canal, nome, dica, children }) {
   const Icone = ICONE_DO_CANAL[canal];
@@ -67,7 +67,13 @@ export function AjustesGaveta({ db, appUser, ajustes, onFechar }) {
       <Rotulado rotulo="Dias da semana" dica="Caiu num dia sem envio, sai no próximo dia permitido.">
         <span className="flex flex-wrap gap-1.5" role="group" aria-label="Dias da semana">
           {DIAS_DA_SEMANA.map(([d, nome]) => (
-            <button key={d} type="button" aria-pressed={a.dias.includes(d)} onClick={() => alternaDia(d)} className={cn(PILULA, 'min-w-[52px] justify-center px-2.5', a.dias.includes(d) && ESCOLHIDA)}>{nome}</button>
+            <button
+              key={d}
+              type="button" aria-pressed={a.dias.includes(d)} onClick={() => alternaDia(d)}
+              className={cn(PILULA, 'min-w-[52px] justify-center px-2.5', a.dias.includes(d) ? ESCOLHIDA : 'text-muted-foreground')}
+            >
+              {nome}
+            </button>
           ))}
         </span>
       </Rotulado>

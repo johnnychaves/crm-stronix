@@ -73,7 +73,7 @@ function Evolucao({ pontos, aberta }) {
                 <title>{`${p.nome}: ${sinal(p.nps)} de NPS`}</title>
                 <circle cx={x(i)} cy={y(p.nps)} r="5" className="fill-marca" />
                 <text x={x(i)} y={y(p.nps) - 13} className="fill-foreground text-[17px] font-semibold tabular-nums">{sinal(p.nps)}</text>
-                <text x={x(i)} y="138" className="fill-muted-foreground text-[14px]">{curto(p.nome)}</text>
+                <text x={i === 0 ? 8 : i === pontos.length - 1 ? W - 8 : x(i)} y="138" textAnchor={i === 0 ? 'start' : i === pontos.length - 1 ? 'end' : 'middle'} className="fill-muted-foreground text-[14px]">{curto(p.nome)}</text>
               </g>
             ))}
           </svg>

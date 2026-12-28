@@ -80,8 +80,8 @@ describe('a nota da academia', () => {
     const academia = document.querySelector('[aria-label="A academia"]').textContent;
     expect(academia).toContain('+40');
     expect(academia).toContain('Média 8,00 em 25 respostas');
-    expect(academia).toContain('Recomendariam (9 e 10)15 60%');
-    expect(academia).toContain('Não recomendariam (0 a 6)5 20%');
+    expect(academia).toContain('Recomendam, nota 9 e 1015 60%');
+    expect(academia).toContain('Não recomendam, nota 0 a 65 20%');
   });
 
   it('a pesquisa de antes, sem a pergunta da academia, segue sem o bloco', () => {

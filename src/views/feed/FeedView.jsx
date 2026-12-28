@@ -76,16 +76,16 @@ function CartaoDaPostagem({ p, agora, modalities, comentarios, novos, onEditar, 
           {!midia && <span className="sr-only">Editar a postagem</span>}
         </button>
         {(apoio || soModalidade) && <p className="text-[13px] leading-[18px] text-muted-foreground">{apoio}{soModalidade && <span className="block">Só {soModalidade}</span>}</p>}
-        <div className="mt-auto flex min-h-9 items-center gap-3.5 text-[14px] text-muted-foreground">
+        <div className="mt-auto flex min-h-9 items-center gap-3 text-[14px] text-muted-foreground">
           {!agendada && (
             <>
               <Conta icone={Heart} n={p.curtidas ?? 0} nome={(p.curtidas ?? 0) === 1 ? 'curtida' : 'curtidas'} />
               {p.comentarios === false
                 ? <span title="Comentários desligados" className="inline-flex items-center"><MessageCircle className="size-4 opacity-40" aria-hidden="true" /><span className="sr-only">Comentários desligados</span></span>
                 : (
-                  <button type="button" onClick={onVerComentarios} className={cn('relative z-10 inline-flex items-center gap-1.5 rounded-md after:absolute after:-inset-2 hover:text-foreground', FOCO)}>
+                  <button type="button" onClick={onVerComentarios} className={cn('relative z-10 inline-flex items-center gap-1.5 rounded-md after:absolute after:-inset-3 hover:text-foreground', FOCO)}>
                     <Conta icone={MessageCircle} n={comentarios} nome={comentarios === 1 ? 'comentário' : 'comentários'} />
-                    {novos > 0 && <b className="font-semibold text-marca-texto tabular-nums">{novos} {novos === 1 ? 'novo' : 'novos'}</b>}
+                    {novos > 0 && <b className="font-semibold whitespace-nowrap text-marca-texto tabular-nums">{novos} {novos === 1 ? 'novo' : 'novos'}</b>}
                   </button>
                 )}
               <Conta icone={Eye} n={p.vistas ?? 0} nome={(p.vistas ?? 0) === 1 ? 'aluno viu' : 'alunos viram'} />
@@ -194,7 +194,7 @@ function LinhaDoComentario({ c, post, agora, novo, db, appUser, respondendo, onR
     c.respondido && <span key="r" className="text-tranquilo-texto">Respondido</span>,
   ].filter(Boolean);
   return (
-    <li className="flex items-start gap-3 border-b border-border py-3.5 last:border-b-0">
+    <li className="flex items-start gap-x-3 gap-y-2 border-b border-border py-3.5 last:border-b-0 max-sm:flex-wrap">
       <Avatar className="size-9" aria-hidden="true"><AvatarFallback className={cn('text-[13px]', !aluno && 'bg-primary text-primary-foreground')}>{aluno ? iniciais(nome) : 'A'}</AvatarFallback></Avatar>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 text-[14px] leading-5">
@@ -212,7 +212,7 @@ function LinhaDoComentario({ c, post, agora, novo, db, appUser, respondendo, onR
         {respondendo && <Responder comentario={c} db={db} appUser={appUser} onFechar={onFecharResposta} />}
       </div>
       {!respondendo && (
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1 max-sm:basis-full max-sm:pl-12">
           {aluno && !c.oculto && <Button type="button" variant="secondary" onClick={onResponder}><Reply data-icon="inline-start" aria-hidden="true" />Responder</Button>}
           {aluno
             ? <Button type="button" variant="ghost" size={c.oculto ? 'default' : 'icon'} className="text-muted-foreground" aria-disabled={gravando || undefined} aria-label={c.oculto ? undefined : 'Ocultar'} title={c.oculto ? undefined : 'Ocultar'} onClick={ocultar}>{c.oculto ? <><Eye data-icon="inline-start" aria-hidden="true" />Mostrar</> : <EyeOff />}</Button>
