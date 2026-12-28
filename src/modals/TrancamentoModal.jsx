@@ -11,6 +11,7 @@ import {
   VOLTA, contatoDaVolta, diaDoInstante, ehContatoDaVolta, faixaDoMarcado, montarDesfazer, montarDesmarcar, montarTrancamento,
   montarVoltaMudada, parcelasParaAdiar, planoDaVolta, planoDoTrancamento,
 } from '../lib/trancamento.js';
+import { avisoDoProximo, moverProximo, proximoDoContrato } from '../lib/proximoDoTrancado.js';
 import { ACTIONS, can } from '../lib/acesso.js';
 import { fromDateInputValue, toDateInputValue } from '../lib/dates.js';
 import { ddmm, ddmmaaaa, somarDias } from '../lib/faltosos/dias.js';
@@ -83,14 +84,9 @@ function TrancamentoModal({
   const podeReceber = can(appUser, ACTIONS.FIN_RECEBER);
   const planName = contract?.planName || lead?.currentPlanName || 'Plano';
   const fimDia = diaDoInstante(contract?.endsAt);
-  // O contrato em uso com renovação marcada: a renovação começa do mesmo
-  // jeito, e os dias que sobram do trancado correm junto com ela (decisão do
-  // Johnny, 30/09/2026).
-  const latest = isCurrent ? null : (contratos || []).find((c) => c.id === lead?.currentContractId) || null;
-  const nextDia = latest && latest.status !== 'cancelado' ? diaDoInstante(latest.startsAt) : null;
-  const renovacaoFrase = nextDia
-    ? ` ${latest.planName ? `A renovação (Plano ${latest.planName})` : 'A renovação'} continua marcada para ${ddmmaaaa(nextDia)}. Se o contrato ainda estiver trancado nesse dia, os dias que sobram dele correm junto com ela.`
-    : '';
+  // O próximo contrato acompanha o trancamento: a data de início dele anda, as
+  // parcelas não (decisão do Johnny, 28/12/2026; lib/proximoDoTrancado.js).
+  const proximo = proximoDoContrato({ contratos, contrato: contract, agora: now });
 
   const [reason, setReason] = useState(null);
   const [trancaDia, setTrancaDia] = useState(action === 'trancar' ? hojeDia : diaDoInstante(contract?.pausedAt));
@@ -128,10 +124,15 @@ function TrancamentoModal({
     return Boolean(plano?.problema);
   })();
 
-  // A frase de baixo: o que acontece, com as datas.
+  // A frase de baixo: o que acontece, com as datas, e o que muda no próximo.
+  const comPlano = trancar || mudar;
   const preview = (() => {
     const base = fraseDoPlano();
-    return base && (trancar || mudar) ? `${base}${renovacaoFrase}` : base;
+    if (!base || !proximo || (comPlano && (lendo || !plano || plano.problema))) return base;
+    const mov = moverProximo({
+      contrato: contract, proximo, lead, fimPrevistoDia: comPlano ? plano.fimNovoDia : fimDia, desfazer: !comPlano, agora: now,
+    });
+    return `${base}${avisoDoProximo(mov, { proximo, semData: comPlano && !plano.fimNovoDia })}`;
   })();
 
   function fraseDoPlano() {
@@ -177,20 +178,20 @@ function TrancamentoModal({
       if (trancar) {
         built = montarTrancamento({
           contrato: contract, lead, plano, trancaDia, quando: fromDateInputValue(trancaDia), motivo: reason, obs,
-          adiar: adiar && parcelas.length > 0, parcelas, role, motivoAcima, por: appUser,
+          adiar: adiar && parcelas.length > 0, parcelas, role, motivoAcima, por: appUser, proximo, agora: now,
         });
         acao = built.marcado ? 'marcarTrancamento' : 'trancar';
         motivo = [reason, obs.trim() || null, acima ? `Acima do limite de trancamento: ${motivoAcima.trim()}` : null].filter(Boolean).join(' · ') || null;
       } else if (mudar) {
-        built = montarVoltaMudada({ contrato: contract, lead, plano, titulos: titulos || [], ajustarParcelas: podeAdiar, motivoAcima });
+        built = montarVoltaMudada({ contrato: contract, lead, plano, titulos: titulos || [], ajustarParcelas: podeAdiar, motivoAcima, proximo, agora: now });
         acao = 'mudarVolta';
         motivo = acima ? `Acima do limite de trancamento: ${motivoAcima.trim()}` : null;
       } else if (action === 'desfazer') {
-        built = montarDesfazer({ contrato: contract, lead, motivo: motivoDesfazer, role, titulos: titulos || [], agora: now });
+        built = montarDesfazer({ contrato: contract, lead, motivo: motivoDesfazer, role, titulos: titulos || [], agora: now, proximo });
         acao = 'desfazerTrancamento';
         motivo = motivoDesfazer.trim();
       } else {
-        built = montarDesmarcar({ contrato: contract, lead, titulos: titulos || [], agora: now });
+        built = montarDesmarcar({ contrato: contract, lead, titulos: titulos || [], agora: now, proximo });
         acao = 'desmarcarTrancamento';
         motivo = null;
       }
@@ -200,10 +201,10 @@ function TrancamentoModal({
         contractPatch: built.contractPatch,
         leadPatch: built.leadPatch,
         interactionText: built.interactionText,
-        linkedContractId: null,
-        linkedContractPatch: null,
+        linkedContractId: built.nextId,
+        linkedContractPatch: built.nextPatch,
         titulosAdiados: built.titulosAdiados,
-        registro: { acao, contract: contract || null, motivo, parcelas: titulos || [] },
+        registro: { acao, contract: contract || null, motivo, parcelas: titulos || [], linkedContract: built.nextPatch ? proximo : null },
       });
       toast.success(
         trancar ? (built.marcado ? 'Trancamento marcado.' : 'Contrato trancado.')

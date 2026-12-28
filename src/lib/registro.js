@@ -44,6 +44,7 @@ export const TIPOS_REGISTRO = Object.freeze({
   trancamento_desmarcado: { categoria: 'contrato', titulo: 'Trancamento desmarcado' },
   trancamento_desfeito: { categoria: 'contrato', titulo: 'Trancamento desfeito' },
   volta_mudada: { categoria: 'contrato', titulo: 'Volta do trancamento mudada' },
+  proximo_movido: { categoria: 'contrato', titulo: 'Próximo contrato movido pelo trancamento' },
   contrato_transferido: { categoria: 'contrato', titulo: 'Contrato transferido' },
   contrato_recebido: { categoria: 'contrato', titulo: 'Contrato recebido por transferência' },
   renovacao_automatica: { categoria: 'contrato', titulo: 'Renovação automática mudada' },
@@ -73,7 +74,7 @@ export const TIPOS_REGISTRO = Object.freeze({
 // contrato: essas linhas não são gravadas nem mostradas ali (Johnny, 11/12/2026).
 export const TIPOS_DO_TRANCAMENTO = Object.freeze([
   'contrato_trancado', 'contrato_reativado', 'trancamento_marcado', 'trancamento_desmarcado',
-  'trancamento_desfeito', 'volta_mudada', 'parcelas_adiadas',
+  'trancamento_desfeito', 'volta_mudada', 'parcelas_adiadas', 'proximo_movido',
 ]);
 export const ehDoTrancamento = (tipo) => TIPOS_DO_TRANCAMENTO.includes(tipo);
 
@@ -189,6 +190,7 @@ export const ACOES_DE_CONTRATO = Object.freeze({
   desfazerTrancamento: 'trancamento_desfeito',
   mudarVolta: 'volta_mudada',
   darDias: 'dias_dados',
+  moverProximo: 'proximo_movido',
 });
 
 // A linha de um desfecho de contrato: as mudanças do contrato e as do contrato
