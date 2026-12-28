@@ -128,6 +128,7 @@ import { KanbanView } from './views/KanbanView.jsx';
 import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
 import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
 import { ClientesGestao } from './views/clientes/ClientesGestao.jsx';
+import { LeadsGestao } from './views/leads/LeadsGestao.jsx';
 import { ConfiguracoesGestao } from './views/configuracoes/ConfiguracoesGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
 import { LeadsView } from './views/LeadsView.jsx';
@@ -2444,7 +2445,8 @@ useEffect(() => {
                   dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive, pronto: !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading }}
                 />
               )}
-              {activeTab === 'leads' && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
+              {activeTab === 'leads' && gestao && <LeadsGestao appUser={appUser} interactions={interactions} sources={sources} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'leads' && !gestao && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
               {/* Aulas e Visitas são SOMENTE CONSULTA: não gravam desfecho, então
                   não precisam mais de interactions/statuses (que serviam ao antigo
                   atalho de presença, hoje exclusividade da Meta Diária). */}
