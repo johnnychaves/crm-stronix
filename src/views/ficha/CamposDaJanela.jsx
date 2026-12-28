@@ -106,7 +106,7 @@ export function CampoDaJanela({ id: dado, nome, nota, notaCor, className, Como =
         id={id}
         autoComplete="off"
         aria-describedby={nota ? `${id}-nota` : undefined}
-        className={cn('w-full rounded-[14px] bg-muted px-4 text-[16px] outline-none placeholder:text-muted-foreground focus-visible:anel-foco', Como === 'textarea' ? 'min-h-[76px] resize-none py-3 leading-6' : 'h-12')}
+        className={cn('w-full rounded-[14px] bg-muted px-4 text-[16px] outline-none placeholder:text-muted-foreground focus-visible:anel-foco dark:[color-scheme:dark]', Como === 'textarea' ? 'min-h-[76px] resize-none py-3 leading-6' : 'h-12')}
         {...resto}
       />
       {nota && <p id={`${id}-nota`} data-assunto={notaCor} className={cn('px-1 pt-1.5 text-[13px] leading-[18px]', notaCor ? 'font-medium text-assunto-texto' : 'text-muted-foreground')}>{nota}</p>}

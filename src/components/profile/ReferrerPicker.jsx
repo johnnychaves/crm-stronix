@@ -25,6 +25,8 @@ export function ReferrerPicker({
   // busca só abre ao digitar, e sem achado a lista nem aparece (`hideEmpty`).
   // `renderInput` troca o <input> pelo do formulário.
   text, onText, renderInput, hideEmpty = false,
+  // O miolo de cada achado, `(lead, estado)`, na tela que tem o próprio desenho.
+  renderLinha,
 }) {
   const { contractThresholdDays } = useGeneralConfig();
   const controlled = text !== undefined;
@@ -146,7 +148,7 @@ export function ReferrerPicker({
       )}
 
       {showDropdown && (
-        <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl bg-white dark:bg-neutral-900 border border-slate-200 dark:border-white/[0.08] shadow-[0_16px_40px_-12px_rgba(2,6,23,0.35)] overflow-hidden">
+        <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 rounded-2xl bg-white dark:bg-neutral-900 gestao:bg-popover gestao:border-border border border-slate-200 dark:border-white/[0.08] shadow-[0_16px_40px_-12px_rgba(2,6,23,0.35)] overflow-hidden">
           {loading && rows.length === 0 ? (
             <div className="px-3.5 py-5 text-center text-[13px] text-slate-500 dark:text-neutral-400">Buscando…</div>
           ) : rows.length === 0 ? (
@@ -168,6 +170,7 @@ export function ReferrerPicker({
                     i === activeIndex && 'bg-slate-100 dark:bg-white/[0.05]'
                   )}
                 >
+                  {renderLinha ? renderLinha(r.lead, r.state) : <>
                   <StateRingAvatar name={r.lead.name} toneName={r.state.tone} size={28} />
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] text-gray-900 dark:text-white truncate">{r.lead.name || 'Sem nome'}</div>
@@ -176,6 +179,7 @@ export function ReferrerPicker({
                   <span className={cn('text-[10.5px] font-semibold px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap', r.tone.soft, r.tone.text, r.tone.darkSoft, r.tone.darkText)}>
                     {r.state.label}
                   </span>
+                  </>}
                 </li>
               ))}
             </ul>
