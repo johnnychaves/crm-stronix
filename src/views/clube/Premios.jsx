@@ -1,18 +1,15 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Switch } from '../../components/ui/switch.jsx';
+import { Switch } from '../../components/gestao/switch.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { estoqueTexto } from '../../lib/clube/premios.js';
 import { milhar, valorDosPontos } from '../../lib/clube/tela.js';
 import { salvarPremio } from '../../lib/clubeWrites.js';
-import { BOTAO_PEQUENO } from '../financeiro/estilos.js';
-import { CARTAO } from './estilos.js';
-import { Mini } from './partes.jsx';
+import { Vazio } from '../financeiro/pecas.jsx';
+import { Desenho } from './desenhos.jsx';
 
-const TH = 'px-4 py-3.5 text-[12.5px] font-medium text-muted-foreground';
-
-// A lista dos prêmios, do mais barato para o mais caro. A chave "No app" grava
-// na hora; o resto se muda na gaveta.
+// A vitrine dos prêmios, do mais barato para o mais caro. O toque no prêmio abre
+// a gaveta; a chave "no app" grava na hora.
 export function Premios({ db, appUser, premios, trocas, onEditar }) {
   const toast = useToast();
   const [mudando, setMudando] = useState(null);
@@ -29,45 +26,32 @@ export function Premios({ db, appUser, premios, trocas, onEditar }) {
       setMudando(null);
     }
   }
+  if (!premios.length) return <Vazio>Nenhum prêmio no clube. Crie o primeiro em Novo prêmio.</Vazio>;
   return (
-    <section className={cn(CARTAO, 'overflow-hidden')}>
-      <div className="overflow-x-auto overscroll-x-contain">
-        <table className="w-full min-w-[820px] border-collapse text-left text-[14px]">
-          <thead>
-            <tr>
-              <th scope="col" className={cn(TH, 'pl-6')}>Prêmio</th>
-              <th scope="col" className={cn(TH, 'text-right')}>Pontos</th>
-              <th scope="col" className={cn(TH, 'text-right')}>Vale para o aluno</th>
-              <th scope="col" className={cn(TH, 'text-right')}>Estoque</th>
-              <th scope="col" className={cn(TH, 'text-right')}>Entregues no mês</th>
-              <th scope="col" className={TH}>No app</th>
-              <th scope="col" className={TH}><span className="sr-only">Ações</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {premios.map((p) => (
-              <tr key={p.id} className="border-t border-border [&>td]:px-4 [&>td]:py-3">
-                <td className="!pl-6">
-                  <div className="flex items-center gap-3.5">
-                    <Mini desenho={p.desenho} className={cn(!p.ativo && 'opacity-50')} />
-                    <div className="min-w-0">
-                      <p className={cn('m-0 font-semibold', !p.ativo && 'text-muted-foreground')}>{p.nome}</p>
-                      {p.sub && <p className="m-0 text-[13px] text-muted-foreground">{p.sub}</p>}
-                    </div>
-                  </div>
-                </td>
-                <td className="text-right font-display text-[18px] font-bold tabular-nums">{milhar(p.pontos)}</td>
-                <td className="text-right tabular-nums">{valorDosPontos(p.pontos)}</td>
-                <td className={cn('text-right tabular-nums', p.estoque === 0 ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-muted-foreground')}>{estoqueTexto(p)}</td>
-                <td className="text-right tabular-nums">{trocas ? (trocas[p.id] ?? 0) : '—'}</td>
-                <td><Switch checked={p.ativo} onCheckedChange={(v) => mostrar(p, v)} aria-label={`${p.nome} no app`} /></td>
-                <td className="!pr-6 text-right"><button type="button" onClick={() => onEditar(p)} aria-label={`Editar ${p.nome}`} className={BOTAO_PEQUENO}>Editar</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {!premios.length && <p className="m-0 border-t border-border px-6 py-8 text-center text-[13.5px] text-muted-foreground">Nenhum prêmio no clube. Crie o primeiro em Novo prêmio.</p>}
-    </section>
+    <ul className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))] max-sm:grid-cols-2">
+      {premios.map((p) => {
+        const entregues = trocas ? (trocas[p.id] ?? 0) : null;
+        return (
+          <li key={p.id} data-assunto="neutro" className="relative flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-tinta">
+            <Desenho nome={p.desenho} className={cn('h-[104px] w-full max-sm:h-[84px]', !p.ativo && 'opacity-45 grayscale')} />
+            <div className="flex flex-1 flex-col px-4 pt-3 pb-3.5">
+              <button type="button" onClick={() => onEditar(p)} aria-label={`Editar ${p.nome}`} className="text-left outline-none after:absolute after:inset-0 after:rounded-[22px] focus-visible:after:anel-foco focus-visible:after:ring-inset">
+                <span className={cn('block text-[15px] leading-5 font-semibold', !p.ativo && 'text-muted-foreground')}>{p.nome}</span>
+                {p.sub && <span className="block truncate text-[13px] leading-[18px] text-muted-foreground">{p.sub}</span>}
+              </button>
+              <p className="mt-2 text-[17px] leading-6 font-semibold tabular-nums">{milhar(p.pontos)} <span className="text-[13px] font-normal text-muted-foreground">pontos, <span className="whitespace-nowrap">vale {valorDosPontos(p.pontos)}</span></span></p>
+              <div className="mt-auto flex items-end justify-between gap-3 pt-1.5">
+                <p className="text-[13px] leading-[18px] text-muted-foreground">
+                  {!p.ativo && <span className="block">Fora do app</span>}
+                  {p.estoque != null && <span className={cn('block', p.estoque === 0 && 'font-semibold text-grave-texto')}>{estoqueTexto(p)}</span>}
+                  {entregues > 0 && <span className="block tabular-nums">{entregues} {entregues === 1 ? 'entregue' : 'entregues'} no mês</span>}
+                </p>
+                <span title="Aparece no app" className="relative z-10"><Switch checked={p.ativo} onCheckedChange={(v) => mostrar(p, v)} aria-label={`${p.nome} no app`} /></span>
+              </div>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

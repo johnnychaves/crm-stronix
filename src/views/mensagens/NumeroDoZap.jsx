@@ -5,8 +5,10 @@
 // do Stronizap ou liga um novo pelo QR, e grava a escolha nos ajustes.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Plus, QrCode, RefreshCw } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
-import { RadioGroup, RadioGroupOption } from '../../components/ui/radio-group.jsx';
+import { Button } from '../../components/gestao/button.jsx';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/gestao/dialog.jsx';
+import { Input } from '../../components/gestao/input.jsx';
+import { RadioGroup, RadioGroupOption } from '../../components/gestao/radio-group.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { cn } from '../../lib/utils.js';
 import { CANAL_NOME_MAX } from '../../lib/mensagens/ajustes.js';
@@ -14,20 +16,22 @@ import { escolherNumero } from '../../lib/mensagens/mensagensWrites.js';
 import {
   QR_INTERVALO_MS, QR_PACIENCIA_MS, pedirAoZap, resumoDoNumero, situacaoDoCanal, telefoneTexto,
 } from '../../lib/mensagens/numeroZap.js';
-import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO } from './partes.jsx';
+import { CAMPO } from '../crm/aparencia.js';
+import { Erro, Rotulado } from '../crm/pecas.jsx';
 
 const SEM_NUMERO = 'automatico';
+const OPCAO = 'flex min-h-14 items-center gap-3 rounded-2xl border border-border px-4 py-2.5 text-left outline-none hover:bg-foreground/[.04] focus-visible:anel-foco data-[state=checked]:border-transparent data-[state=checked]:bg-marca/14 data-[state=checked]:ring-[1.5px] data-[state=checked]:ring-marca dark:data-[state=checked]:bg-foreground/[.12]';
 
 const TOM = Object.freeze({
-  ok: 'bg-emerald-500',
-  alerta: 'bg-amber-500',
-  erro: 'bg-rose-500',
+  ok: 'bg-tranquilo',
+  alerta: 'bg-atencao',
+  erro: 'bg-grave',
 });
 
 function Situacao({ canal }) {
   const s = situacaoDoCanal(canal);
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+    <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground">
       <span className={cn('size-2 rounded-full', TOM[s.tom])} aria-hidden="true" />{s.texto}
     </span>
   );
@@ -38,19 +42,19 @@ function Lista({ canais, escolha, onEscolha }) {
   return (
     <RadioGroup value={escolha} onValueChange={onEscolha} aria-label="Número das automações" className="gap-2">
       {canais.map((c) => (
-        <RadioGroupOption key={c.id} value={c.id}
-          className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 text-left data-[state=checked]:border-brand-400 data-[state=checked]:bg-brand-50/60 dark:data-[state=checked]:border-brand-500/50 dark:data-[state=checked]:bg-brand-500/10">
+        <RadioGroupOption key={c.id} value={c.id} className={OPCAO}>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] font-semibold">{c.nome}</span>
-            <span className="block text-[12.5px] text-muted-foreground num">{c.telefone ? telefoneTexto(c.telefone) : 'Sem número ainda'}</span>
+            <span className="block truncate text-[15px] leading-5 font-medium">{c.nome}</span>
+            <span className="block text-[13px] leading-[18px] text-muted-foreground tabular-nums">{c.telefone ? telefoneTexto(c.telefone) : 'Sem número ainda'}</span>
           </span>
           <Situacao canal={c} />
         </RadioGroupOption>
       ))}
-      <RadioGroupOption value={SEM_NUMERO}
-        className="rounded-xl border border-dashed border-border px-4 py-3 text-left data-[state=checked]:border-brand-400 data-[state=checked]:bg-brand-50/60 dark:data-[state=checked]:border-brand-500/50 dark:data-[state=checked]:bg-brand-500/10">
-        <span className="block text-[14px] font-semibold">Sem número fixo</span>
-        <span className="block text-[12.5px] text-muted-foreground">Sai pelo WhatsApp em que o aluno já conversa ou pelo primeiro conectado.</span>
+      <RadioGroupOption value={SEM_NUMERO} className={OPCAO}>
+        <span>
+          <span className="block text-[15px] leading-5 font-medium">Sem número fixo</span>
+          <span className="block text-[13px] leading-[18px] text-muted-foreground">Sai pelo WhatsApp em que o aluno já conversa ou pelo primeiro conectado.</span>
+        </span>
       </RadioGroupOption>
     </RadioGroup>
   );
@@ -94,25 +98,23 @@ function PassoQr({ canal, onConectou }) {
 
   return (
     <div className="grid gap-5 sm:grid-cols-[256px_minmax(0,1fr)]">
-      <div className="flex size-64 items-center justify-center rounded-2xl border border-border bg-white p-2">
+      <div className="flex size-64 items-center justify-center rounded-2xl border border-border bg-[#ffffff] p-2">
         {estado.qr
           ? <img src={estado.qr} alt={`Código QR para conectar o WhatsApp ${canal.nome}`} className="size-full" />
-          : <span className="flex flex-col items-center gap-2 text-center text-[13px] text-slate-500"><QrCode className="size-8" aria-hidden="true" />Gerando o código…</span>}
+          : <span className="flex flex-col items-center gap-2 text-center text-[14px] text-[#5c5c61]"><QrCode className="size-8" aria-hidden="true" />Gerando o código…</span>}
       </div>
-      <div className="flex flex-col gap-3 text-[14px]">
+      <div className="flex flex-col gap-3 text-[15px]">
         <p className="font-semibold">No celular do número {canal.nome}:</p>
-        <ol className="list-decimal space-y-1.5 pl-5 text-[13.5px]">
+        <ol className="list-decimal pl-5 text-[14px] leading-6">
           <li>Abra o WhatsApp.</li>
           <li>Toque em <strong>Aparelhos conectados</strong> (no Android, nos três pontinhos; no iPhone, em Configurações).</li>
           <li>Toque em <strong>Conectar um aparelho</strong> e aponte a câmera para o código.</li>
         </ol>
-        <p role="status" className="text-[12.5px] text-muted-foreground">
+        <p role="status" className="text-[13px] leading-[18px] text-muted-foreground">
           {estado.erro || (estado.qr ? 'Esperando a leitura. A janela fecha sozinha quando conectar.' : 'Pedindo o código ao Stronizap…')}
         </p>
         {(estado.demorou || estado.erro) && (
-          <button type="button" onClick={outroCodigo} className={cn(BOTAO_CONTORNO, 'self-start')}>
-            <RefreshCw className="size-4" aria-hidden="true" />Gerar outro código
-          </button>
+          <Button type="button" variant="secondary" size="lg" className="self-start" onClick={outroCodigo}><RefreshCw data-icon="inline-start" aria-hidden="true" />Gerar outro código</Button>
         )}
       </div>
     </div>
@@ -206,72 +208,54 @@ export function NumeroDoZap({ db, appUser, ajustes }) {
 
   return (
     <>
-      <span className="flex flex-col gap-2">
-        <span>{resumo.texto}</span>
-        {resumo.aviso && (
-          <span role="alert" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{resumo.aviso}
-          </span>
-        )}
-        {lista.erro && <span className="text-[12.5px] text-muted-foreground">Não deu para ver os números agora: {lista.erro}</span>}
-        <span>
-          <button type="button" onClick={abrir} className={BOTAO_CONTORNO}>{ajustes.zapCanalId ? 'Trocar número' : 'Escolher número'}</button>
-        </span>
-      </span>
+      <div className="flex flex-col items-start gap-2">
+        <p>{resumo.texto}</p>
+        {resumo.aviso && <p role="alert" className="flex items-start gap-2 text-atencao-texto"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{resumo.aviso}</p>}
+        {lista.erro && <p>Não deu para ver os números agora: {lista.erro}</p>}
+        <Button type="button" variant="secondary" onClick={abrir}>{ajustes.zapCanalId ? 'Trocar número' : 'Escolher número'}</Button>
+      </div>
 
       <Dialog open={aberto} onOpenChange={(v) => { if (!gravando) setAberto(v); }}>
-        <DialogContent className="max-w-[640px]">
-          <DialogTitle className="font-display text-[18px] font-bold">
-            {etapa === 'qr' ? `Conectar o ${canalDoQr?.nome || 'WhatsApp'}` : etapa === 'nome' ? 'Ligar um número novo' : 'Número das automações'}
-          </DialogTitle>
-          <DialogDescription className="text-[13.5px] text-muted-foreground">
-            {etapa === 'qr' ? 'Leia o código com o celular do número que vai mandar as mensagens.'
-              : etapa === 'nome' ? 'Ele entra no Stronizap da academia como mais um WhatsApp. Depois é só ler o QR com o celular dele.'
-                : 'As mensagens automáticas saem só pelo número escolhido. Se ele cair, elas esperam: nunca saem por outro número.'}
-          </DialogDescription>
+        <DialogContent className="max-h-[calc(100dvh-32px)] gap-5 overflow-y-auto sm:max-w-[600px]">
+          <DialogHeader className="pr-10">
+            <DialogTitle className="text-[20px] leading-6 font-bold tracking-tight">
+              {etapa === 'qr' ? `Conectar o ${canalDoQr?.nome || 'WhatsApp'}` : etapa === 'nome' ? 'Ligar um número novo' : 'Número das automações'}
+            </DialogTitle>
+            <DialogDescription className="text-[15px] leading-5">
+              {etapa === 'qr' ? 'Leia o código com o celular do número que vai mandar as mensagens.'
+                : etapa === 'nome' ? 'Ele entra no Stronizap da academia como mais um WhatsApp. Depois é só ler o QR com o celular dele.'
+                  : 'As mensagens automáticas saem só pelo número escolhido. Se ele cair, elas esperam: nunca saem por outro número.'}
+            </DialogDescription>
+          </DialogHeader>
 
           {etapa === 'lista' && (
             <div className="flex flex-col gap-3">
-              {lista.canais === null && !lista.erro && <p className="text-[13.5px] text-muted-foreground">Lendo os números do Stronizap…</p>}
-              {lista.erro && <p role="alert" className="text-[13.5px] text-rose-700 dark:text-rose-300">{lista.erro}</p>}
+              {lista.canais === null && !lista.erro && <p className="text-[14px] text-muted-foreground">Lendo os números do Stronizap…</p>}
+              <Erro>{lista.erro}</Erro>
               {lista.canais && <Lista canais={lista.canais} escolha={escolha} onEscolha={setEscolha} />}
               {lista.canais && (
-                <button type="button" onClick={() => { setEtapa('nome'); setErroDaJanela(null); }} className={cn(BOTAO_CONTORNO, 'self-start')}>
-                  <Plus className="size-4" aria-hidden="true" />Ligar um número novo
-                </button>
+                <Button type="button" variant="ghost" size="lg" className="self-start" onClick={() => { setEtapa('nome'); setErroDaJanela(null); }}>
+                  <Plus data-icon="inline-start" aria-hidden="true" />Ligar um número novo
+                </Button>
               )}
             </div>
           )}
 
           {etapa === 'nome' && (
-            <label className="flex flex-col gap-1.5 text-[13.5px] font-semibold">
-              Nome do número
-              <input autoFocus value={nomeNovo} maxLength={CANAL_NOME_MAX} onChange={(e) => setNomeNovo(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') criar(); }}
-                placeholder="Ex.: Automações" className={CAMPO} />
-              <span className="text-[12.5px] font-normal text-muted-foreground">Use um chip que não seja o de vendas: se o WhatsApp bloquear, o atendimento continua.</span>
-            </label>
+            <Rotulado rotulo="Nome do número" htmlFor="zap-nome-novo" nota="Use um chip que não seja o de vendas: se o WhatsApp bloquear, o atendimento continua.">
+              <Input id="zap-nome-novo" autoFocus value={nomeNovo} maxLength={CANAL_NOME_MAX} onChange={(e) => setNomeNovo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') criar(); }} placeholder="Ex.: Automações" className={CAMPO} />
+            </Rotulado>
           )}
 
           {etapa === 'qr' && canalDoQr && <PassoQr canal={canalDoQr} onConectou={conectou} />}
 
-          {erroDaJanela && <p role="alert" className="text-[13.5px] text-rose-700 dark:text-rose-300">{erroDaJanela}</p>}
+          <Erro>{erroDaJanela}</Erro>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-1">
-            {etapa !== 'lista' && (
-              <button type="button" onClick={() => { setEtapa('lista'); setErroDaJanela(null); }} aria-disabled={gravando || undefined} className={BOTAO_CONTORNO}>Voltar</button>
-            )}
-            {etapa === 'lista' && (
-              <button type="button" onClick={usar} aria-disabled={gravando || !lista.canais || undefined} className={BOTAO_CHEIO}>
-                {gravando ? 'Salvando…' : rotuloDoUsar}
-              </button>
-            )}
-            {etapa === 'nome' && (
-              <button type="button" onClick={criar} aria-disabled={gravando || !nomeNovo.trim() || undefined} className={BOTAO_CHEIO}>
-                {gravando ? 'Criando…' : 'Criar e mostrar o QR'}
-              </button>
-            )}
-          </div>
+          <DialogFooter>
+            {etapa !== 'lista' && <Button type="button" variant="secondary" size="lg" onClick={() => { setEtapa('lista'); setErroDaJanela(null); }} aria-disabled={gravando || undefined}>Voltar</Button>}
+            {etapa === 'lista' && <Button type="button" size="lg" onClick={usar} aria-disabled={gravando || !lista.canais || undefined}>{gravando ? 'Salvando…' : rotuloDoUsar}</Button>}
+            {etapa === 'nome' && <Button type="button" size="lg" onClick={criar} aria-disabled={gravando || !nomeNovo.trim() || undefined}>{gravando ? 'Criando…' : 'Criar e mostrar o QR'}</Button>}
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>

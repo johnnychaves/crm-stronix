@@ -74,7 +74,7 @@ describe('a casca', () => {
       expect(telaComVisualNovo(tela), tela).toBe(true);
       expect(SCREENS[tela], tela).toBeTruthy();
     }
-    expect(telaComVisualNovo('mensagens')).toBe(false);
+    expect(telaComVisualNovo('superadmin')).toBe(false);
   });
 });
 

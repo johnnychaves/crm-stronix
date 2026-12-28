@@ -32,6 +32,7 @@ const TELAS_DO_VISUAL_NOVO = [
   'views/meta/PartesDaMeta.jsx', 'views/agenda/gestao/PartesDaAgenda.jsx',
   'views/professores/ProfessoresView.jsx', 'views/professores/PerfilPartes.jsx',
   'views/rotinas/RotinasGestao.jsx',
+  'views/crm/pecas.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
@@ -52,6 +53,11 @@ const PARTES_DAS_TELAS = [
   ...['AReceberAba', 'CobrarAba', 'ControlesDaConta', 'FitAba', 'LinksAba', 'MenuDaParcela', 'NotasAba', 'PayPagamentosAba', 'PayRepassesAba', 'PayResumoAba', 'RecorrentesAba', 'filtros', 'pecas', 'pagar/Anexos', 'pagar/BarraDoPagar', 'pagar/CadastrosGaveta', 'pagar/LinhaDaConta', 'pagar/PagarAba'].map((nome) => `views/financeiro/${nome}.jsx`),
   ...['AderenciaTab', 'AulasTab', 'CarteiraTab', 'ConsultorAbas', 'ConsultorPerfilView', 'NpsTab', 'PerfilCabecalho', 'PerfilLista', 'PerfilNumeros', 'PlacarDaCarreira', 'ProfessorPerfilView', 'ProfessoresTabela', 'TrilhaNivelPopover', 'pecas'].map((nome) => `views/professores/${nome}.jsx`),
   ...['GavetasDaRotina', 'HojeGestao', 'ModeloGestao', 'ModelosGestao', 'pecas'].map((nome) => `views/rotinas/${nome}.jsx`),
+  ...['AjustesGaveta', 'AutomacaoEditor', 'Enviadas', 'MensagensView', 'ModelosProntos', 'NumeroDoZap', 'ReguaEditor', 'ReguasAcompanhamento', 'ReguasLeads'].map((nome) => `views/mensagens/${nome}.jsx`),
+  ...['FeedView', 'PedidosDoFeed', 'PostagemGaveta', 'ProdutoCampos'].map((nome) => `views/feed/${nome}.jsx`),
+  ...['ClubeView', 'ComoGanha', 'PremioGaveta', 'Premios', 'Resgates'].map((nome) => `views/clube/${nome}.jsx`),
+  ...['PesquisaForm', 'PesquisasView', 'Professores', 'Resultado', 'TodasAsPesquisas'].map((nome) => `views/pesquisas/${nome}.jsx`),
+  ...['ChaveDeLigar', 'ComunidadePagina', 'LojaGestao', 'NotaFiscalPagina'].map((nome) => `views/loja/${nome}.jsx`),
   ...['EditorDoItem', 'bits', 'confirmar', 'pecas'].map((nome) => `views/configuracoes/${nome}.jsx`),
   ...['CatracaPagina', 'CoachPagina', 'CobrancaPagina', 'DadosDaPessoa', 'FaltasPagina', 'FotoDaPessoa', 'FunisPagina', 'ItensDaLista', 'MarcaPagina', 'PayPagina', 'PessoaFicha', 'PessoasPagina', 'TransferirPagina', 'PlanoPagina', 'conexoes'].map((nome) => `views/configuracoes/paginas/${nome}.jsx`),
   ...['CarreiraSettingsSection', 'TrilhaEditor', 'TrilhaGrade', 'TrilhaRegras'].map((nome) => `views/settings/carreira/${nome}.jsx`),
