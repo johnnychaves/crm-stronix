@@ -39,7 +39,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 // aberto (o desfecho chegou por outra tela), o menu fecha, em vez de aplicar o
 // Cancelou ao lead seguinte.
 
-// O visual é o da Meta do professor (AgoraFalta, pedido do Johnny em
+// O visual é o da Meta do professor de antes (pedido do Johnny em
 // 27/11/2026): cartão claro, com a borda da esquerda e o anel da foto na cor do
 // motivo, e as ações em pílula. Antes era o bloco escuro do mockup B.
 const TONE = {

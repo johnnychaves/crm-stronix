@@ -41,7 +41,7 @@ describe('o registro do agendamento passa pela regra única', () => {
   // regra moveria o registro, e na troca de tipo fecharia a visita que
   // aconteceu como cancelada.
   it('o Remarcar da Meta Diária lê a regra pelo lead, com o instante novo e o afterNoShow', () => {
-    const corpo = corpoDe(ler('../../views/DailyGoalView.jsx'), 'handleReschedule');
+    const corpo = corpoDe(ler('../../hooks/useMetaDiaria.js'), 'handleReschedule');
     expect(corpo).toContain('recordPlanFor(lead, { type: finalApptType, at: newDate, afterNoShow: isAfterNoShow })');
     expect(corpo).not.toContain('rescheduleRecordPlan(');
   });

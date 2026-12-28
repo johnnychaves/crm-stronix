@@ -129,6 +129,8 @@ import { KanbanView } from './views/KanbanView.jsx';
 import { ehGestao, NOME_DO_PRODUTO, PRODUTOS } from './lib/produto.js';
 import { PipelineGestao } from './views/pipeline/PipelineGestao.jsx';
 import { ClientesGestao } from './views/clientes/ClientesGestao.jsx';
+import { LeadsGestao } from './views/leads/LeadsGestao.jsx';
+import { CompromissosGestao } from './views/leads/CompromissosGestao.jsx';
 import { ConfiguracoesGestao } from './views/configuracoes/ConfiguracoesGestao.jsx';
 import { AppointmentTrackingView } from './views/AppointmentTrackingView.jsx';
 import { TrocaDeLeads } from './views/leads/TrocaDeLeads.jsx';
@@ -142,7 +144,9 @@ import { InicioView } from './views/inicio/InicioView.jsx';
 import { RotinasView } from './views/RotinasView.jsx';
 import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
 import { AgendaView } from './views/agenda/AgendaView.jsx';
-import { OcupacaoView } from './views/agenda/OcupacaoView.jsx';
+import { AgendaGestao } from './views/agenda/gestao/AgendaGestao.jsx';
+import { GradeGestao } from './views/agenda/gestao/GradeGestao.jsx';
+import { OcupacaoGestao } from './views/agenda/gestao/OcupacaoGestao.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
@@ -2347,11 +2351,15 @@ useEffect(() => {
                 key={sessionTenant} />}
               {activeTab === 'feed' && <FeedView db={db} appUser={appUser} tenantName={tenantDisplayName} modalities={modalities} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('feed', id)}
                 key={sessionTenant} />}
-              {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+              {activeTab === 'gradeHorarios' && gestao && <GradeGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'agenda' && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'gradeHorarios' && !gestao && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'ocupacao' && <OcupacaoView db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'agenda' && gestao && <AgendaGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'agenda' && !gestao && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'ocupacao' && <OcupacaoGestao db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria
@@ -2366,19 +2374,14 @@ useEffect(() => {
                   dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive, pronto: !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading }}
                 />
               )}
-              {isLeadsTab && (
-                <div className="flex h-full flex-col">
-                  {gestao && <TrocaDeLeads tela={activeTab} menuHref={menuHref} />}
-                  <div className="min-h-0 flex-1">
-                    {activeTab === 'leads' && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
-                    {/* Aulas e Visitas são SOMENTE CONSULTA: não gravam desfecho, então
-                        não precisam mais de interactions/statuses (que serviam ao antigo
-                        atalho de presença, hoje exclusividade da Meta Diária). */}
-                    {activeTab === 'aulas' && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="aula_experimental" />}
-                    {activeTab === 'visitas' && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="visita" />}
-                  </div>
-                </div>
-              )}
+              {activeTab === 'leads' && gestao && <LeadsGestao troca={<TrocaDeLeads tela={activeTab} menuHref={menuHref} />} appUser={appUser} interactions={interactions} sources={sources} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'leads' && !gestao && <LeadsView interactions={interactions} appUser={appUser} sources={sources} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} onAddLeadClick={() => setIsAddLeadModalOpen(true)} />}
+              {/* Aulas e Visitas são SOMENTE CONSULTA: não gravam desfecho, então
+                  não precisam mais de interactions/statuses (que serviam ao antigo
+                  atalho de presença, hoje exclusividade da Meta Diária). */}
+              {(activeTab === 'aulas' || activeTab === 'visitas') && gestao && <CompromissosGestao key={activeTab} troca={<TrocaDeLeads tela={activeTab} menuHref={menuHref} />} appUser={appUser} usersList={usersList} db={db} appointmentType={activeTab === 'aulas' ? 'aula_experimental' : 'visita'} />}
+              {activeTab === 'aulas' && !gestao && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="aula_experimental" />}
+              {activeTab === 'visitas' && !gestao && <AppointmentTrackingView appUser={appUser} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} usersList={usersList} appointmentType="visita" />}
               {/* Relatórios (spec 2026-10-09): o submenu vem do endereço (sub), e
                   trocar de submenu leva o período e os filtros junto. */}
               {activeTab === 'relatorios' && ehGestao(appUser?.tenantModules) && <RelatoriosGestao db={db} appUser={appUser} tenantName={tenantDisplayName} usersList={usersList} funnels={funnels} sources={sources} liveLeads={metaLeads} interactions={interactions} listenersActive={listenersActive} contratosEstado={contratosEstado} section={sub} />}

@@ -77,7 +77,10 @@ describe('na tela', () => {
 it('o Stronilead continua com o Pipeline e os Leads soltos', () => {
   const app = readFileSync('src/App.jsx', 'utf8');
   expect(app).toContain('{gestao && <GrupoCrm ');
-  expect(app).toContain('{gestao && <TrocaDeLeads ');
+  // A troca só entra nas telas da Gestão.
+  expect(app.match(/<TrocaDeLeads /g)).toHaveLength(2);
+  expect(app).toContain("activeTab === 'leads' && gestao && <LeadsGestao troca={<TrocaDeLeads ");
+  expect(app).toContain("activeTab === 'visitas') && gestao && <CompromissosGestao key={activeTab} troca={<TrocaDeLeads ");
   expect(app).toContain('{!gestao && nav.kanban && ');
   expect(app).toContain('{!gestao && nav.leads && ');
 });

@@ -140,10 +140,11 @@ describe('a espera na fila', () => {
 describe('a ligação na DailyGoalView', () => {
   const aqui = dirname(fileURLToPath(import.meta.url));
   const VIEW = readFileSync(join(aqui, '../../views/DailyGoalView.jsx'), 'utf8');
+  const REGRAS = readFileSync(join(aqui, '../../hooks/useMetaDiaria.js'), 'utf8');
 
   it('calcula as esperas só para quem vende e passa à tela', () => {
     // Com o gestor olhando a Meta de um consultor, as contas são as dele (meta).
-    expect(VIEW).toContain('isSeller(meta) ? awaitingEntriesOf(leads, meta.id, now) : NO_ESPERAS');
+    expect(REGRAS).toContain('isSeller(meta) ? awaitingEntriesOf(leads, meta.id, now) : NO_ESPERAS');
     expect(VIEW).toContain('esperas={esperas}');
   });
 });

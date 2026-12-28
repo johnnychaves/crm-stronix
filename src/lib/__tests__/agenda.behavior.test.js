@@ -46,7 +46,7 @@ vi.mock('firebase/firestore', async (original) => {
   };
 });
 
-const { AgendaView } = await import('../../views/agenda/AgendaView.jsx');
+const { AgendaGestao } = await import('../../views/agenda/gestao/AgendaGestao.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -85,7 +85,7 @@ async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = 
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [entrada] }, h(ToastContext.Provider, { value: toast },
       h(Espiao),
-      h(GeneralConfigContext.Provider, { value: { financeiro } }, h(AgendaView, {
+      h(GeneralConfigContext.Provider, { value: { financeiro } }, h(AgendaGestao, {
         db: {}, appUser, modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: PROFS,
         contratos, planos, contratosProntos, listenersActive: true,
       })))));
@@ -116,14 +116,24 @@ afterEach(async () => {
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const bloco = (inicio) => document.querySelector(`button[aria-label*="às ${inicio}"]`);
 const gaveta = () => document.querySelector('[data-slot="sheet-content"]');
+const janela = () => document.querySelector('[data-slot="dialog-content"]');
+// Os dias no alto do quadro, na ordem das colunas.
+const cabeca = () => [...document.querySelectorAll('section[aria-label="Agenda da semana"] .sticky > div')].map((d) => d.textContent);
+// O menu "…" do dia: o Radix abre pelo teclado, e a janela entra depois que ele fecha.
+async function abrirCancelarDia(dia) {
+  const gatilho = document.querySelector(`button[aria-label="Ações de ${dia}"]`);
+  await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  await act(async () => { document.querySelector('[role="menuitem"]').click(); });
+  await act(async () => { await new Promise((ok) => { setTimeout(ok, 20); }); });
+  return janela();
+}
 
 describe('Agenda da semana', () => {
   it('mostra a semana por extenso, as datas no quadro e as aulas nos dias certos', async () => {
     await montar();
     const texto = document.body.textContent;
     expect(texto).toContain('7 a 13 de dezembro');
-    expect(texto).toContain('07/12');
-    expect(texto).toContain('Hoje · 08/12');
+    expect(cabeca()).toEqual(['Seg7', 'Ter8 (hoje)', 'Qua9', 'Qui10', 'Sex11', 'Sáb12']);
     expect(bloco('18:00').getAttribute('aria-label')).toBe('Pilates, terça 08/12 às 18:00, 3 de 4 vagas');
     expect(bloco('07:00').getAttribute('aria-label')).toContain('quinta 10/12');
   });
@@ -135,22 +145,10 @@ describe('Agenda da semana', () => {
     expect(bloco('07:00').getAttribute('aria-label')).toContain(', lotada');
   });
 
-  it('no bloco estreito a ocupação nunca some: a fração fica sempre visível, e a hora e o "Lotada" só aparecem com largura', async () => {
+  it('o bloco se enche conforme as vagas ocupadas', async () => {
     await montar();
-    // O jsdom não mede contêiner: o que se confere são as classes da consulta.
-    const visiveis = (b) => [...b.querySelectorAll('span, i')].filter((el) => !el.className.split(/\s+/).includes('hidden') && el.textContent);
-    for (const [hora, fracao] of [['18:00', '3/4'], ['07:00', '2/2']]) {
-      const b = bloco(hora);
-      expect(b.className.split(/\s+/)).toContain('@container');
-      expect(visiveis(b).map((el) => el.textContent)).toEqual([fracao]);
-      const horaEl = [...b.querySelectorAll('span')].find((el) => el.textContent === hora);
-      expect(horaEl.className).toMatch(/\bhidden\b/);
-      expect(horaEl.className).toMatch(/@\[\d+px\]:inline/);
-    }
-    const lotada = [...bloco('07:00').querySelectorAll('i')].find((el) => el.textContent === 'Lotada');
-    expect(lotada.className).toMatch(/\bhidden\b.*@\[58px\]:inline/);
-    expect(bloco('18:00').getAttribute('aria-label')).toBe('Pilates, terça 08/12 às 18:00, 3 de 4 vagas');
-    expect(bloco('07:00').getAttribute('aria-label')).toContain(', lotada');
+    const largura = (b) => b.querySelector('span[aria-hidden="true"]').style.width;
+    expect([largura(bloco('18:00')), largura(bloco('07:00'))]).toEqual(['75%', '100%']);
   });
 
   it('o clique na aula abre a gaveta e põe a aula no endereço', async () => {
@@ -201,22 +199,20 @@ describe('Agenda da semana', () => {
   it('a leitura que falha mostra o erro com Tentar de novo', async () => {
     fs.falha = true;
     await montar();
-    expect(document.body.textContent).toContain('Não deu para carregar a agenda.');
+    expect(document.body.textContent).toContain('Não deu para carregar a agenda');
   });
 
   it('na virada do ano, a semana por extenso e as datas das colunas', async () => {
     await montar({ entrada: '/acad/agenda?semana=2026-12-28' });
     const texto = document.body.textContent;
     expect(texto).toContain('28 de dezembro a 3 de janeiro');
-    expect(texto).toContain('28/12');
-    expect(texto).toContain('01/01');
-    expect(texto).toContain('03/01');
+    expect(cabeca()).toEqual(['Seg28', 'Ter29', 'Qua30', 'Qui31', 'Sex1', 'Sáb2']);
   });
 
   it('na virada do mês, a semana por extenso', async () => {
     await montar({ entrada: '/acad/agenda?semana=2026-11-30' });
     expect(document.body.textContent).toContain('30 de novembro a 6 de dezembro');
-    expect(document.body.textContent).toContain('06/12');
+    expect(cabeca()).toEqual(['Seg30', 'Ter1', 'Qua2', 'Qui3', 'Sex4', 'Sáb5']);
   });
 
   it.each([
@@ -232,10 +228,10 @@ describe('Agenda da semana', () => {
   it('o Tentar de novo lê de novo depois de um erro', async () => {
     fs.falha = true;
     await montar();
-    expect(document.body.textContent).toContain('Não deu para carregar a agenda.');
+    expect(document.body.textContent).toContain('Não deu para carregar a agenda');
     fs.falha = false;
     await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tentar de novo'));
-    expect(document.body.textContent).not.toContain('Não deu para carregar a agenda.');
+    expect(document.body.textContent).not.toContain('Não deu para carregar a agenda');
     expect(bloco('18:00')).toBeTruthy();
   });
 
@@ -249,25 +245,26 @@ describe('Agenda da semana', () => {
 
   it('o Select de professor mostra o escolhido numa semana em que ele não tem aula', async () => {
     await montar({ entrada: '/acad/agenda?prof=p2' });
-    expect(document.querySelector('[aria-label="Professor"]').textContent).toContain('Camila');
+    expect(document.querySelector('[aria-label^="Professor"]').textContent).toContain('Camila');
   });
 
   it('o Select de grade mostra a escolhida mesmo sendo a única', async () => {
     await montar({ entrada: '/acad/agenda?grade=g1' });
-    expect(document.querySelector('[aria-label="Grade"]').textContent).toContain('Pilates');
+    expect(document.querySelector('[aria-label^="Grade"]').textContent).toContain('Pilates');
   });
 
-  it('com a modalidade no endereço, as pílulas aparecem com o Todas para limpar', async () => {
+  it('com a modalidade no endereço, o filtro aparece com o Todas para limpar', async () => {
     await montar({ entrada: '/acad/agenda?mod=m1' });
-    const grupo = document.querySelector('[role="group"][aria-label="Modalidade"]');
-    expect(grupo).toBeTruthy();
-    await clicar([...grupo.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Todas'));
+    const filtro = document.querySelector('[aria-label^="Modalidade"]');
+    expect(filtro.textContent).toContain('Pilates');
+    await act(async () => { filtro.focus(); filtro.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await clicar([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.includes('Todas as modalidades')));
     expect(new URLSearchParams(rota.search).get('mod')).toBeNull();
   });
 
-  it('com o filtro sem aula, o quadro vazio não mostra a legenda', async () => {
+  it('com o filtro sem aula, diz que não há aula na semana', async () => {
     await montar({ entrada: '/acad/agenda?prof=p2' });
-    expect(document.body.textContent).not.toContain('Cada bloco é uma aula');
+    expect(document.body.textContent).toContain('Nenhuma aula nesta semana.');
   });
 });
 
@@ -277,7 +274,8 @@ describe('Quadro: fila, aula e dia cancelados', () => {
     id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra: { m1: { aulasSemana: 3 }, m2: { aulasSemana: 3 } },
     startsAt: new Date('2026-11-01T12:00:00Z'), endsAt: new Date('2027-05-01T12:00:00Z'),
   })) };
-  const acoes = () => [...document.querySelectorAll('button[aria-label^="Ações de"]')].map((b) => b.getAttribute('aria-label'));
+  // O mesmo menu fica no alto da coluna e, no celular, em cima da lista do dia.
+  const acoes = () => [...new Set([...document.querySelectorAll('button[aria-label^="Ações de"]')].map((b) => b.getAttribute('aria-label')))];
   const naTela = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
   async function digitar(el, valor) {
     await act(async () => {
@@ -291,16 +289,15 @@ describe('Quadro: fila, aula e dia cancelados', () => {
     fs.aulas = [AULAS[0], { ...AULAS[1], fila }];
     await montar();
     expect(bloco('07:00').getAttribute('aria-label')).toContain(', lotada, 3 na fila');
-    expect(bloco('07:00').textContent).toContain('+3');
+    expect(bloco('07:00').textContent).toContain('3 na fila');
   });
 
-  it('o bloco cancelado diz "Cancelada", e o dia todo cancelado ganha "Cancelado" no cabeçalho', async () => {
+  it('o bloco cancelado diz "Cancelada", e o dia que ainda tem aula aberta não', async () => {
     fs.aulas = [AULAS[0], { ...AULAS[1], status: 'cancelada', canceladaMotivo: 'feriado' }];
     await montar();
     expect(bloco('07:00').getAttribute('aria-label')).toContain('cancelada pela academia');
     expect(bloco('07:00').textContent).toContain('Cancelada');
-    expect(document.body.textContent).toContain('10/12 · Cancelado');
-    expect(document.body.textContent).not.toContain('08/12 · Cancelado');
+    expect(bloco('18:00').textContent).not.toContain('Cancelada');
   });
 
   it('o "…" só aparece para quem pode cancelar aula e só nos dias com aula aberta e futura', async () => {
@@ -322,10 +319,9 @@ describe('Quadro: fila, aula e dia cancelados', () => {
   it('a confirmação do dia diz as aulas e os alunos, e o motivo vazio não grava', async () => {
     fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla', entrouEm: '2026-12-08T12:00:00Z' }] }];
     await montar(comContrato);
-    await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
-    const balao = document.querySelector('[data-slot="popover-content"]');
-    expect(balao.textContent).toContain('Cancelar as aulas de quinta, 10/12');
-    expect(balao.textContent).toContain('Cancela a aula de quinta, 10/12. 2 alunos ganham crédito da academia, que não conta nas reposições do período. Quem estava na fila sai dela.');
+    const balao = await abrirCancelarDia('quinta, 10/12');
+    expect(balao.textContent).toContain('Cancelar as aulas do dia?Quinta, 10/12');
+    expect(balao.textContent).toContain('Cancela a aula deste dia. 2 alunos ganham crédito da academia, que não conta nas reposições do período. Quem estava na fila sai dela.');
     await clicar(naTela('Cancelar 1 aula'));
     expect(grava.cancelarAulasDaAcademia).not.toHaveBeenCalled();
     expect(balao.querySelector('[role="status"]').textContent).toBe('Escreva o motivo.');
@@ -346,9 +342,8 @@ describe('Quadro: fila, aula e dia cancelados', () => {
       reservas: [reserva('l6', 'Gui Dias'), reserva('l7', 'Ivo Sá'), reserva('l8', 'Jo Luz')] }];
     await montar({ entrada: '/acad/agenda?grade=g1', ...comContrato });
     expect(bloco('19:00')).toBeNull();
-    await clicar(document.querySelector('button[aria-label="Ações de quinta, 10/12"]'));
-    const balao = document.querySelector('[data-slot="popover-content"]');
-    expect(balao.textContent).toContain('Cancela as 2 aulas de quinta, 10/12, de todas as modalidades. 5 alunos ganham crédito da academia');
+    const balao = await abrirCancelarDia('quinta, 10/12');
+    expect(balao.textContent).toContain('Cancela as 2 aulas deste dia, de todas as modalidades. 5 alunos ganham crédito da academia');
     await digitar(balao.querySelector('input'), 'feriado');
     await clicar(naTela('Cancelar 2 aulas'));
     expect(grava.cancelarAulasDaAcademia.mock.calls[0][0].aulas.map((a) => a.chave)).toEqual(['g1_2026-12-10_0700', 'g2_2026-12-10_1900']);
@@ -360,9 +355,8 @@ describe('Quadro: fila, aula e dia cancelados', () => {
     const c = (leadId, extra = {}) => ({ id: `c-${leadId}`, leadId, planId: 'pl', agendaRegra: { m1: { aulasSemana: 3 } }, startsAt: INI, endsAt: FIM, ...extra });
     const trancado = c('l1', { status: 'trancado', pausedAt: new Date('2026-12-01T12:00:00Z') });
     await montar({ contratos: [trancado, c('l2'), c('l3'), c('l4'), c('l5')], contratosProntos: true });
-    await clicar(document.querySelector('button[aria-label="Ações de terça, 08/12"]'));
-    const balao = document.querySelector('[data-slot="popover-content"]');
-    expect(balao.textContent).toContain('Cancela a aula de terça, 08/12. 2 alunos ganham crédito');
+    const balao = await abrirCancelarDia('terça, 08/12');
+    expect(balao.textContent).toContain('Cancela a aula deste dia. 2 alunos ganham crédito');
     await digitar(balao.querySelector('input'), 'feriado');
     await clicar(naTela('Cancelar 1 aula'));
     expect(grava.cancelarAulasDaAcademia.mock.calls[0][0].foraPorAula).toEqual({ 'g1_2026-12-08_1800': { l1: 'trancado' } });
@@ -390,7 +384,7 @@ describe('Gaveta da aula', () => {
   });
 
   const botao = (texto) => [...gaveta().querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
-  const status = () => gaveta().querySelector('footer [role="status"]').textContent;
+  const status = () => [...gaveta().querySelectorAll('[role="status"]')].at(-1).textContent;
   const esperar = (ms) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
   async function digitar(el, valor) {
     await act(async () => {
@@ -398,6 +392,7 @@ describe('Gaveta da aula', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
+  const opcao = (texto) => [...gaveta().querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.includes(texto));
   async function abrirMarcar(opcoes = {}) {
     await montar({ contratos: CONTRATOS, ...opcoes });
     await clicar(bloco('18:00'));
@@ -412,7 +407,7 @@ describe('Gaveta da aula', () => {
     fs.aulas = [{ ...AULAS[0], reservas: [...AULAS[0].reservas, { ...reserva('l7', 'Carolina Dias'), status: 'cancelada', canceladaNoPrazo: false, canceladaEm: '2026-12-08T12:12:00Z' }] }, AULAS[1]];
     await montar({ contratos: CONTRATOS });
     await clicar(bloco('18:00'));
-    expect(gaveta().textContent).toContain('3de 4 vagas');
+    expect(gaveta().textContent).toContain('3 de 4 vagas');
     const cancelados = gaveta().querySelector('section[aria-label="Cancelados"]');
     expect(cancelados.textContent).toContain('Carolina Dias');
     expect(cancelados.textContent).toContain('Cancelou em 08/12 às 09:12, fora do prazo.');
@@ -427,7 +422,7 @@ describe('Gaveta da aula', () => {
     it('quem deve além da folga aparece bloqueado e não é marcado; os outros entram', async () => {
       await abrirMarcar({ financeiro });
       expect(resultado('Carla Bento').textContent).toContain('Bloqueado: parcela vencida há 10 dias');
-      expect(resultado('Carla Bento').querySelector('button')).toBeNull();
+      expect(resultado('Carla Bento').querySelector('button').getAttribute('aria-disabled')).toBe('true');
       expect(resultado('Cauã Ferraz').textContent).not.toContain('Bloqueado');
     });
 
@@ -474,12 +469,12 @@ describe('Gaveta da aula', () => {
     expect(document.activeElement).toBe(campo);
   });
 
-  it('o aluno com 3 de 3 pode ser escolhido para conferir os créditos, e o contrato sem a modalidade aparece sem botão', async () => {
+  it('o aluno com 3 de 3 pode ser escolhido para conferir os créditos, e o contrato sem a modalidade aparece desligado', async () => {
     await abrirMarcar();
     expect(resultado('Cauã Ferraz').textContent).toContain('Já fez 3 de 3 nesta semana. Escolha para conferir os créditos.');
     expect(resultado('Cauã Ferraz').querySelector('button')).toBeTruthy();
     expect(resultado('Carolina Dias').textContent).toContain('O contrato não tem Pilates');
-    expect(resultado('Carolina Dias').querySelector('button')).toBeNull();
+    expect(resultado('Carolina Dias').querySelector('button').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('depois do fechamento do check-in mostra o aviso e o botão continua', async () => {
@@ -496,7 +491,7 @@ describe('Gaveta da aula', () => {
   it('"Toda terça" chama o porFixo com o desde no dia da aula e as aulas gravadas do horário', async () => {
     await abrirMarcar();
     await clicar(resultado('Carla Bento').querySelector('button'));
-    const fixo = [...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça às 18:00'));
+    const fixo = opcao('Toda terça às 18:00');
     await clicar(fixo);
     await clicar(botao('Marcar Carla'));
     expect(grava.porFixo).toHaveBeenCalledTimes(1);
@@ -512,7 +507,7 @@ describe('Gaveta da aula', () => {
     vi.setSystemTime(new Date('2026-12-08T21:10:00Z')); // terça, 18:10 em Brasília
     await abrirMarcar();
     await clicar(resultado('Carla Bento').querySelector('button'));
-    const fixo = [...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça'));
+    const fixo = opcao('Toda terça');
     expect(fixo.textContent).toContain('Toda terça às 18:00, a partir de 15/12');
     expect(fixo.textContent).toContain('Vira horário fixo a partir de 15/12');
     await clicar(fixo);
@@ -526,7 +521,7 @@ describe('Gaveta da aula', () => {
     vi.setSystemTime(new Date('2026-12-08T20:59:30Z')); // 17:59:30
     await abrirMarcar();
     await clicar(resultado('Carla Bento').querySelector('button'));
-    await clicar([...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça')));
+    await clicar(opcao('Toda terça'));
     vi.setSystemTime(new Date('2026-12-08T21:00:30Z')); // 18:00:30
     await clicar(botao('Marcar Carla'));
     expect(grava.porFixo.mock.calls[0][0].desde).toBe('2026-12-15');
@@ -536,7 +531,7 @@ describe('Gaveta da aula', () => {
     grava.porFixo.mockRejectedValueOnce(Object.assign(new Error('AULA_LOTADA'), { code: 'AULA_LOTADA', dia: '2026-12-08', proximoDia: '2026-12-15' }));
     await abrirMarcar();
     await clicar(resultado('Carla Bento').querySelector('button'));
-    await clicar([...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça')));
+    await clicar(opcao('Toda terça'));
     await clicar(botao('Marcar Carla'));
     expect(status()).toBe('A aula de 08/12 já está lotada. Comece o horário fixo em 15/12.');
     expect(gaveta().textContent).toContain('Vira horário fixo a partir de 15/12');
@@ -548,8 +543,8 @@ describe('Gaveta da aula', () => {
     const consultor = { id: 'u-c', tenantId: 'acad', role: 'consultant', tenantModules: ['faltosos'], acesso: { permissoes: ['tela.agenda', 'agenda.marcar'] } };
     await abrirMarcar({ appUser: consultor });
     await clicar(resultado('Carla Bento').querySelector('button'));
-    const fixo = [...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça'));
-    expect(fixo.disabled).toBe(true);
+    const fixo = opcao('Toda terça');
+    expect(fixo.getAttribute('aria-disabled')).toBe('true');
     expect(fixo.textContent).toContain('Seu acesso não põe horário fixo.');
   });
 
@@ -588,10 +583,10 @@ describe('Gaveta da aula', () => {
     const curto = { ...contrato('l9'), endsAt: new Date('2026-12-12T12:00:00Z') };
     await abrirMarcar({ contratos: [curto, ...CONTRATOS.filter((c) => c.leadId !== 'l9')] });
     await clicar(resultado('Carla Bento').querySelector('button'));
-    await clicar([...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça')));
+    await clicar(opcao('Toda terça'));
     await clicar(botao('Marcar Carla'));
-    const fixo = [...gaveta().querySelectorAll('[role="radio"]')].find((b) => b.textContent.includes('Toda terça'));
-    expect(fixo.getAttribute('aria-checked')).toBe('true');
+    const fixo = opcao('Toda terça');
+    expect(fixo.getAttribute('aria-pressed')).toBe('true');
     expect(fixo.textContent).not.toContain('Vira horário fixo');
     expect(botao('Marcar Carla').getAttribute('aria-disabled')).toBe('true');
     await clicar(botao('Marcar Carla'));
@@ -729,7 +724,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
   });
 
   const botao = (texto) => [...gaveta().querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
-  const status = () => gaveta().querySelector('footer [role="status"]').textContent;
+  const status = () => [...gaveta().querySelectorAll('[role="status"]')].at(-1).textContent;
   const esperar = (ms = 0) => act(async () => { await new Promise((r) => { setTimeout(r, ms); }); });
   async function digitar(el, valor) {
     const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -771,7 +766,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
     expect(gaveta().textContent).toContain('Dá para marcar com exceção.');
     await clicar(botao('Marcar com exceção'));
     expect(gaveta().textContent).toContain('Fica na linha do tempo da ficha de Cauã, com o seu nome e o motivo. Não gasta crédito de reposição.');
-    const gravarExc = gaveta().querySelector('footer').querySelector('button[data-exc="gravar"]');
+    const gravarExc = gaveta().querySelector('button[data-exc="gravar"]');
     await clicar(gravarExc);
     expect(grava.marcarAluno).not.toHaveBeenCalled();
     expect(status()).toBe('Escreva o motivo.');
@@ -797,7 +792,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
 
   it('na aula lotada, o "Pôr na fila" grava entrarNaFila para o aluno abaixo do limite', async () => {
     await escolher('07:00', 'Pôr na fila', 'Carla Bento', { contratos: [contrato('l9')] });
-    expect(gaveta().textContent).toContain('Entrar na fila pede o mesmo que marcar, menos a vaga.');
+    expect(gaveta().textContent).toContain('Entrar na fila pede o mesmo que marcar, menos a vaga, e não conta nas aulas da semana.');
     expect(status()).toBe('Carla entra na fila em 1º lugar.');
     await clicar(botao('Pôr Carla na fila'));
     expect(grava.entrarNaFila).toHaveBeenCalledTimes(1);
@@ -833,7 +828,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
       fs.aulas = [AULAS[0], { ...AULAS[1], fila: FILA }, ...extraAulas];
       await montar({ contratos: [BIA, contrato('l3'), contrato('l4'), contrato('l5')] });
       await clicar(bloco('07:00'));
-      expect(gaveta().textContent).toContain('Fila de espera');
+      expect(gaveta().querySelector('section[aria-label="Fila de espera"]').textContent).toContain('Na fila2');
       expect(gaveta().textContent).toContain('Se uma vaga abrir até as 06:30, o primeiro da fila que ainda couber entra sozinho.');
       expect(status()).toBe('Aula lotada. 2 na fila.');
       const linha = [...gaveta().querySelectorAll('section[aria-label="Marcados"] li')].find((li) => li.textContent.includes('Duda Reis'));
@@ -872,8 +867,8 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
     fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla Bento', entrouEm: '2026-12-08T12:14:00Z' }] }];
     await montar({ contratos: [contrato('l9')] });
     await clicar(bloco('07:00'));
-    expect(gaveta().textContent).toContain('Entrou em 08/12 às 09:14 · 0 de 3 nesta semana');
-    await clicar(botao('Tirar da fila'));
+    expect(gaveta().textContent).toContain('Entrou em 08/12 às 09:14. 0 de 3 nesta semana');
+    await clicar(gaveta().querySelector('button[aria-label="Tirar Carla Bento da fila"]'));
     expect(grava.sairDaFila.mock.calls[0][0]).toMatchObject({ leadId: 'l9' });
   });
 
@@ -914,17 +909,14 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
     expect(ana).toContain('Contrato trancado. O horário fica guardado e a vaga abriu para outro aluno.');
   });
 
-  it('na fila, quem vai ser pulado tem só o avatar e o nome apagados', async () => {
+  it('na fila, quem vai ser pulado tem só o avatar apagado', async () => {
     fs.aulas = [AULAS[0], { ...AULAS[1], fila: [{ leadId: 'l9', nome: 'Carla Bento', entrouEm: '2026-12-08T12:14:00Z' }] }];
     await montar({ contratos: [] });
     await clicar(bloco('07:00'));
     const li = gaveta().querySelector('section[aria-label="Fila de espera"] li');
     expect(li.className).not.toContain('opacity-60');
     expect(li.querySelector('.opacity-60')).toBeTruthy();
-    expect(li.querySelector('.opacity-60').textContent).not.toContain('Tirar da fila');
-    const tirar = [...li.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Tirar da fila');
-    expect(tirar.closest('.opacity-60')).toBeNull();
-    expect(tirar.getAttribute('aria-label')).toBe('Tirar Carla Bento da fila');
+    expect(li.querySelector('button[aria-label="Tirar Carla Bento da fila"]').closest('.opacity-60')).toBeNull();
   });
 
   it('o Cancelar de cada marcado diz o nome no aria-label', async () => {
@@ -939,13 +931,14 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
     await montar();
     await clicar(bloco('07:00'));
     await clicar(botao('Cancelar esta aula'));
-    expect(gaveta().textContent).toContain('Cancelar a aula de quinta, 10/12 às 07:00?');
-    expect(gaveta().textContent).toContain('Os 2 marcados ganham 1 crédito da academia, que não conta nas reposições do período. O 1 da fila sai dela.');
-    await clicar(botao('Cancelar a aula'));
+    expect(janela().textContent).toContain('Cancelar esta aula?Pilates, quinta, 10/12 às 07:00');
+    expect(janela().textContent).toContain('Os 2 marcados ganham 1 crédito da academia, que não conta nas reposições do período. O 1 da fila sai dela.');
+    const confirmar = [...janela().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar a aula');
+    await clicar(confirmar);
     expect(grava.cancelarAulasDaAcademia).not.toHaveBeenCalled();
-    expect(status()).toBe('Escreva o motivo.');
-    await digitar(gaveta().querySelector('input#agenda-motivo-aula'), 'professora doente');
-    await clicar(botao('Cancelar a aula'));
+    expect(janela().querySelector('[role="status"]').textContent).toBe('Escreva o motivo.');
+    await digitar(janela().querySelector('input'), 'professora doente');
+    await clicar(confirmar);
     const arg = grava.cancelarAulasDaAcademia.mock.calls[0][0];
     expect(arg.motivo).toBe('professora doente');
     expect(arg.aulas.map((a) => a.chave)).toEqual(['g1_2026-12-10_0700']);
@@ -967,8 +960,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
     await montar();
     await clicar(bloco('18:00'));
     const texto = gaveta().textContent;
-    expect(texto).toContain('Aula cancelada');
-    expect(texto).toContain('Johnny cancelou em 02/12 às 16:40. Motivo: feriado.');
+        expect(texto).toContain('Johnny cancelou em 02/12 às 16:40. Motivo: feriado.');
     expect(texto).not.toContain('Ganharam crédito da academia');
     const marcados = gaveta().querySelector('section[aria-label="Estavam marcados"]').textContent;
     expect(marcados).toContain('Estavam marcados');

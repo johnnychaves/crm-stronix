@@ -1,16 +1,15 @@
 // As partes da tela de Clientes da Gestão: a faixa da carteira e a linha de
 // cada cliente.
 import { cn } from '@/lib/utils';
-import { Avatar, AvatarFallback, AvatarImage } from '../../components/gestao/avatar.jsx';
 import { Badge } from '../../components/gestao/badge.jsx';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { STATUS_LABEL, STATUS_OPTIONS } from '../../hooks/useClientes.js';
 import { vigenciaOf } from '../../lib/clientsList.js';
 import { CONTRACT_STATUS } from '../../lib/contracts.js';
-import { contactLabel, contactOf, firstName } from '../../lib/guardian.js';
-import { getKanbanInitials } from '../../lib/kanban.js';
+import { contactOf, firstName } from '../../lib/guardian.js';
 import { SEM_CONTRATO } from '../../lib/screenParams.js';
 import { colunas, ASSUNTO_DA_SITUACAO, COR_DA_SITUACAO, PONTO_DO_RISCO, TEXTO_DO_RISCO } from './aparencia.js';
+import { Rosto, Telefone } from '../lista/pecas.jsx';
 
 const NO_PLURAL = {
   [CONTRACT_STATUS.ATIVO]: 'Ativos',
@@ -93,17 +92,6 @@ function Risco({ risco }) {
   );
 }
 
-function Telefone({ lead }) {
-  const contato = contactOf(lead);
-  if (!contato.phone) return null;
-  return (
-    <span title={contato.viaGuardian ? `Telefone de ${contactLabel(contato)}, responsável` : undefined}>
-      {contato.phone}
-      {contato.viaGuardian && <><span aria-hidden="true"> resp.</span><span className="sr-only"> (telefone do responsável)</span></>}
-    </span>
-  );
-}
-
 // No celular a linha junta plano, consultor e valor embaixo do nome, e a
 // situação, a vigência e o risco à direita. O telefone fica na ficha.
 export function LinhaDoCliente({ c, st, risco, now, riscoOn }) {
@@ -118,10 +106,7 @@ export function LinhaDoCliente({ c, st, risco, now, riscoOn }) {
       className={cn('-mx-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-2xl px-3 py-2.5 text-[14px] outline-none hover:bg-muted focus-visible:ring-inset focus-visible:anel-foco xl:gap-x-5', colunas(riscoOn))}
     >
       <span className="flex min-w-0 items-center gap-3">
-        <Avatar className="size-9" aria-hidden="true">
-          {c.photoUrl && <AvatarImage src={c.photoUrl} alt="" />}
-          <AvatarFallback className="text-[13px]">{getKanbanInitials(c.name)}</AvatarFallback>
-        </Avatar>
+        <Rosto nome={c.name} foto={c.photoUrl} />
         <span className="min-w-0 leading-snug">
           <span className="block truncate font-semibold">{c.name}</span>
           <span className="block truncate text-[13px] text-muted-foreground tabular-nums @max-4xl:hidden">

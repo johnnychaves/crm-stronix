@@ -1,5 +1,5 @@
 // No menu da STRONIX Gestão, Leads é um item só do grupo CRM. As três telas
-// dele se trocam aqui, no alto, com o endereço de cada uma.
+// dele se trocam aqui, no alto da rolagem de cada uma, com o endereço de sempre.
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { cn } from '@/lib/utils';
 
@@ -7,7 +7,7 @@ const TELAS = [['leads', 'Todos os leads'], ['aulas', 'Aulas experimentais'], ['
 
 export function TrocaDeLeads({ tela, menuHref }) {
   return (
-    <nav aria-label="Telas de leads" className="gestao mb-4 flex shrink-0 md:mb-8 max-w-full overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+    <nav aria-label="Telas de leads" className="mb-5 flex max-w-full overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
       <div className="inline-flex shrink-0 rounded-full bg-muted p-[3px]">
         {TELAS.map(([id, nome]) => (
           <AppLink

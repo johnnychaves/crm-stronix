@@ -58,9 +58,11 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
         <footer className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-6">
           <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? salvandoTexto : falta || nota}</p>
           {acoes}
-          {voltar && <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>}
-          {segundo && <Button type="button" size="lg" variant="outline" className="px-5 max-sm:h-11 max-sm:flex-1" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(segundo.onClick)}>{segundo.texto}</Button>}
-          {botao && <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(onConfirmar)}>{botao}</Button>}
+          <div className="flex flex-wrap gap-2 max-sm:w-full sm:ml-auto sm:justify-end">
+            {voltar && <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>}
+            {segundo && <Button type="button" size="lg" variant="outline" className="px-5 max-sm:h-11 max-sm:flex-1" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(segundo.onClick)}>{segundo.texto}</Button>}
+            {botao && <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(onConfirmar)}>{botao}</Button>}
+          </div>
         </footer>
       </DialogContent>
     </Dialog>
@@ -138,8 +140,9 @@ export const Redondo = ({ ligado }) => (
   </span>
 );
 
-// Uma linha grande que escolhe e já leva ao próximo passo.
-export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = false, onClick }) => (
+// Uma linha grande que escolhe e já leva ao próximo passo. Com `fica`, é uma
+// escolha na mesma tela: a apagada mostra o círculo vazio, e não a seta.
+export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = false, fica = false, onClick }) => (
   <button
     type="button"
     aria-pressed={ligada}
@@ -160,7 +163,7 @@ export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = fa
       </span>
       {nota && <span className="block text-[14px] leading-5 text-muted-foreground">{nota}</span>}
     </span>
-    {ligada ? <Redondo ligado /> : !desligada && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+    {ligada || (fica && !desligada) ? <Redondo ligado={ligada} /> : !desligada && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
   </button>
 );
 

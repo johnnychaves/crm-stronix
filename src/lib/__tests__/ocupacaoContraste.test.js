@@ -1,5 +1,5 @@
-// Contraste das cores de ocupação: os três níveis do mapa da tela Ocupação
-// (CORES_DA_OCUPACAO) e os três estados dos blocos da Agenda (AULA_LIVRE,
+// Contraste dos blocos do QuadroSemana (a Agenda e a Grade do Stronilead; a
+// STRONIX Gestão usa os tons do visualDaGestao): os estados da Agenda (AULA_LIVRE,
 // AULA_CHEIA, AULA_PASSOU e AULA_CANCELADA, no QuadroSemana.jsx), mais os dois blocos da Grade
 // de horários (GRADE_POUCAS e GRADE_MUITAS, no mesmo arquivo). O texto precisa de 4,5:1
 // sobre o fundo em todas as cores de modalidade do quadro.js, no claro e no
@@ -12,14 +12,12 @@ import process from 'node:process';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { CORES_DA_OCUPACAO } from '../agenda/ocupacao.js';
 import { estiloDaModalidade } from '../agenda/quadro.js';
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url));
 const css = readFileSync(join(SRC, 'index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const temaTailwind = readFileSync(createRequire(import.meta.url).resolve('tailwindcss/theme.css'), 'utf8');
 const quadro = readFileSync(join(SRC, 'views', 'agenda', 'QuadroSemana.jsx'), 'utf8');
-const ocupacaoView = readFileSync(join(SRC, 'views', 'agenda', 'OcupacaoView.jsx'), 'utf8');
 
 function corpo(texto, seletor) {
   const re = new RegExp(`(^|\\n)\\s*${seletor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`);
@@ -65,7 +63,6 @@ function cor(texto) {
   throw new Error(`cor não reconhecida: ${texto}`);
 }
 const sobre = (frente, fundo) => ({ rgb: frente.rgb.map((v, i) => v * frente.a + fundo.rgb[i] * (1 - frente.a)), a: 1 });
-const comAlfa = (c, a) => ({ rgb: c.rgb, a: c.a * a });
 function luminancia({ rgb }) {
   const [r, g, b] = rgb.map((v) => {
     v /= 255;
@@ -98,14 +95,6 @@ const CORES = MODS.map((m) => {
   const e = estiloDaModalidade(m.id, MODS);
   return { nome: m.name, m: cor(e['--m']), mt: cor(e['--mt']), mtd: cor(e['--mtd']), mbg: cor(e['--mbg']), mbg2: cor(e['--mbg2']) };
 });
-
-// O par de um nível da Ocupação: o fundo pintado sobre o cartão e o texto.
-function parDaOcupacao(nivel, mod, tema, cartao) {
-  const c = CORES_DA_OCUPACAO[nivel];
-  const fundo = c.fundo === 'mt' ? mod.mt : sobre(comAlfa(mod.m, c.mistura / 100), cartao);
-  const texto = { mt: tema.escuro ? mod.mtd : mod.mt, foreground: tema.v('--foreground'), branco: BRANCO }[c.texto];
-  return { fundo, texto };
-}
 
 // O par de um estado da Agenda, lido das classes de QuadroSemana.jsx.
 function classesDe(nome) {
@@ -152,12 +141,6 @@ function tabela(par, estados) {
 }
 
 describe('contraste das cores de ocupação', () => {
-  it('os três níveis do mapa da Ocupação dão 4,5:1 em todas as modalidades', () => {
-    const linhas = tabela(parDaOcupacao, ['livre', 'quase', 'lotada']);
-    expect(linhas).toHaveLength(36);
-    expect(linhas.filter((l) => l.contraste < 4.5)).toEqual([]);
-  });
-
   it('os blocos da Agenda (livre, lotada e já passou) dão 4,5:1 em todas as modalidades', () => {
     const linhas = tabela(parDaAgenda, ['AULA_LIVRE', 'AULA_CHEIA', 'AULA_PASSOU']);
     expect(linhas).toHaveLength(36);
@@ -177,7 +160,6 @@ describe('contraste das cores de ocupação', () => {
   });
 
   it('o anel de foco fica 1 px fora do quadrinho e dá 3:1 contra o cartão', () => {
-    expect(ocupacaoView).toMatch(/focus-visible:anel-foco focus-visible:ring-offset-1 focus-visible:ring-offset-card/);
     expect(quadro).toMatch(/info && 'focus-visible:ring-offset-1 focus-visible:ring-offset-card'/);
     for (const tema of Object.values(TEMAS)) {
       for (const cartao of tema.cartoes) expect(contraste(tema.v('--ring'), cartao)).toBeGreaterThanOrEqual(3);

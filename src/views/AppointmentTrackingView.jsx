@@ -1,20 +1,13 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { ArrowUpRight, Ban, BookOpen, Building2, Calendar, Check, ChevronDown, Clock, Download, Phone, SlidersHorizontal, Timer, TrendingUp, Users } from 'lucide-react';
-import { DAILY_GOAL_CATEGORIES, getAppointmentOutcomeMeta, getLeadAppointmentDate, getLeadAppointmentType, isLeadConverted } from '../lib/leads.js';
-import { isSeller } from '../lib/acesso.js';
-import { isUpgradeAppointment, upgradeClosed } from '../lib/apptUpgrade.js';
+import { DAILY_GOAL_CATEGORIES, getLeadAppointmentDate } from '../lib/leads.js';
+import { SEM_PROFESSOR, useCompromissos } from '../hooks/useCompromissos.js';
+import { fmtApptDateLine, getApptAttendanceState, getApptFinalState, getSituacaoLabel, isApptSameDay } from '../lib/compromissos.js';
 import { LIST_PAGE_SIZE } from '../lib/leadStatus.js';
-import { usePagedLeads } from '../hooks/usePagedLeads.js';
-import { useScreenParams } from '../hooks/useScreenParams.js';
-import { diaAoLimparPeriodo } from '../lib/screenParams.js';
-import { appointmentsInWindowQuerySpec } from '../lib/leadQueries.js';
-import { appId, LEADS_PATH } from '../lib/firebase.js';
-import { collection, query, where, getCountFromServer } from 'firebase/firestore';
 import { SOLO_TRAINING, SOLO_TRAINING_LABEL } from '../lib/professores.js';
-import { getTrialPassNote, isPassActive } from '../lib/freePass.js';
+import { getTrialPassNote } from '../lib/freePass.js';
 import { cn } from '@/lib/utils';
 import { LeadLink } from '../components/nav/AppLink.jsx';
-import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Avatar } from '../components/ui/Avatar.jsx';
 import { Btn } from '../components/ui/Btn.jsx';
 import { AppointmentExportModal } from '../modals/AppointmentExportModal.jsx';
@@ -40,76 +33,6 @@ const CONFIRM_WINDOW_MS = 15 * 60 * 1000;
 // o MESMO componente; a 4ª coluna é a única diferença estrutural (Passe
 // livre nas aulas, Situação nas visitas).
 
-// Estado de comparecimento derivado do appointmentOutcome persistido no lead
-// (ou de conversão legada). Helpers puros, fora do componente.
-function getApptAttendanceState(lead) {
-  // BLINDAGEM: o desfecho persistido só vale para o compromisso ATUAL. Quando o
-  // lead é remarcado, o desfecho antigo continua gravado no doc, e sem esta
-  // checagem a tela mostrava "não veio" num compromisso que ainda nem
-  // aconteceu. Só confia no desfecho registrado a partir do dia do compromisso
-  // atual. Registro legado sem appointmentOutcomeAt segue valendo (não dá pra
-  // datar, e mudar isso apagaria histórico verdadeiro da tela).
-  const apptDate = getLeadAppointmentDate(lead);
-  const outcomeAtMs = lead.appointmentOutcomeAt instanceof Date ? lead.appointmentOutcomeAt.getTime() : null;
-  const outcomeIsCurrent =
-    !apptDate || outcomeAtMs === null ||
-    outcomeAtMs >= new Date(apptDate.getFullYear(), apptDate.getMonth(), apptDate.getDate()).getTime();
-  const outcome = outcomeIsCurrent ? lead.appointmentOutcome : null;
-  const meta = outcome ? getAppointmentOutcomeMeta(outcome) : null;
-  if (meta) return { key: outcome, label: meta.label, icon: meta.icon, badgeClass: meta.badgeClass };
-  // REMARCADO: existe desfecho, mas ele é anterior ao compromisso atual — ou
-  // seja, a pessoa teve um resultado e o compromisso foi movido depois disso.
-  // Antes isso caía em "Agendado" e a informação se perdia; dizer que foi
-  // remarcado explica por que a linha voltou a ficar em aberto.
-  if (!outcomeIsCurrent && lead.appointmentOutcome) {
-    return { key: 'rescheduled', label: 'Remarcado', icon: '🔁', badgeClass: 'bg-brand-500/10 text-brand-700 dark:text-brand-300' };
-  }
-  // Sem desfecho explícito: se converteu, obviamente compareceu (legado). Não
-  // vale para quem já era cliente na hora do compromisso (upgrade): ele ainda
-  // pode nem ter vindo.
-  if (isLeadConverted(lead) && !isUpgradeAppointment(lead)) {
-    const a = getAppointmentOutcomeMeta('attended');
-    return { key: 'attended', label: a.label, icon: a.icon, badgeClass: a.badgeClass };
-  }
-  const d = getLeadAppointmentDate(lead);
-  if (d && d.getTime() < Date.now()) {
-    return { key: 'pending', label: 'Aguardando desfecho', icon: '⏳', badgeClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-400' };
-  }
-  return { key: 'scheduled', label: 'Agendado', icon: '📅', badgeClass: 'bg-brand-500/10 text-brand-700 dark:text-brand-300' };
-}
-
-function getApptFinalState(lead, contratos) {
-  // Quem já era cliente na hora do compromisso não "matriculou": é upgrade, e só
-  // vira "feito" quando há contrato vendido depois do compromisso.
-  if (isUpgradeAppointment(lead)) {
-    return upgradeClosed(lead, contratos)
-      ? { label: 'Upgrade feito', Icon: TrendingUp, tone: 'emerald' }
-      : { label: 'Upgrade', Icon: ArrowUpRight, tone: 'brand' };
-  }
-  if (lead.status === 'Venda' || isLeadConverted(lead)) return { label: 'Matriculado', Icon: TrendingUp, tone: 'emerald' };
-  if (lead.status === 'Perda') return { label: 'Perdido', Icon: Ban, tone: 'rose', reason: lead.lossReason };
-  return { label: 'Em andamento', Icon: Clock, tone: 'slate' };
-}
-
-function isApptSameDay(d, ref = new Date()) {
-  if (!(d instanceof Date) || isNaN(d.getTime())) return false;
-  return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth() && d.getDate() === ref.getDate();
-}
-
-const DAY_MS = 86400000;
-
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
-// "Hoje · 17:00" / "Amanhã · 08:00" / "Ontem · 10:00" / "10/07 · 15:00"
-function fmtApptDateLine(d) {
-  const diff = Math.round((startOfDay(d).getTime() - startOfDay(new Date()).getTime()) / DAY_MS);
-  const day = diff === 0 ? 'Hoje'
-    : diff === 1 ? 'Amanhã'
-      : diff === -1 ? 'Ontem'
-        : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  return `${day} · ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-}
-
 // Nota do passe livre (só Aulas): getTrialPassNote/isPassActive vivem em
 // lib/freePass.js (extraído daqui — reusado pela aba "Em andamento" e pelo
 // relatório exportável, sem duplicar a conta de dias).
@@ -122,33 +45,12 @@ const attSquareClass = (attKey) =>
       : attKey === 'rescheduled' ? 'bg-brand-600'
         : 'bg-amber-500';
 
-// Rótulo da coluna Situação (Visitas) — texto exato do handoff, na cor do quadrado.
-const getSituacaoLabel = (attKey) =>
-  attKey === 'attended' ? 'Compareceu'
-    : attKey === 'no_show' ? 'Não compareceu'
-      : attKey === 'rescheduled' ? 'Remarcado'
-        : 'Agendado';
-
-// Visitas não têm filtro de professor, então o valor nunca vem da tabela.
-// Uma constante no módulo evita um array novo a cada render, que invalidaria
-// os useMemo da lista à toa.
-const SEM_PROFESSOR = [];
-
-const fromDateInput = (s) => {
-  const [y, m, d] = String(s || '').split('-').map(Number);
-  return y && m && d ? new Date(y, m - 1, d) : null;
-};
-
 function AppointmentTrackingView({ usersList, db, appointmentType }) {
-  const { professores, contratos } = useGeneralConfig();
-  // Responsável é quem vende: o professor não é dono de lead e fica fora do
-  // filtro, do endereço e da exportação (isSeller, em src/lib/acesso.js).
-  const sellers = useMemo(() => (usersList || []).filter(isSeller), [usersList]);
-  const isAula = appointmentType === 'aula_experimental';
-  // Relógio do render, congelado na montagem. Só serve para ordenar
-  // futuro-primeiro, então não precisa ticar — e chamar Date.now() solto no
-  // render é impuro (react-hooks/purity barra).
-  const [nowMs] = useState(() => Date.now());
+  const {
+    isAula, sellers, professores, contratos, setParams, dayTab, range, respFilter, profFilter,
+    draftStart, setDraftStart, draftEnd, setDraftEnd, rangeErr, setRangeErr, applyRange, clearRange,
+    filtered, visibleRows, visibleCount, setVisibleCount, dayTabs, hasActiveFilters, rangeLabel, filterSummary, pickDayTab, toggleResp,
+  } = useCompromissos({ usersList, db, appointmentType });
 
   // SOMENTE CONSULTA (decisão do Johnny, 2026-07-30). O atalho de presença que
   // existia aqui saiu: marcar comparecimento passou a ser exclusividade da Meta
@@ -158,7 +60,6 @@ function AppointmentTrackingView({ usersList, db, appointmentType }) {
   // continua mostrando a situação de cada compromisso, só não deixa mudá-la.
 
   // Rótulos que mudam entre Aulas (4a) e Visitas (5a).
-  const pluralLabel = isAula ? 'aulas' : 'visitas';
   const col1Label = isAula ? 'Aluno' : 'Visitante';
   const col4Label = isAula ? 'Passe livre' : 'Situação';
   const EmptyIcon = isAula ? BookOpen : Building2;
@@ -167,35 +68,8 @@ function AppointmentTrackingView({ usersList, db, appointmentType }) {
     ? 'As aulas agendadas pela Linha do Tempo e Meta Diária aparecem aqui.'
     : 'As visitas agendadas pela Linha do Tempo e Meta Diária aparecem aqui.';
 
-  // Atalho de dia, período, responsável e professor vêm do endereço. O atalho
-  // de dia e o período continuam mutuamente exclusivos, e o período ganha:
-  // período torto (data que não existe, fim antes do início, mais de 30 dias,
-  // metade do par) cai fora inteiro e a tela abre no atalho padrão, sem erro.
-  // O botão de filtros é de toda a equipe, como o do gestor (decisão do
-  // Johnny, 07/10/2026), então responsável e professor do link valem para
-  // quem abrir.
-  const paramsCtx = useMemo(() => ({
-    users: sellers,
-    podeResp: true,
-    respPadrao: [],
-    professores,
-    temAndamento: isAula,
-  }), [sellers, professores, isAula]);
-  const [{ day: dayTab, de, ate, resp: respFilter, prof: profFilter = SEM_PROFESSOR }, setParams] =
-    useScreenParams(isAula ? 'aulas' : 'visitas', paramsCtx);
-  // A tela trabalha com Date; o endereço guarda AAAA-MM-DD.
-  const range = useMemo(
-    () => (de && ate ? { start: fromDateInput(de), end: fromDateInput(ate) } : null),
-    [de, ate],
-  );
   const [rangeOpen, setRangeOpen] = useState(false);
-  // Rascunho dos dois campos do popover. Começa com o período do endereço só
-  // como semente: quem digita manda, e o filtro de verdade é o do endereço.
-  const [draftStart, setDraftStart] = useState(() => de || '');
-  const [draftEnd, setDraftEnd] = useState(() => ate || '');
-  const [rangeErr, setRangeErr] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(LIST_PAGE_SIZE);
   const [exportOpen, setExportOpen] = useState(false);
 
   // Popovers fecham em clique fora / Esc (mesmo padrão do Kanban).
@@ -223,205 +97,11 @@ function AppointmentTrackingView({ usersList, db, appointmentType }) {
     };
   }, [rangeOpen, filterOpen]);
 
-  // Mês corrente (só Aulas) — janela da aba "Em andamento" (feature 2): mostra
-  // as aulas cujo passe livre ainda está ativo dentro do mês. Calculado uma vez
-  // (o componente remonta por dia, não fica horas aberto).
-  const monthWindow = useMemo(() => {
-    const now = new Date();
-    return {
-      start: new Date(now.getFullYear(), now.getMonth(), 1).getTime(),
-      end: new Date(now.getFullYear(), now.getMonth() + 1, 1).getTime()
-    };
-  }, []);
-
-  // 1) Leads do tipo de compromisso (com data marcada). FONTE (E2b): em vez de
-  //    filtrar o prop global, busca por JANELA de datas via query (índice #5) — a
-  //    janela sempre cobre [ontem, amanhã] (as tabs de dia mostram contagem
-  //    sempre) e estende pra cobrir o range custom (≤30d) OU, na aba "Em
-  //    andamento" (só Aulas), o mês corrente — mesmo mecanismo do range custom,
-  //    só amplia quando a aba está de fato ativa. Contagens/filtro/ordenação
-  //    seguem client-side sobre a janela. Não é ao vivo (getDocs); remonta ao
-  //    trocar de aba/tipo. Agendamentos crescem sem limite no tempo, então NÃO
-  //    trazer o histórico todo — só a janela vista.
-  const loadWindow = useMemo(() => {
-    const todayStart = startOfDay(new Date()).getTime();
-    let start = todayStart - DAY_MS;    // ontem 00:00
-    let end = todayStart + 2 * DAY_MS;  // depois de amanhã 00:00
-    if (range) {
-      start = Math.min(start, startOfDay(range.start).getTime());
-      end = Math.max(end, startOfDay(range.end).getTime() + DAY_MS);
-    }
-    // Aulas: a janela cobre SEMPRE o mês (não só na aba "Em andamento"), pra o
-    // contador de "Em andamento" e os das outras abas nascerem corretos já na
-    // abertura da página — o mês já contém ontem/hoje/amanhã.
-    if (isAula) {
-      start = Math.min(start, monthWindow.start);
-      end = Math.max(end, monthWindow.end);
-    }
-    return { start, end };
-  }, [range, isAula, monthWindow]);
-  const apptSpec = useMemo(
-    () => appointmentsInWindowQuerySpec(appointmentType, loadWindow.start, loadWindow.end),
-    [appointmentType, loadWindow.start, loadWindow.end]
-  );
-  const { items: windowDocs } = usePagedLeads({
-    db, path: LEADS_PATH, spec: apptSpec,
-    specKey: `appt:${appointmentType}:${loadWindow.start}:${loadWindow.end}`,
-    enabled: !!db,
-  });
-  // Refiltro D4: a query casa pelo CAMPO appointmentType; refiltra client-side
-  // pelo getLeadAppointmentType (cobre o fallback nextFollowUpType) e exige data,
-  // como antes. Só remove.
-  const typeLeads = useMemo(
-    () => (windowDocs || []).filter(l => getLeadAppointmentType(l) === appointmentType && getLeadAppointmentDate(l)),
-    [windowDocs, appointmentType]
-  );
-  // Total do tipo (todos os agendamentos, não só a janela) p/ o resumo "X de Y",
-  // via getCountFromServer — sem baixar tudo. Enquanto carrega, cai no tamanho da
-  // janela. Conta pelo campo appointmentType (índice automático).
-  const [typeTotal, setTypeTotal] = useState(null);
-  useEffect(() => {
-    if (!db) return;
-    let cancelled = false;
-    const col = collection(db, 'artifacts', appId, 'public', 'data', LEADS_PATH);
-    getCountFromServer(query(col, where('appointmentType', '==', appointmentType)))
-      .then(s => { if (!cancelled) setTypeTotal(s.data().count); })
-      .catch(e => { if (!cancelled) { console.error('appt type count', e); setTypeTotal(null); } });
-    return () => { cancelled = true; };
-  }, [db, appointmentType]);
-
-  // 2) Escopo por responsável (multi-seleção da bubble) + professor (só Aulas).
-  const scopedLeads = useMemo(() => {
-    let list = respFilter.length > 0 ? typeLeads.filter(l => respFilter.includes(l.consultantId)) : typeLeads;
-    if (isAula && profFilter.length > 0) {
-      list = list.filter(l => {
-        if (l.appointmentSoloTraining) return profFilter.includes(SOLO_TRAINING);
-        return l.appointmentProfessorId && profFilter.includes(l.appointmentProfessorId);
-      });
-    }
-    return list;
-  }, [typeLeads, respFilter, profFilter, isAula]);
-
-  // 3) Contagem das tabs Hoje/Ontem/Amanhã (sobre o escopo de responsável).
-  const dayWindows = useMemo(() => {
-    const today = startOfDay(new Date()).getTime();
-    return {
-      yesterday: [today - DAY_MS, today],
-      today: [today, today + DAY_MS],
-      tomorrow: [today + DAY_MS, today + 2 * DAY_MS]
-    };
-  }, []);
-  // "Em andamento" (só Aulas): aula com data marcada dentro do mês corrente E
-  // passe livre ainda ativo (isPassActive — mesma regra da coluna "Passe
-  // livre"). A contagem só fica exata enquanto a aba está ativa (é quando a
-  // janela de dados acima cobre o mês inteiro); fora dela reflete só o que já
-  // está carregado, igual ao resumo do range custom.
-  const dayCounts = useMemo(() => {
-    const counts = { today: 0, yesterday: 0, tomorrow: 0, ongoing: 0 };
-    const now = new Date();
-    scopedLeads.forEach(l => {
-      const t = getLeadAppointmentDate(l).getTime();
-      for (const key of ['today', 'yesterday', 'tomorrow']) {
-        const [ini, fim] = dayWindows[key];
-        if (t >= ini && t < fim) counts[key]++;
-      }
-      if (isAula && t >= monthWindow.start && t < monthWindow.end && isPassActive(l, now)) counts.ongoing++;
-    });
-    return counts;
-  }, [scopedLeads, dayWindows, isAula, monthWindow]);
-
-  // 4) Recorte do período (tab de dia OU range personalizado OU "Em
-  //    andamento") + ordenação (futuros mais próximos no topo; depois
-  //    passados mais recentes).
-  const filtered = useMemo(() => {
-    let list = scopedLeads;
-    if (range) {
-      const ini = startOfDay(range.start).getTime();
-      const fim = startOfDay(range.end).getTime() + DAY_MS;
-      list = list.filter(l => { const t = getLeadAppointmentDate(l).getTime(); return t >= ini && t < fim; });
-    } else if (isAula && dayTab === 'ongoing') {
-      const passNow = new Date(nowMs);
-      list = list.filter(l => {
-        const t = getLeadAppointmentDate(l).getTime();
-        return t >= monthWindow.start && t < monthWindow.end && isPassActive(l, passNow);
-      });
-    } else if (dayTab) {
-      const [ini, fim] = dayWindows[dayTab];
-      list = list.filter(l => { const t = getLeadAppointmentDate(l).getTime(); return t >= ini && t < fim; });
-    }
-    return [...list].sort((a, b) => {
-      const da = getLeadAppointmentDate(a)?.getTime() ?? 0;
-      const db2 = getLeadAppointmentDate(b)?.getTime() ?? 0;
-      const aF = da >= nowMs, bF = db2 >= nowMs;
-      if (aF !== bF) return aF ? -1 : 1;
-      return aF ? (da - db2) : (db2 - da);
-    });
-  }, [scopedLeads, range, dayTab, dayWindows, monthWindow, isAula, nowMs]);
-
-  const visibleRows = filtered.slice(0, visibleCount);
-
-  const dayTabs = [
-    { id: 'today', label: 'Hoje', count: dayCounts.today },
-    { id: 'yesterday', label: 'Ontem', count: dayCounts.yesterday },
-    { id: 'tomorrow', label: 'Amanhã', count: dayCounts.tomorrow },
-    ...(isAula ? [{ id: 'ongoing', label: 'Em andamento', count: dayCounts.ongoing }] : [])
-  ];
-
-  const hasActiveFilters = respFilter.length > 0 || (isAula && profFilter.length > 0);
-  const fmtShort = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  const rangeLabel = range ? `${fmtShort(range.start)} – ${fmtShort(range.end)}` : 'Período';
-
-  // Resumo ao lado do filtro: recorte ativo ou "X de Y aulas/visitas".
-  const filterSummary = useMemo(() => {
-    if (!hasActiveFilters) return `${filtered.length} de ${typeTotal ?? typeLeads.length} ${pluralLabel}`;
-    const parts = [];
-    if (respFilter.length === 1) {
-      const user = (usersList || []).find(u => u.id === respFilter[0]);
-      parts.push(user?.name || '1 responsável');
-    } else if (respFilter.length > 1) {
-      parts.push(`${respFilter.length} responsáveis`);
-    }
-    if (isAula && profFilter.length > 0) {
-      parts.push(`${profFilter.length} professor${profFilter.length > 1 ? 'es' : ''}`);
-    }
-    return parts.join(' · ') || `${filtered.length} de ${typeTotal ?? typeLeads.length} ${pluralLabel}`;
-  }, [hasActiveFilters, filtered.length, typeLeads.length, typeTotal, respFilter, profFilter, isAula, usersList, pluralLabel]);
-
-  const pickDayTab = (id) => setParams({ day: id, de: null, ate: null });
-
-  // As três recusas continuam aparecendo no popover, com a mesma mensagem: é
-  // aqui que a pessoa digita, e o aviso é o que ensina o limite. São as mesmas
-  // três do módulo puro, senão o popover aceitaria uma data que o endereço joga
-  // fora em seguida. O que vem pelo endereço não avisa nada, só cai no padrão.
-  const applyRange = () => {
-    const start = fromDateInput(draftStart);
-    const end = fromDateInput(draftEnd);
-    if (!start || !end) { setRangeErr('Informe início e fim.'); return; }
-    if (end.getTime() < start.getTime()) { setRangeErr('O fim precisa ser depois do início.'); return; }
-    if ((end.getTime() - start.getTime()) / DAY_MS > 30) { setRangeErr('Período máximo de 30 dias.'); return; }
-    setRangeErr('');
-    setRangeOpen(false);
-    setParams({ de: draftStart, ate: draftEnd, day: null });
-  };
-
-  // Limpar apaga o período e devolve a aba de dia. Qual dia fica de pé é regra
-  // do módulo puro (diaAoLimparPeriodo), para ser testável em node.
-  const clearRange = () => {
-    setDraftStart('');
-    setDraftEnd('');
-    setRangeErr('');
-    setParams((v) => ({ de: null, ate: null, day: diaAoLimparPeriodo(v.day) }));
-  };
-
-  const toggleResp = (id) => {
-    setParams((v) => ({ resp: v.resp.includes(id) ? v.resp.filter(x => x !== id) : [...v.resp, id] }));
-  };
-
   return (
     <>
       {/* Full-bleed: mesmo padrão do Kanban — header de página colado no
           header global e conteúdo de borda a borda sobre paper-50. */}
-      <div className="-m-4 md:-m-8 h-[calc(100%+2rem)] md:h-[calc(100%+4rem)] flex flex-col animate-fade-in">
+      <div className="-m-4 md:-m-8 h-[calc(100vh-4rem)] flex flex-col animate-fade-in">
         {/* Header da página: atalhos de dia + período + resumo + filtro */}
         <div className="h-16 shrink-0 relative z-20 bg-white dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-800 flex items-center gap-3 md:gap-5 px-4 md:px-7">
           <div className="h-full flex items-stretch gap-0.5">
@@ -522,7 +202,7 @@ function AppointmentTrackingView({ usersList, db, appointmentType }) {
                     </button>
                     <button
                       type="button"
-                      onClick={applyRange}
+                      onClick={() => { if (applyRange()) setRangeOpen(false); }}
                       className="h-[34px] px-[18px] rounded-full bg-[linear-gradient(135deg,#2B59FF,#1C3FC4)] text-white text-[12px] font-bold shadow-[0_4px_14px_-4px_rgba(43,89,255,.5)] hover:shadow-[0_6px_18px_-4px_rgba(43,89,255,.65)] transition-shadow"
                     >
                       Aplicar período
