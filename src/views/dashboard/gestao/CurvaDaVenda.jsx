@@ -5,15 +5,15 @@ import { contasDaCurva } from '../../../lib/gerencial/curva.js';
 import { fmtMoneyShort } from '../../../lib/format.js';
 import { TEXTO_DO_DESENHO } from './pecas.jsx';
 
-const W = 590;
-const H = 220;
+// Na tela o desenho é mais largo e baixo do que na gaveta.
 const L = 48;
-const R = 576;
 const TOPO = 14;
-const BASE = 192;
 
-export function CurvaDaVenda({ days, cur, prev, prevAtCut = null, cutDay, curName, prevName }) {
+export function CurvaDaVenda({ days, cur, prev, prevAtCut = null, cutDay, curName, prevName, soDesenho = false }) {
   const { curVals, prevVals, prevAt, top, lastCur, lastPrev, dayTicks, closed, summary } = contasDaCurva({ days, cur, prev, prevAtCut, cutDay, curName, prevName });
+  const W = soDesenho ? 720 : 590;
+  const R = W - 14;
+  const BASE = soDesenho ? 158 : 192;
   const x = (d) => L + ((d - 1) / Math.max(1, days - 1)) * (R - L);
   const y = (v) => BASE - (v / top) * (BASE - TOPO);
   const linha = (vals) => vals
@@ -22,7 +22,7 @@ export function CurvaDaVenda({ days, cur, prev, prevAtCut = null, cutDay, curNam
   const temAntes = prev && lastPrev != null;
   return (
     <figure data-assunto="ciano" className="min-w-0">
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={summary} className="block overflow-visible">
+      <svg viewBox={`0 0 ${W} ${BASE + 28}`} width="100%" role="img" aria-label={summary} className="block overflow-visible">
         {[0, top / 2, top].map((v) => (
           <g key={v}>
             <line x1={L} x2={R} y1={y(v)} y2={y(v)} className="stroke-foreground/10" />
@@ -37,10 +37,10 @@ export function CurvaDaVenda({ days, cur, prev, prevAtCut = null, cutDay, curNam
         {temAntes && <circle cx={x(prevAt + 1)} cy={y(lastPrev)} r="4.5" strokeWidth="2" className="fill-(--neutro) stroke-background" />}
         <circle cx={x(cutDay)} cy={y(lastCur)} r="5.5" strokeWidth="2" className="fill-assunto stroke-background" />
       </svg>
-      <figcaption className="mt-1 flex flex-wrap gap-x-4 text-[13px] leading-[18px] text-muted-foreground tabular-nums">
+      {!soDesenho && <figcaption className="mt-1 flex flex-wrap gap-x-4 text-[13px] leading-[18px] text-muted-foreground tabular-nums">
         <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-[3px] border-assunto" />{`${fmtMoneyShort(lastCur)} em ${curName}`}</span>
         {temAntes && <span className="inline-flex items-center gap-1.5"><i aria-hidden="true" className="w-4 border-t-2 border-dashed border-(--neutro)" />{`${fmtMoneyShort(lastPrev)} em ${prevName}`}</span>}
-      </figcaption>
+      </figcaption>}
     </figure>
   );
 }

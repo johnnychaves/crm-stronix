@@ -1,6 +1,6 @@
-// O alto dos três painéis da Visão geral na STRONIX Gestão: o título, a linha
-// do que está sendo comparado, o mês com as setas e os filtros da tela. Tudo
-// vem do endereço e volta para ele, pelo `barra` do hook de cada painel.
+// O alto dos três painéis da Visão geral na STRONIX Gestão: o título, o mês com
+// as setas e os filtros da tela. A frase do que está sendo comparado fica dentro
+// do filtro "Comparar com". Tudo vem do endereço e volta para ele, pelo `barra` do hook de cada painel.
 import { useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
@@ -54,7 +54,7 @@ function Mes({ barra }) {
 
 // Um filtro de escolha única: o nome dele quando está no padrão e, fora do
 // padrão, a escolha.
-function Filtro({ rotulo, opcoes, valor, padrao, onValor, texto }) {
+function Filtro({ rotulo, opcoes, valor, padrao, onValor, texto, nota }) {
   const escolhida = opcoes.find((o) => o.key === valor)?.label ?? '';
   const mostra = texto ?? (valor === padrao ? opcoes[0]?.label : escolhida);
   return (
@@ -65,6 +65,7 @@ function Filtro({ rotulo, opcoes, valor, padrao, onValor, texto }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-[min(50dvh,var(--radix-dropdown-menu-content-available-height))] min-w-[200px]">
+        {nota && <p className="max-w-64 px-3 py-2 text-[13px] leading-[18px] text-muted-foreground">{nota}</p>}
         <DropdownMenuRadioGroup value={valor} onValueChange={onValor}>
           {opcoes.map((o) => <DropdownMenuRadioItem key={o.key} value={o.key} className="min-h-9"><span className="truncate">{o.label}</span></DropdownMenuRadioItem>)}
         </DropdownMenuRadioGroup>
@@ -78,19 +79,21 @@ const SEM_COMPARAR = '__nenhum__';
 export function BarraDoPainel({ titulo, barra }) {
   const meses = barra.compareOptions || [];
   const comparar = barra.compareOn ? barra.compareKey : SEM_COMPARAR;
-  const nomeDoComparado = meses.find((o) => o.key === comparar)?.label;
+  // "Contra novembro"; o ano só aparece quando é outro.
+  const comparado = meses.find((o) => o.key === comparar)?.label.toLowerCase();
+  const nomeDoComparado = comparado?.replace(` ${barra.monthKey.slice(0, 4)}`, '').replace(' ', ' de ');
   const pessoas = barra.people && [{ key: 'all', label: 'Equipe toda' }, ...barra.people.map((p) => ({ key: p.id, label: p.name }))];
   const funis = barra.funnels && [{ key: 'all', label: 'Todos os funis' }, ...barra.funnels.map((f) => ({ key: f.id, label: f.name }))];
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+    <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h1 className={H1}>{titulo}</h1>
-        <p className="mt-0.5 text-[15px] leading-6 text-muted-foreground">{barra.subline}</p>
+        <p className="sr-only">{barra.subline}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Mes barra={barra} />
         <Filtro
-          rotulo="Comparar com" valor={comparar} padrao={SEM_COMPARAR} texto={nomeDoComparado ? `Contra ${nomeDoComparado}` : NO_COMPARE_LABEL}
+          rotulo="Comparar com" valor={comparar} padrao={SEM_COMPARAR} nota={barra.subline} texto={nomeDoComparado ? `Contra ${nomeDoComparado}` : NO_COMPARE_LABEL}
           opcoes={[{ key: SEM_COMPARAR, label: NO_COMPARE_LABEL }, ...meses]} onValor={(k) => barra.onCompare(k === SEM_COMPARAR ? null : k)}
         />
         {pessoas && <Filtro rotulo="Pessoa" valor={barra.person || 'all'} padrao="all" opcoes={pessoas} onValor={barra.onPerson} />}

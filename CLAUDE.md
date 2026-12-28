@@ -1546,10 +1546,11 @@ São duas telas sobre as mesmas regras, que moram no `useLeads`: a `LeadsView` (
 Operacional, CRM e Gerencial têm dois desenhos sobre as mesmas regras: o do Stronilead (`src/views/dashboard/`) e o da STRONIX Gestão (`src/views/dashboard/gestao/`), escolhidos no `App.jsx`. O estado, o endereço, a carga e as contas moram nos hooks `useOperacional`, `usePainelCrm` e `useGerencial`, que devolvem `{ barra, avisos, loading, painel }`: mexeu numa regra, ela muda nas duas. O desenho descrito nas quatro seções abaixo é o do Stronilead.
 
 - **Os textos que as duas telas dizem** ficam em `src/lib/crm/faixas.js`, `src/lib/operacional/topo.js` (com o topo e a escala da base) e `src/lib/gerencial/` (`texts.js` e `curva.js`).
-- **As peças da Gestão:** `PainelDaGestao` é a casca, `BarraDoPainel` tem o mês e os filtros, e `pecas.jsx` tem os quadros (cinza, só o ícone com cor), a `Parte`, a `LinhaDaBarra` e a `Marca`, que põe o valor na dica de cada barra.
-- Cada painel tem um assunto (Operacional roxo, CRM azul, Gerencial ciano). Verde, amarelo e vermelho só dizem a gravidade, sempre com o número e o nome ao lado.
+- **Um quadro por assunto, sem frase** (Johnny, 28/12/2026: "Muita coisa escrita na visão geral, quero um novo, mais minimalista"): na tela ficam o nome, o número, a mudança e um desenho pequeno (`Quadro`, em `pecas.jsx`). O toque abre a gaveta com o detalhe, os textos e as explicações (`OperacionalDetalhes`, `CrmDetalhes`, `GerencialDetalhes`). Texto novo vai para a gaveta, nunca para o quadro. A frase da comparação fica dentro do filtro "Contra…".
+- **As peças:** `PainelDaGestao` é a casca, `BarraDoPainel` tem o mês e os filtros, e os desenhos dos quadros (`Fatias`, `MiniColunas`, `MiniLinha`, `Gente`) são enfeite para o leitor de tela. O quadro é cinza, com cor só no ícone e no desenho.
+- Cada painel tem um assunto (Operacional roxo, CRM azul, Gerencial ciano). Verde, amarelo e vermelho só dizem a gravidade.
 - O texto dentro de um desenho SVG encolhe com ele: use o `TEXTO_DO_DESENHO`.
-- `paineisDaGestao.behavior.test.js` monta os dois desenhos com o mesmo painel e reprova o número que faltar no novo.
+- `paineisDaGestao.behavior.test.js` monta os dois desenhos com o mesmo painel e reprova o número que faltar no novo (no quadro ou na gaveta) e o texto longo fora da gaveta.
 
 ## Dashboard CRM (Visão geral → CRM)
 

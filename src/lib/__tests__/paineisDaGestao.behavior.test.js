@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Os três painéis da Visão geral têm dois desenhos (o do Stronilead e o da
 // STRONIX Gestão) sobre o mesmo hook. Aqui os dois recebem o mesmo painel, e
-// todo número do antigo precisa aparecer no novo.
+// todo número do antigo precisa aparecer no novo: no quadro ou na gaveta dele.
 import { act, createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -49,9 +49,20 @@ function numeros(el) {
   ]);
   return new Set(textos.flatMap((t) => t.match(/\d[\d.,]*%?/g) || []).map((n) => n.replace(/[.,]$/, '')));
 }
+const quadros = () => [...caixa.querySelectorAll('section > div button[aria-haspopup=dialog]')];
+const gaveta = () => document.querySelector('[data-slot=sheet-content]');
+const fecha = () => act(() => gaveta().querySelector('[data-slot=sheet-close]').click());
+function abre(nome) {
+  act(() => quadros().find((b) => b.textContent === nome).click());
+  return gaveta();
+}
 function semFaltar(antigo, novo) {
   const antes = numeros(monta(h(TooltipProvider, null, antigo)));
   const agora = numeros(monta(novo));
+  for (const q of quadros()) {
+    numeros(abre(q.textContent)).forEach((n) => agora.add(n));
+    fecha();
+  }
   expect(antes.size).toBeGreaterThan(10);
   expect([...antes].filter((n) => !agora.has(n))).toEqual([]);
 }
@@ -162,8 +173,8 @@ describe('o que a tela da Gestão faz', () => {
     lido.gerencial = { barra: barra(), painel: painelDoGerencial({ flags: { monthNoSales: true }, texts: { emptyMonth: { title: 'Nenhuma venda em setembro', text: 'Texto do mês vazio.' } } }) };
     const texto = monta(h(GerencialGestao)).textContent;
     expect(texto).toContain('Nenhuma venda em setembro');
-    expect(texto).toContain('Carteira mensal');
-    expect(texto).toContain('O que vence e o que sai');
+    expect(texto).toContain('Carteira por mês');
+    expect(texto).toContain('Vence em 90 dias');
     expect(texto).not.toContain('Quem vendeu');
   });
 
@@ -179,10 +190,24 @@ describe('o que a tela da Gestão faz', () => {
     expect(painel.onPick).toHaveBeenCalledWith('ana');
   });
 
+  // Johnny, 28/12/2026: "Muita coisa escrita na visão geral, quero um novo, mais minimalista".
+  it('a tela só tem nome, número e desenho: as frases moram na gaveta', () => {
+    lido.operacional = { barra: barra(), avisos: [], loading: false, painel: painelDoOperacional() };
+    lido.gerencial = { barra: barra(), painel: painelDoGerencial() };
+    lido.crm = { barra: barra(), avisos: [], loading: false, painel: painelDoCrm({ funnelId: 'ven' }) };
+    for (const Tela of [OperacionalGestao, GerencialGestao, CrmGestao]) {
+      monta(h(Tela));
+      const longos = [...caixa.querySelectorAll('[aria-busy] *')].flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data)).filter((t) => t.length > 32);
+      expect(longos).toEqual([]);
+    }
+    monta(h(OperacionalGestao));
+    expect(abre('Meta diária').textContent).toContain('As duas metas medem coisas diferentes');
+  });
+
   it('quem saiu sem motivo gravado vira linha, e a soma fecha', () => {
     lido.operacional = { barra: barra(), avisos: [], loading: false, painel: painelDoOperacional() };
     monta(h(OperacionalGestao));
-    const quadro = caixa.querySelector('section[aria-label="Por que saem"]').textContent;
+    const quadro = abre('Cancelados').textContent;
     expect(quadro).toContain('Contratos cancelados2');
     expect(quadro).toMatch(/Sem motivo|Outro/);
   });
@@ -191,10 +216,14 @@ describe('o que a tela da Gestão faz', () => {
     const painel = painelDoCrm({ userId: 'ana' });
     lido.crm = { barra: barra({ person: 'ana', people: [{ id: 'ana', name: 'Ana Ribeiro' }], onPerson: nada, funnel: 'all', funnels: FUNNELS, onFunnel: nada }), avisos: [], loading: false, painel };
     monta(h(CrmGestao));
-    expect(caixa.textContent).toContain('Escolha um funil para ver onde os leads travam');
-    expect(caixa.querySelector('[data-pessoa=ana]').getAttribute('aria-pressed')).toBe('true');
-    act(() => botao('Ver a equipe toda').click());
+    expect(caixa.textContent).toContain('escolha um funil');
+    expect(abre('Onde os leads travam').textContent).toContain('Cada funil tem as suas etapas');
+    fecha();
+    const pessoas = abre('Conversão por pessoa');
+    expect(pessoas.querySelector('[data-pessoa=ana]').getAttribute('aria-pressed')).toBe('true');
+    act(() => [...pessoas.querySelectorAll('button')].find((b) => b.textContent === 'Ver a equipe toda').click());
     expect(painel.onClear).toHaveBeenCalledTimes(1);
+    expect(gaveta()).toBeNull();
   });
 
   it('o mês que falhou avisa no lugar do meio da tela', () => {
@@ -202,6 +231,6 @@ describe('o que a tela da Gestão faz', () => {
     lido.crm = { barra: barra(), avisos: [], loading: false, painel: { ...painel, cur: { ...painel.cur, failed: true } } };
     const texto = monta(h(CrmGestao)).textContent;
     expect(texto).toContain('Os números de setembro não carregaram');
-    expect(texto).not.toContain('Canais de origem');
+    expect(texto).not.toContain('Leads novos');
   });
 });
