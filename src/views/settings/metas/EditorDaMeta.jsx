@@ -22,7 +22,7 @@ import {
 import { NIVEL_META, niveisDaAcademia, niveisDaMeta } from '../../../lib/metas/niveis.js';
 import { salvarMeta } from '../../../lib/metas/metasWrites.js';
 import { SettingsBtn } from '../../configuracoes/bits.jsx';
-import { ICONE_DA_META, TOM_DA_META, corDoNivel } from './metasVisual.js';
+import { ICONE_DA_META } from './metasVisual.js';
 
 const CAMPO = 'h-10 rounded-2xl border border-border bg-card px-3 text-[15px] text-foreground outline-none transition focus-visible:anel-foco dark:[color-scheme:dark]';
 const iniciais = (nome) => String(nome || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
@@ -30,7 +30,7 @@ const SO_A_META = niveisDaAcademia(null);
 
 function NumeroDoNivel({ i }) {
   return (
-    <span aria-hidden="true" className="grid size-[34px] flex-none place-items-center rounded-xl text-[14px] font-bold text-white" style={{ background: corDoNivel(i) }}>
+    <span aria-hidden="true" className="grid size-[34px] flex-none place-items-center rounded-xl text-[14px] font-bold bg-secondary text-foreground">
       {i + 1}
     </span>
   );
@@ -57,7 +57,7 @@ function tituloDoPasso(passo, tipo, mes, planos, planoId) {
 export function ChipDoTipo({ tipo, size = 36 }) {
   const Icone = ICONE_DA_META[tipo];
   return (
-    <span className={cn('grid flex-none place-items-center rounded-[11px]', TOM_DA_META[tipo])} style={{ width: size, height: size }}>
+    <span className={cn('grid flex-none place-items-center rounded-xl', 'bg-secondary text-foreground')} style={{ width: size, height: size }}>
       {Icone && <Icone size={Math.round(size * 0.47)} aria-hidden="true" />}
     </span>
   );
@@ -176,7 +176,6 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
   return (
     <Dialog open onOpenChange={fechar}>
       <DialogContent
-        overlayClassName="z-[130]"
         className={cn(
           'z-[130] flex max-h-[calc(100dvh-2rem)] flex-col gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground',
           // O primitivo traz sm:max-w-lg; a grade e os campos por nível pedem mais largura.
@@ -339,7 +338,7 @@ export function EditorDaMeta({ db, appUser, mes, metas, meta = null, planos, ven
                             <th scope="col" className="px-1.5 pb-0.5 text-left text-[13px] font-semibold text-muted-foreground">Consultor</th>
                             {usados.map((n) => (
                               <th key={n.id} scope="col" className="px-1.5 pb-0.5 text-right text-[13px] font-semibold text-muted-foreground">
-                                <span aria-hidden="true" style={{ color: corDoNivel(n.i) }}>● </span>{n.nome}
+                                {n.nome}
                               </th>
                             ))}
                           </tr>

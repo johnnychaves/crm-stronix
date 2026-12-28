@@ -34,7 +34,6 @@ import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-g
 import { SettingsBtn } from '../../configuracoes/bits.jsx';
 import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 import { Bloco, Campo } from '../contratos/ContratoGaveta.jsx';
-import { corDoNivel } from '../metas/metasVisual.js';
 
 const HINT = 'mt-2 text-[13px] leading-snug text-muted-foreground';
 const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold outline-none focus-visible:anel-foco';
@@ -181,9 +180,8 @@ function QualMeta({ d, set, planos, niveis, errado, dica }) {
         <div className="mt-3">
           <p className="mb-1.5 text-[13px] font-semibold text-foreground">Qual nível</p>
           <RadioGroup value={d.metaNivelId || NIVEL_META} onValueChange={(v) => set('metaNivelId', v)} aria-label="Qual nível" aria-invalid={errado('metaNivelId')} className="flex flex-wrap gap-1.5">
-            {niveis.map((n, i) => (
+            {niveis.map((n) => (
               <RadioGroupOption key={n.id} value={n.id} className={cn(OPCAO, (d.metaNivelId || NIVEL_META) === n.id ? OPCAO_ON : OPCAO_OFF)}>
-                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: corDoNivel(i) }} />
                 {n.nome}
               </RadioGroupOption>
             ))}

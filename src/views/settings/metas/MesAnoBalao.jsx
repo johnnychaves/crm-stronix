@@ -73,7 +73,7 @@ export function MesAnoBalao({ db, mes, limites, onEscolher }) {
                 >
                   {monthLabel(key, { withYear: false }).slice(0, 3)}
                   {temMeta && (
-                    <span aria-hidden="true" className={cn('absolute bottom-1.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full', marcado ? 'bg-white' : 'bg-primary')} />
+                    <span aria-hidden="true" className={cn('absolute bottom-1.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full', marcado ? 'bg-primary-foreground' : 'bg-primary')} />
                   )}
                 </button>
               </li>

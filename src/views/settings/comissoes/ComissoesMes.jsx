@@ -1,8 +1,8 @@
 // A aba do mês de Comissões (spec 2026-11-29-comissoes, seções 3 e 4; mockup
 // tela 3): a conta de cada consultor no mês, com por venda, por meta,
 // descontos e total. O mês mora no endereço (`mes`, o mesmo das Metas) e vai
-// de 12 meses atrás até o mês atual. Num cartão só: uma linha com o mês, o selo
-// e o Fechar ou Reabrir, e a tabela embaixo. As colunas do prêmio da equipe e
+// de 12 meses atrás até o mês atual. Em cima, o mês, a situação e o Fechar ou
+// Reabrir; embaixo, a tabela. As colunas do prêmio da equipe e
 // dos descontos só aparecem quando o mês tem algum valor nelas (layout de
 // 30/11/2026, opção B).
 //   - Mês aberto: a conta de hoje (calcularComissoes), com os contratos do App,
@@ -29,6 +29,7 @@ import { fecharMes, lancarContasDoMes, reabrirMes } from '../../../lib/comissoes
 import { planoDasContas, resumoDasContas } from '../../../lib/contasPagar/comissao.js';
 import { hojeEmBrasilia } from '../../../lib/financeiro/titulos.js';
 import { plural } from '../../../lib/financeiro/telaFinanceiro.js';
+import { Button } from '../../../components/gestao/button.jsx';
 import { ReportPrintContext } from '../../../lib/relatorios/leads/impressao.js';
 import { fmtBRL } from '../../../lib/format.js';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
@@ -43,13 +44,11 @@ import { useContasDaComissao } from '../../../hooks/useContasPagar.js';
 import { usePessoasFechadas } from '../../../hooks/usePessoasFechadas.js';
 import { ReportPrint } from '../../relatorios/ReportPrint.jsx';
 import { FaixaDasContas, FecharMesDialog } from './ContasDaComissao.jsx';
-import { DialogField, EmptyState, FormDialog, SettingsBtn } from '../../configuracoes/bits.jsx';
+import { DialogField, EmptyState, FormDialog } from '../../configuracoes/bits.jsx';
 import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 
-const SETA = 'grid size-8 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground outline-none focus-visible:anel-foco disabled:opacity-40 disabled:hover:bg-transparent';
-const CARTAO = 'rounded-2xl border border-border bg-card';
-const TH = 'px-2.5 py-2 text-left text-[13px] font-semibold text-muted-foreground';
-const TD = 'border-t border-border px-2.5 py-2.5';
+const TH = 'px-2.5 first:pl-0 last:pr-0 py-2 text-left text-[13px] font-semibold text-muted-foreground';
+const TD = 'border-t border-border px-2.5 first:pl-0 last:pr-0 py-3';
 const dinheiro = (c) => (c ? fmtBRL(c / 100) : '—');
 const desconto = (c) => (c ? `−${fmtBRL(c / 100)}` : '—');
 // O total: traço só para quem não tem lançamento; quem tem e fecha em zero vê R$ 0,00.
@@ -225,37 +224,27 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
       : 'A conta de cada consultor pelas regras de hoje. O mês fecha depois que acabar.';
 
   return (
-    <div className="flex flex-col gap-4">
-      <section className={CARTAO}>
-        <h3 className="sr-only">Comissões de {monthText(mes, { capitalized: false })}</h3>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-5 py-4">
-          <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card p-[3px]">
-            <button type="button" aria-label="Mês anterior" disabled={mes <= primeiro} onClick={() => onMes(addMonthsToKey(mes, -1))} className={SETA}>
-              <ChevronLeft size={16} aria-hidden="true" />
-            </button>
-            <span className="num min-w-[120px] px-1 text-center text-[14px] font-semibold text-foreground">{monthText(mes)}</span>
-            <button type="button" aria-label="Mês seguinte" disabled={mes >= atual} onClick={() => onMes(addMonthsToKey(mes, 1))} className={SETA}>
-              <ChevronRight size={16} aria-hidden="true" />
-            </button>
-          </div>
-          <span className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold', seloCor)}>
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-            {seloTexto}
-          </span>
-          <div className="min-w-[220px] flex-1">
-            <p className="text-[14px] text-muted-foreground">{apoio}</p>
-            {estado === 'reaberto' && ultima && <p className="mt-1 text-[13px] text-atencao-texto">Reaberto: {ultima.motivo}</p>}
+    <>
+      <section className="mt-7" aria-label={`Comissões de ${monthText(mes, { capitalized: false })}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-1">
+            <Button variant="ghost" size="icon-lg" className="-ml-2.5" aria-label="Mês anterior" disabled={mes <= primeiro} onClick={() => onMes(addMonthsToKey(mes, -1))}><ChevronLeft /></Button>
+            <h2 className="min-w-[150px] text-center text-[17px] font-semibold tracking-[-.01em]" aria-live="polite">{monthText(mes)}</h2>
+            <Button variant="ghost" size="icon-lg" aria-label="Mês seguinte" disabled={mes >= atual} onClick={() => onMes(addMonthsToKey(mes, 1))}><ChevronRight /></Button>
+            <span className={cn('ml-1.5 inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold', seloCor)}>{seloTexto}</span>
           </div>
           {fechado ? (
-            <SettingsBtn size={36} icon={<Unlock size={13} aria-hidden="true" />} onClick={() => setReabrindo(true)} disabled={ocupado}>
-              Reabrir {nomeMes}
-            </SettingsBtn>
+            <Button variant="secondary" size="lg" onClick={() => setReabrindo(true)} disabled={ocupado}>
+              <Unlock data-icon="inline-start" aria-hidden="true" />Reabrir {nomeMes}
+            </Button>
           ) : (
-            <SettingsBtn kind="primary" size={36} icon={<Lock size={13} aria-hidden="true" />} onClick={() => setFechando(true)} disabled={ocupado || !resultado || !janela.fechado || contaParcial}>
-              Fechar {nomeMes}
-            </SettingsBtn>
+            <Button size="lg" onClick={() => setFechando(true)} disabled={ocupado || !resultado || !janela.fechado || contaParcial}>
+              <Lock data-icon="inline-start" aria-hidden="true" />Fechar {nomeMes}
+            </Button>
           )}
         </div>
+        <p className="mt-1.5 max-w-[62ch] text-[14px] leading-snug text-muted-foreground">{apoio}</p>
+        {estado === 'reaberto' && ultima && <p className="mt-1 text-[14px] leading-snug text-atencao-texto">Reaberto: {ultima.motivo}</p>}
 
         {fechado && veContas && (
           <FaixaDasContas
@@ -273,7 +262,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
           />
         )}
 
-        <div className="overflow-x-auto overscroll-x-contain border-t border-border px-3 pb-2 pt-2">
+        <div className="mt-5 overflow-x-auto overscroll-x-contain">
           {naoLeu ? (
             <EmptyState>Não deu para ler tudo o que entra nesta conta. Recarregue a página.</EmptyState>
           ) : linhas == null ? (
@@ -281,7 +270,7 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
           ) : linhas.length === 0 ? (
             <EmptyState>Ninguém da equipe vende hoje.</EmptyState>
           ) : (
-            <table className="w-full min-w-[640px] border-collapse text-[14px]">
+            <table className="w-full min-w-[640px] border-collapse text-[15px]">
               <thead>
                 <tr>
                   <th className={TH} scope="col">Consultor</th>
@@ -306,9 +295,9 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
                     <td className={cn(TD, 'num text-right font-bold text-foreground')}>{totalTexto(p.total, temLancamento(p))}</td>
                     {fechado && (
                       <td className={cn(TD, 'text-right')}>
-                        <SettingsBtn icon={<FileText size={13} aria-hidden="true" />} onClick={() => imprimir(p)} aria-label={`Extrato em PDF de ${p.nome}`}>
-                          Extrato em PDF
-                        </SettingsBtn>
+                        <Button variant="ghost" size="icon-lg" className="text-muted-foreground" title="Extrato em PDF" onClick={() => imprimir(p)} aria-label={`Extrato em PDF de ${p.nome}`}>
+                          <FileText aria-hidden="true" />
+                        </Button>
                       </td>
                     )}
                   </tr>
@@ -329,10 +318,10 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
             </table>
           )}
           {!fechado && contaParcial && (
-            <p className="px-2.5 pt-3 text-[13px] text-atencao-texto">O seu acesso ao Financeiro mostra só as suas parcelas, então esta conta não está completa. Quem vê o Financeiro inteiro precisa fechar o mês.</p>
+            <p className="pt-3 text-[14px] leading-snug text-atencao-texto">O seu acesso ao Financeiro mostra só as suas parcelas, então esta conta não está completa. Quem vê o Financeiro inteiro precisa fechar o mês.</p>
           )}
           {!fechado && (noRecebimento || descontaCancelada) && (
-            <p className="px-2.5 pb-2 pt-3 text-[13px] text-muted-foreground">
+            <p className="max-w-[70ch] pt-3 text-[14px] leading-snug text-muted-foreground">
               {[
                 noRecebimento && 'Recebimento desfeito depois do fechamento do mês em que entrou vira desconto no mês em que foi desfeito.',
                 descontaCancelada && 'Venda cancelada depois do fechamento do mês em que entrou vira desconto no mês do cancelamento.',
@@ -390,6 +379,6 @@ export function ComissoesMes({ db, appUser, config, regras, usersList, mes, atua
           />
         )}
       </ReportPrintContext.Provider>
-    </div>
+    </>
   );
 }

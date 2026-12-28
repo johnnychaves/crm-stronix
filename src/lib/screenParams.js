@@ -473,7 +473,7 @@ const mesDasMetas = param(
 );
 
 // A meta escolhida no acompanhamento: só um id das metas do mês aberto
-// (ctx.metaIds). Sem ela, a tela mostra a primeira.
+// (ctx.metaIds). Sem ela, a tela mostra só a lista.
 const metaEscolhida = param(
   'metaEscolhida',
   (raw, ctx) => ((ctx.metaIds || []).includes(raw) ? raw : null),

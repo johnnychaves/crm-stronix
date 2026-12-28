@@ -13,7 +13,6 @@ import { cn } from '../../../lib/utils.js';
 import { MAX_NIVEIS, NOME_MAX, motivoDoNivelFixo, novoIdDeNivel, podeTrocar, problemaDosNiveis } from '../../../lib/metas/niveis.js';
 import { lerNiveisEmUso, salvarNiveis } from '../../../lib/metas/niveisWrites.js';
 import { SettingsBtn } from '../../configuracoes/bits.jsx';
-import { corDoNivel } from './metasVisual.js';
 
 const SETA = 'grid h-[18px] w-[26px] place-items-center rounded-xl text-muted-foreground outline-none transition hover:bg-muted hover:text-foreground focus-visible:anel-foco disabled:opacity-30 disabled:hover:bg-transparent';
 const SUGESTOES = ['Meta', 'Supermeta', 'Hipermeta'];
@@ -97,7 +96,6 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose?.(); }}>
       <DialogContent
-        overlayClassName="z-[130]"
         className="z-[130] flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-[640px] gap-0 rounded-[22px] border-border bg-popover p-0 text-popover-foreground"
       >
         <div className="px-6 pb-2 pr-12 pt-6">
@@ -127,7 +125,7 @@ export function NiveisDialog({ db, appUser, niveis, onClose }) {
                         <ChevronDown size={14} aria-hidden="true" />
                       </button>
                     </div>
-                    <span aria-hidden="true" className="grid size-[34px] place-items-center rounded-xl text-[14px] font-bold text-white" style={{ background: corDoNivel(i) }}>
+                    <span aria-hidden="true" className="grid size-[34px] place-items-center rounded-xl text-[14px] font-bold bg-secondary text-foreground">
                       {i + 1}
                     </span>
                     <input

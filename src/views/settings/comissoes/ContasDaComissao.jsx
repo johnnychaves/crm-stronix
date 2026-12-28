@@ -116,14 +116,14 @@ function situacaoTexto({ quantas, totalCentavos, abertas, pagas }) {
 // comissão ou a leitura ainda não chegou.
 export function FaixaDasContas({ tenantId, nomeMes, mes, hoje, contas, erro, plano, podeLancar, abreFinanceiro, ocupado, onLancar }) {
   const [lancando, setLancando] = useState(false);
-  if (erro) return <p role="status" className="border-t border-border px-5 py-3 text-[14px] text-muted-foreground">Não deu para ler as contas a pagar deste mês.</p>;
+  if (erro) return <p role="status" className="mt-3 text-[14px] text-muted-foreground">Não deu para ler as contas a pagar deste mês.</p>;
   if (!contas || !plano) return null;
   const resumo = resumoDasContas(contas);
   const falta = plano.criar.length;
   if (!resumo.quantas && !falta) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-5 py-3">
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><Wallet size={15} /></span>
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-muted px-4 py-3">
+      <Wallet className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <p className="min-w-[200px] flex-1 text-[14px] text-foreground">
         {resumo.quantas > 0 && situacaoTexto(resumo)}
         {falta > 0 && ` ${resumo.quantas ? 'Falta lançar' : 'A comissão deste mês ainda não está em Contas a pagar:'} ${contasTexto(falta)}, ${brl(plano.totalCentavos)}.`}
@@ -134,7 +134,7 @@ export function FaixaDasContas({ tenantId, nomeMes, mes, hoje, contas, erro, pla
       {resumo.quantas > 0 && abreFinanceiro && (
         <AppLink
           to={`${hrefFor(tenantId, 'financeiro', { sub: 'pagar' })}?mes=${resumo.primeiroMes}&cat=pessoal`}
-          className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-foreground hover:bg-muted focus-visible:anel-foco outline-none"
+          className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-foreground hover:bg-background focus-visible:anel-foco outline-none"
         >
           Ver contas <ChevronRight size={14} aria-hidden="true" />
         </AppLink>

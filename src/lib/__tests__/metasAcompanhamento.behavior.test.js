@@ -78,6 +78,7 @@ const itens = () => [...lista().querySelectorAll('button')];
 const item = (texto) => itens().find((b) => b.textContent.includes(texto));
 const painel = () => document.body.querySelector('section[aria-label*="da meta"]');
 const endereco = () => document.body.querySelector('[data-onde]').textContent;
+const fecharGaveta = () => [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => /fechar/i.test(b.textContent + (b.getAttribute('aria-label') || '')));
 const curva = () => painel().querySelector('svg[role="img"]');
 const clicar = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); }); };
 
@@ -94,12 +95,13 @@ describe('o acompanhamento das metas', () => {
     expect(item('Alunos ativos').textContent).toContain('Faltam 597 alunos');
     expect(item('Vendas Clube+ Start').textContent).toContain('100%');
     expect(item('Vendas Clube+ Start').textContent).toContain('Meta batida');
-    expect(item('Faturamento').getAttribute('aria-pressed')).toBe('true');
+    // Sem meta no endereço, nenhuma gaveta aberta.
+    expect(painel()).toBe(null);
   });
 
-  it('o painel da primeira meta tem a pílula do ritmo, a curva e o ranking pelo percentual', async () => {
+  it('os detalhes da meta têm a pílula do ritmo, a curva e o ranking pelo percentual', async () => {
     m.porMes['2026-11'] = [fat, rec];
-    await montar();
+    await montar('?meta=mfat');
     expect(painel().textContent).toContain('Até o dia 29 de 30');
     // 358.800 centavos em 29 dias, no ritmo: 358.800 / 29 × 30 = 371.172.
     expect(painel().textContent).toMatch(/No ritmo, fecha em R\$\s?3\.711,72/);
@@ -109,31 +111,34 @@ describe('o acompanhamento das metas', () => {
     expect(ranking[1]).toContain('Ana Souza');
   });
 
-  it('clicar numa meta leva a escolha ao endereço e troca o painel; alunos e vendas ficam sem curva', async () => {
+  it('clicar numa meta a leva ao endereço e abre os detalhes; fechar tira do endereço; alunos e vendas ficam sem curva', async () => {
     m.porMes['2026-11'] = [fat, rec, alu, ven];
     await montar();
     await clicar(item('Receita'));
     expect(endereco()).toBe('?meta=mrec');
-    expect(item('Receita').getAttribute('aria-pressed')).toBe('true');
-    expect(item('Faturamento').getAttribute('aria-pressed')).toBe('false');
     expect(curva().getAttribute('aria-label')).toContain('Receita do mês dia a dia');
+    await clicar(fecharGaveta());
+    expect(endereco()).toBe('');
+    expect(painel()).toBe(null);
     await clicar(item('Alunos ativos'));
     expect(painel().textContent).toContain('Clientes ativos agora');
     expect(painel().textContent).toContain('Faltam 597 alunos');
     expect(curva()).toBe(null);
+    await clicar(fecharGaveta());
     await clicar(item('Vendas Clube+ Start'));
     expect(curva()).toBe(null);
     expect(painel().textContent).toContain('Meta batida');
-    expect(painel().className).toContain('metas-brilho');
   });
 
-  it('a meta do endereço abre no painel, e trocar de mês esquece a escolha', async () => {
+  it('a meta do endereço abre nos detalhes, e trocar de mês esquece a escolha', async () => {
     m.porMes['2026-11'] = [fat, rec];
     m.porMes['2026-10'] = [{ ...fat, id: 'mout', alvo: 120000 }];
     await montar('?meta=mrec');
-    expect(item('Receita').getAttribute('aria-pressed')).toBe('true');
+    expect(painel().getAttribute('aria-label')).toContain('Receita');
     await clicar(document.body.querySelector('[aria-label="Mês anterior"]'));
     expect(endereco()).toBe('?mes=2026-10');
+    expect(painel()).toBe(null);
+    await clicar(item('Faturamento'));
     // Outubro fechado: o contrato k3 (R$ 1.000) contra R$ 1.200.
     expect(painel().textContent).toContain('Mês fechado');
     expect(painel().textContent).toContain('Fechou em 83% da meta');
@@ -147,7 +152,7 @@ describe('o acompanhamento das metas', () => {
       ...fat, alvo: 300000, divisao: [{ userId: 'a', alvo: 100000 }, { userId: 'b', alvo: 200000 }],
       niveis: { super: { alvo: 360000, divisao: [{ userId: 'a', alvo: 120000 }, { userId: 'b', alvo: 240000 }] }, hiper: { alvo: 400000, divisao: [] } },
     }];
-    await montar();
+    await montar('?meta=mfat');
     expect(item('Faturamento').textContent).toContain('99%');
     expect(item('Faturamento').textContent).toMatch(/Meta batida · faltam R\$\s?12,00 para a Supermeta/);
     expect(painel().textContent).toMatch(/Rumo à Supermeta, de R\$\s?3\.600,00/);
@@ -161,7 +166,6 @@ describe('o acompanhamento das metas', () => {
     expect(ranking[0]).toContain('✓ Supermeta');
     expect(ranking[1]).toContain('Ana Souza');
     expect(ranking[1]).toMatch(/faltam R\$\s?400,00 para a Meta/);
-    expect(painel().className).not.toContain('metas-brilho');
   });
 
   it('com prêmio da equipe: um cartão por nível com prêmio e como o prêmio se divide hoje', async () => {
@@ -176,7 +180,7 @@ describe('o acompanhamento das metas', () => {
     };
     // Feito: R$ 3.588 contra a Meta de R$ 3.000 (batida) e a Supermeta de R$ 3.600.
     m.porMes['2026-11'] = [{ ...fat, alvo: 300000, divisao: [], niveis: { super: { alvo: 360000, divisao: [] } } }];
-    await montar();
+    await montar('?meta=mfat');
     const cartoes = [...painel().querySelectorAll('ul[aria-label="Prêmio da equipe por nível"] li')].map((li) => li.textContent);
     expect(cartoes[0]).toMatch(/Meta · R\$\s?3\.000,00R\$\s?500,00✓ Batida, vale/);
     expect(cartoes[1]).toMatch(/Supermeta · R\$\s?3\.600,00R\$\s?1\.000,00Faltam R\$\s?12,00/);
@@ -198,7 +202,7 @@ describe('o acompanhamento das metas', () => {
       erro: false,
     };
     m.porMes['2026-11'] = [{ ...fat, alvo: 300000, divisao: [], niveis: { super: { alvo: 360000, divisao: [] } } }];
-    await montar();
+    await montar('?meta=mfat');
     const cartoes = [...painel().querySelectorAll('ul[aria-label="Prêmio da equipe por nível"] li')].map((li) => li.textContent);
     // 1% e 1,5% da Meta de R$ 3.000.
     expect(cartoes[0]).toMatch(/Meta · R\$\s?3\.000,00R\$\s?30,00✓ Batida, vale/);
@@ -216,18 +220,18 @@ describe('o acompanhamento das metas', () => {
       erro: false,
     };
     m.porMes['2026-11'] = [{ ...fat, alvo: 300000, niveis: { super: { alvo: 360000, divisao: [] } } }];
-    await montar();
+    await montar('?meta=mfat');
     expect([...painel().querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['Por consultor', 'Níveis', 'Faturamento do mês, dia a dia', 'Prêmio da equipe']);
     // A trilha mede de zero, como o anel: R$ 3.588 de R$ 3.600 mais 6%, e não de uma janela que começa em 60% do primeiro nível.
     const preenchida = painel().querySelector('[role="img"]:not(svg) > div > div');
     expect(parseFloat(preenchida.style.width)).toBeCloseTo((358800 / (360000 * 1.06)) * 100, 1);
-    await clicar([...painel().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Editar meta Faturamento'));
-    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Passo 1 de 3');
+    await clicar([...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Editar meta'));
+    expect(document.body.textContent).toContain('Passo 1 de 3');
   });
 
   it('sem regra de prêmio, o painel não mostra o bloco do prêmio', async () => {
     m.porMes['2026-11'] = [fat];
-    await montar();
+    await montar('?meta=mfat');
     expect(painel().textContent).not.toContain('Prêmio da equipe');
   });
 });

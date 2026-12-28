@@ -81,8 +81,8 @@ const clicar = async (el) => { await act(async () => { el.click(); }); };
 describe('aba do mês de Comissões', () => {
   it('mostra a conta da equipe, com quem não tem comissão e a linha da equipe', async () => {
     await montar('/acad/configuracoes/comissoes?aba=mes');
-    expect(document.querySelector('[role="tab"][aria-selected="true"]').textContent).toBe('Comissões do mês');
-    expect(document.querySelector('h3').textContent).toBe('Comissões de novembro de 2026');
+    expect(document.querySelector('[aria-label="O que mostrar"] [aria-pressed="true"]').textContent).toBe('Comissões do mês');
+    expect(document.querySelector('section h2').textContent).toBe('Novembro de 2026');
     expect(botao('Nova regra')).toBeUndefined();
     // Ana: 5% de R$ 1.200 e a meta de faturamento batida (R$ 1.200 contra R$ 500).
     // Bruno: 5% de R$ 600, sem bater a parte dele. Carla vende e não tem comissão.
@@ -101,7 +101,7 @@ describe('aba do mês de Comissões', () => {
     expect(botao('Mês seguinte').disabled).toBe(true);
     leitura.metas = [];
     await clicar(botao('Mês anterior'));
-    expect(document.querySelector('h3').textContent).toBe('Comissões de outubro de 2026');
+    expect(document.querySelector('section h2').textContent).toBe('Outubro de 2026');
     expect(linhas()).toEqual([
       ['Bruno Lima', '1', 'R$ 40,00', '—', 'R$ 40,00'],
       ['Ana Souza', '—', '—', '—', '—'],
@@ -154,7 +154,7 @@ describe('aba do mês de Comissões', () => {
 
   it('a aba Regras é o padrão, e a aba mora no endereço', async () => {
     await montar('/acad/configuracoes/comissoes');
-    expect(document.querySelector('[role="tab"][aria-selected="true"]').textContent).toBe('Regras');
+    expect(document.querySelector('[aria-label="O que mostrar"] [aria-pressed="true"]').textContent).toBe('Regras');
     expect(botao('Nova regra')).toBeTruthy();
     expect(readScreenParams('settings', '?aba=mes').abaComissoes).toBe('mes');
     expect(readScreenParams('settings', '?aba=outra').abaComissoes).toBe(null);
