@@ -51,8 +51,9 @@ export const ColunaDoQuadro = memo(function ColunaDoQuadro({
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) onColumnDragLeave(nome); }}
       onDrop={(e) => onDropLead(e, nome, especial)}
       className={cn(
-        'flex h-full w-[272px] shrink-0 snap-start flex-col rounded-3xl bg-tinta px-2 transition-colors max-md:w-[calc(100vw-72px)] motion-reduce:transition-none',
-        sobre && 'bg-tinta-forte'
+        'flex h-full w-[272px] shrink-0 snap-start flex-col rounded-3xl px-2 transition-colors max-md:w-[calc(100vw-72px)] motion-reduce:transition-none',
+        // No escuro a coluna não tem fundo: o cinza dela é o mesmo do cartão, e ele sumiria.
+        sobre ? 'bg-tinta-forte dark:bg-tinta' : 'bg-tinta dark:bg-transparent'
       )}
     >
       <header className="shrink-0 px-1.5 pt-2 pb-3">

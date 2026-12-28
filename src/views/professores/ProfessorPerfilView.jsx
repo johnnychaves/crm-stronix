@@ -1,10 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, Eye } from 'lucide-react';
 import { doc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { appId, PROFESSORS_PATH, storage } from '../../lib/firebase.js';
 import { ACTIONS, can, podeTrocarNivel, soDaAula } from '../../lib/acesso.js';
-import { hrefFor } from '../../lib/routes.js';
 import { professorModalityNames } from '../../lib/professores.js';
 import { deleteProfessorPhoto, uploadProfessorPhoto } from '../../lib/professorPhoto.js';
 import { npsLinkDe } from '../../lib/npsLink.js';
@@ -19,15 +16,17 @@ import { useCarreira } from '../../hooks/useCarreira.js';
 import { useProfessoresDados } from '../../hooks/useProfessoresDados.js';
 import { useNpsDados } from '../../hooks/useNpsDados.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
-import { AppLink } from '../../components/nav/AppLink.jsx';
-import { PhotoCaptureMenu } from '../../components/profile/PhotoCaptureMenu.jsx';
+import { FotoDaFicha } from '../ficha/FotoDaFicha.jsx';
+import { NOTA } from '../financeiro/aparencia.js';
+import { Aviso } from '../financeiro/pecas.jsx';
 import { AderenciaTab } from './AderenciaTab.jsx';
 import { AulasTab } from './AulasTab.jsx';
 import { CarteiraTab } from './CarteiraTab.jsx';
 import { NpsTab } from './NpsTab.jsx';
 import { PerfilCabecalho } from './PerfilCabecalho.jsx';
 import { PlacarDaCarreira } from './PlacarDaCarreira.jsx';
-import { TAB_CONTAGEM, TAB_TRIGGER } from './ProfessoresComum.jsx';
+import { AbasDoPerfil, CascaDoPerfil, Esperando, NaoAchamos } from './PerfilPartes.jsx';
+import { FORA_DO_PLANO, SEM_TRILHA } from './aparencia.js';
 import { origemDosLinks } from '../../lib/produto.js';
 
 // O perfil do professor (mockups B de 24/11/2026 e "Trilha e nível" de
@@ -37,8 +36,6 @@ import { origemDosLinks } from '../../lib/produto.js';
 // (a rota garante) e vê tudo só para leitura. O período mora no endereço
 // (`ciclo`, a chave do período da trilha) e a aba é a sub-tela, que o App
 // troca com replace.
-const LINK = 'rounded outline-none focus-visible:anel-foco';
-
 export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab, listenersActive, contratosEstado = 'pronto' }) {
   const toast = useToast();
   // Um relógio só por montagem: as contas do período cortam no mesmo instante.
@@ -160,28 +157,13 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
     }
   };
 
-  const voltar = pode && (
-    <AppLink to={hrefFor(tenantId, 'professores')} aria-label="Voltar para Carreira" className={`${LINK} mb-3.5 inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-brand-700 dark:hover:text-brand-300`}>
-      <ChevronLeft size={16} aria-hidden="true" />Carreira
-    </AppLink>
-  );
+  const casca = { pode, tenantId };
 
   if (!prof) {
     return (
-      <div className="mx-auto max-w-[1240px] animate-fade-in">
-        {carregando ? (
-          <p className="text-[13px] text-muted-foreground">Carregando o perfil…</p>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-border p-6 text-[14px]">
-            <p className="m-0 font-semibold">Não achamos esse professor.</p>
-            {pode && (
-              <AppLink to={hrefFor(tenantId, 'professores')} className={`${LINK} mt-2 inline-block font-semibold text-brand-700 hover:underline dark:text-brand-300`}>
-                Ver a lista da equipe
-              </AppLink>
-            )}
-          </div>
-        )}
-      </div>
+      <CascaDoPerfil {...casca}>
+        {carregando ? <Esperando>Carregando o perfil…</Esperando> : <NaoAchamos titulo="Não achamos esse professor." {...casca} />}
+      </CascaDoPerfil>
     );
   }
 
@@ -191,15 +173,7 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
   const aba = ['aulas', 'nps', 'aderencia'].includes(tab) ? tab : 'carteira';
 
   return (
-    <div className="mx-auto max-w-[1240px] animate-fade-in pb-12">
-      {voltar}
-      {professorLogado && (
-        <p className="mb-3.5 flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Eye size={16} aria-hidden="true" className="flex-none" />
-          Só leitura. Quem troca trilha, nível e metas é o gestor.
-        </p>
-      )}
-
+    <CascaDoPerfil {...casca} soLeitura={professorLogado}>
       <PerfilCabecalho
         prof={prof}
         modalidades={modalidades}
@@ -217,16 +191,13 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
         onBaixarQr={baixarQrCode}
         onGerarLink={gerarLink}
       />
-      {nps.erro && <p role="alert" className="mt-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para ler a pesquisa dos alunos. Recarregue a página.</p>}
-
-      {(erro || carreira?.erro) && <p role="alert" className="mt-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para carregar tudo. Recarregue a página.</p>}
+      {nps.erro && <Aviso erro>Não deu para ler a pesquisa dos alunos. Recarregue a página.</Aviso>}
+      {(erro || carreira?.erro) && <Aviso erro>Não deu para carregar tudo. Recarregue a página.</Aviso>}
 
       {trilhas && !trilha ? (
-        <p className="mt-4 text-[13px] text-muted-foreground">
-          {foraDoPlano(prof) ? 'Fora do plano de carreira. O gestor põe de volta em Configurações, Plano de carreira.' : 'Sem trilha. Defina a trilha e o nível no cabeçalho.'}
-        </p>
+        <p className={NOTA}>{foraDoPlano(prof) ? FORA_DO_PLANO : SEM_TRILHA}</p>
       ) : !contas ? (
-        <p className="mt-4 text-[13px] text-muted-foreground">Carregando os números do período…</p>
+        <Esperando>Carregando os números do período…</Esperando>
       ) : (
         <>
           <PlacarDaCarreira
@@ -238,74 +209,78 @@ export function ProfessorPerfilView({ db, appUser, tenantId, profId, tab, onTab,
             placar={contas.placar}
             detalhes={{ renovacao: contas.renovacao, conversao: contas.conversao, nps: contas.nps, aderencia: contas.aderencia, barra: trilha.ajustes.barra ?? 2 }}
           />
-
-          <Tabs value={aba} onValueChange={(id) => onTab?.(id === 'carteira' ? null : id)} className="mt-7 gap-4">
-            <TabsList variant="line" className="w-full justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
-              <TabsTrigger value="carteira" className={TAB_TRIGGER}>
-                Carteira <span className={TAB_CONTAGEM}>{contas.carteira.length}</span>
-              </TabsTrigger>
-              <TabsTrigger value="aulas" className={TAB_TRIGGER}>
-                Aulas experimentais <span className={TAB_CONTAGEM}>{contas.pessoas.length}</span>
-              </TabsTrigger>
-              <TabsTrigger value="nps" className={TAB_TRIGGER}>NPS</TabsTrigger>
-              <TabsTrigger value="aderencia" className={TAB_TRIGGER}>Aderência</TabsTrigger>
-            </TabsList>
-            <TabsContent value="carteira" tabIndex={-1}>
-              <CarteiraTab
-                linhas={contas.carteira}
-                chave={periodo.chave}
-                planosById={planosById}
-                agora={agora}
-                professorLogado={professorLogado}
-                descricao={professorLogado
-                  ? `Seus clientes em planos de ${modalidadesTexto}.`
-                  : `Clientes com ${primeiroNome} no cadastro, em planos de ${modalidadesTexto}.`}
-              />
-            </TabsContent>
-            <TabsContent value="aulas" tabIndex={-1}>
-              <AulasTab conversao={contas.conversao} pessoas={contas.pessoas} chave={periodo.chave} janelaDias={trilha.ajustes.janelaDias ?? 30} nome={professorLogado ? 'você' : primeiroNome} />
-            </TabsContent>
-            <TabsContent value="nps" tabIndex={-1}>
-              <NpsTab
-                nps={contas.nps}
-                metaNps={contas.metaNps}
-                semestral={trilha.frequencia === 'semestral'}
-                pode={can(appUser, ACTIONS.PESQUISAS_MONTAR)}
-                professorLogado={professorLogado}
-                primeiroNome={primeiroNome}
-                db={db}
-                prof={prof}
-                clientes={clientes}
-                contratos={contratos}
-                planos={planos}
-                listenersActive={listenersActive}
-              />
-            </TabsContent>
-            <TabsContent value="aderencia" tabIndex={-1}>
-              <AderenciaTab
-                linhas={contas.semanas}
-                resumo={contas.aderencia}
-                barra={trilha.ajustes.barra ?? 2}
-                meta={contas.placar.itens.find((i) => i.id === 'aderencia')?.meta ?? null}
-                faixaMax={trilha.ajustes.faixaMax ?? 70}
-                semestral={trilha.frequencia === 'semestral'}
-                leadsById={clientesPorId}
-                professorLogado={professorLogado}
-                primeiroNome={primeiroNome}
-              />
-            </TabsContent>
-          </Tabs>
+          <AbasDoPerfil
+            aba={aba}
+            onTab={onTab}
+            abas={[
+              {
+                id: 'carteira', nome: 'Carteira', qtd: contas.carteira.length,
+                conteudo: (
+                  <CarteiraTab
+                    linhas={contas.carteira}
+                    chave={periodo.chave}
+                    planosById={planosById}
+                    agora={agora}
+                    professorLogado={professorLogado}
+                    descricao={professorLogado
+                      ? `Seus clientes em planos de ${modalidadesTexto}.`
+                      : `Clientes com ${primeiroNome} no cadastro, em planos de ${modalidadesTexto}.`}
+                  />
+                ),
+              },
+              {
+                id: 'aulas', nome: 'Aulas experimentais', qtd: contas.pessoas.length,
+                conteudo: <AulasTab conversao={contas.conversao} pessoas={contas.pessoas} chave={periodo.chave} janelaDias={trilha.ajustes.janelaDias ?? 30} nome={professorLogado ? 'você' : primeiroNome} />,
+              },
+              {
+                id: 'nps', nome: 'NPS',
+                conteudo: (
+                  <NpsTab
+                    nps={contas.nps}
+                    metaNps={contas.metaNps}
+                    semestral={trilha.frequencia === 'semestral'}
+                    pode={can(appUser, ACTIONS.PESQUISAS_MONTAR)}
+                    professorLogado={professorLogado}
+                    primeiroNome={primeiroNome}
+                    db={db}
+                    prof={prof}
+                    clientes={clientes}
+                    contratos={contratos}
+                    planos={planos}
+                    listenersActive={listenersActive}
+                  />
+                ),
+              },
+              {
+                id: 'aderencia', nome: 'Aderência',
+                conteudo: (
+                  <AderenciaTab
+                    linhas={contas.semanas}
+                    resumo={contas.aderencia}
+                    barra={trilha.ajustes.barra ?? 2}
+                    meta={contas.placar.itens.find((i) => i.id === 'aderencia')?.meta ?? null}
+                    faixaMax={trilha.ajustes.faixaMax ?? 70}
+                    semestral={trilha.frequencia === 'semestral'}
+                    leadsById={clientesPorId}
+                    professorLogado={professorLogado}
+                    primeiroNome={primeiroNome}
+                  />
+                ),
+              },
+            ]}
+          />
         </>
       )}
 
       {pode && (
-        <PhotoCaptureMenu
+        <FotoDaFicha
           open={fotoAberta}
+          sub={null}
           onClose={() => setFotoAberta(false)}
           onPicked={salvarFoto}
           onRemove={prof.photoUrl ? removerFoto : null}
         />
       )}
-    </div>
+    </CascaDoPerfil>
   );
 }

@@ -41,7 +41,7 @@ function Codigo({ nome, valor }) {
         <span className="block text-[13px] text-muted-foreground">{nome}</span>
         <span className="block text-[14px] tabular-nums [overflow-wrap:anywhere]">{valor}</span>
       </span>
-      <Button variant="secondary" className="bg-background" onClick={copiar} aria-label={`Copiar ${nome.toLowerCase()}`}><Copy data-icon="inline-start" aria-hidden="true" />Copiar</Button>
+      <Button variant="secondary" className="bg-background dark:bg-secondary" onClick={copiar} aria-label={`Copiar ${nome.toLowerCase()}`}><Copy data-icon="inline-start" aria-hidden="true" />Copiar</Button>
     </div>
   );
 }

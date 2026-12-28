@@ -43,7 +43,7 @@ const TONES = {
   // O alert no menu da STRONIX Gestão: laranja da marca, porque ali vermelho é
   // só do que é grave.
   gestao: {
-    button: 'h-6 border-transparent bg-marca/12 px-2.5 text-[13px] font-medium normal-case tracking-normal text-marca-texto hover:bg-marca/20',
+    button: 'h-6 border-transparent bg-marca/12 dark:bg-foreground/[.12] px-2.5 text-[13px] font-medium normal-case tracking-normal text-marca-texto hover:bg-marca/20 dark:hover:bg-foreground/[.16]',
     dot: 'hidden',
   },
 };

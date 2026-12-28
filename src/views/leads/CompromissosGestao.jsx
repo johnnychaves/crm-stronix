@@ -152,7 +152,7 @@ export function CompromissosGestao({ troca = null, appUser, usersList, db, appoi
             </div>
             <Popover open={balaoAberto} onOpenChange={abrirPeriodo}>
               <PopoverTrigger asChild>
-                <Button size="lg" variant="secondary" className={cn(range && 'bg-marca/14 text-marca-texto hover:bg-marca/20')}><CalendarDays data-icon="inline-start" aria-hidden="true" />{lista.rangeLabel}</Button>
+                <Button size="lg" variant="secondary" className={cn(range && 'bg-marca/14 dark:bg-foreground/[.12] text-marca-texto hover:bg-marca/20 dark:hover:bg-foreground/[.16]')}><CalendarDays data-icon="inline-start" aria-hidden="true" />{lista.rangeLabel}</Button>
               </PopoverTrigger>
               <PopoverContent align="start" aria-label="Período" className="w-auto gap-3">
                 <div className="flex flex-wrap items-center gap-2.5 text-[15px]">

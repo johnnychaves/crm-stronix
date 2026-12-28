@@ -28,7 +28,7 @@ function Mes({ board, largo }) {
   const rotuloDe = (o) => (o.key === KANBAN_ALL_MONTHS && isExpiredView ? 'Todos os vencidos' : o.label);
   const que = isExpiredView ? 'Mês de vencimento' : 'Mês de cadastro';
   return (
-    <div role="group" aria-label={que} className={cn('flex h-9 items-center rounded-full bg-secondary pointer-coarse:h-11', escolhido && 'bg-marca/13 text-marca-texto dark:bg-marca/20', largo && 'w-full')}>
+    <div role="group" aria-label={que} className={cn('flex h-9 items-center rounded-full bg-secondary pointer-coarse:h-11', escolhido && 'bg-marca/13 dark:bg-foreground/[.12] text-marca-texto', largo && 'w-full')}>
       {escolhido && <SetaDoMes rotulo="Mês anterior" Icone={ChevronLeft} trava={monthIdx >= monthOptions.length - 1} onClick={() => pickMonth(monthOptions[monthIdx + 1].key)} />}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>

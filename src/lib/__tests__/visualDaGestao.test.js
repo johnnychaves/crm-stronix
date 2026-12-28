@@ -30,6 +30,8 @@ const TELAS_DO_VISUAL_NOVO = [
   'views/financeiro/FinanceiroView.jsx',
   'views/leads/LeadsGestao.jsx', 'views/leads/CompromissosGestao.jsx',
   'views/meta/PartesDaMeta.jsx', 'views/agenda/gestao/PartesDaAgenda.jsx',
+  'views/professores/ProfessoresView.jsx', 'views/professores/PerfilPartes.jsx',
+  'views/rotinas/RotinasGestao.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
@@ -48,6 +50,8 @@ const PARTES_DAS_TELAS = [
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
   ...['AgendarDaFicha', 'AssistentesDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'CalendarioDaFicha', 'ContratosDaFicha', 'DiaEHora', 'FinanceiroDaFicha', 'FrequenciaDaFicha', 'HistoricoDaFicha', 'FotoDaFicha', 'IndicacaoDaFicha', 'IndicacoesDaFicha', 'JanelaDaFicha', 'JanelasDaPessoa', 'RegistroDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
   ...['AReceberAba', 'CobrarAba', 'ControlesDaConta', 'FitAba', 'LinksAba', 'MenuDaParcela', 'NotasAba', 'PayPagamentosAba', 'PayRepassesAba', 'PayResumoAba', 'RecorrentesAba', 'filtros', 'pecas', 'pagar/Anexos', 'pagar/BarraDoPagar', 'pagar/CadastrosGaveta', 'pagar/LinhaDaConta', 'pagar/PagarAba'].map((nome) => `views/financeiro/${nome}.jsx`),
+  ...['AderenciaTab', 'AulasTab', 'CarteiraTab', 'ConsultorAbas', 'ConsultorPerfilView', 'NpsTab', 'PerfilCabecalho', 'PerfilLista', 'PerfilNumeros', 'PlacarDaCarreira', 'ProfessorPerfilView', 'ProfessoresTabela', 'TrilhaNivelPopover', 'pecas'].map((nome) => `views/professores/${nome}.jsx`),
+  ...['GavetasDaRotina', 'HojeGestao', 'ModeloGestao', 'ModelosGestao', 'pecas'].map((nome) => `views/rotinas/${nome}.jsx`),
   ...['EditorDoItem', 'bits', 'confirmar', 'pecas'].map((nome) => `views/configuracoes/${nome}.jsx`),
   ...['CatracaPagina', 'CoachPagina', 'CobrancaPagina', 'DadosDaPessoa', 'FaltasPagina', 'FotoDaPessoa', 'FunisPagina', 'ItensDaLista', 'MarcaPagina', 'PayPagina', 'PessoaFicha', 'PessoasPagina', 'TransferirPagina', 'PlanoPagina', 'conexoes'].map((nome) => `views/configuracoes/paginas/${nome}.jsx`),
   ...['CarreiraSettingsSection', 'TrilhaEditor', 'TrilhaGrade', 'TrilhaRegras'].map((nome) => `views/settings/carreira/${nome}.jsx`),
@@ -72,6 +76,9 @@ const luz = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : 
   .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
 const razao = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const mistura = (frente, fundo, a) => frente.map((v, i) => v * a + fundo[i] * (1 - a));
+// No escuro, o fundo suave escrito à mão é cinza: dark:bg-foreground/[.12] e, com
+// o mouse em cima, /[.16].
+const CINZA = [0.12, 0.16];
 
 const TEXTO = [
   ['--foreground', '--background'], ['--foreground', '--muted'], ['--foreground', '--secondary'],
@@ -98,11 +105,12 @@ describe.each([['claro', claro], ['escuro', escuro]])('contraste no %s', (_, tem
     expect(razao(cor('--muted-foreground'), campo)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // No claro o fundo é o próprio vermelho, de leve; no escuro, o cinza (CINZA).
   it('o vermelho se lê no fundo do botão e do selo de perigo', () => {
-    const [fundo, passando] = tema === claro ? [0.1, 0.2] : [0.2, 0.3];
-    for (const a of [fundo, passando]) {
-      expect(razao(cor('--destructive'), mistura(cor('--destructive'), cor('--background'), a)), `${a}`).toBeGreaterThanOrEqual(4.5);
-    }
+    const fundos = tema === claro
+      ? [0.1, 0.2].map((a) => mistura(cor('--destructive'), cor('--background'), a))
+      : CINZA.flatMap((a) => ['--background', '--card'].map((f) => mistura(cor('--foreground'), cor(f), a)));
+    for (const f of fundos) expect(razao(cor('--destructive'), f), `${f}`).toBeGreaterThanOrEqual(4.5);
   });
 
   it('o anel do foco e o laranja da marca dão 3:1 nos fundos da tela', () => {
@@ -123,12 +131,16 @@ const ASSUNTOS = Object.fromEntries(doAssunto.filter((r) => r.v['--assunto'])
 const forca = (nome, tinta, noEscuro) => {
   const valem = doAssunto.filter((r) => r.v[tinta] && r.noEscuro === noEscuro);
   const regra = valem.find((r) => r.nome === nome) ?? valem.find((r) => !r.nome);
-  return Number(regra.v[tinta].match(/(\d+)%, transparent/)[1]) / 100;
+  const [, de, a] = regra.v[tinta].match(/(var\(--assunto\)|#ffffff) (\d+)%, transparent/);
+  return { de, a: Number(a) / 100 };
 };
 
 describe.each([['claro', claro], ['escuro', escuro]])('os assuntos no %s', (qual, tema) => {
   const cor = (nome) => rgb(tema[nome]);
-  const fundo = (nome, tinta, base = cor('--background')) => mistura(cor(ASSUNTOS[nome]), base, forca(nome, tinta, qual === 'escuro'));
+  const fundo = (nome, tinta, base = cor('--background')) => {
+    const { de, a } = forca(nome, tinta, qual === 'escuro');
+    return mistura(de === '#ffffff' ? rgb(de) : cor(ASSUNTOS[nome]), base, a);
+  };
 
   it('são os nove, cada um com a cor e a cor do texto dele', () => {
     expect(Object.keys(ASSUNTOS).sort()).toEqual(['atencao', 'azul', 'ciano', 'grave', 'laranja', 'neutro', 'rosa', 'roxo', 'tranquilo']);
@@ -151,9 +163,52 @@ describe.each([['claro', claro], ['escuro', escuro]])('os assuntos no %s', (qual
   });
 
   it('o item aceso do menu, a pílula escolhida e as iniciais se leem na marca suave', () => {
-    for (const a of qual === 'claro' ? [0.13, 0.16, 0.18] : [0.16, 0.2, 0.25]) {
-      expect(razao(cor('--marca-texto'), mistura(cor('--marca'), cor('--background'), a)), `${a}`).toBeGreaterThanOrEqual(4.5);
+    const fundos = qual === 'claro'
+      ? [0.13, 0.16, 0.18].map((a) => mistura(cor('--marca'), cor('--background'), a))
+      : [cor('--accent'), ...CINZA.flatMap((a) => ['--background', '--card'].map((f) => mistura(cor('--foreground'), cor(f), a)))];
+    for (const f of fundos) expect(razao(cor('--marca-texto'), f), `${f}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  if (qual === 'escuro') {
+    it.each(Object.keys(ASSUNTOS))('%s: o texto se lê na tinta e na tinta forte dentro do quadro cinza', (nome) => {
+      for (const tinta of ['--tinta', '--tinta-forte']) expect(razao(cor(`${ASSUNTOS[nome]}-texto`), fundo(nome, tinta, cor('--card'))), tinta).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
+// Johnny, 28/12/2026: "As cores... novamente, não estão combinando com o fundo
+// escuro". Laranja, amarelo e verde de leve sobre o preto viram marrom, oliva e
+// lama. No escuro, todo fundo suave é cinza, e a cor fica no ícone e na letra.
+describe('no escuro nenhum fundo suave leva cor', () => {
+  it('a tinta dos assuntos é cinza', () => {
+    for (const r of doAssunto.filter((x) => x.noEscuro)) {
+      for (const t of ['--tinta', '--tinta-forte']) expect(r.v[t]).toMatch(/^color-mix\(in srgb, #ffffff \d+%, transparent\)$/);
     }
+  });
+
+  it('os tons claros das cores do Tailwind são cinza', () => {
+    for (const [nome, valor] of Object.entries(escuro).filter(([k]) => /^--color-(brand|accent|emerald|amber|rose)-(50|100|200)$/.test(k))) {
+      const c = rgb(valor);
+      expect(Math.max(...c) - Math.min(...c), `${nome} ${valor}`).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('a marca e a gravidade de leve trazem o cinza do escuro ao lado', () => {
+    const todos = (pasta) => readdirSync(pasta).flatMap((n) => {
+      const c = join(pasta, n);
+      return statSync(c).isDirectory() ? (n === '__tests__' ? [] : todos(c)) : /\.jsx?$/.test(n) ? [c] : [];
+    });
+    const sem = [];
+    for (const arquivo of todos(SRC)) {
+      for (const [, texto] of readFileSync(arquivo, 'utf8').matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+        const classes = texto.split(/\s+/);
+        for (const c of classes) {
+          const m = /^(hover:)?bg-(?:marca|grave|atencao|tranquilo)\/(\d+)$/.exec(c);
+          if (m && Number(m[2]) <= 25 && !classes.some((x) => x.startsWith(`dark:${m[1] ?? ''}bg-`))) sem.push(`${relative(SRC, arquivo)} ${c}`);
+        }
+      }
+    }
+    expect(sem).toEqual([]);
   });
 });
 

@@ -67,7 +67,7 @@ export const Pilulas = ({ nome, itens, valor, onMudar, className }) => (
         onClick={() => onMudar(id)}
         className={cn(
           'inline-flex min-h-9 items-center rounded-full px-3.5 text-[14px] outline-none transition-colors focus-visible:anel-foco pointer-coarse:min-h-11',
-          ligada ? 'bg-marca/14 font-semibold text-marca-texto ring-[1.5px] ring-marca ring-inset' : 'bg-foreground/[.06] hover:bg-foreground/10 dark:bg-foreground/[.11]',
+          ligada ? 'bg-marca/14 dark:bg-foreground/[.12] font-semibold text-marca-texto ring-[1.5px] ring-marca ring-inset' : 'bg-foreground/[.06] hover:bg-foreground/10 dark:bg-foreground/[.11]',
         )}
       >{texto}</button>
     ))}

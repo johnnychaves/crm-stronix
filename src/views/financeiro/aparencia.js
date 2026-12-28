@@ -19,7 +19,7 @@ export const DINHEIRO = 'text-right whitespace-nowrap tabular-nums';
 export const COR_DA_PARTE = ['bg-assunto', 'bg-assunto/35'];
 
 // O Conversar é verde em todas as telas, na mesma peça.
-export const CONVERSAR = cn('inline-flex h-9 items-center gap-1.5 rounded-2xl bg-tranquilo/15 px-4 text-[14px] font-semibold text-tranquilo-texto transition-colors hover:bg-tranquilo/25 motion-reduce:transition-none pointer-coarse:h-11', FOCO);
+export const CONVERSAR = cn('inline-flex h-9 items-center gap-1.5 rounded-2xl bg-tranquilo/15 dark:bg-foreground/[.12] px-4 text-[14px] font-semibold text-tranquilo-texto transition-colors hover:bg-tranquilo/25 dark:hover:bg-foreground/[.16] motion-reduce:transition-none pointer-coarse:h-11', FOCO);
 
 // O tom que as contas de src/lib devolvem, na cor de situação da Gestão:
 // recebido é verde, em aberto é amarelo e vencido é vermelho.

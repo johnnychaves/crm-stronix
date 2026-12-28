@@ -126,7 +126,7 @@ export function BlocoDaAula({ assunto, titulo, direita, baixo, corDoBaixo, fraca
       className={cn('relative block w-full overflow-hidden rounded-xl bg-tinta px-2.5 py-1.5 text-left outline-none focus-visible:anel-foco pointer-coarse:min-h-11', aceso && 'ring-2 ring-assunto', apagado && 'opacity-60 hover:opacity-90')}
       {...resto}
     >
-      {!cancelada && fracao > 0 && <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-tinta-forte transition-[width] motion-reduce:transition-none" style={{ width: `${Math.min(1, fracao) * 100}%` }} />}
+      {!cancelada && fracao > 0 && <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-tinta-forte dark:bg-assunto/30 transition-[width] motion-reduce:transition-none" style={{ width: `${Math.min(1, fracao) * 100}%` }} />}
       <span className="relative flex items-baseline gap-1">
         <span className={cn('min-w-0 flex-1 truncate text-[14px] leading-5 font-semibold', cancelada && 'text-muted-foreground line-through')}>{titulo}</span>
         {!cancelada && <span className="text-[13px] font-medium text-assunto-texto tabular-nums">{direita}</span>}
@@ -212,7 +212,7 @@ export function CampoDeBusca({ id, rotulo, dica, valor, onMudar }) {
 export function Achado({ nome, nota, ligado, desligado, onClick }) {
   return (
     <li>
-      <button type="button" aria-pressed={ligado} aria-disabled={desligado || undefined} onClick={() => { if (!desligado) onClick(); }} className={cn('flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:anel-foco', ligado ? 'bg-marca/14 ring-[1.5px] ring-marca ring-inset' : !desligado && 'hover:bg-foreground/[.05]', desligado && 'cursor-default')}>
+      <button type="button" aria-pressed={ligado} aria-disabled={desligado || undefined} onClick={() => { if (!desligado) onClick(); }} className={cn('flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:anel-foco', ligado ? 'bg-marca/14 dark:bg-foreground/[.12] ring-[1.5px] ring-marca ring-inset' : !desligado && 'hover:bg-foreground/[.05]', desligado && 'cursor-default')}>
         <Rosto nome={nome} className={cn(desligado && 'opacity-50')} />
         <span className="min-w-0 flex-1">
           <span className={cn('block truncate text-[15px] leading-5 font-semibold', desligado && 'text-muted-foreground')}>{nome}</span>

@@ -48,7 +48,7 @@ export function FitAba({ db, appUser, active, hoje, mes, filtro, onFiltro, contr
     return (
       <div role="alert" data-assunto="grave" className={cn(CAIXA, 'flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-[15px] text-assunto-texto')}>
         {erro}
-        <Button variant="secondary" className="bg-background" onClick={tentar}>Tentar de novo</Button>
+        <Button variant="secondary" className="bg-background dark:bg-secondary" onClick={tentar}>Tentar de novo</Button>
       </div>
     );
   }

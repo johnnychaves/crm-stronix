@@ -48,7 +48,7 @@ describe('Trilha e nível', () => {
     await pressionar(radio('Estagiário'));
     expect(radio('Estagiário I')).toBeTruthy();
     expect(document.querySelector('[role="status"]').textContent).toBe('Escolha o nível.');
-    expect(document.querySelector('button[type="submit"]').disabled).toBe(true);
+    expect(document.querySelector('button[type="submit"]').getAttribute('aria-disabled')).toBe('true');
     await pressionar(radio('Estagiário II'));
     await act(async () => { document.querySelector('form').requestSubmit(); });
     expect(onSalvar).toHaveBeenCalledWith(expect.objectContaining({ trilhaId: 'estagiario', nivel: 'estagiario2' }));
@@ -84,7 +84,7 @@ describe('Trilha e nível', () => {
       data().dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(document.querySelector('[role="status"]').textContent).toBe('A data não pode ser depois de hoje.');
-    expect(document.querySelector('button[type="submit"]').disabled).toBe(true);
+    expect(document.querySelector('button[type="submit"]').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('sem trilha nem nível, o botão diz Definir', async () => {

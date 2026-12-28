@@ -18,7 +18,7 @@ const DIA_MARCADO = `${CONTORNO} text-primary ring-primary dark:text-marca-texto
 const DIA_FALTOU = `${CONTORNO} text-grave-texto ring-grave`;
 const DIA_NAO_FEZ = `${CONTORNO} text-atencao-texto ring-atencao`;
 const DIA_CANCELADO = 'text-muted-foreground line-through';
-const SEM_VIR = 'bg-grave/10 text-grave-texto';
+const SEM_VIR = 'bg-grave/10 dark:bg-foreground/[.12] text-grave-texto';
 
 // O balão diz tudo; o círculo mostra o que mais importa do dia.
 function caraDoDia(c) {
@@ -165,7 +165,7 @@ export function LegendaDoCalendario({ comAgenda, semVir, comEquipe }) {
           <Amostra className="ring-[1.5px] ring-grave ring-inset">Faltou à aula</Amostra>
         </>
       )}
-      {semVir && <Amostra className="bg-grave/20">Sem vir</Amostra>}
+      {semVir && <Amostra className="bg-grave/20 dark:bg-foreground/[.12]">Sem vir</Amostra>}
       {comEquipe && <Amostra data-assunto="roxo" className="size-2 bg-assunto">Registro da equipe</Amostra>}
     </div>
   );

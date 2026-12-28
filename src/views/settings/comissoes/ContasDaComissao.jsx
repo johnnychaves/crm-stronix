@@ -17,7 +17,7 @@ const contasTexto = (n) => plural(n, 'conta', 'contas');
 function AMais({ aMais }) {
   if (!aMais.length) return null;
   return (
-    <p className="rounded-2xl bg-atencao/10 px-3.5 py-2.5 text-[14px] leading-relaxed text-atencao-texto">
+    <p className="rounded-2xl bg-atencao/10 dark:bg-foreground/[.12] px-3.5 py-2.5 text-[14px] leading-relaxed text-atencao-texto">
       {aMais.map((p) => `${p.nome || 'Pessoa fora da equipe'} já tem ${brl(p.centavos)} a mais em Contas a pagar do que a comissão de agora.`).join(' ')} Acerte com a pessoa: nada é descontado sozinho.
     </p>
   );

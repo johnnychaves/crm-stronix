@@ -19,8 +19,8 @@ import { CurvaDoMes } from './metasGraficos.jsx';
 import { pctTexto } from './metasVisual.js';
 
 const TOM_DA_PILULA = {
-  ok: 'bg-tranquilo/15 text-tranquilo-texto',
-  baixo: 'bg-atencao/20 text-atencao-texto',
+  ok: 'bg-tranquilo/15 dark:bg-foreground/[.12] text-tranquilo-texto',
+  baixo: 'bg-atencao/20 dark:bg-foreground/[.12] text-atencao-texto',
   neutro: 'bg-muted text-muted-foreground',
 };
 

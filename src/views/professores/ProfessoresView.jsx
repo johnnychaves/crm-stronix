@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Route, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useCarreira } from '../../hooks/useCarreira.js';
 import { useNpsDados } from '../../hooks/useNpsDados.js';
 import { useProfessoresDados } from '../../hooks/useProfessoresDados.js';
@@ -12,9 +12,12 @@ import { getSafeDateOrNull } from '../../lib/dates.js';
 import { foraDoPlano, trilhaDaPessoa } from '../../lib/carreira/trilhas.js';
 import { placarDe, tempoNoNivel } from '../../lib/carreira/placar.js';
 import { contasDoProfessor, janelaDeLeitura, periodoDaPessoa } from '../../lib/carreira/professor.js';
-import { FilterBar, FilterChip } from '../dashboard/DashFilterBar.jsx';
+import { Button } from '../../components/gestao/button.jsx';
+import { UmFiltro } from '../financeiro/filtros.jsx';
+import { Alerta, Aviso, Vazio } from '../financeiro/pecas.jsx';
+import { MIOLO, TELA } from './aparencia.js';
 import { LegendaDosEstados, ProfessoresTabela } from './ProfessoresTabela.jsx';
-import { PeriodoControl } from './ProfessoresComum.jsx';
+import { PeriodoControl } from './pecas.jsx';
 
 // A lista Carreira do gestor (mockup "Lista Carreira", 26/11/2026). A trilha da
 // pílula e o período moram no endereço (`trilha` e `ciclo`). A busca pelo nome
@@ -141,42 +144,35 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
   ];
 
   return (
-    <div className="-m-4 animate-fade-in md:-m-8">
-      <FilterBar
-        title="Carreira"
-        subline="Plano de carreira da equipe. Cada trilha tem o próprio período de avaliação."
-      >
-        <FilterChip
-          icon={Route}
-          label="Trilha"
-          valueText={escolhida ? escolhida.nome : 'Todas'}
-          active={Boolean(escolhida)}
-          options={opcoesDaTrilha}
-          value={escolhida ? escolhida.id : 'todas'}
-          onPick={(k) => setParams({ trilha: k === 'todas' ? null : k, ciclo: null })}
-        />
-        {escolhida && periodoEscolhido && (
-          <PeriodoControl trilha={escolhida} periodo={periodoEscolhido} agora={agora} onChave={(c) => setParams({ ciclo: c })} />
-        )}
-        {configHref && (
-          <AppLink to={configHref} className="inline-flex h-[38px] items-center rounded-xl border border-border bg-card px-3 text-[13px] font-semibold shadow-card outline-none hover:border-brand-200 hover:text-brand-700 focus-visible:anel-foco dark:hover:text-brand-300">
-            Configurar trilhas
-          </AppLink>
-        )}
-      </FilterBar>
-
-      <div className="px-4 pb-8 pt-2 md:px-8">
-        {(erro || dadosC.erro || carreira?.erro) && <p role="alert" className="mb-3 text-[13px] font-semibold text-rose-700 dark:text-rose-300">Não deu para carregar tudo. Recarregue a página.</p>}
-        {!visiveis ? (
-          <p className="text-[13px] text-muted-foreground">Carregando a equipe…</p>
-        ) : ativos.length + consultores.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border p-6 text-[13px] text-muted-foreground">
-            Ninguém da equipe no plano de carreira ainda. Cadastre a equipe em Configurações, em Equipe.
+    <div className={`gestao bg-background ${TELA}`}>
+      <div className={MIOLO}>
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <div className="min-w-0">
+            <h1 className="text-[clamp(28px,3vw,36px)] leading-[1.1] font-bold tracking-[-.025em]">Carreira</h1>
+            <p className="mt-1.5 text-[15px] text-muted-foreground">Plano de carreira da equipe. Cada trilha tem o próprio período de avaliação.</p>
           </div>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <UmFiltro
+              rotulo="Trilha" opcoes={opcoesDaTrilha.map((o) => ({ id: o.key, nome: o.label, nota: o.note }))} padrao="todas"
+              valor={escolhida ? escolhida.id : 'todas'}
+              onValor={(k) => setParams({ trilha: k === 'todas' ? null : k, ciclo: null })}
+            />
+            {escolhida && periodoEscolhido && (
+              <PeriodoControl trilha={escolhida} periodo={periodoEscolhido} agora={agora} onChave={(c) => setParams({ ciclo: c })} />
+            )}
+            {configHref && <Button asChild size="lg" variant="secondary"><AppLink to={configHref}>Configurar trilhas</AppLink></Button>}
+          </div>
+        </header>
+
+        {(erro || dadosC.erro || carreira?.erro) && <Alerta>Não deu para carregar tudo. Recarregue a página.</Alerta>}
+        {!visiveis ? (
+          <Aviso>Carregando a equipe…</Aviso>
+        ) : ativos.length + consultores.length === 0 ? (
+          <Vazio>Ninguém da equipe no plano de carreira ainda. Cadastre a equipe em Configurações, em Equipe.</Vazio>
         ) : (
-          <>
-            <label className="mb-3 flex h-[38px] max-w-[320px] items-center gap-2 rounded-xl border border-border bg-card px-3 shadow-card focus-within:anel-foco">
-              <Search size={15} aria-hidden="true" className="flex-none text-muted-foreground" />
+          <div className="flex flex-col gap-4">
+            <label className="flex h-10 w-full max-w-[320px] items-center gap-2 rounded-full bg-muted px-4 focus-within:anel-foco pointer-coarse:h-11">
+              <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <span className="sr-only">Buscar pelo nome</span>
               <input
                 type="search"
@@ -184,14 +180,13 @@ export function ProfessoresView({ db, tenantId, usersList, funnels, liveLeads, i
                 onChange={(e) => setBusca(e.target.value)}
                 placeholder="Buscar pelo nome"
                 autoComplete="off"
-                className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+                className="h-full min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
               />
             </label>
             {visiveis.length === 0
-              ? <p className="text-[13px] text-muted-foreground">Ninguém com esse nome.</p>
-              : <ProfessoresTabela linhas={visiveis} tenantId={tenantId} />}
-            <LegendaDosEstados />
-          </>
+              ? <Aviso>Ninguém com esse nome.</Aviso>
+              : <><ProfessoresTabela linhas={visiveis} tenantId={tenantId} /><LegendaDosEstados /></>}
+          </div>
         )}
       </div>
     </div>

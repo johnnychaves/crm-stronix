@@ -56,9 +56,9 @@ const temLancamento = (p) => p.vendas.length + p.metas.length + (p.premios || []
 const totalTexto = (c, tem) => (!tem ? '—' : c < 0 ? `−${fmtBRL(-c / 100)}` : fmtBRL(c / 100));
 const tipoDe = (id) => TIPOS_VENDA.find((t) => t.id === id)?.label || 'Venda';
 const SELOS = {
-  aberto: ['Aberto', 'bg-atencao/10 text-atencao-texto'],
-  reaberto: ['Reaberto', 'bg-atencao/10 text-atencao-texto'],
-  fechado: ['Fechado', 'bg-tranquilo/10 text-tranquilo-texto'],
+  aberto: ['Aberto', 'bg-atencao/10 dark:bg-foreground/[.12] text-atencao-texto'],
+  reaberto: ['Reaberto', 'bg-atencao/10 dark:bg-foreground/[.12] text-atencao-texto'],
+  fechado: ['Fechado', 'bg-tranquilo/10 dark:bg-foreground/[.12] text-tranquilo-texto'],
 };
 // As colunas da folha do extrato (o ReportPrint usa a chave para o peso).
 const COLUNAS_DO_EXTRATO = [
