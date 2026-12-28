@@ -11,10 +11,10 @@ import { fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../../l
 // nível novo começa em hoje. A data nunca é depois de hoje, porque o nível vale
 // assim que grava. Trocar a trilha pede o nível de novo. Quem grava é a tela:
 // onSalvar({ trilhaId, nivel, desde }) devolve true quando gravou.
-const PILULA = 'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold transition-colors';
-const ESCOLHIDA = 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300';
-const LIVRE = 'border-border bg-card text-muted-foreground hover:text-foreground';
-const LINK = 'rounded text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
+const PILULA = 'inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-semibold transition-colors gestao:h-9 gestao:rounded-full gestao:border-transparent gestao:text-[14px] gestao:font-medium gestao:pointer-coarse:h-11';
+const ESCOLHIDA = 'border-brand-200 bg-brand-50 text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-300 gestao:bg-primary gestao:text-primary-foreground';
+const LIVRE = 'border-border bg-card text-muted-foreground hover:text-foreground gestao:bg-muted gestao:text-foreground';
+const LINK = 'rounded gestao:text-[14px] gestao:font-medium text-[13px] font-semibold text-brand-700 outline-none hover:underline focus-visible:anel-foco dark:text-brand-300';
 
 // `rotulo` troca o texto do botão (a aba Pessoas das Configurações usa "Mudar
 // nível" e "Pôr na trilha"); sem ele, vale o de sempre.
@@ -71,10 +71,10 @@ export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, nivelDesde = null
   return (
     <Popover open={aberto} onOpenChange={abrir}>
       <PopoverTrigger className={LINK}>{rotulo ?? (atual && temNivel ? 'Trilha e nível' : 'Definir trilha e nível')}</PopoverTrigger>
-      <PopoverContent align="start" className="w-[340px] p-4">
+      <PopoverContent align="start" className="w-[340px] p-4 gestao:rounded-[20px] gestao:p-5">
         <form onSubmit={salvar} className="flex flex-col gap-3.5">
           <div>
-            <p id="carreira-trilha" className="mb-2 text-[13px] font-semibold">Trilha</p>
+            <p id="carreira-trilha" className="mb-2 text-[13px] font-semibold gestao:text-[14px]">Trilha</p>
             <RadioGroup aria-labelledby="carreira-trilha" value={trilha} onValueChange={trocarTrilha} className="flex flex-wrap gap-2">
               {opcoes.map((t) => (
                 <RadioGroupOption key={t.id} value={t.id} className={cn(PILULA, t.id === trilha ? ESCOLHIDA : LIVRE)}>
@@ -86,7 +86,7 @@ export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, nivelDesde = null
           </div>
           {escolhida && (
             <div>
-              <p id="carreira-nivel" className="mb-2 text-[13px] font-semibold">Nível</p>
+              <p id="carreira-nivel" className="mb-2 text-[13px] font-semibold gestao:text-[14px]">Nível</p>
               <RadioGroup aria-labelledby="carreira-nivel" value={escolha} onValueChange={setEscolha} className="flex flex-wrap gap-2">
                 {escolhida.niveis.map((n) => (
                   <RadioGroupOption key={n.id} value={n.id} className={cn(PILULA, n.id === escolha ? ESCOLHIDA : LIVRE)}>
@@ -96,22 +96,22 @@ export function TrilhaNivelPopover({ trilhas, trilhaId, nivel, nivelDesde = null
               </RadioGroup>
             </div>
           )}
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold gestao:text-[14px]">
             Desde
             <input
               type="date"
               value={data}
               max={hoje}
               onChange={(e) => setDataEscolhida(e.target.value)}
-              className="h-9 rounded-lg border border-border bg-background px-2.5 text-[13px] font-normal outline-none focus-visible:anel-foco"
+              className="h-9 rounded-lg border border-border bg-background px-2.5 text-[13px] font-normal gestao:rounded-xl gestao:border-transparent gestao:bg-muted gestao:text-[15px] gestao:pointer-coarse:h-11 gestao:pointer-coarse:text-[16px] outline-none focus-visible:anel-foco"
             />
           </label>
           <div className="flex items-center justify-between gap-3">
-            <p role="status" className="text-[12.5px] text-muted-foreground">{falta}</p>
+            <p role="status" className="text-[12.5px] text-muted-foreground gestao:text-[14px]">{falta}</p>
             <button
               type="submit"
               disabled={Boolean(falta) || salvando}
-              className="h-9 flex-none rounded-lg bg-brand-600 px-3.5 text-[13px] font-semibold text-white outline-none hover:bg-brand-700 focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
+              className="h-9 flex-none rounded-lg gestao:rounded-full gestao:px-4 gestao:text-[14px] gestao:font-medium gestao:pointer-coarse:h-11 bg-brand-600 px-3.5 text-[13px] font-semibold text-white outline-none hover:bg-brand-700 focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
             >
               {salvando ? 'Salvando…' : 'Salvar'}
             </button>
