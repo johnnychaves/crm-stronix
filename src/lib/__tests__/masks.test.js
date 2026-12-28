@@ -171,7 +171,7 @@ describe('fixo com a máscara antiga e com a nova tem os mesmos dígitos', () =>
 // varredura impede que a cópia volte.
 describe('a máscara de telefone é uma só', () => {
   const fonte = (caminho) => readFileSync(fileURLToPath(new URL(caminho, import.meta.url)), 'utf8');
-  const TELAS = ['../../modals/AddLeadModal.jsx', '../../views/public/ConviteDoAmigo.jsx'];
+  const TELAS = ['../../modals/AddLeadModal.jsx', '../../modals/NovoLeadGestao.jsx', '../../views/public/ConviteDoAmigo.jsx'];
   const IMPORTA_FORMATPHONE = /import \{[^}]*\bformatPhone\b[^}]*\} from '(?:\.\.\/)+lib\/masks\.js'/;
   // O "(DD" montado na mão com os dois primeiros dígitos.
   const MASCARA_LOCAL = /\(\$\{\w+\.slice\(0,\s*2\)\}/;

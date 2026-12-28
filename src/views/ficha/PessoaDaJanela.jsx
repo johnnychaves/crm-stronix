@@ -9,6 +9,7 @@ import { searchPeople } from '../../lib/globalSearch.js';
 import { getKanbanInitials } from '../../lib/kanban.js';
 import { isClientLead } from '../../lib/leads.js';
 import { deriveLeadState } from '../../lib/leadState.js';
+import { stateChipText } from '../../lib/profileBand.js';
 import { cn } from '../../lib/utils.js';
 import { Avatar, AvatarFallback, AvatarImage } from '../../components/gestao/avatar.jsx';
 import { Grupo } from './JanelaDaFicha.jsx';
@@ -18,6 +19,16 @@ const Rosto = ({ pessoa }) => (
     {pessoa.photoUrl && <AvatarImage src={pessoa.photoUrl} alt="" />}
     <AvatarFallback className="text-[13px]">{getKanbanInitials(pessoa.name)}</AvatarFallback>
   </Avatar>
+);
+
+// Cada achado: rosto, nome e situação. A lista do responsável (GuardianNameField) usa a mesma.
+// eslint-disable-next-line react-refresh/only-export-components
+export const linhaDaPessoa = (lead, estado) => (
+  <>
+    <Rosto pessoa={lead} />
+    <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{lead.name || 'Sem nome'}</span>
+    <span className="shrink-0 text-[13px] text-muted-foreground">{stateChipText(estado.label)}</span>
+  </>
 );
 
 export function PessoaDaJanela({
@@ -35,7 +46,7 @@ export function PessoaDaJanela({
     const lista = (candidates || []).filter((l) => (!soClientes || isClientLead(l)) && l.id !== excluirId);
     const agora = new Date();
     return searchPeople(lista, busca, { limit: 6 }).results
-      .map(({ lead }) => ({ lead, estado: deriveLeadState(lead, agora, contractThresholdDays).label }));
+      .map(({ lead }) => ({ lead, estado: deriveLeadState(lead, agora, contractThresholdDays) }));
   }, [candidates, busca, soClientes, excluirId, contractThresholdDays]);
   const aberta = !pessoa && busca.trim().length >= 2;
 
@@ -97,9 +108,7 @@ export function PessoaDaJanela({
               onMouseEnter={() => setMarcada(i)} onMouseDown={(e) => { e.preventDefault(); escolher(lead); }}
               className={cn('flex min-h-12 cursor-pointer items-center gap-3 rounded-[14px] px-2.5 py-1.5', i === marcada && 'bg-foreground/[.07]')}
             >
-              <Rosto pessoa={lead} />
-              <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{lead.name || 'Sem nome'}</span>
-              <span className="shrink-0 text-[13px] text-muted-foreground">{estado}</span>
+              {linhaDaPessoa(lead, estado)}
             </li>
           ))}
         </ul>
