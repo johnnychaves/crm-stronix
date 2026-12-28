@@ -1,10 +1,11 @@
 // O trancamento com data de volta (spec 2026-12-04-trancamento-design): o
 // Trancar (agora ou marcado para uma data futura), o Mudar a volta, o Desfazer
 // (só o gestor) e o Desmarcar. A conta mora em lib/trancamento.js; a gravação,
-// no commitContractPatch, com as parcelas adiadas no mesmo lote.
-// Mockup: https://claude.ai/artifact/UZvidpbLQCh4tUwW9xfLpj
+// no commitContractPatch, com as parcelas adiadas no mesmo lote. Só a Gestão
+// tranca, então a janela é a do visual novo.
+// Desenho: https://claude.ai/artifact/V9TA8E1unricGM5oHUe6ae
 import { useState } from 'react';
-import { CalendarX2, PauseCircle, RotateCcw } from 'lucide-react';
+import { CalendarX2, Lock, Undo2 } from 'lucide-react';
 import { CONTRACT_PAUSE_REASONS } from '../lib/contracts.js';
 import { commitContractPatch } from '../lib/contractsWrites.js';
 import {
@@ -14,49 +15,20 @@ import {
 import { ACTIONS, can } from '../lib/acesso.js';
 import { fromDateInputValue, toDateInputValue } from '../lib/dates.js';
 import { ddmm, ddmmaaaa, somarDias } from '../lib/faltosos/dias.js';
-import { comNomeNaTela } from '../lib/financeiro/cobranca.js';
-import { fmtBRL } from '../lib/format.js';
-import { cn } from '../lib/utils.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
-import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.jsx';
-import { Checkbox } from '../components/ui/checkbox.jsx';
-import { ReceberTitulosModal } from './ReceberTitulosModal.jsx';
+import { Aviso, Chave, Grupo, JanelaDaFicha, Linha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
+import { CampoDaJanela, DiaDaJanela, Pilulas, Segmento } from '../views/ficha/CamposDaJanela.jsx';
+import { BarradoPelaParcela } from '../views/ficha/BarradoPelaParcela.jsx';
 
-const LABEL = 'text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 block mb-2';
-const INPUT = 'num h-10 w-[160px] rounded-[10px] border border-border bg-card text-[13px] px-3 outline-none focus:border-brand-400 transition';
-const CHIP = 'h-[30px] px-3 rounded-lg border-[1.5px] text-[12px] font-semibold whitespace-nowrap transition';
-const CHIP_ON = 'border-brand-600 bg-brand-50 text-brand-700 dark:border-brand-500 dark:bg-brand-500/15 dark:text-brand-300';
-const CHIP_OFF = 'border-border bg-card text-slate-600 dark:text-slate-300 hover:border-brand-200 dark:hover:border-brand-500/45';
-const TEXTO_CAMPO = 'h-10 w-full rounded-[10px] border border-border bg-card text-[13px] px-3 outline-none focus:border-brand-400 transition';
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
-const brl = (c) => fmtBRL((Number(c) || 0) / 100);
 
 const CONFIG = {
-  trancar: { title: 'Trancar contrato', icon: PauseCircle, chip: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', saving: 'Trancando...' },
-  mudarVolta: { title: 'Mudar a volta', icon: PauseCircle, chip: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', saving: 'Salvando...' },
-  desfazer: { title: 'Desfazer trancamento', icon: RotateCcw, chip: 'bg-slate-500/10 text-slate-600 dark:bg-slate-400/15 dark:text-slate-300', saving: 'Desfazendo...' },
-  desmarcar: { title: 'Desmarcar trancamento', icon: CalendarX2, chip: 'bg-slate-500/10 text-slate-600 dark:bg-slate-400/15 dark:text-slate-300', saving: 'Desmarcando...' },
+  trancar: { titulo: 'Trancar contrato', Icone: Lock, assunto: 'atencao', botao: 'Trancar', gravando: 'Trancando…' },
+  mudarVolta: { titulo: 'Mudar a volta', Icone: Lock, assunto: 'atencao', botao: 'Mudar a volta', gravando: 'Salvando…' },
+  desfazer: { titulo: 'Desfazer o trancamento', Icone: Undo2, assunto: 'atencao', botao: 'Desfazer', gravando: 'Desfazendo…' },
+  desmarcar: { titulo: 'Desmarcar o trancamento', Icone: CalendarX2, assunto: 'atencao', botao: 'Desmarcar', gravando: 'Desmarcando…' },
 };
-
-// A régua do limite: o que já usou, o que este trancamento usa e o que sobra.
-function Regua({ usados, agora, max }) {
-  const passou = usados + agora > max;
-  const pct = (n) => `${Math.max(0, Math.min(100, (n / max) * 100))}%`;
-  return (
-    <div>
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.06]" aria-hidden="true">
-        <span className="h-full bg-slate-400 dark:bg-slate-500" style={{ width: pct(usados) }} />
-        <span className={cn('h-full', passou ? 'bg-rose-500' : 'bg-yellow-500')} style={{ width: pct(Math.min(agora, max - usados)) }} />
-      </div>
-      <div className="num mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-600 dark:text-slate-300">
-        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-slate-400 dark:bg-slate-500" />Já usou {plural(usados, 'dia', 'dias')}</span>
-        <span className="inline-flex items-center gap-1.5"><span className={cn('size-2 rounded-full', passou ? 'bg-rose-500' : 'bg-yellow-500')} />Este trancamento, {plural(agora, 'dia', 'dias')}</span>
-        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-slate-100 ring-1 ring-slate-300 dark:bg-white/[0.06] dark:ring-white/20" />Limite, {plural(max, 'dia', 'dias')}</span>
-      </div>
-    </div>
-  );
-}
 
 const limiteTexto = (regra) => {
   const partes = [regra.maxDias ? plural(regra.maxDias, 'dia', 'dias') : null, regra.maxVezes ? `em até ${plural(regra.maxVezes, 'vez', 'vezes')}` : null].filter(Boolean);
@@ -72,7 +44,6 @@ function TrancamentoModal({
   const toast = useToast();
   const { contratos } = useGeneralConfig();
   const cfg = CONFIG[action] || CONFIG.trancar;
-  const Icon = cfg.icon;
   const now = agora || new Date();
   const hojeDia = toDateInputValue(now);
   const primeiro = (lead?.name || '').trim().split(/\s+/)[0] || 'O cliente';
@@ -80,7 +51,6 @@ function TrancamentoModal({
   const role = isCurrent ? 'current' : 'inUse';
   const podePassar = can(appUser, ACTIONS.CONTRATO_TRANCAR_ACIMA);
   const podeAdiar = Boolean(titulos) && can(appUser, ACTIONS.FIN_VENCIMENTO);
-  const podeReceber = can(appUser, ACTIONS.FIN_RECEBER);
   const planName = contract?.planName || lead?.currentPlanName || 'Plano';
   const fimDia = diaDoInstante(contract?.endsAt);
   // O contrato em uso com renovação marcada: a renovação começa do mesmo
@@ -94,38 +64,52 @@ function TrancamentoModal({
 
   const [reason, setReason] = useState(null);
   const [trancaDia, setTrancaDia] = useState(action === 'trancar' ? hojeDia : diaDoInstante(contract?.pausedAt));
-  const [voltaTipo, setVoltaTipo] = useState(action === 'mudarVolta' ? (contract?.voltaTipo || VOLTA.DATA) : VOLTA.LIMITE);
+  const [voltaTipo, setVoltaTipo] = useState(action === 'mudarVolta' ? (contract?.voltaTipo || VOLTA.DATA) : VOLTA.DATA);
   const [voltaDia, setVoltaDia] = useState(action === 'mudarVolta' ? (contract?.voltaDia || '') : '');
   const [obs, setObs] = useState('');
   const [motivoAcima, setMotivoAcima] = useState('');
   const [motivoDesfazer, setMotivoDesfazer] = useState('');
   const [adiar, setAdiar] = useState(true);
-  const [receber, setReceber] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [erro, setErro] = useState('');
 
   const trancar = action === 'trancar';
   const mudar = action === 'mudarVolta';
+  const conferir = (muda = {}) => planoDoTrancamento({
+    contrato: contract, trancaDia, voltaTipo, voltaDia, hojeDia, agora: now,
+    titulos, titulosErro, podePassar, motivoAcima, nome: primeiro, ...muda,
+  });
   const plano = trancar
-    ? planoDoTrancamento({
-      contrato: contract, trancaDia, voltaTipo, voltaDia, hojeDia, agora: now,
-      titulos, titulosErro, podePassar, motivoAcima, nome: primeiro,
-    })
+    ? conferir()
     : mudar ? planoDaVolta({ contrato: contract, voltaTipo, voltaDia, hojeDia, podePassar, motivoAcima }) : null;
   const lendo = trancar && titulosCarregando && !titulosErro;
   const regra = plano?.regra || null;
   const comLimiteDeDias = regra?.maxDias != null;
   const restante = plano?.diasRestantes ?? null;
   const acima = Boolean(plano && (plano.acimaDias > 0 || plano.acimaVezes));
-  const pedeMotivoAcima = podePassar && (acima || plano?.liberavel);
   const parcelas = trancar && podeAdiar && plano && !plano.vencidas?.length
     ? parcelasParaAdiar(titulos, contract?.id, trancaDia) : [];
   const adiadas = mudar ? (contract?.adiamento?.ids || []).length : 0;
 
-  const barrado = (() => {
-    if (action === 'desfazer') return !motivoDesfazer.trim();
-    if (action === 'desmarcar') return false;
-    if (lendo) return true;
-    return Boolean(plano?.problema);
+  const semDiaDaVolta = (trancar || mudar) && voltaTipo === VOLTA.DATA && !voltaDia;
+  // O que não se resolve mexendo na janela: some o resto e fica só o aviso.
+  // Os dias ou as vezes que acabaram se dizem antes de a pessoa escolher o dia.
+  const acabou = trancar && (restante === 0 || plano?.vezesRestantes === 0);
+  const jaUsou = acabou ? conferir({ voltaTipo: VOLTA.LIMITE, motivoAcima: '' }).problema : null;
+  const semSaida = Boolean(trancar && plano && (titulosErro || !plano.regra?.permite || (acabou && !podePassar)));
+  const soComDia = voltaTipo === VOLTA.LIMITE && restante === 0;
+  const pedeMotivoAcima = podePassar && !soComDia && (acima || plano?.liberavel);
+  const falta = (() => {
+    if (action === 'desfazer') return motivoDesfazer.trim() ? '' : 'Escreva o motivo.';
+    if (action === 'desmarcar') return '';
+    if (lendo) return 'Lendo as parcelas do cliente…';
+    if (semSaida) return 'Não dá para trancar.';
+    if (semDiaDaVolta || soComDia) return 'Escolha o dia da volta.';
+    if (plano?.liberavel) return 'Escreva por que vai passar do limite.';
+    if (plano?.problema) return 'Escolha outro dia.';
+    if (trancar && !reason) return 'Escolha o motivo.';
+    if (mudar && voltaTipo === (contract?.voltaTipo || VOLTA.DATA) && (voltaTipo === VOLTA.LIMITE || voltaDia === contract?.voltaDia)) return 'Escolha o novo dia.';
+    return '';
   })();
 
   // A frase de baixo: o que acontece, com as datas.
@@ -143,13 +127,9 @@ function TrancamentoModal({
       const n = (contract?.adiamento?.ids || []).length;
       return `O contrato segue ativo e não tranca em ${ddmmaaaa(contract?.trancaMarcadaDia)}.${n ? ' As parcelas adiadas voltam para as datas de antes.' : ''}`;
     }
-    if (lendo) return 'Lendo as parcelas do cliente…';
-    if (!plano || plano.problema) {
-      if (plano?.vencidas?.length) return 'Recebida a parcela, o trancamento libera.';
-      if (plano?.liberavel) return 'Só o gestor passa do limite, explicando o motivo.';
-      return null;
-    }
-    const termino = plano.fimNovoDia ? ` O término vai de ${ddmmaaaa(fimDia)} para ${ddmmaaaa(plano.fimNovoDia)}.` : ' O término anda pelos dias parados.';
+    if (lendo || !plano || plano.problema) return null;
+    // As duas datas do término já aparecem em cima da frase.
+    const termino = plano.fimNovoDia ? '' : ' O término anda pelos dias parados.';
     const contato = trancar && plano.voltaDia && contatoDaVolta(lead, plano.voltaDia).nextFollowUp
       ? ` No dia da volta, ${lead?.consultantName || 'o responsável'} recebe a tarefa de falar com ${primeiro} na Meta.` : '';
     if (mudar) {
@@ -158,17 +138,17 @@ function TrancamentoModal({
         : 'Sem data, o contrato fica trancado até alguém reativar. O término anda pelos dias parados.';
     }
     if (plano.marcado) {
-      return `O contrato segue ativo até ${ddmmaaaa(somarDias(trancaDia, -1))}. Tranca sozinho em ${ddmmaaaa(trancaDia)}${plano.voltaDia ? ` e volta sozinho em ${ddmmaaaa(plano.voltaDia)}` : ''}.${plano.fimNovoDia ? termino : ''}${contato}`;
+      return `O contrato segue ativo até ${ddmmaaaa(somarDias(trancaDia, -1))}. Tranca sozinho em ${ddmmaaaa(trancaDia)}${plano.voltaDia ? ` e volta sozinho em ${ddmmaaaa(plano.voltaDia)}` : ''}.${contato}`;
     }
     if (!plano.voltaDia) return 'Sem data, o contrato fica trancado até alguém reativar. O término anda pelos dias parados.';
     return `${plano.voltaTipo === VOLTA.LIMITE ? `Sem data, o contrato fica trancado até alguém reativar ou até ${ddmmaaaa(plano.voltaDia)}, quando volta sozinho.` : `Volta sozinho em ${ddmmaaaa(plano.voltaDia)}.`}${termino}${contato}`;
   }
 
-  const handleClose = (open) => { if (!open && !submitting && !receber) onClose && onClose(); };
+  const fechar = () => { if (!submitting) onClose && onClose(); };
 
   const gravar = async () => {
-    if (barrado || submitting) return;
-    if (trancar && !reason) { toast.warning('Escolha o motivo.'); return; }
+    if (falta || submitting) return;
+    setErro('');
     setSubmitting(true);
     try {
       let built;
@@ -212,264 +192,173 @@ function TrancamentoModal({
       onDone && onDone();
     } catch (e) {
       console.error('Erro no trancamento:', e?.code || e?.message || 'erro');
-      toast.error('Não foi possível salvar. Tente novamente.');
+      setErro('Não foi possível salvar. Tente de novo.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const atalhos = comLimiteDeDias && restante > 0
-    ? [15, 30, 60].filter((n) => n < restante).concat([restante])
+    ? [7, 15, 30, 60].filter((n) => n < restante).slice(-3).concat([restante])
     : [15, 30, 60];
   const diasAgora = plano?.dias ?? null;
-  const confirmar = trancar ? (plano?.marcado ? 'Marcar trancamento' : 'Confirmar trancamento')
-    : mudar ? 'Mudar a volta' : action === 'desfazer' ? 'Desfazer trancamento' : 'Desmarcar trancamento';
-  const vencida = plano?.vencidas?.[0] || null;
   const voltaPrimeiroDia = somarDias(trancaDia && trancaDia > hojeDia ? trancaDia : hojeDia, 1);
-
+  const nome = lead?.name || 'Cliente';
   const sub = action === 'desfazer'
-    ? `${lead?.name || 'Cliente'} · ${planName} · trancado desde ${ddmmaaaa(diaDoInstante(contract?.pausedAt))}`
-    : `${lead?.name || 'Cliente'} · ${planName}${fimDia ? ` · até ${ddmmaaaa(fimDia)}` : ''}`;
+    ? `${nome}, ${planName}, trancado desde ${ddmmaaaa(diaDoInstante(contract?.pausedAt))}`
+    : `${nome}, ${planName}${fimDia ? `, até ${ddmmaaaa(fimDia)}` : ''}`;
   const faixa = action === 'desmarcar' ? faixaDoMarcado(contract) : null;
+  const casca = {
+    titulo: plano?.marcado ? 'Marcar trancamento' : cfg.titulo,
+    sub, assunto: cfg.assunto, Icone: cfg.Icone, acima: true,
+    botao: plano?.marcado ? 'Marcar' : cfg.botao,
+    onConfirmar: gravar, falta, salvando: submitting, salvandoTexto: cfg.gravando, erro,
+    onVoltar: fechar, onFechar: fechar,
+  };
+
+  if (plano?.vencidas?.length) {
+    return (
+      <BarradoPelaParcela
+        titulo={cfg.titulo} sub={sub} Icone={cfg.Icone} aviso={plano.problema} vencidas={plano.vencidas}
+        db={db} lead={lead} appUser={appUser} titulos={titulos} onFechar={fechar}
+      />
+    );
+  }
+
+  if (action === 'desfazer') {
+    return (
+      <JanelaDaFicha {...casca}>
+        <Muda nome="Fica como se não tivesse trancado">{preview}</Muda>
+        <div data-falta={falta ? true : undefined}>
+          <CampoDaJanela
+            id="tranca-desfazer-motivo"
+            nome="Por que desfazer?"
+            nota="Use quando o trancamento foi lançado por engano. Para o cliente que voltou, use o Reativar."
+            value={motivoDesfazer}
+            onChange={(e) => setMotivoDesfazer(e.target.value)}
+            placeholder="Lançado no contrato errado, por exemplo"
+            maxLength={200}
+          />
+        </div>
+      </JanelaDaFicha>
+    );
+  }
+
+  if (action === 'desmarcar') {
+    return (
+      <JanelaDaFicha {...casca}>
+        {faixa && <p className="px-1 text-[15px] leading-[22px]">{faixa.texto}</p>}
+        <Muda nome="O contrato segue ativo">{preview}</Muda>
+      </JanelaDaFicha>
+    );
+  }
+
+  if (semSaida) {
+    return (
+      <JanelaDaFicha {...casca} botao={null}>
+        <Aviso>{jaUsou || plano.problema}</Aviso>
+      </JanelaDaFicha>
+    );
+  }
+
+  const avisoTexto = semDiaDaVolta ? jaUsou : plano?.problema;
+  const limite = regra ? limiteTexto(regra) : null;
+  const usados = comLimiteDeDias ? regra.maxDias - (restante ?? 0) : 0;
+  const notaDoLimite = [
+    comLimiteDeDias && usados > 0 ? `Já usou ${plural(usados, 'dia', 'dias')}.` : null,
+    trancar && !plano.problema && (restante != null || plano.vezesRestantes != null) ? depoisTexto(plano) : null,
+  ].filter(Boolean).join(' ');
 
   return (
-    <>
-      <Dialog open onOpenChange={handleClose}>
-        <DialogContent overlayClassName="z-[210]" className="z-[210] max-w-[560px] gap-0 p-0 block overflow-hidden rounded-2xl border-border">
-          <div className="flex items-start gap-3.5 px-6 pt-5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
-            <span className={cn('size-10 flex-none rounded-xl grid place-items-center', cfg.chip)}><Icon size={19} /></span>
-            <div className="min-w-0 flex-1">
-              <DialogTitle className="font-display text-[18px] font-bold tracking-tight">{cfg.title}</DialogTitle>
-              <div className="num text-[12.5px] text-slate-500 dark:text-slate-400 mt-1 truncate">{sub}</div>
-            </div>
+    <JanelaDaFicha {...casca}>
+      <Segmento
+        nome="Volta"
+        valor={voltaTipo}
+        onMudar={setVoltaTipo}
+        itens={[[VOLTA.DATA, 'Com dia para voltar'], [VOLTA.LIMITE, 'Sem dia marcado']]}
+      />
+
+      <div className="flex flex-col gap-3">
+        <Grupo falta={semDiaDaVolta}>
+          {trancar && (
+            <Linha nome="Tranca em">
+              <DiaDaJanela id="tranca-dia" nome="Tranca em" valor={trancaDia || ''} hoje={hojeDia} onMudar={setTrancaDia} />
+            </Linha>
+          )}
+          {voltaTipo === VOLTA.DATA ? (
+            <Linha nome="Volta em" nota={diasAgora != null ? plural(diasAgora, 'dia parado', 'dias parado') : null}>
+              <DiaDaJanela id="volta-dia" nome="Volta em" valor={voltaDia || ''} hoje={hojeDia} min={voltaPrimeiroDia || undefined} onMudar={setVoltaDia} />
+            </Linha>
+          ) : (
+            <Linha
+              nome={plano?.voltaDia ? `Volta sozinho em ${ddmmaaaa(plano.voltaDia)}` : 'Fica trancado até alguém reativar'}
+              nota={plano?.voltaDia ? `Quando acabam os ${plural(plano.dias, 'dia', 'dias')} que restam` : null}
+            />
+          )}
+        </Grupo>
+        {voltaTipo === VOLTA.DATA && trancaDia && (
+          <Pilulas
+            nome="Dias parado"
+            valor={atalhos.find((n) => somarDias(trancaDia, n) === voltaDia) ?? null}
+            onMudar={(n) => setVoltaDia(somarDias(trancaDia, n))}
+            itens={atalhos.map((n, i) => [n, comLimiteDeDias && restante > 0 && i === atalhos.length - 1 ? `Até o limite (${plural(n, 'dia', 'dias')})` : plural(n, 'dia', 'dias')])}
+          />
+        )}
+        {limite && (
+          <div className="px-1 text-[14px] leading-5 text-muted-foreground">
+            <p className="flex flex-wrap justify-between gap-x-3">
+              <span>{limite}</span>
+              {trancar && regra.maxVezes != null && (plano.vezesUsadas || 0) < regra.maxVezes && <span>{`${(plano.vezesUsadas || 0) + 1}ª vez de ${regra.maxVezes}`}</span>}
+            </p>
+            {notaDoLimite && <p>{notaDoLimite}</p>}
           </div>
+        )}
+      </div>
 
-          <div className="px-6 py-5 flex flex-col gap-4 max-h-[calc(100dvh-12rem)] overflow-y-auto">
-            {vencida && (
-              <div role="alert" className="flex items-start gap-3 rounded-[10px] bg-rose-50 px-3.5 py-3 dark:bg-rose-500/10">
-                <div className="min-w-0 flex-1 text-[12.5px] leading-[1.5] text-rose-800 dark:text-rose-200">
-                  <p className="font-semibold">{plano.problema}</p>
-                  <p className="num mt-0.5">{`${comNomeNaTela(vencida).rotulo || 'Parcela'}, ${brl(vencida.valorCentavos)}, venceu em ${ddmmaaaa(vencida.vencimento)}.`}</p>
-                </div>
-                {podeReceber && (
-                  <button
-                    type="button"
-                    onClick={() => setReceber(vencida)}
-                    className="h-8 flex-none rounded-[9px] bg-card px-3 text-[12.5px] font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100 focus-visible:anel-foco dark:text-rose-200 dark:ring-rose-500/40 dark:hover:bg-rose-500/15"
-                  >Receber parcela</button>
-                )}
-              </div>
-            )}
-
-            {(trancar || mudar) && (
-              <div className={cn('flex flex-col gap-4', vencida && 'opacity-50')} inert={vencida ? true : undefined}>
-                {trancar && (
-                  <div>
-                    <div className={LABEL}>Motivo</div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {CONTRACT_PAUSE_REASONS.map((r) => (
-                        <button key={r} type="button" aria-pressed={r === reason} onClick={() => setReason(r)} className={cn(CHIP, r === reason ? CHIP_ON : CHIP_OFF)}>{r}</button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <div className={LABEL}>Volta</div>
-                  <div className="inline-flex rounded-[10px] bg-slate-100 p-1 dark:bg-white/[0.06]" role="radiogroup" aria-label="Volta">
-                    {[[VOLTA.DATA, 'Com data de volta'], [VOLTA.LIMITE, comLimiteDeDias ? 'Sem data, até o limite' : 'Sem data de volta']].map(([v, rotulo]) => (
-                      <button
-                        key={v}
-                        type="button"
-                        role="radio"
-                        aria-checked={voltaTipo === v}
-                        onClick={() => setVoltaTipo(v)}
-                        className={cn('h-8 rounded-[8px] px-3 text-[12.5px] font-semibold transition focus-visible:anel-foco', voltaTipo === v ? 'bg-card text-slate-900 shadow-sm dark:text-white' : 'text-slate-500 dark:text-slate-400')}
-                      >{rotulo}</button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-end gap-3 flex-wrap">
-                  {trancar && (
-                    <div>
-                      <label htmlFor="tranca-dia" className={LABEL}>Tranca em</label>
-                      <input id="tranca-dia" type="date" value={trancaDia || ''} onChange={(e) => setTrancaDia(e.target.value)} className={INPUT} />
-                    </div>
-                  )}
-                  {voltaTipo === VOLTA.LIMITE ? (
-                    plano?.voltaDia ? (
-                      <p className="num pb-1 text-[12.5px] leading-[1.45] text-slate-700 dark:text-slate-200">
-                        <span className="font-semibold">{`Volta sozinho em ${ddmmaaaa(plano.voltaDia)}`}</span>,<br />
-                        {`quando acabam os ${plural(plano.dias, 'dia', 'dias')} que restam.`}
-                      </p>
-                    ) : !comLimiteDeDias ? (
-                      <p className="pb-1 text-[12.5px] leading-[1.45] text-slate-700 dark:text-slate-200">Fica trancado até alguém reativar.</p>
-                    ) : null
-                  ) : (
-                    <>
-                      <div>
-                        <label htmlFor="volta-dia" className={LABEL}>Volta em</label>
-                        <input
-                          id="volta-dia"
-                          type="date"
-                          value={voltaDia || ''}
-                          min={voltaPrimeiroDia || undefined}
-                          onChange={(e) => setVoltaDia(e.target.value)}
-                          aria-invalid={plano?.acimaDias > 0 || undefined}
-                          className={cn(INPUT, plano?.acimaDias > 0 && 'border-rose-400 dark:border-rose-500/70')}
-                        />
-                      </div>
-                      {diasAgora != null && (
-                        <div className="num whitespace-nowrap pb-2.5 text-[12.5px] font-semibold text-slate-700 dark:text-slate-200">{plural(diasAgora, 'dia', 'dias')} trancado</div>
-                      )}
-                    </>
-                  )}
-                </div>
-                {voltaTipo === VOLTA.DATA && trancaDia && (
-                  <div className="-mt-2 flex flex-wrap gap-1.5">
-                    {atalhos.map((n, i) => {
-                      const dia = somarDias(trancaDia, n);
-                      const ultimo = comLimiteDeDias && restante > 0 && i === atalhos.length - 1;
-                      return (
-                        <button key={n} type="button" aria-pressed={voltaDia === dia} onClick={() => setVoltaDia(dia)} className={cn(CHIP, 'h-7 text-[11.5px]', voltaDia === dia ? CHIP_ON : CHIP_OFF)}>
-                          {ultimo ? `Até o limite (${plural(n, 'dia', 'dias')})` : plural(n, 'dia', 'dias')}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {regra && limiteTexto(regra) && (
-                  <div className="rounded-[10px] border border-border px-3.5 py-3">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[12.5px] font-semibold text-slate-800 dark:text-slate-100">{limiteTexto(regra)}</span>
-                      {trancar && regra.maxVezes != null && (plano.vezesUsadas || 0) < regra.maxVezes && (
-                        <span className="num text-[12px] text-muted-foreground whitespace-nowrap">{`${(plano.vezesUsadas || 0) + 1}ª vez de ${regra.maxVezes}`}</span>
-                      )}
-                    </div>
-                    {comLimiteDeDias && (
-                      <div className="mt-2.5">
-                        <Regua usados={regra.maxDias - (restante ?? 0)} agora={diasAgora ?? 0} max={regra.maxDias} />
-                      </div>
-                    )}
-                    {!plano.problema && trancar && (restante != null || plano.vezesRestantes != null) && (
-                      <p className="mt-2.5 text-[12.5px] text-slate-600 dark:text-slate-300">{depoisTexto(plano)}</p>
-                    )}
-                  </div>
-                )}
-
-                {plano?.problema && !vencida && (
-                  <p role="alert" className="rounded-[10px] bg-amber-50 px-3 py-2.5 text-[12.5px] font-semibold leading-[1.5] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">{plano.problema}</p>
-                )}
-                {pedeMotivoAcima && (
-                  <div>
-                    <label htmlFor="tranca-motivo-acima" className={LABEL}>Motivo para passar do limite</label>
-                    <input
-                      id="tranca-motivo-acima"
-                      value={motivoAcima}
-                      onChange={(e) => setMotivoAcima(e.target.value)}
-                      placeholder="Vai para a linha do tempo da ficha."
-                      autoComplete="off"
-                      maxLength={200}
-                      className={TEXTO_CAMPO}
-                    />
-                  </div>
-                )}
-
-                {parcelas.length > 0 && !plano?.problema && (
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] border border-border px-3 py-2.5">
-                    <Checkbox checked={adiar} onCheckedChange={(v) => setAdiar(v === true)} disabled={submitting} className="mt-0.5" />
-                    <span className="text-[12.5px] leading-[1.5]">
-                      <span className="block font-semibold text-slate-800 dark:text-slate-100">
-                        {diasAgora ? `Adiar as parcelas em aberto em ${plural(diasAgora, 'dia', 'dias')}` : 'Adiar as parcelas em aberto até a volta'}
-                      </span>
-                      <span className="num text-slate-600 dark:text-slate-300">
-                        {`Em dia: ${plural(parcelas.length, 'parcela em aberto', 'parcelas em aberto')}, nenhuma vencida. `}
-                        {diasAgora
-                          ? `A de ${ddmm(parcelas[0].vencimento)} passa para ${ddmm(somarDias(parcelas[0].vencimento, diasAgora))}.`
-                          : 'Andam pelos dias que ficar trancado, quando reativar.'}
-                      </span>
-                    </span>
-                  </label>
-                )}
-
-                {trancar && (
-                  <div>
-                    <label htmlFor="tranca-obs" className={LABEL}>Observação <span className="font-medium normal-case tracking-normal text-slate-400">(opcional)</span></label>
-                    <textarea
-                      id="tranca-obs"
-                      rows={1}
-                      maxLength={200}
-                      value={obs}
-                      onChange={(e) => setObs(e.target.value)}
-                      placeholder="O que aconteceu, em uma linha."
-                      className="w-full rounded-[10px] border border-border bg-card text-[13px] px-3 py-2 outline-none focus:border-brand-400 transition resize-none"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {action === 'desfazer' && (
-              <>
-                <p className="text-[13px] leading-[1.55] text-slate-700 dark:text-slate-200 text-pretty">
-                  Use quando o trancamento foi lançado por engano. Para o cliente que voltou, use o Reativar.
-                </p>
-                <div>
-                  <label htmlFor="tranca-desfazer-motivo" className={LABEL}>Por que desfazer</label>
-                  <input
-                    id="tranca-desfazer-motivo"
-                    value={motivoDesfazer}
-                    onChange={(e) => setMotivoDesfazer(e.target.value)}
-                    placeholder="Lançado no contrato errado, por exemplo."
-                    autoComplete="off"
-                    maxLength={200}
-                    className={TEXTO_CAMPO}
-                  />
-                </div>
-              </>
-            )}
-            {faixa && <p className="num text-[13px] leading-[1.55] text-slate-700 dark:text-slate-200">{faixa.texto}</p>}
-
-            {preview && (
-              <p className="num text-[12px] leading-[1.5] text-slate-600 dark:text-slate-300 text-pretty rounded-[10px] bg-slate-50 dark:bg-white/[0.03] px-3 py-2.5">{preview}</p>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
-            <button
-              type="button"
-              onClick={() => onClose && onClose()}
-              disabled={submitting}
-              className="h-[38px] px-4 rounded-[10px] text-[13px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-white transition disabled:opacity-50"
-            >Voltar</button>
-            <button
-              type="button"
-              onClick={gravar}
-              disabled={submitting || barrado}
-              className="inline-flex items-center gap-2 h-[38px] px-4 rounded-[10px] text-white text-[13px] font-semibold whitespace-nowrap transition bg-brand-600 hover:bg-brand-700 disabled:opacity-50"
-            >
-              <Icon size={14} />
-              {submitting ? cfg.saving : confirmar}
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
-      {receber && (
-        <ReceberTitulosModal
-          db={db}
-          lead={lead}
-          appUser={appUser}
-          titulo={comNomeNaTela(receber)}
-          titulos={(titulos || []).filter((t) => t.status === 'aberto' && t.contratoId === receber.contratoId).map(comNomeNaTela)}
-          contrato={(contratos || []).find((c) => c.id === receber.contratoId) || null}
-          marcados={plano.vencidas.filter((t) => t.contratoId === receber.contratoId).map((t) => t.id)}
-          onClose={() => setReceber(null)}
-          onDone={() => setReceber(null)}
-        />
+      {avisoTexto && !lendo && <Aviso>{avisoTexto}</Aviso>}
+      {pedeMotivoAcima && (
+        <div data-falta={plano?.liberavel || undefined}>
+          <CampoDaJanela
+            id="tranca-motivo-acima"
+            nome="Por que passar do limite?"
+            nota="Fica na linha do tempo da ficha, com o seu nome."
+            value={motivoAcima}
+            onChange={(e) => setMotivoAcima(e.target.value)}
+            maxLength={200}
+          />
+        </div>
       )}
-    </>
+
+      {trancar && (
+        <section data-falta={!reason || undefined}>
+          <h4 className="px-1 pb-2 text-[14px] font-semibold">Por que vai parar?</h4>
+          <Pilulas nome="Motivo" valor={reason} onMudar={setReason} itens={CONTRACT_PAUSE_REASONS.map((r) => [r, r])} />
+        </section>
+      )}
+
+      {parcelas.length > 0 && !plano?.problema && (
+        <Grupo>
+          <Chave
+            nome={diasAgora ? `Adiar as parcelas em aberto em ${plural(diasAgora, 'dia', 'dias')}` : 'Adiar as parcelas em aberto até a volta'}
+            nota={!adiar ? 'Os vencimentos ficam como estão.'
+              : diasAgora ? `${plural(parcelas.length, 'parcela', 'parcelas')}. A de ${ddmm(parcelas[0].vencimento)} passa para ${ddmm(somarDias(parcelas[0].vencimento, diasAgora))}.`
+                : `${plural(parcelas.length, 'parcela', 'parcelas')}. Andam pelos dias parado, quando reativar.`}
+            ligada={adiar}
+            onMudar={setAdiar}
+          />
+        </Grupo>
+      )}
+
+      {preview && (
+        <Muda
+          nome={plano.fimNovoDia ? 'O contrato termina em' : 'O que acontece'}
+          de={plano.fimNovoDia && fimDia !== plano.fimNovoDia ? ddmmaaaa(fimDia) : null}
+          para={plano.fimNovoDia ? ddmmaaaa(plano.fimNovoDia) : null}
+        >{preview}</Muda>
+      )}
+
+      {trancar && <CampoDaJanela id="tranca-obs" nome="Observação, se quiser" value={obs} onChange={(e) => setObs(e.target.value)} maxLength={200} />}
+    </JanelaDaFicha>
   );
 }
 

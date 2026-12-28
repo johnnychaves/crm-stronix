@@ -56,7 +56,7 @@ export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho 
           <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? salvandoTexto : falta || nota}</p>
           <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>
           {segundo && <Button type="button" size="lg" variant="outline" className="px-5 max-sm:h-11 max-sm:flex-1" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(segundo.onClick)}>{segundo.texto}</Button>}
-          <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(onConfirmar)}>{botao}</Button>
+          {botao && <Button type="button" size="lg" data-slot={slot} className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={() => tentar(onConfirmar)}>{botao}</Button>}
         </footer>
       </DialogContent>
     </Dialog>
@@ -166,7 +166,7 @@ export const ACESA = 'bg-marca/14 text-marca-texto ring-[1.5px] ring-marca ring-
 export const Muda = ({ nome, de, para, children }) => (
   <section className="rounded-[20px] bg-tinta px-4 py-3.5" aria-live="polite">
     <p className="text-[13px] font-semibold text-assunto-texto">{nome}</p>
-    <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[19px] leading-7 font-semibold tracking-tight tabular-nums">
+    {para && <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[19px] leading-7 font-semibold tracking-tight tabular-nums">
       {de && (
         <>
           <span className="text-[17px] font-normal text-muted-foreground"><span className="sr-only">De </span>{de}</span>
@@ -174,13 +174,13 @@ export const Muda = ({ nome, de, para, children }) => (
         </>
       )}
       <span>{para}</span>
-    </p>
+    </p>}
     {children && <p className="mt-1.5 text-[14px] leading-5">{children}</p>}
   </section>
 );
 
-export const Aviso = ({ titulo, children }) => (
-  <section data-assunto="atencao" role="status" className="rounded-[20px] bg-tinta px-4 py-3.5 text-[14px] leading-5">
+export const Aviso = ({ titulo, assunto = 'atencao', children }) => (
+  <section data-assunto={assunto} role="status" className="rounded-[20px] bg-tinta px-4 py-3.5 text-[14px] leading-5">
     {titulo && <p className="text-[15px] font-semibold text-assunto-texto">{titulo}</p>}
     <div>{children}</div>
   </section>

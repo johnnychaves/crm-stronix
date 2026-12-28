@@ -438,13 +438,6 @@ export function faltaDoPassoAssinatura({ previa, mandar, canais = {}, dados = {}
   return null;
 }
 
-// O resumo do passo feito.
-export function resumoDoPassoAssinatura({ previa, mandar, canais = {}, dados = {} } = {}) {
-  if (!mandar || !previa?.modelo) return 'Não vai agora. Dá para mandar pela ficha.';
-  const por = [canais.email && emailPode(previa, dados) ? 'e-mail' : null, canais.zap && previa.canais?.zap?.pode ? 'WhatsApp' : null].filter(Boolean);
-  return `${previa.modelo.nome}, por ${por.join(' e ')}`;
-}
-
 // O aviso depois do envio: por onde foi e o que não foi.
 export function textoDoEnvio(r) {
   const foi = [];
