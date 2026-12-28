@@ -10,7 +10,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '../../components/gestao/ava
 import { Button } from '../../components/gestao/button.jsx';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { NovidadeDoRegistro } from '../../components/profile/registro/NovidadeDoRegistro.jsx';
-import { RegistroGaveta } from '../../components/profile/registro/RegistroGaveta.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { ACTIONS, can, isSeller } from '../../lib/acesso.js';
 import { deriveLeadContractStatus } from '../../lib/contracts.js';
@@ -27,6 +26,7 @@ import { cn } from '../../lib/utils.js';
 import { LiberarBloqueioModal } from '../../modals/LiberarBloqueioModal.jsx';
 import { BloqueioDaFicha } from './BloqueioDaFicha.jsx';
 import { Balao, Etiqueta, MenuDaFicha, Quadro } from './PartesDaFicha.jsx';
+import { RegistroDaFicha } from './RegistroDaFicha.jsx';
 
 const TOM_DO_CARTAO = { verde: 'tranquilo', ambar: 'atencao', vermelho: 'grave', cinza: 'neutro' };
 const LIGADA = 'inline-flex items-center gap-1 rounded-md font-medium text-foreground underline decoration-border underline-offset-4 outline-none hover:decoration-foreground focus-visible:anel-foco pointer-coarse:min-h-11';
@@ -302,7 +302,7 @@ export function TopoDaFicha({ ficha, lead, appUser, db, onBack, onTab }) {
       {liberando && <LiberarBloqueioModal db={db} lead={lead} appUser={appUser} bloqueio={bloqueio} hoje={hojeDia} onClose={() => setLiberando(false)} />}
       {podeRegistro && (
         <>
-          <RegistroGaveta
+          <RegistroDaFicha
             open={registroAberto}
             onOpenChange={setRegistroAberto}
             db={db}

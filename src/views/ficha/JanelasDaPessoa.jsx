@@ -15,7 +15,7 @@ const Rotulo = ({ children }) => <h4 className="px-1 pb-1.5 text-[14px] font-sem
 export function ReativarLead({ lead, funnels, statuses, onClose, onConfirm }) {
   const funis = funnels || [];
   const [funil, setFunil] = useState((funis.find((f) => f.id === lead?.funnelId) || funis[0])?.id || '');
-  const [fase, setFase] = useState('');
+  const [escolhida, setEscolhida] = useState('');
   const [salvando, setSalvando] = useState(false);
   const fases = reactivationStages(statuses, funil);
   const perdidoEm = getSafeDateOrNull(lead?.lostAt);
@@ -26,7 +26,7 @@ export function ReativarLead({ lead, funnels, statuses, onClose, onConfirm }) {
 
   const confirmar = async () => {
     setSalvando(true);
-    const ok = await onConfirm({ funnelId: funil, targetStatus: fase });
+    const ok = await onConfirm({ funnelId: funil, targetStatus: escolhida });
     setSalvando(false);
     if (ok) onClose();
   };
@@ -38,8 +38,8 @@ export function ReativarLead({ lead, funnels, statuses, onClose, onConfirm }) {
       assunto="azul"
       Icone={Repeat}
       botao="Reativar"
-      falta={fase ? '' : 'Escolha a fase.'}
-      nota={`Volta para ${fase}.`}
+      falta={escolhida ? '' : 'Escolha a fase.'}
+      nota={`Volta para ${escolhida}.`}
       salvando={salvando}
       onConfirmar={confirmar}
       onVoltar={onClose}
@@ -48,14 +48,14 @@ export function ReativarLead({ lead, funnels, statuses, onClose, onConfirm }) {
       {funis.length > 1 && (
         <div>
           <Rotulo>Funil</Rotulo>
-          <Pilulas nome="Funil" itens={funis.map((f) => [f.id, f.name])} valor={funil} onMudar={(id) => { setFunil(id); setFase(''); }} />
+          <Pilulas nome="Funil" itens={funis.map((f) => [f.id, f.name])} valor={funil} onMudar={(id) => { setFunil(id); setEscolhida(''); }} />
         </div>
       )}
-      <div data-falta={!fase || undefined}>
+      <div data-falta={!escolhida || undefined}>
         <Rotulo>Volta em qual fase?</Rotulo>
         {fases.length > 0 ? (
           <div role="group" aria-label="Volta em qual fase?" className="grid gap-2">
-            {fases.map((f) => <Marcar key={f.id || f.name} nome={f.name} ligada={fase === f.name} onClick={() => setFase(f.name)} />)}
+            {fases.map((f) => <Marcar key={f.id || f.name} nome={f.name} ligada={escolhida === f.name} onClick={() => setEscolhida(f.name)} />)}
           </div>
         ) : <p className="px-1 text-[15px] leading-6 text-muted-foreground">Este funil não tem fase aberta.</p>}
       </div>
