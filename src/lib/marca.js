@@ -11,10 +11,15 @@ export function ehAStronix(academia) {
   return idDaAcademia(String(academia || '').toLowerCase()) === 'stronix-crm-app';
 }
 
+// As páginas que se abrem por link, sem login: indicação, pesquisa, comprovante, cartão,
+// contrato e "Não quero mais receber". Nelas a academia vem no segundo pedaço do endereço.
+export const PAGINAS_POR_LINK = ['i', 'avaliar', 'c', 'cartao', 'assinar', 'sair'];
+
 // Antes do login, no erro e no bloqueio só existe o endereço: vale a academia que está
 // nele e, sem ela, o domínio da Gestão.
 export function enderecoDaStronix({ pathname = '', host = '' } = {}) {
-  const academia = String(pathname).split('/')[1] || '';
+  const [, primeiro = '', segundo = ''] = String(pathname).split('/');
+  const academia = PAGINAS_POR_LINK.includes(primeiro.toLowerCase()) ? segundo : primeiro;
   if (academia && !isReservedTenantSlug(academia)) return ehAStronix(academia);
   return produtoDoHost(host) === PRODUTOS.GESTAO;
 }
@@ -31,3 +36,17 @@ export function nomeDaMarca({ stronix, modulos } = {}) {
   if (stronix) return NOME_DA_STRONIX;
   return NOME_DO_PRODUTO[ehGestao(modulos) ? PRODUTOS.GESTAO : PRODUTOS.STRONILEAD];
 }
+
+// A aba do navegador antes de qualquer tela (src/main.jsx). As páginas por link não passam
+// pelo app logado, que é quem cuida do título e do ícone depois.
+export function vestirAba(doc, academia) {
+  if (!telaDaStronix(academia)) return;
+  doc.title = NOME_DA_STRONIX;
+  doc.querySelector('link[rel="icon"]')?.setAttribute('href', ICONE_DA_STRONIX);
+}
+
+// O stronix.html que o build gera do index.html (vite.config.js). O vercel.json o entrega nos
+// endereços da STRONIX, para a prévia do link no WhatsApp, que não roda o app, sair com a marca dela.
+export const htmlDaStronix = (html) => html
+  .replace(/<title>[^<]*<\/title>/, `<title>${NOME_DA_STRONIX}</title>`)
+  .replace('href="/favicon.svg"', `href="${ICONE_DA_STRONIX}"`);

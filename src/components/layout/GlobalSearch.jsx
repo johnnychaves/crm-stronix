@@ -6,6 +6,7 @@ import { isClientLead } from '../../lib/leads.js';
 import { contactLabel, contactOf } from '../../lib/guardian.js';
 import { useLeadSearch } from '../../hooks/useLeadSearch.js';
 import { deriveLeadState, getTone } from '../../lib/leadState.js';
+import { AnelDaSituacao, SituacaoDaPessoa } from '../gestao/situacao.jsx';
 import { useLeadProfile } from '../../contexts/LeadProfileContext.jsx';
 import { LeadLink } from '../nav/AppLink.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
@@ -43,12 +44,14 @@ function HighlightedName({ name, range }) {
   );
 }
 
-// O rosto na Gestão: a foto ou as iniciais, sem anel colorido.
-function Rosto({ lead }) {
+// O rosto na Gestão: a foto ou as iniciais, com o anel na cor da situação.
+function Rosto({ lead, estado }) {
   return (
-    <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-[13px] font-medium text-muted-foreground">
-      {lead.photoUrl ? <img src={lead.photoUrl} alt="" className="size-full object-cover" /> : getKanbanInitials(lead.name)}
-    </span>
+    <AnelDaSituacao estado={estado} className="m-0.5">
+      <span className="grid size-8 place-items-center overflow-hidden rounded-full bg-secondary text-[13px] font-medium text-muted-foreground">
+        {lead.photoUrl ? <img src={lead.photoUrl} alt="" className="size-full object-cover" /> : getKanbanInitials(lead.name)}
+      </span>
+    </AnelDaSituacao>
   );
 }
 
@@ -74,18 +77,18 @@ function LinhaDaPessoa({ row, active, onNavigate }) {
       onNavigate={onNavigate}
       className={cn('flex items-center gap-3 px-2.5 py-2 rounded-xl cursor-pointer', active && (gestao ? 'bg-muted dark:bg-foreground/10' : 'bg-slate-100 dark:bg-white/[0.05]'))}
     >
-      {gestao ? <Rosto lead={lead} /> : <StateRingAvatar name={lead.name} toneName={row.state.tone} splitHex={row.splitHex} size={30} photoUrl={lead.photoUrl} />}
+      {gestao ? <Rosto lead={lead} estado={row.state} /> : <StateRingAvatar name={lead.name} toneName={row.state.tone} splitHex={row.splitHex} size={30} photoUrl={lead.photoUrl} />}
       <div className="min-w-0 flex-1">
         <div className={cn('truncate', gestao ? 'text-[14px] text-foreground' : 'text-[13px] text-gray-900 dark:text-white')}>
           <HighlightedName name={lead.name || 'Sem nome'} range={row.matchRange} />
         </div>
         <div className={cn('truncate', gestao ? 'text-[13px] text-muted-foreground tabular-nums' : 'text-[11.5px] text-slate-400')}>{sub}</div>
       </div>
-      <span className={gestao
-        ? 'shrink-0 text-[13px] whitespace-nowrap text-muted-foreground'
-        : cn('text-[10.5px] font-semibold px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap', row.tone.soft, row.tone.text, row.tone.darkSoft, row.tone.darkText)}>
-        {gestao ? row.state.label.charAt(0) + row.state.label.slice(1).toLowerCase() : row.state.label}
-      </span>
+      {gestao ? <SituacaoDaPessoa estado={row.state} /> : (
+        <span className={cn('text-[10.5px] font-semibold px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap', row.tone.soft, row.tone.text, row.tone.darkSoft, row.tone.darkText)}>
+          {row.state.label}
+        </span>
+      )}
     </LeadLink>
   );
 }
@@ -286,7 +289,7 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
   );
 
   return (
-    <div ref={wrapRef} className={cn('flex-none sm:flex-1 min-w-0', gestao && 'max-sm:ml-auto')}>
+    <div ref={wrapRef} className={cn('flex-none min-w-0', gestao ? 'max-sm:ml-auto sm:shrink sm:basis-[clamp(18rem,100%-36rem,28rem)]' : 'sm:flex-1')}>
       {/* Mobile: só a lupa no header */}
       <button
         onClick={() => { setMobileOpen(true); setOpen(true); setTimeout(() => mobInputRef.current?.focus(), 0); }}
@@ -297,7 +300,7 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
       </button>
 
       {/* Desktop: barra inline centralizada */}
-      <div className={cn('hidden sm:block relative w-full', gestao ? 'max-w-[340px]' : 'max-w-md mx-auto')}>
+      <div className="hidden sm:block relative w-full max-w-md mx-auto">
         {renderInput(deskInputRef, false)}
         {!mobileOpen && dropdown}
       </div>

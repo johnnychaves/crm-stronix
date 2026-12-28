@@ -26,3 +26,10 @@ export function ladoALado(blocos) {
   }
   return saida;
 }
+
+// Quantas linhas de texto cabem inteiras num bloco (hora, nome e detalhe). O
+// respiro e a borda já entram na conta: linha pela metade não se lê.
+export function linhasDoBloco(altura) {
+  if (altura >= 70) return 3;
+  return altura >= 55 ? 2 : 1;
+}
