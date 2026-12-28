@@ -12,7 +12,8 @@
 import { CONTRACT_STATUS, deriveLeadContractStatus } from './contracts.js';
 import { getSafeDateOrNull } from './dates.js';
 import { ddmm, diaEmBrasilia, diaValido, diasEntre, somarDias } from './faltosos/dias.js';
-import { CANAIS, MOTIVOS_DE_CANCELAR, canalTexto } from './faltosos/metaProfessor.js';
+import { CANAIS, canalTexto } from './faltosos/metaProfessor.js';
+import { motivoDe, motivoServe, motivoTexto } from './motivos.js';
 
 export const RENOVACAO_DIAS = 60;
 export const ACOMPANHAR_DIAS = 90;
@@ -67,7 +68,7 @@ export function pedidoNovo({ origem, quem, motivo, observacao = '', agora, hojeD
   return {
     estado: 'aberto', abertoEm: agora, abertoDia: hojeDia, origem,
     porId: quem?.id ?? null, porNome: quem?.name ?? null,
-    motivo: motivo ?? null, observacao: texto(observacao, 500),
+    motivo: motivoDe(motivo) ?? motivo ?? null, observacao: texto(observacao, 500),
     tentativas: 0, voltaEm: null, confereEm: null, ultimo: null, gestor: null,
   };
 }
@@ -118,6 +119,15 @@ export function emConversaDeCancelar(lead, { estado = null, agora = new Date(), 
   return seguraOAluno(situacaoDoPedido(pedido, {
     valendo: temContratoValendo(lead, agora), ultimaPresenca: lead?.presenca?.ultimoDia ?? null, hojeDia,
   }));
+}
+
+// O motivo que o aluno já disse no Quer cancelar, enquanto a conversa corre: a
+// janela de cancelar o contrato já abre com ele. A frase só vem no "Outro".
+export function motivoJaDito(lead, agora = new Date()) {
+  const pedido = lead?.pedidoCancelar;
+  if (!motivoDe(pedido?.motivo) || !emConversaDeCancelar(lead, { agora })) return null;
+  const motivo = motivoDe(pedido.motivo);
+  return { motivo, frase: motivo === 'outro' ? texto(pedido.observacao, 500) : '' };
 }
 
 // Ninguém da coordenação falou até o fim do próximo dia útil.
@@ -172,7 +182,7 @@ export const chaveDoVencimento = (lead, v) => [v.area, v.contratoId, ms(contatoD
 export const chaveDoPedido = (p) => ['cancelamento', ms(p.abertoEm), ms(p.ultimo?.em) ?? '', ms(p.gestor?.em) ?? '', ms(p.gestor?.resposta?.em) ?? ''].join('|');
 
 export const canalValido = (canal) => CANAIS.some((c) => c.id === canal);
-export const motivoValido = (motivo) => typeof motivo === 'string' && Object.hasOwn(MOTIVOS_DE_CANCELAR, motivo);
+export const motivoValido = (motivo) => typeof motivo === 'string' && motivoServe('cancelar', motivo);
 
 const ultimoDe = ({ canal, resultado, observacao, quem, agora, hojeDia }) => ({
   canal, resultado, observacao: texto(observacao, 500), dia: hojeDia, em: agora, porId: quem?.id ?? null, porNome: quem?.name ?? null,
@@ -225,7 +235,7 @@ export function textoDaCoordenacao({ area, canal, resultado, observacao, motivo 
   const pedir = texto(pedirAoGestor, 300);
   const cabeca = canal
     ? `${NOME_DA_AREA[area]}, ${canalTexto(canal)}: ${resultadoDaArea(area, resultado)?.label.toLowerCase() ?? ''}.`
-    : `${NOME_DA_AREA[area]}${motivo ? `: ${MOTIVOS_DE_CANCELAR[motivo]?.toLowerCase()}` : ''}.`;
+    : `${NOME_DA_AREA[area]}${motivo ? `: ${motivoTexto(motivo).toLowerCase()}` : ''}.`;
   return [cabeca, obs, pedir && `Pedido ao gestor: ${pedir}`].filter(Boolean).join(' ');
 }
 export const textoDaDecisao = ({ decisao, resposta }) => `Quer cancelar, resposta do gestor: ${DECISOES[decisao].toLowerCase()}.${texto(resposta, 300) ? ` ${texto(resposta, 300)}` : ''}`;

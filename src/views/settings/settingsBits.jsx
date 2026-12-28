@@ -131,7 +131,7 @@ function TableHeadRow({ columns, template, className = '' }) {
 // Rodapé de nota do card (fundo claro + ícone de info).
 function PanelNote({ children }) {
   return (
-    <div className="px-5 py-3 bg-muted/60 border-t border-border flex items-start gap-2 text-[11.5px] text-muted-foreground">
+    <div className="px-5 py-3 bg-muted/60 border-t border-border flex items-start gap-2 text-[11.5px] text-muted-foreground gestao:border-0 gestao:bg-transparent gestao:text-[14px] gestao:[&>svg]:hidden">
       <Info size={13} className="shrink-0 mt-px" />
       <span>{children}</span>
     </div>

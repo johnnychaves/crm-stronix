@@ -55,14 +55,14 @@ const COUNTER_ORDER = [
 
 function Stepper({ step }) {
   return (
-    <ol className="flex flex-wrap items-center gap-2 text-[12px]">
+    <ol className="flex flex-wrap items-center gap-2 text-[12px] gestao:text-[14px]">
       {STEPS.map((label, i) => {
         const n = i + 1;
         const state = n < step ? 'done' : n === step ? 'current' : 'todo';
         return (
           <li key={label} className="flex items-center gap-2">
             <span className={cn(
-              'size-6 rounded-full grid place-items-center text-[11px] font-bold',
+              'size-6 rounded-full grid place-items-center text-[11px] gestao:text-[13px] font-bold',
               state === 'current' && 'bg-brand-600 text-white',
               state === 'done' && 'bg-emerald-500 text-white',
               state === 'todo' && 'bg-muted text-muted-foreground'
@@ -83,7 +83,7 @@ function Counter({ label, value, tone }) {
   return (
     <div className={cn('rounded-xl border border-border px-3 py-2.5 min-w-0', value > 0 ? t.soft : 'bg-card', value > 0 && t.darkSoft)}>
       <div className={cn('text-[22px] font-display font-bold leading-none num', value > 0 ? cn(t.text, t.darkText) : 'text-muted-foreground')}>{value}</div>
-      <div className="text-[11px] text-muted-foreground mt-1 truncate">{label}</div>
+      <div className="text-[11px] gestao:text-[13px] text-muted-foreground mt-1 truncate">{label}</div>
     </div>
   );
 }
@@ -95,14 +95,14 @@ function ReportTable({ results }) {
   return (
     <div className="px-5 pb-4">
       <div className="rounded-xl border border-border overflow-hidden">
-        <div className="grid grid-cols-[56px_1fr_1fr_1.4fr] gap-3 px-3 py-2 bg-muted/60 text-[10.5px] font-bold uppercase tracking-[0.07em] text-muted-foreground">
+        <div className="grid grid-cols-[56px_1fr_1fr_1.4fr] gap-3 px-3 py-2 bg-muted/60 text-[10.5px] font-bold uppercase tracking-[0.07em] gestao:text-[13px] gestao:font-medium gestao:tracking-normal gestao:normal-case text-muted-foreground">
           <span>Linha</span><span>Nome</span><span>Resultado</span><span>Motivo</span>
         </div>
         <div className="max-h-[360px] overflow-y-auto">
           {shown.map(({ c, cls }) => {
             const t = getTone(COUNTER_TONE[cls.outcome] || 'slate');
             return (
-              <div key={c.rowNumber} className="grid grid-cols-[56px_1fr_1fr_1.4fr] gap-3 px-3 py-1.5 text-[12px] border-t border-border">
+              <div key={c.rowNumber} className="grid grid-cols-[56px_1fr_1fr_1.4fr] gap-3 px-3 py-1.5 text-[12px] gestao:text-[14px] border-t border-border">
                 <span className="num text-muted-foreground">{c.rowNumber}</span>
                 <span className="truncate font-medium">{c.name || '(sem nome)'}</span>
                 <span className={cn('truncate', t.text, t.darkText)}>{OUTCOME_LABEL[cls.outcome] || cls.outcome}</span>
@@ -113,7 +113,7 @@ function ReportTable({ results }) {
         </div>
       </div>
       {results.length > REPORT_ROWS_MAX && (
-        <div className="text-[11px] text-muted-foreground mt-2">Mostrando {REPORT_ROWS_MAX} de {results.length} linhas. O CSV traz todas.</div>
+        <div className="text-[11px] gestao:text-[13px] text-muted-foreground mt-2">Mostrando {REPORT_ROWS_MAX} de {results.length} linhas. O CSV traz todas.</div>
       )}
     </div>
   );
@@ -354,7 +354,7 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
       {step === 1 && (
         <SettingsPanel icon={<FileSpreadsheet size={16} />} iconTone="brand" title="1. Arquivo" hint="O modelo do Stronilead preenchido pela academia.">
           <div className="px-5 pb-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-[12.5px] text-muted-foreground min-w-0 flex-1">
+            <div className="text-[12.5px] gestao:text-[14px] text-muted-foreground min-w-0 flex-1">
               {(planos || []).length
                 ? 'Baixe o modelo, mande para a academia e importe aqui quando ele voltar preenchido.'
                 : 'Cadastre os planos da academia antes de baixar o modelo.'}
@@ -374,11 +374,11 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
               type="button"
               disabled={busy}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full rounded-[14px] border border-dashed border-border p-8 text-center transition hover:border-brand-600 hover:bg-brand-50/40 dark:hover:bg-brand-500/10 disabled:opacity-50"
+              className="w-full rounded-[14px] border border-dashed border-border gestao:rounded-[20px] gestao:border-input p-8 text-center transition hover:border-brand-600 hover:bg-brand-50/40 dark:hover:bg-brand-500/10 disabled:opacity-50"
             >
               {busy ? <Loader2 size={22} className="mx-auto animate-spin text-brand-600" /> : <Upload size={22} className="mx-auto text-brand-600" />}
-              <div className="mt-2 text-[13.5px] font-semibold">{busy ? 'Lendo a planilha…' : 'Escolher arquivo'}</div>
-              <div className="text-[12px] text-muted-foreground mt-1">Só o modelo do Stronilead é aceito.</div>
+              <div className="mt-2 text-[13.5px] gestao:text-[15px] font-semibold">{busy ? 'Lendo a planilha…' : 'Escolher arquivo'}</div>
+              <div className="text-[12px] gestao:text-[14px] text-muted-foreground mt-1">Só o modelo do Stronilead é aceito.</div>
             </button>
           </div>
           <PanelNote>O modelo sai com os planos, a equipe e os professores desta academia. Cadastre o que faltar antes de baixar, senão a lista suspensa sai incompleta.</PanelNote>
@@ -388,16 +388,16 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
       {step === 2 && file && (
         <>
           <SettingsPanel icon={<FileSpreadsheet size={16} />} iconTone="brand" title="2. Ajustes" hint={`${file.name} · ${file.rows.length} ${file.rows.length === 1 ? 'linha' : 'linhas'}`}>
-            <div className="px-5 pb-2 text-[11.5px] font-semibold">Planos fora do catálogo</div>
+            <div className="px-5 pb-2 text-[11.5px] gestao:text-[14px] font-semibold">Planos fora do catálogo</div>
             {planNames.length === 0
-              ? <div className="px-5 pb-5 text-[12.5px] text-muted-foreground">Todos os planos da planilha estão no catálogo.</div>
+              ? <div className="px-5 pb-5 text-[12.5px] gestao:text-[14px] text-muted-foreground">Todos os planos da planilha estão no catálogo.</div>
               : (
                 <div className="px-5 pb-4 flex flex-col gap-2">
-                  <div className="text-[11.5px] text-muted-foreground">Nomes que a academia digitou fora da lista. Escolha o plano certo ou deixe como texto, e o contrato nasce sem plano.</div>
+                  <div className="text-[11.5px] gestao:text-[14px] text-muted-foreground">Nomes que a academia digitou fora da lista. Escolha o plano certo ou deixe como texto, e o contrato nasce sem plano.</div>
                   {planNames.map((p) => (
                     <div key={p.key} className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-                      <div className="min-w-0"><div className="text-[13px] font-semibold truncate">{p.label}</div><div className="text-[11px] text-muted-foreground num">{p.count} {p.count === 1 ? 'linha' : 'linhas'}</div></div>
-                      <span className="text-muted-foreground text-[12px]">→</span>
+                      <div className="min-w-0"><div className="text-[13px] font-semibold truncate gestao:text-[15px] gestao:font-medium">{p.label}</div><div className="text-[11px] gestao:text-[13px] text-muted-foreground num">{p.count} {p.count === 1 ? 'linha' : 'linhas'}</div></div>
+                      <span className="text-muted-foreground text-[12px] gestao:text-[14px]">→</span>
                       <Select value={planMap[p.key] || AUTO} onValueChange={(v) => setPlanMapKey(p.key, v)}>
                         <SelectTrigger className="w-full" aria-label={`Plano do catálogo para ${p.label}`}><SelectValue /></SelectTrigger>
                         <SelectContent>
@@ -414,7 +414,7 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
           <SettingsPanel title="Consultor padrão e escopo">
             <div className="px-5 pb-5 grid gap-4 sm:grid-cols-2">
               <label className="flex flex-col gap-1">
-                <span className="text-[11.5px] font-semibold">Consultor padrão *</span>
+                <span className="text-[11.5px] gestao:text-[14px] font-semibold">Consultor padrão *</span>
                 <Select value={defaultConsultantId || NONE} onValueChange={(v) => setDefaultConsultantId(v === NONE ? '' : v)}>
                   <SelectTrigger className="w-full"><SelectValue placeholder="Selecione" /></SelectTrigger>
                   <SelectContent>
@@ -422,10 +422,10 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
                     {consultants.map((u) => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-                <span className="text-[11px] text-muted-foreground">Recebe as linhas sem consultor ou com consultor que não bate com ninguém da equipe.</span>
+                <span className="text-[11px] gestao:text-[13px] text-muted-foreground">Recebe as linhas sem consultor ou com consultor que não bate com ninguém da equipe.</span>
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-[11.5px] font-semibold">O que entra</span>
+                <span className="text-[11.5px] gestao:text-[14px] font-semibold">O que entra</span>
                 <Select value={scope} onValueChange={setScope}>
                   <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -433,7 +433,7 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
                     <SelectItem value={SCOPE.TODOS}>Todos (inclui cancelados e inativos antigos)</SelectItem>
                   </SelectContent>
                 </Select>
-                <span className="text-[11px] text-muted-foreground">O padrão é quem os funis de Renovações e Vencidos querem no dia um.</span>
+                <span className="text-[11px] gestao:text-[13px] text-muted-foreground">O padrão é quem os funis de Renovações e Vencidos querem no dia um.</span>
               </label>
             </div>
             <div className="px-5 pb-5 flex justify-end">
@@ -453,7 +453,7 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
               <Counter label="Sem vigência" value={summary.semVigencia} tone="amber" />
             </div>
             {(summary.semVigencia > 0 || summary.planosForaDoCatalogo.length > 0 || summary.consultoresNaoReconhecidos.length > 0 || summary.professoresNaoReconhecidos.length > 0 || summary.avisos > 0) && (
-              <div className="px-5 pb-4 flex flex-col gap-1.5 text-[12px]">
+              <div className="px-5 pb-4 flex flex-col gap-1.5 text-[12px] gestao:text-[14px]">
                 {summary.semVigencia > 0 && <div className="flex items-start gap-2 text-amber-700 dark:text-amber-300"><AlertTriangle size={14} className="shrink-0 mt-px" /><span>{summary.semVigencia} cliente(s) sem vigência: não entram em Renovações nem em Vencidos até alguém registrar o contrato.</span></div>}
                 {summary.planosForaDoCatalogo.length > 0 && <div className="text-muted-foreground">{summary.planosForaDoCatalogo.length} plano(s) fora do catálogo: {summary.planosForaDoCatalogo.join(', ')}.</div>}
                 {summary.consultoresNaoReconhecidos.length > 0 && <div className="text-muted-foreground">Consultor não reconhecido (vai para {defaultConsultant?.name}): {summary.consultoresNaoReconhecidos.join(', ')}.</div>}
@@ -467,7 +467,7 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
             <SettingsPanel title="Suspeitas por nome" hint="Sem CPF nem telefone em comum, mas o nome já existe na base. Decida linha a linha.">
               <div className="px-5 pb-4 flex flex-col gap-2">
                 {suspects.map(({ c, match }) => (
-                  <div key={c.rowNumber} className="grid grid-cols-[auto_1fr_1fr] items-center gap-3 text-[12.5px]">
+                  <div key={c.rowNumber} className="grid grid-cols-[auto_1fr_1fr] items-center gap-3 text-[12.5px] gestao:text-[14px]">
                     <span className="num text-muted-foreground">L{c.rowNumber}</span>
                     <span className="font-semibold truncate">{c.name}</span>
                     <Select value={decisions[c.rowNumber] || UNDECIDED} onValueChange={(v) => setDecision(c.rowNumber, v)}>
@@ -489,22 +489,22 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
 
           {conflicts.length > 0 && (
             <SettingsPanel title="Conflitos (pulados)" hint="Contrato com vigência diferente, ou CPF divergente no mesmo telefone. Resolva na ficha e rode de novo.">
-              <div className="px-5 pb-4 flex flex-col gap-1 text-[12.5px]">
+              <div className="px-5 pb-4 flex flex-col gap-1 text-[12.5px] gestao:text-[14px]">
                 {conflicts.slice(0, 50).map(({ c, cls }) => (
                   <div key={c.rowNumber} className="grid grid-cols-[auto_1fr_1fr] gap-3"><span className="num text-muted-foreground">L{c.rowNumber}</span><span className="font-semibold truncate">{c.name}</span><span className="text-muted-foreground truncate">{cls.reason}</span></div>
                 ))}
-                {conflicts.length > 50 && <div className="text-[11px] text-muted-foreground">E mais {conflicts.length - 50} no relatório.</div>}
+                {conflicts.length > 50 && <div className="text-[11px] gestao:text-[13px] text-muted-foreground">E mais {conflicts.length - 50} no relatório.</div>}
               </div>
             </SettingsPanel>
           )}
 
           {invalids.length > 0 && (
             <SettingsPanel title="Linhas inválidas" hint="Sem nome, ou sem CPF válido e sem telefone válido. Não casam nem nascem.">
-              <div className="px-5 pb-4 flex flex-col gap-1 text-[12.5px]">
+              <div className="px-5 pb-4 flex flex-col gap-1 text-[12.5px] gestao:text-[14px]">
                 {invalids.slice(0, 50).map(({ c, cls }) => (
                   <div key={c.rowNumber} className="grid grid-cols-[auto_1fr_1fr] gap-3"><span className="num text-muted-foreground">L{c.rowNumber}</span><span className="font-semibold truncate">{c.name || '(sem nome)'}</span><span className="text-muted-foreground truncate">{cls.reason}</span></div>
                 ))}
-                {invalids.length > 50 && <div className="text-[11px] text-muted-foreground">E mais {invalids.length - 50} no relatório.</div>}
+                {invalids.length > 50 && <div className="text-[11px] gestao:text-[13px] text-muted-foreground">E mais {invalids.length - 50} no relatório.</div>}
               </div>
             </SettingsPanel>
           )}
@@ -524,7 +524,7 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
             <div className="h-2 rounded-full bg-muted overflow-hidden">
               <div className={cn('h-full transition-all', report?.error ? 'bg-rose-500' : 'bg-brand-600')} style={{ width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%` }} />
             </div>
-            <div className="text-[12px] text-muted-foreground mt-2 num">{progress.done} de {progress.total} linha(s) gravada(s)</div>
+            <div className="text-[12px] gestao:text-[14px] text-muted-foreground mt-2 num">{progress.done} de {progress.total} linha(s) gravada(s)</div>
           </div>
           {report && (
             <>
@@ -534,7 +534,7 @@ function ImportClientsSection({ db, appUser, usersList, funnels, planos }) {
               </div>
               <ReportTable results={report.results} />
               <div className="px-5 pb-5 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[11px] text-muted-foreground num">Lote {report.batchId}</span>
+                <span className="text-[11px] gestao:text-[13px] text-muted-foreground num">Lote {report.batchId}</span>
                 <div className="flex gap-2">
                   <SettingsBtn kind="secondary" icon={<Download size={14} />} onClick={downloadReport}>Baixar relatório (CSV)</SettingsBtn>
                   <SettingsBtn kind="primary" onClick={resetAll}>Importar outro arquivo</SettingsBtn>

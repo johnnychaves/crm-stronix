@@ -1633,6 +1633,8 @@ useEffect(() => {
   // Itens do menu de trabalho que a sessão vê, pela mesma pergunta da decisão
   // de rota (src/lib/sidebarNav.js). O professor fica com Meta diária e
   // Clientes. O menu do computador e o do celular são o mesmo <aside>.
+  // Na Gestão, o perfil da academia e o plano são páginas das Configurações.
+  const contaHref = (qual) => (ehGestao(appUser?.tenantModules) ? menuHref('settings', { sub: qual }) : menuHref(qual));
   const nav = sidebarNav(appUser);
   // Os submenus do Financeiro, com o número do que pede alguém em cada um.
   const itensDoFinanceiro = useMenuFinanceiro({ db, appUser, abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub, contratos, parcelas: avisosNovos.parcelas, notaFiscal: financeiro.notaFiscal, hoje: avisosNovos.hoje, listenersActive });
@@ -2307,8 +2309,8 @@ useEffect(() => {
               <PersonaMenu
                 appUser={appUser}
                 isAdmin={!appUser.superAdminOnly && isGestor(appUser)}
-                profileHref={menuHref('profile')}
-                billingHref={menuHref('billing')}
+                profileHref={contaHref('profile')}
+                billingHref={contaHref('billing')}
                 onLogout={handleLogout}
                 onHelp={!appUser.superAdminOnly ? () => setTutorialsOpen(true) : null}
                 onToggleTheme={() => setIsDarkMode(!isDarkMode)}
@@ -2328,7 +2330,7 @@ useEffect(() => {
             dueAtMs={billingDue.dueAtMs}
             overdue={billingDue.overdue}
             invoiceUrl={billingDue.invoiceUrl}
-            billingHref={menuHref('billing')}
+            billingHref={contaHref('billing')}
           />
         )}
 
@@ -2407,7 +2409,7 @@ useEffect(() => {
               {resolvedTab === 'dashGerencial' && <DashboardGerencialView usersList={usersList} liveLeads={metaLeads} db={db} listenersActive={listenersActive} onNavigate={changeTab} contratosEstado={contratosEstado}
                 key={sessionTenant} />}
               {/* As mesmas regras (useKanbanBoard), dois desenhos: o da Gestão é o visual novo. */}
-              {activeTab === 'kanban' && gestao && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
+              {activeTab === 'kanban' && gestao && <PipelineGestao leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
               {activeTab === 'kanban' && !gestao && <KanbanView leads={leads} interactions={interactions} appUser={appUser} statuses={statuses} usersList={usersList} tags={tags} lossReasons={lossReasons} db={db} funnels={funnels} selectedFunnelId={selectedFunnelId} setSelectedFunnelId={setSelectedFunnelId} />}
               {activeTab === 'clientes' && gestao && <ClientesGestao appUser={appUser} usersList={usersList} db={db} />}
               {activeTab === 'clientes' && !gestao && <ClientsView appUser={appUser} usersList={usersList} db={db} />}

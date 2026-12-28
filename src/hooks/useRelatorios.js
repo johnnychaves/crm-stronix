@@ -21,6 +21,7 @@ import { flushSync } from 'react-dom';
 import { useLocation } from 'react-router';
 import { ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { hojeEmBrasilia } from '../lib/faltosos/dias.js';
+import { nomeDoMotivoDe } from '../lib/motivos.js';
 import { ehGestao } from '../lib/produto.js';
 import { useScreenParams } from './useScreenParams.js';
 import { useCrmSources } from './useCrmSources.js';
@@ -228,18 +229,19 @@ export function useRelatorios({
     return { falhou, pronto: !falhou && contratosEstado === 'pronto' && lido(id) && (idsDe[id] || NADA).every(leadsDosContratos.tem) };
   };
 
+  const nomeDoMotivo = nomeDoMotivoDe(ehGestao(appUser?.tenantModules));
   const leadsCtx = useMemo(
     () => ({
-      now, users, funnels: funnels || [], sources: sources || [], months: src.months, leadsById: src.leadsById, liveLeads, interactions,
+      now, users, funnels: funnels || [], sources: sources || [], months: src.months, leadsById: src.leadsById, liveLeads, interactions, nomeDoMotivo,
     }),
-    [now, users, funnels, sources, src.months, src.leadsById, liveLeads, interactions]
+    [now, users, funnels, sources, src.months, src.leadsById, liveLeads, interactions, nomeDoMotivo]
   );
   const clientesCtx = useMemo(
     () => ({
-      now, users, planos: planos || [], professores: professores || [], graceDays: renewalGraceDays, contracts, leadsById: leadsDosContratos.byId,
+      now, users, planos: planos || [], professores: professores || [], graceDays: renewalGraceDays, contracts, leadsById: leadsDosContratos.byId, nomeDoMotivo,
       ...doRetrato,
     }),
-    [doRetrato, now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId]
+    [doRetrato, now, users, planos, professores, renewalGraceDays, contracts, leadsDosContratos.byId, nomeDoMotivo]
   );
   const contextos = useMemo(() => {
     const comParcelas = (titulos) => ({ ...clientesCtx, titulos: titulos || NADA, financeiro: configFinanceiro, soOsDele: Boolean(dono) });

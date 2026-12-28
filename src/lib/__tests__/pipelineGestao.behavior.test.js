@@ -152,7 +152,7 @@ describe('Pipeline da Gestão', () => {
     s.getDoc = () => new Promise((r) => { solta = () => r(snap(ANA)); });
     await montar();
     await escolher('Marcar perda');
-    expect(janela().textContent).toContain('Por que perdemos?');
+    expect(janela().textContent).toContain('Por que não fechou?');
     expect(janela().querySelector('[aria-checked="true"]')).toBeNull();
     await act(async () => { confirmar().click(); });
     expect(firestore.getDoc).not.toHaveBeenCalled();

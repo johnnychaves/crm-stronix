@@ -129,7 +129,7 @@ describe('coach-meta-contato', () => {
     expect((await contato('l2', { resultado: 'ajustar_treino', causa: 'treino_puxado' })).status).toBe(200);
     expect(interacoes().map((i) => i.text)).toEqual([
       'Contato de falta (14 dias), WhatsApp: marcou a volta (para 26/12).',
-      'Contato de risco de abandono, WhatsApp: ajustar o treino (Treino longo ou puxado).',
+      'Contato de risco de abandono, WhatsApp: ajustar o treino (Não gostou do treino).',
     ]);
     expect((await lista()).feitos.find((f) => f.leadId === 'l2')).toMatchObject({ treino: true, grupo: 'risco' });
   });

@@ -73,7 +73,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     expect(texto()).toContain(PERGUNTA);
     expect(texto()).toContain('2 notas fiscais marcadas');
     expect(texto()).toMatch(/R\$\s400,00/);
-    await clicar('Financeiro');
+    await clicar('Preço');
     await clicar('Confirmar cancelamento');
     expect(commitContractPatch).not.toHaveBeenCalled();
     expect(toast.warning).toHaveBeenCalledWith('Responda se vai devolver o que falta no cartão.');
@@ -81,7 +81,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
 
   it('devolvendo, cancela o contrato e depois para as notas', async () => {
     await montar();
-    await clicar('Financeiro');
+    await clicar('Preço');
     await responder('Sim, vou devolver');
     expect(texto()).toContain('A devolução do dinheiro você faz na maquininha.');
     await clicar('Confirmar cancelamento');
@@ -93,7 +93,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
 
   it('sem devolver, as notas ficam como estão', async () => {
     await montar();
-    await clicar('Financeiro');
+    await clicar('Preço');
     await responder('Não vou devolver');
     await clicar('Confirmar cancelamento');
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     pedirNota.mockRejectedValueOnce(new Error('caiu'));
     const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
     await montar();
-    await clicar('Financeiro');
+    await clicar('Preço');
     await responder('Sim, vou devolver');
     await clicar('Confirmar cancelamento');
     expect(toast.success).toHaveBeenCalledWith('Contrato cancelado.');
@@ -118,7 +118,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     commitContractPatch.mockRejectedValueOnce(new Error('caiu'));
     const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
     await montar();
-    await clicar('Financeiro');
+    await clicar('Preço');
     await responder('Sim, vou devolver');
     await clicar('Confirmar cancelamento');
     expect(pedirNota).not.toHaveBeenCalled();
@@ -130,7 +130,7 @@ describe('cancelar o contrato com notas fiscais marcadas', () => {
     await montar({ appUser: consultor });
     expect(texto()).not.toContain(PERGUNTA);
     expect(texto()).toContain('peça ao gestor para parar as notas');
-    await clicar('Financeiro');
+    await clicar('Preço');
     await clicar('Confirmar cancelamento');
     expect(commitContractPatch).toHaveBeenCalledTimes(1);
     expect(pedirNota).not.toHaveBeenCalled();

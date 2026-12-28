@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { motivoComFrase } from '../lib/motivos.js';
 import { serverTimestamp, doc, getDoc, updateDoc } from 'firebase/firestore';
 import { canEditLead, normalizeLeadDoc } from '../lib/leads.js';
 import { ACTIONS, can, isSeller } from '../lib/acesso.js';
@@ -36,6 +37,15 @@ import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 const EMPTY_LEADS = [];
 // Bucket que a contagem da coluna Perda recebe. Uma lista só, estável.
 const PERDA_BUCKETS = [LIFECYCLE_BUCKETS.PERDA];
+
+// A recusa da renovação ou do vencido. O "Outro" da Gestão leva uma frase, e ela
+// vai para a linha do tempo junto do motivo, como no pop-up da Meta. Sem frase,
+// grava só o lead, como sempre.
+const gravarRecusa = ({ db, lead, appUser, patch, reason, frase }) => (frase
+  ? logInteraction(db, lead, appUser, {
+    text: `Motivo da perda de renovação: ${motivoComFrase(reason, frase)}.`, type: 'note', renewalOutcome: 'declined', renewalDeclineReason: reason,
+  }, patch)
+  : updateDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id), patch));
 
 // `perguntaMotivo`: Renovações e Vencidos também abrem a janela de motivo.
 export function useKanbanBoard({ leads, interactions, appUser, statuses, usersList, db, funnels, selectedFunnelId: savedFunnelId, setSelectedFunnelId: rememberFunnel, perguntaMotivo = false }) {
@@ -617,20 +627,20 @@ const handleKanbanMouseMove = (e) => {
       });
   }, [db, toast, statuses, expiredFunnel, expiredPatchLead, canMudarFase, negarAcesso, avisarMovido]);
 
-  const declineExpired = useCallback((lead, reason = null) => {
+  const declineExpired = useCallback((lead, reason = null, frase = '') => {
     if (!canPerda) { negarAcesso(); return; }
     // Já recusado: recusar de novo não regrava a data da recusa.
     if (lead.renewalDeclined) return;
     // Quando e por quê, como na Meta Diária. Sem motivo escolhido (o quadro do
     // Stronilead não pergunta), vai 'Outro'.
     const patch = { ...renewalDeclineStamp({ reason }), reactivationStageId: null };
-    updateDoc(doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id), patch)
+    gravarRecusa({ db, lead, appUser, patch, reason, frase })
       .then(() => { expiredPatchLead(lead.id, patch); avisarMovido(lead, 'Perda'); })
       .catch(err => {
         console.error('Erro ao marcar recusa no funil de vencidos', err);
         toast.error('Não foi possível mover o card.');
       });
-  }, [db, toast, expiredPatchLead, canPerda, negarAcesso, avisarMovido]);
+  }, [appUser, db, toast, expiredPatchLead, canPerda, negarAcesso, avisarMovido]);
 
   // ── Desfechos do card projetado do funil UPGRADE ────────────────────────
   // Arrasto e menu "Mover" passam por aqui. A etapa mora em upgradeStageId; o
@@ -654,9 +664,9 @@ const handleKanbanMouseMove = (e) => {
 
   // "Não quis o upgrade": sai do funil e mais nada — a pessoa segue cliente.
   // Recarrega o board porque o card precisa sumir de verdade.
-  const declineUpgrade = useCallback(async (lead, reason) => {
+  const declineUpgrade = useCallback(async (lead, reason, frase = '') => {
     if (!canPerda) { negarAcesso(); return; }
-    const plan = planUpgradeDecline(lead, reason);
+    const plan = planUpgradeDecline(lead, frase ? motivoComFrase(reason, frase) : reason);
     try {
       await logInteraction(
         db, lead, appUser,
@@ -675,7 +685,7 @@ const handleKanbanMouseMove = (e) => {
   // "Não vai renovar": a MESMA flag que a Meta Diária usa. A pessoa NÃO vira
   // lead perdido — segue cliente, com ficha e contratos, e continua na aba
   // Clientes. Perda de venda != perda de funil.
-  const declineRenewal = useCallback((lead, reason = null) => {
+  const declineRenewal = useCallback((lead, reason = null, frase = '') => {
     if (!canPerda) { negarAcesso(); return; }
     // Já recusado: recusar de novo não regrava a data da recusa.
     if (lead.renewalDeclined) return;
@@ -685,14 +695,11 @@ const handleKanbanMouseMove = (e) => {
     // troca a linha de compromisso para "Marco de X dias tratado", que lê
     // renewalHandledCheckpoints.
     const patch = renewalDecline(lead, lead._renewalDays, { reason });
-    updateDoc(
-      doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, lead.id),
-      patch
-    ).then(() => { renewalPatchLead(lead.id, patch); avisarMovido(lead, 'Perda'); }).catch(err => {
+    gravarRecusa({ db, lead, appUser, patch, reason, frase }).then(() => { renewalPatchLead(lead.id, patch); avisarMovido(lead, 'Perda'); }).catch(err => {
       console.error('Erro ao marcar recusa de renovação', err);
       toast.error('Não foi possível marcar a recusa.');
     });
-  }, [db, toast, renewalPatchLead, canPerda, negarAcesso, avisarMovido]);
+  }, [appUser, db, toast, renewalPatchLead, canPerda, negarAcesso, avisarMovido]);
 
   // A recusa da renovação e a do vencido. Com `perguntaMotivo` (o quadro da
   // Gestão), abre a mesma janela de motivo da perda, e quem grava é o
@@ -843,7 +850,7 @@ const handleKanbanMouseMove = (e) => {
     setLossModalLeadId(alvo.id);
   }, [draggableById, toast, recusarCliente, canPerda, negarAcesso]);
 
-  const confirmKanbanLoss = async (reason) => {
+  const confirmKanbanLoss = async (reason, frase = '') => {
     if (!lossModalLeadId) return;
     if (!canPerda) { setLossModalLeadId(null); negarAcesso(); return; }
     // draggableById e não `leads`: o card projetado do Upgrade e o doc cru da
@@ -852,19 +859,19 @@ const handleKanbanMouseMove = (e) => {
     if (!card || savingRef.current.has(card.id)) return;
     savingRef.current.add(card.id);
     try {
-      await gravarPerda(card, reason);
+      await gravarPerda(card, reason, frase);
     } finally {
       savingRef.current.delete(card.id);
     }
   };
 
-  const gravarPerda = async (card, reason) => {
+  const gravarPerda = async (card, reason, frase) => {
     // Renovações e Vencidos: a recusa do cliente, com o motivo escolhido. A
     // pessoa segue cliente, nada de Perda no status.
     if (card._renewalCard || card._expiredCard) {
       setLossModalLeadId(null);
-      if (card._renewalCard) declineRenewal(card, reason);
-      else declineExpired(card, reason);
+      if (card._renewalCard) declineRenewal(card, reason, frase);
+      else declineExpired(card, reason, frase);
       return;
     }
     // Cliente no funil Upgrade: a Perda é "não quis o upgrade". Só pelo card
@@ -873,7 +880,7 @@ const handleKanbanMouseMove = (e) => {
       const upLoss = planLoss(card);
       setLossModalLeadId(null);
       if (!upLoss.ok) { toast.warning(stageMoveBlockMessage(card, upLoss.reason)); return; }
-      await declineUpgrade(card, reason);
+      await declineUpgrade(card, reason, frase);
       return;
     }
     let lead;
@@ -895,7 +902,7 @@ const handleKanbanMouseMove = (e) => {
     try {
       await logInteraction(
         db, lead, appUser,
-        { text: `Lead perdido. Motivo: ${reason}`, type: 'status_change', ...loss.stageChange },
+        { text: `Lead perdido. Motivo: ${frase ? motivoComFrase(reason, frase) : reason}`, type: 'status_change', ...loss.stageChange },
         withStageEntered(
           withBucket(
             {

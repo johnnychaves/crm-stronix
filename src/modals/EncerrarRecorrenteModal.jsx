@@ -11,13 +11,14 @@ import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { RadioGroup, RadioGroupOption } from '../components/ui/radio-group.jsx';
 import { cn } from '../lib/utils.js';
 import { fmtBRL } from '../lib/format.js';
-import { CONTRACT_CANCEL_REASONS } from '../lib/contracts.js';
+import { motivoJaDito } from '../lib/coordenacao.js';
+import { MOMENTOS, OUTRO_PEDE_FRASE, faltaFrase, opcoesDe } from '../lib/motivos.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
 import { chamarPay } from '../lib/pay/chamarPay.js';
 import { AVISO_PREVIO_DIAS, abertasDoContrato, parcelasDepoisDaSaida, saidaNova, somarDias } from '../lib/pay/recorrencia.js';
 
 const data = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
-const MOTIVOS = CONTRACT_CANCEL_REASONS.map((m) => ({ id: m, label: m }));
+const MOTIVOS = opcoesDe('contrato');
 const parcelas = (lista) => (lista.length
   ? `${lista.length === 1 ? '1 parcela' : `${lista.length} parcelas`}, ${fmtBRL(lista.reduce((s, t) => s + t.valorCentavos, 0) / 100)}` : 'Nada');
 
@@ -27,16 +28,18 @@ export function EncerrarRecorrenteModal({ lead, contract, titulos = null, titulo
   const semAviso = saidaNova({ contrato: contract, fimDia, hoje }).problema;
   const [quando, setQuando] = useState(semAviso ? 'hoje' : 'aviso');
   const [dia, setDia] = useState('');
-  const [motivo, setMotivo] = useState('');
+  const [dito] = useState(() => motivoJaDito(lead));
+  const [motivo, setMotivo] = useState(dito?.motivo || '');
+  const [frase, setFrase] = useState(dito?.frase || '');
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const enviando = useRef(false);
-  const ids = { quando: useId(), dia: useId(), motivo: useId() };
+  const ids = { quando: useId(), dia: useId(), motivo: useId(), frase: useId() };
   const minimo = somarDias(hoje, AVISO_PREVIO_DIAS);
   const conta = saidaNova({ contrato: contract, fimDia, hoje, ate: quando === 'data' ? dia : undefined, motivo });
   const ate = quando !== 'hoje' && conta.saida ? conta.saida.ate : '';
   const naHora = quando === 'hoje';
-  const falta = naHora ? '' : conta.problema || (motivo ? '' : 'Escolha o motivo.');
+  const falta = naHora ? '' : conta.problema || (!motivo ? 'Escolha o motivo.' : faltaFrase(motivo, frase) ? OUTRO_PEDE_FRASE : '');
   const lidas = titulos || [];
   const texto = (lista) => (titulosErro ? 'Não deu para ler' : titulos ? parcelas(lista) : 'Lendo…');
 
@@ -56,7 +59,7 @@ export function EncerrarRecorrenteModal({ lead, contract, titulos = null, titulo
     setBusy(true);
     setErro('');
     try {
-      await chamarPay('pay-rec-sair', { contratoId: contract.id, sair: true, ate, motivo });
+      await chamarPay('pay-rec-sair', { contratoId: contract.id, sair: true, ate, motivo, frase: motivo === 'outro' ? frase.trim() : '' });
       toast.success(`Encerramento programado para ${data(ate)}. Dá para desfazer até lá.`);
       onDone?.();
     } catch (e) {
@@ -123,8 +126,18 @@ export function EncerrarRecorrenteModal({ lead, contract, titulos = null, titulo
             ))}
           </dl>
           <div>
-            <PopupLabel id={ids.motivo}>Motivo</PopupLabel>
+            <PopupLabel id={ids.motivo}>{MOMENTOS.contrato.pergunta}</PopupLabel>
             <ChoiceChips options={MOTIVOS} value={motivo} onChange={(v) => { setErro(''); setMotivo(v); }} labelledBy={ids.motivo} />
+            {motivo === 'outro' && (
+              <input
+                aria-label={OUTRO_PEDE_FRASE}
+                placeholder={OUTRO_PEDE_FRASE}
+                maxLength={300}
+                value={frase}
+                onChange={(e) => { setErro(''); setFrase(e.target.value); }}
+                className={cn(POPUP_FIELD, 'mt-2.5 w-full')}
+              />
+            )}
           </div>
         </>
       )}

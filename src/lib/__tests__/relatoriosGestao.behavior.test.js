@@ -223,7 +223,8 @@ describe('os três degraus', () => {
 
   it('a divisão troca pelo título e continua escolhida na volta da lista', async () => {
     await montar('/saidas');
-    expect(link('Mudou de cidade').textContent).toContain('50%');
+    // O motivo de antes ("Mudou de cidade") aparece com o nome da lista única.
+    expect(link('Ficou longe').textContent).toContain('50%');
     await abrirMenu(nomeado('Ver por motivo. Trocar'));
     await clicar(item('Como saiu'));
     await clicar(link('Venceram sem renovar'));

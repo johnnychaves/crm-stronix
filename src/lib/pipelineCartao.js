@@ -12,7 +12,7 @@ export const DIAS_DE_SILENCIO = 4;
 
 // O nome de Venda e de Perda em cada funil, e a pergunta da janela do motivo.
 export const SAIDAS = {
-  lead: { vende: 'Matricular', perde: 'Marcar perda', pergunta: 'Por que perdemos?' },
+  lead: { vende: 'Matricular', perde: 'Marcar perda', pergunta: 'Por que não fechou?' },
   renewal: { vende: 'Renovar', perde: 'Não vai renovar', pergunta: 'Por que não vai renovar?' },
   expired: { vende: 'Matricular de novo', perde: 'Não volta', pergunta: 'Por que não volta?' },
   upgrade: { vende: 'Fechar o upgrade', perde: 'Não quis o upgrade', pergunta: 'Por que não quis?' },

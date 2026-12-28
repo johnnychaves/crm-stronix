@@ -4,6 +4,8 @@ import { getSafeDateOrNull } from '../lib/dates.js';
 import { formatHourLabel } from '../lib/format.js';
 import { logInteractions } from '../lib/interactions.js';
 import { CONTRACT_CANCEL_REASONS } from '../lib/contracts.js';
+import { hasModule, MODULES } from '../lib/modules.js';
+import { MOMENTOS, OUTRO_PEDE_FRASE, faltaFrase, opcoesDe } from '../lib/motivos.js';
 import { renewalDecline, renewalReschedule } from '../lib/renewalGoal.js';
 import { expiredLabel } from '../lib/expiredGoal.js';
 import { DAILY_GOAL_CATEGORIES } from '../lib/leads.js';
@@ -61,6 +63,8 @@ const VARIANTS = {
 };
 
 const REASONS = CONTRACT_CANCEL_REASONS.map((r) => ({ id: r, label: r }));
+// Na Gestão, a lista única (lib/motivos.js). Grava-se sempre o nome.
+const REASONS_GESTAO = opcoesDe('renovar').map(({ label }) => ({ id: label, label }));
 
 // initialOutcome: o desfecho que abre escolhido. O Reagendar do card abre com
 // 'reagendar'; sem ele, abre em "Renovou" (ou "Reativou").
@@ -68,6 +72,7 @@ function RenewalOutcomeModal({ onClose, lead, appUser, db, activeCheckpoint, var
   const v = VARIANTS[variant] || VARIANTS.renovacao;
   const toast = useToast();
   const reasonsId = useId();
+  const gestao = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   // O instante da montagem: o render segue puro, e o envio confere de novo no
   // relógio, para nunca agendar um contato no passado.
   const [nowMs] = useState(() => Date.now());
@@ -88,7 +93,8 @@ function RenewalOutcomeModal({ onClose, lead, appUser, db, activeCheckpoint, var
     ? (endsAt ? { text: expiredLabel(lead, new Date(nowMs)), muted: true } : null)
     : (activeCheckpoint != null ? { text: `Marco de ${activeCheckpoint} dias` } : null);
 
-  const hint = outcome === OUTCOMES.NAO_RENOVA ? (reason ? '' : 'Escolha o motivo da perda.')
+  const pedeFrase = gestao && faltaFrase(reason, '');
+  const hint = outcome === OUTCOMES.NAO_RENOVA ? (!reason ? 'Escolha o motivo da perda.' : pedeFrase && !note.trim() ? OUTRO_PEDE_FRASE : '')
     : outcome !== OUTCOMES.REAGENDAR ? ''
       : whenProblem(when, nowMs, { fromTomorrow: true }) ? 'Escolha um dia a partir de amanhã.'
         : !motivoTrimmed ? 'Escreva o motivo do reagendamento.' : '';
@@ -180,10 +186,10 @@ function RenewalOutcomeModal({ onClose, lead, appUser, db, activeCheckpoint, var
       {outcome === OUTCOMES.NAO_RENOVA && (
         <>
           <div>
-            <PopupLabel id={reasonsId}>Motivo da perda</PopupLabel>
-            <ChoiceChips options={REASONS} value={reason} onChange={setReason} labelledBy={reasonsId} />
+            <PopupLabel id={reasonsId}>{gestao ? MOMENTOS.renovar.pergunta : 'Motivo da perda'}</PopupLabel>
+            <ChoiceChips options={gestao ? REASONS_GESTAO : REASONS} value={reason} onChange={setReason} labelledBy={reasonsId} />
           </div>
-          <NoteToggle placeholder="O que ele disse, se ajudar" value={note} onChange={setNote} />
+          <NoteToggle placeholder={pedeFrase ? 'Ex.: mudou o turno do trabalho' : 'O que ele disse, se ajudar'} pede={outcome === OUTCOMES.NAO_RENOVA && pedeFrase ? OUTRO_PEDE_FRASE : ''} value={note} onChange={setNote} />
           <PopupNote>Continua cliente. Não vai para a Perda do funil.</PopupNote>
         </>
       )}

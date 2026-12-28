@@ -63,13 +63,10 @@ export function CadastroObrigatorioSection({ db, appUser }) {
   };
 
   return (
-    <section className="gestao rounded-3xl bg-background px-5 py-6 text-foreground sm:px-8 sm:py-8" aria-labelledby="cadastro-obrigatorio-titulo">
-      <header className="max-w-[36em]">
-        <h2 id="cadastro-obrigatorio-titulo" className="text-[clamp(26px,3.2vw,34px)] leading-[1.1] font-bold tracking-[-.025em] text-balance">Cadastro obrigatório</h2>
-        <p className="mt-2 text-[15px] text-pretty text-muted-foreground">
-          Marque o que a equipe precisa preencher no lead e no cliente. Por enquanto a lista só fica guardada: o Novo lead e a matrícula ainda não mudam.
-        </p>
-      </header>
+    <section aria-label="Cadastro obrigatório">
+      <p className="max-w-[36em] text-[15px] text-pretty text-muted-foreground">
+        Marque o que a equipe precisa preencher no lead e no cliente. Por enquanto a lista só fica guardada: o Novo lead e a matrícula ainda não mudam.
+      </p>
 
       {cadastro?.erro && <p role="alert" className="mt-5 text-[15px] text-destructive">Não deu para ler a configuração. Recarregue a página.</p>}
       {!cadastro?.erro && !pronta && <p role="status" className="mt-5 text-[15px] text-muted-foreground">Carregando…</p>}
@@ -85,7 +82,7 @@ export function CadastroObrigatorioSection({ db, appUser }) {
           </Button>
           <div className="[&_[data-slot=table-container]]:overflow-visible">
             <Table className="table-fixed text-[15px]">
-              <TableHeader className="sticky -top-4 z-10 bg-page md:-top-8">
+              <TableHeader className="sticky -top-4 z-10 bg-background md:-top-8">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-auto px-0 pb-3"><span className="sr-only">Campo</span></TableHead>
                   {COLUNAS.map(([quem, nome]) => (
@@ -99,7 +96,7 @@ export function CadastroObrigatorioSection({ db, appUser }) {
               {GRUPOS_DO_CADASTRO.map((grupo) => (
                 <TableBody key={grupo.id}>
                   <TableRow className="border-0 hover:bg-transparent">
-                    <TableHead colSpan={3} scope="rowgroup" className="h-auto px-0 pt-9 pb-1.5 text-base font-semibold tracking-[-.015em] whitespace-normal">
+                    <TableHead colSpan={3} scope="rowgroup" className="h-auto px-0 pt-9 pb-1.5 text-[17px] font-semibold tracking-[-.015em] whitespace-normal">
                       {grupo.nome}
                       <small className="block text-sm font-normal tracking-normal text-muted-foreground">{grupo.ajuda}</small>
                     </TableHead>
@@ -107,8 +104,8 @@ export function CadastroObrigatorioSection({ db, appUser }) {
                   {grupo.campos.map((campo) => (
                     <TableRow key={campo.id} className="h-[58px] border-b! hover:bg-transparent">
                       <TableCell className="px-0 py-2.5 pr-4 whitespace-normal">
-                        <span className="font-medium">{campo.nome}</span>
-                        {campo.ajuda && <small className="block text-[13.5px] leading-snug text-muted-foreground">{campo.ajuda}</small>}
+                        <span className="text-[16px]">{campo.nome}</span>
+                        {campo.ajuda && <small className="block text-[14px] leading-snug text-muted-foreground">{campo.ajuda}</small>}
                       </TableCell>
                       {COLUNAS.map(([quem]) => (
                         <Celula key={quem} config={cadastro} quem={quem} campo={campo} onMarcar={(m) => gravar(() => marcarCampo(ctx, m))} />
@@ -119,7 +116,7 @@ export function CadastroObrigatorioSection({ db, appUser }) {
               ))}
             </Table>
           </div>
-          <p className="mt-8 max-w-[44em] text-[14.5px] text-pretty text-muted-foreground">
+          <p className="mt-8 max-w-[44em] text-[15px] text-pretty text-muted-foreground">
             Cada marca grava na hora. RG, profissão, estado civil e contato de emergência continuam na ficha, sem obrigar ninguém.
           </p>
         </>

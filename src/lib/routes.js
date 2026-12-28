@@ -744,6 +744,11 @@ function accessRedirect(route, appUser, home, { tenantId = null, search = '' } =
     const destino = hrefFor(tenantId, 'pesquisas', { sub: 'todas' });
     if (destino) return redirectTo(destino);
   }
+  // Na Gestão, o perfil da academia e o plano são páginas das Configurações.
+  if ((route.screen === 'profile' || route.screen === 'billing') && hasModule(appUser?.tenantModules, MODULES.FALTOSOS)) {
+    const destino = hrefFor(tenantId, 'settings', { sub: route.screen });
+    if (destino) return redirectTo(destino);
+  }
   // Clientes bloqueados saiu do menu (Johnny, 25/12/2026): o endereço de antes
   // leva ao relatório, com a trava dos Relatórios.
   if (route.screen === 'clientesBloqueados') {

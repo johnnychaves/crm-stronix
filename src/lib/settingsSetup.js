@@ -88,7 +88,7 @@ function thinFunnelsPending(thin) {
  *   "Valores atuais" da Visão geral.
  */
 function buildSetupState({
-  funnels, statuses, sources, modalities, planos, lossReasons,
+  funnels, statuses, sources, modalities, planos, lossReasons, motivosFixos = false,
   metaWeekdays, slaOverdueDays, usersList,
 }) {
   const users = list(usersList);
@@ -116,7 +116,8 @@ function buildSetupState({
     sources: len(sources) > 0,
     modalities: len(modalities) > 0,
     plans: len(planos) > 0,
-    loss: len(lossReasons) > 0,
+    // Na Gestão a lista de motivos é fixa, e o passo já nasce feito.
+    loss: motivosFixos || len(lossReasons) > 0,
     // Sem equipe cadastrada o passo não está concluído — é o cadastro que falta.
     access: users.length > 0 && usersWithoutAccess.length === 0,
     // Sem consultor cadastrado ainda não há piso de prospecção a definir.

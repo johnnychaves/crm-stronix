@@ -9,7 +9,7 @@ import { allLeadsQuerySpec } from '../lib/leadQueries.js';
 import { normalizeLeadDoc } from '../lib/leads.js';
 import { LEADS_PATH } from '../lib/firebase.js';
 import { buildSetupState } from '../lib/settingsSetup.js';
-import { settingsRailGroups, settingsSection } from '../lib/settingsRail.js';
+import { settingsRailGroups, settingsSection, temStronix2 } from '../lib/settingsRail.js';
 import { hrefFor, parseAppPath } from '../lib/routes.js';
 
 // `lerBase` diz se a tela aberta precisa da base de leads. Ela é lida inteira
@@ -42,10 +42,12 @@ export function useConfiguracoes({
   });
 
   const { slaOverdueDays } = useGeneralConfig();
+  // Na Gestão os motivos são fixos (src/lib/motivos.js): não há o que cadastrar.
+  const motivosFixos = temStronix2(appUser?.tenantModules);
   const setup = useMemo(() => buildSetupState({
-    funnels, statuses, sources, modalities, planos, lossReasons,
+    funnels, statuses, sources, modalities, planos, lossReasons, motivosFixos,
     metaWeekdays, slaOverdueDays, usersList,
-  }), [funnels, statuses, sources, modalities, planos, lossReasons, metaWeekdays, slaOverdueDays, usersList]);
+  }), [funnels, statuses, sources, modalities, planos, lossReasons, motivosFixos, metaWeekdays, slaOverdueDays, usersList]);
 
   // A seção vem do endereço. O `focus` aponta um item dentro dela, é apagado
   // assim que a seção o usa, e não tem o que fazer num link.

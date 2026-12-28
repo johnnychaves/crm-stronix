@@ -34,6 +34,9 @@ import { planStageMove, planLoss, planUpgradeMove, planUpgradeDecline, stageMove
 import { canEditLead, isLeadConverted } from '../lib/leads.js';
 import { soDaAula, ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
+import { motivoComFrase } from '../lib/motivos.js';
+import { SAIDAS } from '../lib/pipelineCartao.js';
+import { MotivoDaPerda } from './pipeline/MotivoDaPerda.jsx';
 import { getSafeDateOrNull } from '../lib/dates.js';
 // firstName vira contactFirstName: o arquivo já tem um firstName local, do próprio lead.
 import { contactLabel, contactOf, firstName as contactFirstName, hasPhone, isMinorNow, stronizapHref, whatsappHref } from '../lib/guardian.js';
@@ -645,7 +648,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
   // errado, e para o próprio último o find já o devolve.
   const contractById = (id) => leadContracts.find((c) => c.id === id) || null;
 
-  const confirmLoss = async (reason) => {
+  const confirmLoss = async (reason, frase = '') => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
     if (!canPerda) { negarAcesso(); setLossModalOpen(false); return; }
     // Cliente não vira lead perdido (src/lib/stageMove.js). O botão e o
@@ -657,7 +660,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     if (loss.kind === 'upgrade') {
       setLoading(true);
       try {
-        const plan = planUpgradeDecline(lead, reason);
+        const plan = planUpgradeDecline(lead, frase ? motivoComFrase(reason, frase) : reason);
         await logInteraction(db, lead, appUser,
           { text: plan.interactionText, type: 'status_change' },
           { ...plan.patch, upgradeDeclinedAt: serverTimestamp() }
@@ -675,7 +678,7 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
     setLoading(true);
     try {
       await logInteraction(db, lead, appUser,
-        { text: `Lead perdido. Motivo: ${reason}`, type: 'status_change', ...loss.stageChange },
+        { text: `Lead perdido. Motivo: ${frase ? motivoComFrase(reason, frase) : reason}`, type: 'status_change', ...loss.stageChange },
         withStageEntered(
           withBucket({
             status: 'Perda',
@@ -2060,7 +2063,16 @@ function LeadProfileView({ lead, tab, onTab, onBack, onDeleteStart, onDeleteFail
           onConfirm={handleReactivate}
         />
       )}
-      {lossModalOpen && <LossReasonModal lossReasons={lossReasons} onClose={() => setLossModalOpen(false)} onConfirm={confirmLoss} />}
+      {lossModalOpen && freepassOn && (
+        <MotivoDaPerda
+          nome={lead.name}
+          saida={isClient ? SAIDAS.upgrade : SAIDAS.lead}
+          momento="lead"
+          onFecha={() => setLossModalOpen(false)}
+          onConfirma={confirmLoss}
+        />
+      )}
+      {lossModalOpen && !freepassOn && <LossReasonModal lossReasons={lossReasons} onClose={() => setLossModalOpen(false)} onConfirm={confirmLoss} />}
       {quickReferralOpen && (
         <QuickReferralModal
           db={db}

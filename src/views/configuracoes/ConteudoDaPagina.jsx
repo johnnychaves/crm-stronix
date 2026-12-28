@@ -11,7 +11,7 @@ import { ModelosContratoSection } from '../settings/modelosContrato/ModelosContr
 import { MetasSection } from '../settings/metas/MetasSection.jsx';
 import { ComissoesSection } from '../settings/comissoes/ComissoesSection.jsx';
 import { CadastroObrigatorioSection } from '../settings/cadastro/CadastroObrigatorioSection.jsx';
-import { PlanInvoicesTab } from '../settings/PlanInvoicesTab.jsx';
+import { PlanoPagina } from './paginas/PlanoPagina.jsx';
 import { CatracaPagina } from './paginas/CatracaPagina.jsx';
 import { CoachPagina } from './paginas/CoachPagina.jsx';
 import { PayPagina } from './paginas/PayPagina.jsx';
@@ -39,12 +39,12 @@ export function ConteudoDaPagina({
   secao, canImport, leads, reloadLeads, focus, clearFocus, tenantSlug, tenantName,
   db, appUser, usersList, listenersActive, contratosEstado,
   pessoaId, pessoaAba, trilhaId, trilhaAba, onCarreiraAba, modeloContratoId,
-  sources, statuses, tags, lossReasons, dores, funnels, modalities, planos,
+  sources, statuses, tags, dores, funnels, modalities, planos,
   freepassTypes, adicionais, units, metaWeekdays,
 }) {
   const vivo = listenersActive !== false;
   if (LISTAS.includes(secao)) {
-    return <ListasPagina db={db} secao={secao} sources={sources} dores={dores} tags={tags} lossReasons={lossReasons} leads={leads} onLeadsChanged={reloadLeads} />;
+    return <ListasPagina db={db} secao={secao} sources={sources} dores={dores} tags={tags} leads={leads} onLeadsChanged={reloadLeads} />;
   }
   switch (secao) {
     case 'profile': return <DadosPagina />;
@@ -76,7 +76,7 @@ export function ConteudoDaPagina({
     case 'coach': return <CoachPagina db={db} appUser={appUser} ativa={vivo} />;
     case 'tv': return <TvPagina db={db} appUser={appUser} ativa={vivo} />;
     case 'pay': return <PayPagina />;
-    case 'billing': return <PlanInvoicesTab />;
+    case 'billing': return <PlanoPagina />;
     default: return null;
   }
 }

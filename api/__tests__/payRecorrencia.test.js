@@ -501,13 +501,13 @@ describe('o fim do plano', () => {
     noFim({}, { t2: { status: 'aberto' } });
     ctx.banco.semear(A(COLECOES.titulos, 't3'), parcela(3));
     const r = await equipe('pay-rec-sair', { sair: true, motivo: 'Mudou de cidade' }, stripeFalsa().opts, dia('2027-01-05'));
-    expect(r.corpo.recorrencia.saida).toEqual({ pedidaEm: '2027-01-05', ate: '2027-02-04', motivo: 'Mudou de cidade', porNome: 'Ana Gestora' });
-    expect((await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-01-06'))).status).toBe(409);
+    expect(r.corpo.recorrencia.saida).toEqual({ pedidaEm: '2027-01-05', ate: '2027-02-04', motivo: 'Ficou longe', porNome: 'Ana Gestora' });
+    expect((await equipe('pay-rec-sair', { sair: true, motivo: 'longe' }, stripeFalsa().opts, dia('2027-01-06'))).status).toBe(409);
     const s = stripeFalsa({ 'POST /payment_intents': [200, cobranca({ metadata: { tituloId: 't2' } })], 'POST /payment_methods/pm_Abc12345/detach': [200, {}] });
     expect((await rodar('2027-01-24', s)).conta.cobrados).toBe(1);
     expect((await rodar('2027-02-04', s)).conta.cancelados).toBe(0);
     expect((await rodar('2027-02-05', s)).conta.cancelados).toBe(1);
-    expect(contrato()).toMatchObject({ status: 'cancelado', cancelReason: 'Mudou de cidade', recorrencia: { status: 'encerrada' } });
+    expect(contrato()).toMatchObject({ status: 'cancelado', cancelReason: 'Ficou longe', recorrencia: { status: 'encerrada' } });
     expect(contrato().cancelledAt).toEqual(new Date('2027-02-04T03:00:00Z'));
     expect(ler(COLECOES.titulos, 't3')).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'Contrato cancelado', porNome: 'Sistema' } });
     expect(ler(COLECOES.titulos, 't2').status).toBe('pago');
@@ -517,32 +517,32 @@ describe('o fim do plano', () => {
   });
   it('o aviso prévio se desfaz, e não cabe perto do fim do contrato', async () => {
     noFim();
-    await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-01-05'));
+    await equipe('pay-rec-sair', { sair: true, motivo: 'longe' }, stripeFalsa().opts, dia('2027-01-05'));
     expect((await equipe('pay-rec-sair', { sair: false }, stripeFalsa().opts, dia('2027-01-10'))).corpo.recorrencia.saida).toBeNull();
-    const r = await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-12-01'));
+    const r = await equipe('pay-rec-sair', { sair: true, motivo: 'longe' }, stripeFalsa().opts, dia('2027-12-01'));
     expect(r.status).toBe(409);
     expect(r.corpo.message).toContain('desligar a renovação');
   });
   it('o encerramento se programa para outro dia, sempre com 30 dias e antes do fim', async () => {
     noFim({}, { t2: { status: 'pago' } });
-    const pedir = (ate) => equipe('pay-rec-sair', { sair: true, motivo: 'Outro', ate }, stripeFalsa().opts, dia('2027-01-05'));
+    const pedir = (ate) => equipe('pay-rec-sair', { sair: true, motivo: 'longe', ate }, stripeFalsa().opts, dia('2027-01-05'));
     for (const [ate, frase] of [['2027-02-03', 'a partir de 04/02/2027'], ['2027-12-23', 'já termina em 23/12/2027'], ['2027-02-31', 'Escolha o último dia'], ['amanhã', 'Escolha o último dia']]) {
       const r = await pedir(ate);
       expect(r.status).toBe(409);
       expect(r.corpo.message).toContain(frase);
     }
     expect((await pedir('2027-06-30')).corpo.recorrencia.saida.ate).toBe('2027-06-30');
-    expect(lista(COLECOES.registro).at(-1)).toMatchObject({ tipo: 'aviso_previo', motivo: 'Outro' });
+    expect(lista(COLECOES.registro).at(-1)).toMatchObject({ tipo: 'aviso_previo', motivo: 'Ficou longe' });
     expect((await rodar('2027-06-30')).conta.cancelados).toBe(0);
     expect(contrato().status).toBe('ativo');
     expect((await rodar('2027-07-01', stripeFalsa({ 'POST /payment_methods/pm_Abc12345/detach': [200, {}] }))).conta.cancelados).toBe(1);
-    expect(contrato()).toMatchObject({ status: 'cancelado', cancelReason: 'Outro' });
+    expect(contrato()).toMatchObject({ status: 'cancelado', cancelReason: 'Ficou longe' });
   });
   // Achado em 24/12/2026: a rodada da manhã só lia o contrato com cartão, e o
   // encerramento de quem nunca cadastrou um ficava programado para sempre.
   it('o encerramento programado vale também para quem ainda não cadastrou o cartão', async () => {
     noFim({ status: 'aguardando', cartaoId: null, cartao: null });
-    await equipe('pay-rec-sair', { sair: true, motivo: 'Outro' }, stripeFalsa().opts, dia('2027-01-05'));
+    await equipe('pay-rec-sair', { sair: true, motivo: 'longe' }, stripeFalsa().opts, dia('2027-01-05'));
     expect((await rodar('2027-02-04')).conta.cancelados).toBe(0);
     expect((await rodar('2027-02-05')).conta.cancelados).toBe(1);
     expect(contrato()).toMatchObject({ status: 'cancelado', recorrencia: { status: 'encerrada' } });

@@ -164,7 +164,7 @@ describe('professorFaltosoOk: o professor fecha a tarefa dos alunos dele', () =>
     const quem = { id: 'u1', authUid: 'u1', name: 'Heloísa' };
     const mudou = (antes, depois) => Object.keys({ ...antes, ...depois }).filter((k) => antes[k] !== depois[k]);
     for (const resultado of ['vai_voltar', 'quer_cancelar']) {
-      const { estadoPatch } = montarContato({ lead, estado, quem, canal: 'whatsapp', resultado, agora: 'T' });
+      const { estadoPatch } = montarContato({ lead, estado, quem, canal: 'whatsapp', resultado, motivo: 'tempo', agora: 'T' });
       expect(Object.keys(estadoPatch).every((k) => doEstado.includes(k)), resultado).toBe(true);
       expect(mudou(tarefa, estadoPatch.tarefa).every((k) => daTarefa.includes(k)), resultado).toBe(true);
       expect(estadoPatch.status).toBeUndefined();

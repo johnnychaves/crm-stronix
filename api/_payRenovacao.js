@@ -196,7 +196,7 @@ export async function cancelarPelaSaida({ tenantId, contratoId, agora = new Date
     const proximo = role === 'inUse' && lead.currentContractId ? comId(await tx.get(contratoRef(tenantId, lead.currentContractId))) : null;
     const parcelas = parcelasDepoisDaSaida(contratoId, (await tx.get(col(tenantId, COLECOES.titulos).where('contratoId', '==', contratoId))).docs.map(comId), saida.ate);
     const built = buildContractCancel({
-      planName: contrato.planName, cancelledAt: meiaNoite(saida.ate), reason: saida.motivo || 'Outro', note: `${NOTA_DA_SAIDA}.`,
+      planName: contrato.planName, cancelledAt: meiaNoite(saida.ate), reason: saida.motivo || 'Outro', note: [`${NOTA_DA_SAIDA}.`, saida.frase].filter(Boolean).join(' '),
       role: role || 'current', contract: contrato, next: proximo,
     });
     tx.update(ref, { ...built.contractPatch, recorrencia: { ...contrato.recorrencia, status: REC_STATUS.ENCERRADA }, updatedAt: TS() });
@@ -211,7 +211,7 @@ export async function cancelarPelaSaida({ tenantId, contratoId, agora = new Date
       if (role) tx.set(leadRefDe(tenantId, contrato), built.leadPatch, { merge: true });
       tx.set(col(tenantId, COLECOES.interacoes).doc(), linhaDoContrato(lead, built.interactionText));
       gravarRegistro(tx, tenantId, [
-        registroDoContrato({ acao: 'cancelar', lead, appUser: NOME_DO_SISTEMA, contract: contrato, contractPatch: built.contractPatch, motivo: `${saida.motivo || 'Outro'} · ${NOTA_DA_SAIDA}` }),
+        registroDoContrato({ acao: 'cancelar', lead, appUser: NOME_DO_SISTEMA, contract: contrato, contractPatch: built.contractPatch, motivo: [saida.motivo || 'Outro', saida.frase, NOTA_DA_SAIDA].filter(Boolean).join(' · ') }),
         ids.length ? registroDasParcelasDoContrato({
           tipo: 'parcelas_canceladas_contrato', lead, appUser: NOME_DO_SISTEMA, contratoId, alvo: contrato.planName || null, canceladas: ids, parcelas,
         }) : null,
@@ -342,14 +342,14 @@ export async function mudarRenovacao({ tenantId, contratoId, renova, quem, agora
 }
 
 // Programa ou desfaz o encerramento. `ate` é o último dia; sem ele, o do aviso prévio.
-export async function mudarSaida({ tenantId, tenant, contratoId, sair, ate, motivo = '', quem, agora = new Date(), opts }) {
+export async function mudarSaida({ tenantId, tenant, contratoId, sair, ate, motivo = '', frase = '', quem, agora = new Date(), opts }) {
   const hoje = hojeEmBrasilia(agora);
   const r = await adminDb.runTransaction(async (tx) => {
     const lido = comId(await tx.get(contratoRef(tenantId, contratoId)));
     const leadSnap = lido ? await tx.get(leadRefDe(tenantId, lido)) : null;
     if (!lido) return { problema: 'Não achamos esse contrato.' };
     const base = lido.recorrencia || { status: REC_STATUS.AGUARDANDO, renova: renovaDoContrato(lido), avisoDias: avisoDoContrato(lido) };
-    const novo = sair ? saidaNova({ contrato: lido, fimDia: fimDoContrato(lido), hoje, ate, motivo, porNome: quem.name }) : { problema: base.saida && base.saida.ate >= hoje && lido.status !== 'cancelado' ? '' : 'Esse contrato não tem encerramento programado.', saida: null };
+    const novo = sair ? saidaNova({ contrato: lido, fimDia: fimDoContrato(lido), hoje, ate, motivo, frase, porNome: quem.name }) : { problema: base.saida && base.saida.ate >= hoje && lido.status !== 'cancelado' ? '' : 'Esse contrato não tem encerramento programado.', saida: null };
     if (novo.problema) return { problema: novo.problema };
     const rec = { ...base, saida: novo.saida, ...(sair ? { avisoRenovacao: null } : {}) };
     tx.update(contratoRef(tenantId, contratoId), { recorrencia: rec });
@@ -359,7 +359,7 @@ export async function mudarSaida({ tenantId, tenant, contratoId, sair, ate, moti
     }
     registroDaEquipe(tx, tenantId, quem, montarRegistro({
       tipo: sair ? 'aviso_previo' : 'aviso_previo_desfeito', leadId: lido.leadId, leadNome: lead?.name, appUser: quem, alvo: lido.planName || null, contratoId,
-      mudancas: [mudanca('Último dia', sair ? null : dataBr(base.saida.ate), sair ? dataBr(novo.saida.ate) : null)], motivo: sair ? motivo : null,
+      mudancas: [mudanca('Último dia', sair ? null : dataBr(base.saida.ate), sair ? dataBr(novo.saida.ate) : null)], motivo: sair ? [motivo, frase].filter(Boolean).join(' · ') : null,
     }));
     return { rec, leadSnap, contrato: lido };
   });

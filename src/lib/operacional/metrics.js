@@ -60,7 +60,7 @@ const sameItems = (a, b) => a.length === b.length && a.every((v, i) => v === b[i
 const caches = new WeakMap();
 
 function cacheOf(ctx) {
-  const sig = [ctx.now?.getTime(), ctx.users, ctx.contracts, ctx.config, ctx.leadsById, ctx.liveLeads, ctx.months, ctx.historyOwnerOnly, Boolean(ctx.historyUnavailable)];
+  const sig = [ctx.now?.getTime(), ctx.users, ctx.contracts, ctx.config, ctx.leadsById, ctx.liveLeads, ctx.months, ctx.historyOwnerOnly, Boolean(ctx.historyUnavailable), ctx.nomeDoMotivo];
   let cache = caches.get(ctx);
   if (!cache || cache.sig.some((v, i) => v !== sig[i])) {
     cache = { sig, results: new Map(), academy: new Map() };
@@ -84,9 +84,9 @@ function academyOf(ctx, cache, { monthKey, start, monthEnd, end, asOf }) {
     known: contracts.some((c) => c.startsAt && c.startsAt < end),
     movement,
     locked: movement.locked,
-    cancels: cancellationsByReason(contracts, { start, end }),
+    cancels: cancellationsByReason(contracts, { start, end, nomeDoMotivo: ctx.nomeDoMotivo }),
     sales: salesInWindow(contracts, { start, end }),
-    cohortRows: renewalCohort(contracts, { start, end: monthEnd, asOf, graceDays: grace, leadsById: ctx.leadsById })
+    cohortRows: renewalCohort(contracts, { start, end: monthEnd, asOf, graceDays: grace, leadsById: ctx.leadsById, nomeDoMotivo: ctx.nomeDoMotivo })
   };
   cache.academy.set(key, parts);
   return parts;
@@ -217,7 +217,17 @@ const CANCEL_TEXT = {
   'Insatisfação': 'por insatisfação',
   'Saúde ou lesão': 'por saúde ou lesão',
   'Foi para outra academia': 'para outra academia',
-  Outro: 'por outros motivos'
+  Outro: 'por outros motivos',
+  'Preço': 'por preço',
+  'Falta de tempo': 'por falta de tempo',
+  'Horário': 'por causa do horário',
+  'Ficou longe': 'porque ficou longe',
+  'Perdeu a vontade': 'por falta de vontade',
+  'Não gostou do treino': 'por não gostar do treino',
+  'Não gostou da academia': 'por não gostar da academia',
+  Viagem: 'por viagem',
+  'Outra academia': 'para outra academia',
+  'Não disse': 'sem dizer o motivo'
 };
 
 // Destaques NÃO repetem as 5 métricas da faixa: só o que está no fundo da tela.
