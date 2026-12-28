@@ -55,7 +55,7 @@ const REVISADOS = {
   'api/_coachProfessor.js': 'pedido de troca de professor do STRONIX Coach, não grava o lead',
   'api/_coachDados.js': 'troca de professor pedida pelo STRONIX Coach (pelo professorChangePatch)',
   'src/views/MetaDiariaRoute.jsx': 'Meta do professor, só lê os faltosos dele (professorId na consulta, nunca grava no lead)',
-  'src/views/DailyGoalView.jsx': 'registro da aula do Remarcar',
+  'src/hooks/useMetaDiaria.js': 'registro da aula do Remarcar',
   'api/_zapSchedule.js': 'registro da aula do agendamento pelo Stronizap',
   // Só mostram ou contam.
   'src/hooks/useContexto.js': 'opções e valores da tela',

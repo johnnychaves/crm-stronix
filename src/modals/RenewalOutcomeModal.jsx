@@ -1,19 +1,14 @@
 import { useId, useState } from 'react';
 import { Calendar, Check, CheckCircle2, X } from 'lucide-react';
-import { getSafeDateOrNull } from '../lib/dates.js';
-import { formatHourLabel } from '../lib/format.js';
-import { logInteractions } from '../lib/interactions.js';
 import { CONTRACT_CANCEL_REASONS } from '../lib/contracts.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { MOMENTOS, OUTRO_PEDE_FRASE, faltaFrase, opcoesDe } from '../lib/motivos.js';
-import { renewalDecline, renewalReschedule } from '../lib/renewalGoal.js';
-import { expiredLabel } from '../lib/expiredGoal.js';
-import { DAILY_GOAL_CATEGORIES } from '../lib/leads.js';
 import { whenFromPreset, whenInstant, whenProblem } from '../lib/whenPicker.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { ChoiceChips, MotivoField, NoteToggle, PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { OutcomeCards } from '../components/dailygoal/popup/OutcomeCards.jsx';
 import { WhenPicker } from '../components/dailygoal/popup/WhenPicker.jsx';
+import { VARIANTES_DA_RENOVACAO, contextoDaRenovacao, gravarNaoRenova, gravarRenovacaoReagendada } from '../lib/desfechoDaMeta.js';
 
 // Pop-up de desfecho da Renovação e dos Vencidos da Meta Diária, na família de
 // pop-ups da Meta (components/dailygoal/popup). Fino de propósito: a regra
@@ -30,38 +25,6 @@ const OUTCOMES = {
   REAGENDAR: 'reagendar'
 };
 
-// Os dois funis de cliente usam o mesmo pop-up: os três desfechos são iguais,
-// muda o vocabulário. 'renovacao' cobra antes de vencer; 'vencido' cobra
-// depois (ver src/lib/expiredGoal.js).
-const VARIANTS = {
-  renovacao: {
-    title: 'Renovação de contrato',
-    question: 'Qual o desfecho desta renovação?',
-    category: DAILY_GOAL_CATEGORIES.RENOVACAO,
-    categoryLabel: 'Renovação',
-    ends: 'vence',
-    okLabel: 'Renovou',
-    noLabel: 'Não vai renovar',
-    okFooter: 'Renovar',
-    okHint: 'Ao confirmar, abrimos o fluxo de nova matrícula com os dados do cliente.',
-    noDoneText: '✅ Renovação — Meta Diária concluída (não vai renovar).',
-    noToast: 'Perda de renovação registrada. O cliente continua ativo e só sai desta cobrança.'
-  },
-  vencido: {
-    title: 'Contrato vencido',
-    question: 'Qual o desfecho deste contrato vencido?',
-    category: DAILY_GOAL_CATEGORIES.VENCIDO,
-    categoryLabel: 'Contrato vencido',
-    ends: 'venceu',
-    okLabel: 'Reativou',
-    noLabel: 'Não vai voltar',
-    okFooter: 'Reativar',
-    okHint: 'Ao confirmar, abrimos o fluxo de matrícula para reativar este cliente.',
-    noDoneText: '✅ Contrato vencido — Meta Diária concluída (não vai voltar).',
-    noToast: 'Registrado. Este cliente sai da cobrança de vencidos.'
-  }
-};
-
 const REASONS = CONTRACT_CANCEL_REASONS.map((r) => ({ id: r, label: r }));
 // Na Gestão, a lista única (lib/motivos.js). Grava-se sempre o nome.
 const REASONS_GESTAO = opcoesDe('renovar').map(({ label }) => ({ id: label, label }));
@@ -69,7 +32,7 @@ const REASONS_GESTAO = opcoesDe('renovar').map(({ label }) => ({ id: label, labe
 // initialOutcome: o desfecho que abre escolhido. O Reagendar do card abre com
 // 'reagendar'; sem ele, abre em "Renovou" (ou "Reativou").
 function RenewalOutcomeModal({ onClose, lead, appUser, db, activeCheckpoint, variant = 'renovacao', initialOutcome = null, onDone }) {
-  const v = VARIANTS[variant] || VARIANTS.renovacao;
+  const v = VARIANTES_DA_RENOVACAO[variant] || VARIANTES_DA_RENOVACAO.renovacao;
   const toast = useToast();
   const reasonsId = useId();
   const gestao = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
@@ -87,11 +50,8 @@ function RenewalOutcomeModal({ onClose, lead, appUser, db, activeCheckpoint, var
   const [submitting, setSubmitting] = useState(false);
 
   const motivoTrimmed = motivo.trim();
-  const endsAt = getSafeDateOrNull(lead?.currentContractEndsAt);
-  const context = [lead?.currentPlanName || 'Sem plano', endsAt && `${v.ends} em ${endsAt.toLocaleDateString('pt-BR')}`].filter(Boolean).join(' · ');
-  const chip = variant === 'vencido'
-    ? (endsAt ? { text: expiredLabel(lead, new Date(nowMs)), muted: true } : null)
-    : (activeCheckpoint != null ? { text: `Marco de ${activeCheckpoint} dias` } : null);
+  const { texto: context, marco } = contextoDaRenovacao(lead, variant, activeCheckpoint, new Date(nowMs));
+  const chip = marco ? { text: marco, ...(variant === 'vencido' && { muted: true }) } : null;
 
   const pedeFrase = gestao && faltaFrase(reason, '');
   const hint = outcome === OUTCOMES.NAO_RENOVA ? (!reason ? 'Escolha o motivo da perda.' : pedeFrase && !note.trim() ? OUTRO_PEDE_FRASE : '')
@@ -123,37 +83,10 @@ function RenewalOutcomeModal({ onClose, lead, appUser, db, activeCheckpoint, var
 
     setSubmitting(true);
     try {
-      if (outcome === OUTCOMES.NAO_RENOVA) {
-        const patch = renewalDecline(lead, activeCheckpoint, { reason });
-        const obs = note.trim();
-        // A nota do motivo, a marca e o patch num batch só (logInteractions).
-        await logInteractions(db, lead, appUser, [{
-          text: `Motivo da perda de renovação: ${reason}.${obs ? ` ${obs}` : ''}`,
-          type: 'note',
-          renewalOutcome: 'declined',
-          renewalDeclineReason: reason
-        }, {
-          text: v.noDoneText,
-          type: 'daily_goal_done',
-          dailyGoalCategory: v.category
-        }], patch);
-        toast.success(v.noToast);
-      } else {
-        // Reagendar: o marco atual conta como tratado e o contato vira um
-        // próximo contato na data escolhida, que aparece em Contatos. Volta a
-        // Renovações só no próximo marco (ver src/lib/renewalGoal.js).
-        const patch = renewalReschedule(lead, at, activeCheckpoint);
-        const dateFmt = `${at.toLocaleDateString('pt-BR')} às ${formatHourLabel(at)}`;
-        await logInteractions(db, lead, appUser, [{
-          text: `Motivo do reagendamento: ${motivoTrimmed} — próximo contato em ${dateFmt}.`,
-          type: 'note'
-        }, {
-          text: `✅ ${v.categoryLabel} — Meta Diária concluída (contato reagendado para ${dateFmt}).`,
-          type: 'daily_goal_done',
-          dailyGoalCategory: v.category
-        }], patch);
-        toast.success(`Contato reagendado para ${dateFmt}. Agora aparece em Contatos.`);
-      }
+      const dados = { db, lead, appUser, variant, activeCheckpoint };
+      toast.success(outcome === OUTCOMES.NAO_RENOVA
+        ? await gravarNaoRenova({ ...dados, reason, note })
+        : await gravarRenovacaoReagendada({ ...dados, at, motivo }));
       onDone && onDone(outcome);
     } catch (err) {
       console.error('RenewalOutcomeModal', err);

@@ -1,45 +1,17 @@
-import { useState } from 'react';
 import { Check, MessageCircle, PhoneOff, X } from 'lucide-react';
 import { PopupShell, PopupButton, PopupLabel, ChoiceChips, NoteToggle } from '../popup/PopupShell.jsx';
 import { OutcomeCards } from '../popup/OutcomeCards.jsx';
-import { CANAIS, RESULTADOS, momentoDoContato } from '../../../lib/faltosos/metaProfessor.js';
-import { TAREFA_MUDOU } from '../../../lib/faltosos/contatoDeFalta.js';
-import { MOMENTOS, OUTRO_PEDE_FRASE, faltaFrase, motivoServe, opcoesDe } from '../../../lib/motivos.js';
+import { CANAIS, RESULTADOS } from '../../../lib/faltosos/metaProfessor.js';
+import { MOMENTOS, OUTRO_PEDE_FRASE, opcoesDe } from '../../../lib/motivos.js';
+import { useRegistrarContato } from '../../../hooks/useRegistrarContato.js';
 
 const ICONES = { vai_voltar: Check, respondeu: MessageCircle, nao_respondeu: PhoneOff, quer_cancelar: X };
 const OPCOES = RESULTADOS.map((r) => ({ ...r, Icon: ICONES[r.id] }));
 
 export function RegistrarContatoDialog({ lead, contexto, onConfirm, onClose }) {
-  const [canal, setCanal] = useState('whatsapp');
-  const [resultado, setResultado] = useState('');
-  const [motivo, setMotivo] = useState('');
-  const [observacao, setObservacao] = useState('');
-  const [salvando, setSalvando] = useState(false);
-  const [erro, setErro] = useState('');
-  // Sem conversa não há motivo; o "quer cancelar" troca a pergunta e a lista.
-  const momento = momentoDoContato(resultado);
-  const escolherResultado = (r) => {
-    setResultado(r);
-    if (motivo && !motivoServe(momentoDoContato(r), motivo)) setMotivo('');
-  };
-  const pedeFrase = Boolean(momento) && motivo === 'outro';
-  const falta = !resultado ? 'Escolha o que aconteceu.'
-    : momento && !motivo ? 'Escolha o motivo.'
-      : momento && faltaFrase(motivo, observacao) ? OUTRO_PEDE_FRASE : '';
-  const confirmar = async () => {
-    if (falta) return;
-    setSalvando(true);
-    setErro('');
-    try {
-      await onConfirm({ canal, resultado, motivo: momento ? motivo : null, observacao });
-      onClose();
-    } catch (err) {
-      setErro(err?.code === TAREFA_MUDOU
-        ? 'A situação deste aluno mudou com a janela aberta. Feche e confira de novo.'
-        : 'Não deu para registrar. Tente de novo.');
-      setSalvando(false);
-    }
-  };
+  const {
+    canal, setCanal, resultado, escolherResultado, momento, motivo, setMotivo, observacao, setObservacao, pedeFrase, falta, salvando, erro, confirmar,
+  } = useRegistrarContato({ onConfirm, onClose });
   return (
     <PopupShell
       title="Registrar contato"
