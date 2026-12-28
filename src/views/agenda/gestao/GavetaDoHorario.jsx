@@ -25,6 +25,7 @@ const STATUS = { attended: ['Compareceu', 'tranquilo'], no_show: ['Não veio', '
 const NOMES = { passe: 'Freepass', prof: 'Professor', fim: 'Conferir' };
 const AVULSA = { key: 'avulsa', kind: 'avulsa', label: 'Avulsa' };
 const primeiroNome = (nome) => String(nome || 'Lead').trim().split(/\s+/)[0];
+const comMaiuscula = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // As opções do passo Freepass, a partir da conta do useAgendarNoHorario.
 function opcoesDoFreepass(escolha) {
