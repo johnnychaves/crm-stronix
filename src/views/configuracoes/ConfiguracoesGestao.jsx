@@ -14,7 +14,6 @@ import { AppLink } from '../../components/nav/AppLink.jsx';
 import { CascaDasConfiguracoes } from '../../components/layout/cascaDaGestao.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useConfiguracoes } from '../../hooks/useConfiguracoes.js';
-import { perfilNoEndereco } from '../../lib/perfisTela.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { leadFunnelsOf } from '../../lib/crm/scope.js';
 import { isNewFeatureOn } from '../../lib/newFeature.js';
@@ -150,7 +149,7 @@ export function ConfiguracoesGestao(props) {
   const { secao, groups, setup, tenantSlug, hrefOf } = cfg;
   const { renewalCheckpoints } = useGeneralConfig();
 
-  const [{ grupo: grupoPedido }, setParams] = useScreenParams('settings', useMemo(() => ({ grupos: groups.map((g) => g.id) }), [groups]));
+  const [{ grupoDasConfiguracoes: grupoPedido, perfilEscolhido }, setParams] = useScreenParams('settings', useMemo(() => ({ grupos: groups.map((g) => g.id) }), [groups]));
   const grupoAberto = groups.find((g) => g.id === grupoPedido) ?? groups[0];
   const [busca, setBusca] = useState('');
 
@@ -188,7 +187,7 @@ export function ConfiguracoesGestao(props) {
 
   // Ao abrir uma página, ela começa do topo e o foco vai ao título; ao voltar, o
   // foco vai à linha de onde se saiu. A primeira abertura não rouba o foco.
-  const sub = pessoaId || trilhaId || modeloContratoId || (secao === 'perfis' && perfilNoEndereco(location.search)) || '';
+  const sub = pessoaId || trilhaId || modeloContratoId || (secao === 'perfis' && perfilEscolhido) || '';
   const subTela = Boolean(sub);
   const raiz = useRef(null);
   const titulo = useRef(null);
@@ -220,7 +219,7 @@ export function ConfiguracoesGestao(props) {
     <div ref={raiz} className="gestao min-h-full bg-background pb-10">
       {semSub ? (
         <Entrada
-          groups={groups} grupo={grupoAberto} mudarGrupo={(id) => setParams({ grupo: id })}
+          groups={groups} grupo={grupoAberto} mudarGrupo={(id) => setParams({ grupoDasConfiguracoes: id })}
           busca={busca} setBusca={setBusca} hrefOf={hrefOf} valores={valores} pede={pede}
         />
       ) : (

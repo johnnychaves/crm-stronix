@@ -304,8 +304,9 @@ describe('buildSetupState — itens que pedem ação por seção', () => {
 
   it('com o Stronix 2.0, cada pendência conta no item novo', () => {
     const vazio = buildSetupState(complete({ sources: [], modalities: [], planos: [], lossReasons: [] }));
-    const c = railCounts(vazio, true);
-    expect(c).toEqual({ sources: 1, loss: 1, contratos: 1, modalidades: 1 });
+    // Na Gestão a lista de motivos é fixa e não tem o que cadastrar.
+    const gestao = buildSetupState(complete({ sources: [], modalities: [], planos: [], lossReasons: [], motivosFixos: true }));
+    expect(railCounts(gestao, true)).toEqual({ sources: 1, contratos: 1, modalidades: 1 });
     // Sem o módulo, a conta é a de sempre, por seção.
     expect(railCounts(vazio)).toEqual({ catalogs: 3, sched: 1 });
     // As pendências que já têm item próprio no trilho novo contam no mesmo lugar.

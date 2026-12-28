@@ -480,13 +480,11 @@ const metaEscolhida = param(
   (v, ctx) => ((ctx.metaIds || []).includes(v) ? v : null),
 );
 
-// O perfil escolhido em Perfis de acesso: só um id dos perfis lidos
-// (ctx.perfilIds). Sem ele, a tela mostra o primeiro.
-const perfilEscolhido = param(
-  'perfilEscolhido',
-  (raw, ctx) => ((ctx.perfilIds || []).includes(raw) ? raw : null),
-  (v, ctx) => ((ctx.perfilIds || []).includes(v) ? v : null),
-);
+// O perfil aberto em Perfis de acesso (`novo` é o que ainda não existe). Sem
+// ele, a página mostra a lista; o id que ninguém tem, quem trata é a página,
+// que é quem sabe se os perfis já chegaram.
+const idDePerfil = (v) => (/^[\w-]{1,80}$/.test(v || '') ? v : null);
+const perfilEscolhido = param('perfilEscolhido', idDePerfil, idDePerfil);
 
 // A aba de Comissões (spec 2026-11-29-comissoes, PR 2): ausente é Regras, e
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.

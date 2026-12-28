@@ -86,7 +86,7 @@ it('o extrato sai no nome da STRONIX Gestão', () => {
 it('o App diz às Configurações se os contratos chegaram, e elas passam às Metas e às Comissões', () => {
   const fonte = (arquivo) => readFileSync(`${process.cwd()}/src/${arquivo}`, 'utf8');
   const trecho = (texto, tag) => texto.slice(texto.indexOf(`<${tag}`)).split('/>')[0];
-  expect(trecho(fonte('App.jsx'), 'SettingsView')).toContain('contratosEstado={contratosEstado}');
-  const config = fonte('views/settings/SettingsView.jsx');
+  expect(trecho(fonte('App.jsx'), 'Configuracoes')).toContain('contratosEstado={contratosEstado}');
+  const config = fonte('views/configuracoes/ConteudoDaPagina.jsx');
   ['MetasSection', 'ComissoesSection'].forEach((tag) => expect(trecho(config, tag)).toContain('contratosEstado={contratosEstado}'));
 });

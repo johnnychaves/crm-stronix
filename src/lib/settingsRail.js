@@ -118,7 +118,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
         label: 'Listas do cadastro',
         frase: 'Origens, objetivos, etiquetas e motivos',
         busca: 'catálogos dores motivos de perda tags',
-        abas: [['sources', 'Origens'], ['dores', 'Objetivos'], ['tags', 'Etiquetas'], ['loss', 'Motivos de perda']],
+        abas: [['sources', 'Origens'], ['dores', 'Objetivos'], ['tags', 'Etiquetas'], ['loss', 'Motivos']],
         perm: P.CFG_CRM,
       },
       { id: 'pace', label: 'Ritmo do atendimento', frase: 'Dias de meta e quantos contatos por dia', busca: 'metas prospecção atraso crítico', perm: P.CFG_DIAADIA },
@@ -210,7 +210,7 @@ export const itemDaSecao = (groups, secao) => groups.flatMap((g) => g.items).fin
 export const grupoDaSecao = (groups, secao) => groups.find((g) => g.items.some((it) => secoesDoItem(it).includes(secao))) ?? null;
 
 // Busca da entrada das Configurações da Gestão: olha o nome da página, a frase,
-// as abas e as outras palavras dela, sem acento e sem caixa. Todas as palavras
+// as abas, o grupo e as outras palavras dela, sem acento e sem caixa. Todas as palavras
 // digitadas precisam aparecer. Nome achado vem antes de frase achada.
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
 export function buscarConfiguracao(groups, termo) {
@@ -218,7 +218,7 @@ export function buscarConfiguracao(groups, termo) {
   if (!palavras.length) return [];
   const achados = groups.flatMap((g) => g.items.map((item) => {
     const nome = semAcento(item.label);
-    const texto = semAcento([item.label, item.frase, item.busca, ...(item.abas ?? []).map(([, n]) => n)].join(' '));
+    const texto = semAcento([item.label, item.frase, item.busca, g.label, ...(item.abas ?? []).map(([, n]) => n)].join(' '));
     if (!palavras.every((p) => texto.includes(p))) return null;
     return { item, grupo: g, noNome: palavras.every((p) => nome.includes(p)) };
   }).filter(Boolean));

@@ -13,7 +13,8 @@ import { AoLadoDoTitulo, Aviso, Bloco, LinhaQueAbre } from '../../configuracoes/
 import { FOCO, TITULO } from '../../configuracoes/estilos.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { PERFIL_GESTOR, pessoasPorPerfil } from '../../../lib/perfis.js';
-import { PERFIL_NOVO, fraseDoPerfil, perfilNoEndereco, pessoasTexto } from '../../../lib/perfisTela.js';
+import { useScreenParams } from '../../../hooks/useScreenParams.js';
+import { PERFIL_NOVO, fraseDoPerfil, pessoasTexto } from '../../../lib/perfisTela.js';
 import { PerfilEditor } from './PerfilEditor.jsx';
 
 const VAZIO = { id: null, nome: '', atende: false, coach: 'off', permissoes: [], alcance: {}, fabrica: false, versao: 0, salvo: false };
@@ -45,13 +46,13 @@ function Gestor({ gestores }) {
 
 export function PerfisSection({ db, usersList, listenersActive = true }) {
   const { perfis, erro } = usePerfis({ db, enabled: true, listenersActive });
-  const { pathname, search, state, key } = useLocation();
+  const { pathname, state, key } = useLocation();
+  const [{ perfilEscolhido: pedido }] = useScreenParams('settings');
   const navigate = useNavigate();
   const porPerfil = useMemo(() => pessoasPorPerfil(usersList), [usersList]);
   // O perfil recém-criado ainda não chegou pela leitura.
   const [pendente, setPendente] = useState(null);
 
-  const pedido = perfilNoEndereco(search);
   const aberto = (perfis || []).find((p) => p.id === pedido) || null;
   const gestores = porPerfil[PERFIL_GESTOR] || [];
   const abrir = (id, opcoes) => navigate(`${pathname}?perfil=${encodeURIComponent(id)}`, opcoes);
@@ -71,10 +72,10 @@ export function PerfisSection({ db, usersList, listenersActive = true }) {
           pessoas={novo ? [] : porPerfil[aberto.id] || []}
           perfis={perfis}
           onSalvo={(id) => { if (novo) { setPendente(id); abrir(id, { replace: true }); } }}
-          onSair={() => navigate(pathname, { replace: true })}
           onDuplicar={(r) => abrir(PERFIL_NOVO, {
             state: { copiaDoPerfil: { nome: `Cópia de ${r.nome}`.slice(0, 40), atende: r.atende, coach: r.coach, permissoes: [...r.permissoes], alcance: { ...r.alcance } } },
           })}
+          onSair={() => navigate(pathname, { replace: true })}
         />
       );
     } else conteudo = <Aviso>{pedido === pendente ? 'Abrindo o perfil…' : 'Esse perfil não existe mais.'}</Aviso>;

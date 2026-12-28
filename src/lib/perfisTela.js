@@ -120,7 +120,6 @@ export function fraseDoPerfil(r) {
 // O perfil pedido no endereço, ainda sem conferir se existe: a casca das
 // Configurações precisa saber que há um aberto antes de os perfis chegarem.
 export const PERFIL_NOVO = 'novo';
-export const perfilNoEndereco = (search) => new URLSearchParams(search).get('perfil') || null;
 
 const idsDaArea = (area) => [...area.telas, ...area.acoes];
 

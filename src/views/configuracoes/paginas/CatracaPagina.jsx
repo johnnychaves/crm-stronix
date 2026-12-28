@@ -116,7 +116,11 @@ function SemLigacao({ db, ativa, leads, ocupado, executar }) {
           <>
             <ul>
               {(todos ? lista : lista.slice(0, MOSTRA)).map((c) => (
-                <LinhaQueAbre key={c.id} nome={nome(c)} sub={c.conflito ? 'Mais de um aluno combina' : `Código ${c.id} na Next Fit`} valor="Ligar" onClick={() => abrir(c)} />
+                <LinhaQueAbre
+                  key={c.id}
+                  nome={nome(c)} sub={c.conflito ? 'Mais de um aluno combina' : `Código ${c.id} na Next Fit`}
+                  valor="Ligar" onClick={() => abrir(c)}
+                />
               ))}
             </ul>
             {!todos && lista.length > MOSTRA && <Button variant="ghost" size="lg" className="mt-2 -ml-3" onClick={() => setTodos(true)}>Mostrar os {lista.length}</Button>}
@@ -182,7 +186,9 @@ function Avisos({ gravado, gravar }) {
         const a = avisos[tipo];
         const comDias = 'dias' in a && a.ligado;
         return (
-          <Linha key={tipo} nome={AVISO_NOME[tipo]} ajuda={'dias' in a && !a.ligado ? null : AVISO_AJUDA[tipo]} erro={erro === tipo ? `Use um número de 0 a ${AVISO_DIAS_MAX}.` : null}>
+          <Linha
+              key={tipo}
+              nome={AVISO_NOME[tipo]} ajuda={'dias' in a && !a.ligado ? null : AVISO_AJUDA[tipo]} erro={erro === tipo ? `Use um número de 0 a ${AVISO_DIAS_MAX}.` : null}>
             {comDias && <CampoQueGrava numero nome={`${AVISO_NOME[tipo]}, a partir de`} sufixo="dias" valor={String(a.dias ?? 0)} gravar={(t) => dias(tipo, t)} />}
             <Switch aria-label={AVISO_NOME[tipo]} checked={a.ligado} onCheckedChange={(v) => trocar(tipo, 'ligado', v)} />
           </Linha>

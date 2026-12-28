@@ -94,7 +94,7 @@ export function TrilhaEditor({ inicial, gravada, outras, pessoas, aba, onAba, vo
             </>
           )}
         </div>
-        <TabsList aria-label="Partes da trilha" className="mt-5 max-w-full justify-start overflow-x-auto rounded-full overscroll-x-contain p-[3px] group-data-[orientation=horizontal]/tabs:h-[38px] pointer-coarse:group-data-[orientation=horizontal]/tabs:h-[50px]">
+        <TabsList aria-label="Partes da trilha" className="mt-5 max-w-full justify-start overflow-x-auto overflow-y-hidden rounded-full overscroll-x-contain p-[3px] group-data-[orientation=horizontal]/tabs:h-[38px] pointer-coarse:group-data-[orientation=horizontal]/tabs:h-[50px]">
           <TabsTrigger value="metas" className={ABA}>Níveis e metas</TabsTrigger>
           <TabsTrigger value="regras" className={ABA}>Regras da trilha</TabsTrigger>
           {!nova && equipe && <TabsTrigger value="pessoas" className={ABA}>Pessoas</TabsTrigger>}

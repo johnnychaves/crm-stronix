@@ -82,7 +82,7 @@ export function CadastroObrigatorioSection({ db, appUser }) {
           </Button>
           <div className="[&_[data-slot=table-container]]:overflow-visible">
             <Table className="table-fixed text-[15px]">
-              <TableHeader className="sticky -top-4 z-10 bg-background md:-top-8">
+              <TableHeader className="sticky -top-4 z-10 bg-page md:-top-8">
                 <TableRow className="hover:bg-transparent">
                   <TableHead className="h-auto px-0 pb-3"><span className="sr-only">Campo</span></TableHead>
                   {COLUNAS.map(([quem, nome]) => (
