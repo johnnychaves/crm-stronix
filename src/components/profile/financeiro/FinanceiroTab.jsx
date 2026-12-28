@@ -8,46 +8,23 @@
 // em src/lib/financeiro/titulos.js, e o "vencido" é do dia de Brasília.
 // Com a nota fiscal ligada alguma vez, a tabela ganha a coluna Nota fiscal e a
 // que não saiu vira um aviso em cima (spec 2026-12-16-nota-fiscal-design).
-import { Fragment, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { AlertTriangle, CalendarClock, Link2, MoreHorizontal, Plus, Repeat, XCircle } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
-import { acoesDoFinanceiro, veQuemAssinaOFit } from '../../../lib/financeiro/permissoes.js';
-import { getSafeDateOrNull, fromDateInputValue } from '../../../lib/dates.js';
-import { comNomeNaTela } from '../../../lib/financeiro/cobranca.js';
-import { diasDeAtraso, hojeEmBrasilia, situacaoDoTitulo, totaisDoCliente } from '../../../lib/financeiro/titulos.js';
+import { getSafeDateOrNull } from '../../../lib/dates.js';
+import { brl, ddmm, ddmmaaaa, emOrdem, nomeDaLinha, notaDe, plural } from '../../../lib/financeiro/abaDaFicha.js';
+import { situacaoDoTitulo, totaisDoCliente } from '../../../lib/financeiro/titulos.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../ui/dropdown-menu.jsx';
-import { ReceberTitulosModal } from '../../../modals/ReceberTitulosModal.jsx';
-import { VerRecebimentoModal } from '../../../modals/VerRecebimentoModal.jsx';
-import { CancelarTituloModal } from '../../../modals/CancelarTituloModal.jsx';
-import { TrocarVencimentoModal } from '../../../modals/TrocarVencimentoModal.jsx';
-import { RenegociarModal } from '../../../modals/RenegociarModal.jsx';
-import { NovaCobrancaModal } from '../../../modals/NovaCobrancaModal.jsx';
-import { LinkPagamentoModal } from '../../../modals/LinkPagamentoModal.jsx';
-import { cancelarLinksDasParcelas } from '../../../lib/pay/chamarPay.js';
-import { VIA_CARTAO, payLigado, seloDoLink } from '../../../lib/pay/link.js';
+import { seloDoLink } from '../../../lib/pay/link.js';
 import { SeloDaNota } from '../../financeiro/SeloDaNota.jsx';
 import { AppLink } from '../../nav/AppLink.jsx';
-import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useLeadProfile } from '../../../contexts/LeadProfileContext.jsx';
-import { donoFiltro } from '../../../lib/acesso.js';
 import { FitDoAluno } from './FitDoAluno.jsx';
-import { assinaturaDoAluno, ehFit, mesDaMensalidade } from '../../../lib/financeiro/fit.js';
-import { useFitDaAcademia } from '../../../hooks/useFitDaAcademia.js';
-import { useNotasDoLead } from '../../../hooks/useNotas.js';
-import { useAcoesDaNota } from '../../../hooks/useAcoesDaNota.js';
-import { notasDoTitulo, pedeCadastro, temNotaFiscal } from '../../../lib/notaFiscalMes.js';
-import { useMinuteClock } from '../../../hooks/useMinuteClock.js';
-
-const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
-const ddmm = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) || '';
-const ddmmaaaa = (iso) => fromDateInputValue(iso)?.toLocaleDateString('pt-BR') || '';
-const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
-// A avulsa aparece pela descrição.
-const nomeDaLinha = (t) => {
-  if (ehFit(t)) return mesDaMensalidade(t).replace(/^./, (c) => c.toUpperCase());
-  return t.contratoId ? t.rotulo : t.descricao || t.rotulo;
-};
+import { ehFit } from '../../../lib/financeiro/fit.js';
+import { notasDoTitulo, pedeCadastro } from '../../../lib/notaFiscalMes.js';
+import { useFinanceiroDaFicha } from '../../../hooks/useFinanceiroDaFicha.js';
+import { JanelasDoFinanceiro } from './JanelasDoFinanceiro.jsx';
 
 const SITUACAO = {
   aberto: { texto: 'Em aberto', classe: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' },
@@ -60,27 +37,6 @@ const BOTAO = 'inline-flex h-8 items-center rounded-lg px-3 text-[12.5px] font-s
 const BOTAO_CHEIO = cn(BOTAO, 'bg-brand-600 text-white hover:bg-brand-700 focus-visible:ring-offset-2 focus-visible:ring-offset-background');
 const BOTAO_CONTORNO = cn(BOTAO, 'border border-border bg-card text-foreground hover:border-brand-200 dark:hover:border-brand-500/45');
 const BOTAO_FANTASMA = cn(BOTAO, 'text-muted-foreground hover:bg-muted hover:text-foreground');
-
-function notaDe(t, situacao, hoje) {
-  if (situacao === 'pago') {
-    const r = t.recebimento || {};
-    const parte = r.valorCentavos != null && r.valorCentavos < t.valorCentavos ? `${brl(r.valorCentavos)} de ${brl(t.valorCentavos)}` : null;
-    // A cobrança do cartão cadastrado também chega pela Stripe, mas ninguém abriu link.
-    const jeito = r.porId !== 'stripe' ? null : t.pagamentoLink?.via === VIA_CARTAO ? 'cobrança automática' : 'pelo link';
-    return [r.data ? `Paga em ${ddmm(r.data)}` : 'Paga', r.forma, parte, jeito].filter(Boolean).join(' · ');
-  }
-  if (situacao === 'vencido') return `Venceu há ${plural(diasDeAtraso(t, hoje), 'dia', 'dias')}`;
-  if (situacao === 'cancelado') {
-    const em = getSafeDateOrNull(t.cancelamento?.em);
-    return [em ? `Cancelada em ${em.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}` : null, t.cancelamento?.motivo].filter(Boolean).join(' · ');
-  }
-  return '';
-}
-
-// O restante vem logo depois do título de origem, que tem a mesma ordem.
-const emOrdem = (a, b) => (a.ordem ?? 0) - (b.ordem ?? 0)
-  || (a.restanteDe ? 1 : 0) - (b.restanteDe ? 1 : 0)
-  || String(a.vencimento).localeCompare(String(b.vencimento));
 
 function Total({ titulo, valor, linha, tom }) {
   return (
@@ -261,52 +217,13 @@ function TabelaDeTitulos({ lista, hoje, comAcoes, pode, podeLink, primeiraColuna
   );
 }
 
-// `titulos` é null enquanto carrega e na falha (`erro`). `contratos` são os
-// contratos do lead (leadContracts), de onde saem o plano, o valor, a data da
-// venda e o limite do cartão. Sem `db`, a aba fica só de leitura. O relógio
-// anda por minuto, para a parcela virar vencida com o dia; `agora` só para teste.
-// `ativo` é o portão de ociosidade, para a leitura das notas.
-export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lead = null, appUser = null, ativo = true, agora: agoraFixo = null }) {
-  const relogio = useMinuteClock();
-  const agora = agoraFixo || relogio;
-  // A ação aberta: { tipo: 'receber' | 'ver' | 'cancelar' | 'trocar' | 'renegociar' | 'nova', id }.
-  const [acao, setAcao] = useState(null);
-  const configFinanceiro = useGeneralConfig()?.financeiro;
-  const celulas = useRef(new Map());
-  const novaRef = useRef(null);
-  const comNotas = temNotaFiscal(configFinanceiro?.notaFiscal);
-  const { notas: notasLidas } = useNotasDoLead({ db, leadId: lead?.id ?? null, dono: donoFiltro(appUser, 'financeiro'), active: ativo && comNotas });
-  const daNota = useAcoesDaNota();
-  // Quem assina o STRONIX Fit, só para o gestor. A falha não aparece aqui: as
-  // mensalidades já pagas vêm das parcelas e continuam na tela.
-  const { fit: fitDaAcademia } = useFitDaAcademia({ active: ativo && veQuemAssinaOFit(appUser) });
-  const assinaturaFit = assinaturaDoAluno(fitDaAcademia?.assinantes, lead?.id);
+// As regras moram no useFinanceiroDaFicha, que a STRONIX Gestão também usa.
+export function FinanceiroTab({ erro = false, ...props }) {
+  const financeiro = useFinanceiroDaFicha(props);
+  const { titulos, hoje, pode, comAcoes, podeLink, contratoDe, abrir, registrar, novaRef, notas, abrirPdf, daNota, naoSairam, fit } = financeiro;
 
   if (erro) return <p role="alert" className="px-1 py-6 text-[13px] text-rose-700 dark:text-rose-300">Não deu para ler as parcelas. Recarregue a página.</p>;
   if (titulos == null) return <p className="px-1 py-6 text-[13px] text-muted-foreground">Carregando as parcelas…</p>;
-
-  const hoje = hojeEmBrasilia(agora);
-  const pode = acoesDoFinanceiro(appUser);
-  const comAcoes = Boolean(db && lead);
-  // O link para pagar (STRONIX Pay) é de quem recebe, só com o Pay ligado.
-  const podeLink = comAcoes && pode.receber && payLigado(appUser);
-  const contratoDe = (id) => (contratos || []).find((c) => c.id === id) || null;
-  const abrir = (tipo, id = null) => setAcao({ tipo, id });
-  const registrar = (id) => (el) => { if (el) celulas.current.set(id, el); else celulas.current.delete(id); };
-  // O pop-up não tem gatilho próprio: fechado, o foco volta à célula de ação da
-  // linha (ou ao Nova cobrança), que continua na tela quando o botão dela troca.
-  const fechar = () => {
-    const id = acao?.id;
-    setAcao(null);
-    setTimeout(() => (id ? celulas.current.get(id) : novaRef.current)?.focus(), 0);
-  };
-  const aberto = acao?.id ? titulos.find((t) => t.id === acao.id) || null : null;
-  const base = { db, lead, appUser, onClose: fechar, onDone: fechar };
-  // Recebida, cancelada ou renegociada à mão, a parcela não precisa mais do
-  // link: o servidor cancela na Stripe só os das parcelas que mudaram.
-  const fecharECancelarLinks = () => { cancelarLinksDasParcelas(titulos.filter((t) => t.status === 'aberto')); fechar(); };
-  const props = aberto ? { ...base, titulo: aberto, contrato: contratoDe(aberto.contratoId) } : null;
-  const emAbertoDoMesmo = aberto ? titulos.filter((t) => t.status === 'aberto' && t.contratoId === aberto.contratoId) : [];
 
   const botaoNova = comAcoes && pode.cobranca && (
     <div className="flex justify-end">
@@ -318,25 +235,15 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   // A key mantém a janela aberta quando a aba passa do aviso vazio para a tabela
   // (a primeira parcela chegando): sem ela, a janela era montada de novo e o
   // "Lançar e receber" perdia o Receber.
-  const janelas = (
-    <Fragment key="janelas">
-      {acao?.tipo === 'receber' && aberto && <ReceberTitulosModal {...props} onDone={fecharECancelarLinks} titulo={comNomeNaTela(aberto)} titulos={emAbertoDoMesmo.map(comNomeNaTela)} />}
-      {acao?.tipo === 'ver' && aberto && <VerRecebimentoModal {...props} titulo={comNomeNaTela(aberto)} titulos={titulos} />}
-      {acao?.tipo === 'cancelar' && aberto && <CancelarTituloModal {...props} onDone={fecharECancelarLinks} titulo={comNomeNaTela(aberto)} />}
-      {acao?.tipo === 'link' && aberto && <LinkPagamentoModal {...props} config={configFinanceiro} agora={agora} />}
-      {acao?.tipo === 'trocar' && aberto && <TrocarVencimentoModal {...props} agora={agora} />}
-      {acao?.tipo === 'renegociar' && aberto && (
-        <RenegociarModal {...base} onDone={fecharECancelarLinks} contrato={contratoDe(aberto.contratoId)} titulos={emAbertoDoMesmo} marcados={[aberto.id]} agora={agora} />
-      )}
-      {acao?.tipo === 'nova' && <NovaCobrancaModal {...base} contratos={contratos} agora={agora} />}
-    </Fragment>
-  );
+  // A key mantém a janela aberta quando a aba passa do aviso vazio para a tabela
+  // (a primeira parcela chegando): sem ela, o "Lançar e receber" perdia o Receber.
+  const janelas = <JanelasDoFinanceiro key="janelas" financeiro={financeiro} />;
 
   if (titulos.length === 0) {
     return (
       <div className="flex flex-col gap-3.5">
         {botaoNova}
-        <FitDoAluno assinatura={assinaturaFit} casa={fitDaAcademia?.casa} hoje={hoje} />
+        <FitDoAluno assinatura={fit.assinatura} casa={fit.casa} hoje={hoje} />
         <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-10 text-center text-[13.5px] text-muted-foreground">
           Nenhuma parcela lançada. As vendas feitas antes do Financeiro não aparecem aqui.
         </div>
@@ -359,15 +266,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
   const grupos = [...porContrato.entries()]
     .map(([id, lista]) => ({ id, contrato: contratoDe(id), venda: vendaDe(id), lista: lista.slice().sort(emOrdem) }))
     .sort((a, b) => (b.venda?.getTime() || 0) - (a.venda?.getTime() || 0));
-  const tabela = { hoje, comAcoes, pode, podeLink, registrar, abrir, notas: comNotas ? notasLidas || [] : null, onPdf: (n) => daNota.agir('pdf', n) };
-  // Uma nota pode cobrir várias parcelas do mesmo recebimento: um aviso só.
-  const naoSairam = [];
-  if (comNotas) {
-    for (const t of titulos.filter((x) => x.status === 'pago')) {
-      const nota = notasDoTitulo(notasLidas, t.id).find((n) => n.status === 'erro');
-      if (nota && !naoSairam.some((x) => x.nota.id === nota.id)) naoSairam.push({ nome: nomeDaLinha(t), nota });
-    }
-  }
+  const tabela = { hoje, comAcoes, pode, podeLink, registrar, abrir, notas, onPdf: abrirPdf };
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -403,7 +302,7 @@ export function FinanceiroTab({ titulos, erro = false, contratos, db = null, lea
         );
       })}
 
-      <FitDoAluno assinatura={assinaturaFit} casa={fitDaAcademia?.casa} hoje={hoje} temPagamento={doFit.length > 0}>
+      <FitDoAluno assinatura={fit.assinatura} casa={fit.casa} hoje={hoje} temPagamento={doFit.length > 0}>
         {doFit.length > 0 && <TabelaDeTitulos lista={doFit.slice().sort((a, b) => b.vencimento.localeCompare(a.vencimento))} primeiraColuna="Mensalidade" {...tabela} />}
       </FitDoAluno>
 

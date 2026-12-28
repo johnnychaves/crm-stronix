@@ -42,7 +42,7 @@ const REVISADOS = {
   'src/lib/aulasPlan.js': 'aulas marcadas no lançamento do freepass, registro da aula',
   'src/lib/slotPatch.js': 'o lead aponta para um registro de aula ou visita (appointmentProfessorId, pelo buildSchedulePatch)',
   'src/components/profile/ScheduleWizard.jsx': 'escolha do professor da aula',
-  'src/views/LeadProfileView.jsx': 'registro da aula do assistente',
+  'src/hooks/useFicha.js': 'registro da aula do assistente',
   'src/lib/agendamentoWrites.js': 'registro da aula do Agendar (ficha e gaveta do horário da Agenda)',
   'src/views/agenda/AgendarNoHorario.jsx': 'pedido do Agendar da gaveta do horário, grava pelo gravarAgendamento',
   'api/_coachEquipe.js': 'a pessoa da equipe que entra no STRONIX Coach, não grava o lead',
@@ -57,7 +57,7 @@ const REVISADOS = {
   'src/views/DailyGoalView.jsx': 'registro da aula do Remarcar',
   'api/_zapSchedule.js': 'registro da aula do agendamento pelo Stronizap',
   // Só mostram ou contam.
-  'src/components/profile/ContextCard.jsx': 'opções e valores da tela',
+  'src/hooks/useContexto.js': 'opções e valores da tela',
   'src/modals/RescheduleModal.jsx': 'id do campo no JSX',
   'src/lib/dashboardMetrics.js': 'contagem por professor',
   'src/lib/carreira/professor.js': 'contas da carreira do professor, só passa o id às contas',

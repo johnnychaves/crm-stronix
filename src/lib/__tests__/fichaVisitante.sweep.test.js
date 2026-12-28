@@ -1,8 +1,8 @@
 // src/lib/__tests__/fichaVisitante.sweep.test.js
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { fonteDaFicha } from './fixtures/fonteDaFicha.js';
 
-const src = readFileSync(new URL('../../views/LeadProfileView.jsx', import.meta.url), 'utf8');
+const src = fonteDaFicha();
 
 describe('ficha e Visitante', () => {
   it('a etiqueta sai do freepassTagOf, com os docs quando chegaram', () => {

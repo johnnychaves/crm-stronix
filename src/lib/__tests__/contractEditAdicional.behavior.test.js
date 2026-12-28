@@ -4,9 +4,7 @@
 // dobro), mostra os adicionais do contrato e os que o plano aceita, avisa do que
 // o plano não aceita mais sem tirar sozinho e grava o que sobra.
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { fonteDaFicha } from './fixtures/fonteDaFicha.js';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
@@ -262,7 +260,7 @@ describe('o Corrigir refaz as parcelas em aberto', () => {
   });
 
   it('a ficha avisa o modal enquanto as parcelas não chegaram, pela mesma condição com que as lê', () => {
-    const ficha = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../views/LeadProfileView.jsx'), 'utf8');
+    const ficha = fonteDaFicha();
     const modal = ficha.slice(ficha.indexOf('<ContractEditModal'), ficha.indexOf('/>', ficha.indexOf('<ContractEditModal')));
     expect(modal).toContain('titulosCarregando={financeiroOn && titulos === null}');
   });

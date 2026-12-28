@@ -4,6 +4,7 @@
 // ao lugar certo. A gravação (saveCadastroSection) e os avisos de telefone são
 // dublês; a conferência do WhatsApp duplicado tem o próprio teste.
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { fonteDaFicha } from './fixtures/fonteDaFicha.js';
 import { createElement as h, act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
@@ -214,11 +215,7 @@ describe('quem não edita cadastro', () => {
     // A aba some para quem não edita cadastro, então o gravador não tem como ser
     // chamado pela tela: a trava dele é a última defesa, e aqui se confere que
     // ela vem antes da gravação. O mesmo molde da trava da foto e do contexto.
-    // Caminho de texto: no jsdom o URL é o do navegador, e o fs não o aceita.
-    const { readFileSync } = await import('node:fs');
-    const { dirname, join } = await import('node:path');
-    const { fileURLToPath } = await import('node:url');
-    const fonte = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../views/LeadProfileView.jsx'), 'utf8');
+    const fonte = fonteDaFicha();
     const inicio = fonte.indexOf('const handleCadastroSave = async');
     expect(inicio).toBeGreaterThan(-1);
     const corpo = fonte.slice(inicio, fonte.indexOf('saveCadastroSection(', inicio));

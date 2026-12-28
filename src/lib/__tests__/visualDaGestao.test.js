@@ -25,6 +25,7 @@ const TELAS_DO_VISUAL_NOVO = [
   'views/pipeline/PipelineGestao.jsx',
   'views/clientes/ClientesGestao.jsx', 'views/configuracoes/ConfiguracoesGestao.jsx',
   'views/relatorios/gestao/RelatoriosGestao.jsx',
+  'views/ficha/FichaGestao.jsx',
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
@@ -32,6 +33,7 @@ const PARTES_DAS_TELAS = [
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
+  ...['AssistentesDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'HistoricoDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
   ...['EditorDoItem', 'bits', 'confirmar', 'pecas'].map((nome) => `views/configuracoes/${nome}.jsx`),
   ...['CatracaPagina', 'CoachPagina', 'CobrancaPagina', 'DadosDaPessoa', 'FaltasPagina', 'FotoDaPessoa', 'FunisPagina', 'ItensDaLista', 'MarcaPagina', 'PayPagina', 'PessoaFicha', 'PessoasPagina', 'TransferirPagina', 'PlanoPagina', 'conexoes'].map((nome) => `views/configuracoes/paginas/${nome}.jsx`),
   ...['CarreiraSettingsSection', 'TrilhaEditor', 'TrilhaGrade', 'TrilhaRegras'].map((nome) => `views/settings/carreira/${nome}.jsx`),

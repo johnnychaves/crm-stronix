@@ -65,8 +65,8 @@ const LISTAS_DE_QUEM_VENDE = [
   'views/settings/ImportClientsSection.jsx',
   // Já passam pelo isSeller desde as Tasks 6 e 8.
   'hooks/useClientes.js',
-  'views/LeadProfileView.jsx',
-  'components/profile/ContextCard.jsx',
+  'hooks/useFicha.js',
+  'hooks/useContexto.js',
   'hooks/useRitmo.js',
   // Rotinas: quem pode seguir modelo (routineParticipants).
   'lib/rotinas.js',
