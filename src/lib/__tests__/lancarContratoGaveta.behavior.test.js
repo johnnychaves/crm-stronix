@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-// A gaveta de lançar contrato (Stronix 2.0), passos Plano e Início: abre sem plano à
-// vista, o campo de busca é um combobox, o passo feito vira linha com Editar, o
-// Início tem as mesmas opções e recusas do ContractModal, e fechar com plano escolhido
-// pede confirmação. A gaveta é montada de verdade em jsdom (o Sheet vai para um portal).
+// A janela Lançar contrato da STRONIX Gestão, plano e começo: abre com a busca focada,
+// os mais vendidos vêm primeiro, o começo tem as mesmas opções e recusas do
+// ContractModal, e fechar com plano escolhido pergunta antes.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
+import {
+  avisoDaVigencia, botao, busca, clicar, dataDeInicio, digitar, escolherPlano, inicio, inicios, irAte, ligado, nomeDoPlano, nomesDosPlanos, passo, passoAtual, planos as planosNaTela, resumo, status, tecla, total,
+} from './fixtures/passosDoLancar.js';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 const { LancarContratoGaveta } = await import('../../modals/LancarContratoGaveta.jsx');
@@ -45,315 +47,222 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const campo = () => document.body.querySelector('[role="combobox"]');
-const opcoes = () => [...document.body.querySelectorAll('[role="option"]')];
-const nomes = () => opcoes().map((o) => o.querySelector('[title]')?.getAttribute('title'));
-const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
-const rodape = () => document.body.querySelector('[data-slot="lancar-rodape"]');
-const statusDoRodape = () => rodape().querySelector('[data-slot="lancar-status"]').textContent;
-const total = () => document.body.querySelector('[data-slot="lancar-total"]').textContent;
-const clicar = async (el) => { await act(async () => { el.click(); }); };
-async function digitar(el, valor) {
-  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-  await act(async () => { set.call(el, valor); el.dispatchEvent(new Event('input', { bubbles: true })); });
-}
-const tecla = async (el, key) => {
-  const evento = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
-  await act(async () => { el.dispatchEvent(evento); });
-  return evento;
-};
-const escolherPlano = async (nome) => {
-  await clicar(campo());
-  await clicar(opcoes().find((o) => o.textContent.includes(nome)));
-};
-const faixa = () => document.body.querySelector('[data-slot="start-status"]');
-const cabecalhoAberto = () => document.body.querySelector('[data-passo-cabecalho]');
-const linhaFeita = (titulo) => document.body.querySelector(`[data-passo="${titulo}"][data-estado="feito"]`);
+const dialogo = () => document.body.querySelector('[data-slot="dialog-content"]');
+const pergunta = () => [...document.body.querySelectorAll('[data-slot="dialog-content"]')].find((d) => d.textContent.includes('Descartar este lançamento?')) || null;
+const marcados = () => planosNaTela().filter((b) => b.getAttribute('aria-pressed') === 'true').map(nomeDoPlano);
 
-describe('LancarContratoGaveta, passo Plano', () => {
-  it('abre com o campo de busca focado, sem nenhum plano à vista e com o total zerado', async () => {
+describe('Lançar contrato, o plano', () => {
+  it('abre com a busca focada, os mais vendidos primeiro, nenhum marcado e sem deixar continuar', async () => {
     await montar({ lead: leadNovo, mode: 'matricula' });
-    expect(campo()).toBeTruthy();
-    expect(document.activeElement).toBe(campo());
-    expect(campo().getAttribute('aria-expanded')).toBe('false');
-    expect(opcoes()).toHaveLength(0);
-    expect(document.body.querySelector('[data-slot="plano-cartao"]')).toBeNull();
-    expect(document.body.textContent).not.toContain('Musculação Semestral');
-    expect(total()).toContain('0,00');
-    expect(statusDoRodape()).toBe('Escolha um plano para continuar.');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(passoAtual()).toBe('plano');
+    expect(document.activeElement).toBe(busca());
+    expect(nomesDosPlanos()).toEqual(['Musculação Semestral', 'Musculação Trimestral', 'Pilates Trimestral', 'Pilates Mensal']);
+    expect(document.body.textContent).toContain('Mais vendidos primeiro');
+    expect(document.body.textContent).not.toContain('Plano Antigo');
+    expect(marcados()).toEqual([]);
+    expect(resumo()).toContain('Escolha o plano para ver as datas e o valor.');
+    expect(status()).toBe('Escolha um plano para continuar.');
+    expect(ligado(botao('Continuar'))).toBe(false);
+    await clicar(botao('Continuar'));
+    expect(passoAtual()).toBe('plano');
   });
 
-  it('clicar no campo abre os 3 mais vendidos, sem o plano inativo nem o menos vendido', async () => {
+  it('digitar filtra os planos à venda, e o inativo não aparece', async () => {
     await montar({ lead: leadNovo, mode: 'matricula' });
-    await clicar(campo());
-    expect(campo().getAttribute('aria-expanded')).toBe('true');
-    expect(nomes()).toEqual(['Musculação Semestral', 'Musculação Trimestral', 'Pilates Trimestral']);
-    expect(document.body.textContent).toContain('Mais vendido');
-    expect(document.body.querySelector('[role="listbox"]').id).toBe(campo().getAttribute('aria-controls'));
+    await digitar(busca(), 'pilates');
+    expect(nomesDosPlanos()).toEqual(['Pilates Trimestral', 'Pilates Mensal']);
+    await digitar(busca(), 'antigo');
+    expect(planosNaTela()).toHaveLength(0);
+    expect(passo().querySelector('[role="status"]').textContent).toBe('Nenhum plano com esse nome.');
   });
 
-  it('digitar filtra o catálogo ativo inteiro', async () => {
+  it('Enter na busca escolhe o primeiro, e sem nada digitado não escolhe ninguém', async () => {
     await montar({ lead: leadNovo, mode: 'matricula' });
-    await digitar(campo(), 'pilates');
-    expect(nomes()).toEqual(['Pilates Trimestral', 'Pilates Mensal']);
-    expect(document.body.textContent).toContain('2 planos no catálogo ativo');
-    await digitar(campo(), 'antigo');
-    expect(document.body.textContent).toContain('Nenhum plano ativo com esse nome.');
+    await tecla(busca(), 'Enter');
+    expect(marcados()).toEqual([]);
+    await digitar(busca(), 'trimestral');
+    await tecla(busca(), 'Enter');
+    expect(marcados()).toEqual(['Musculação Trimestral']);
+    expect(total()).toBe('R$ 510,00');
+    expect(status()).toBe('');
+    expect(ligado(botao('Continuar'))).toBe(true);
+    expect(document.activeElement).toBe(busca());
   });
 
-  it('setas e Enter escolhem: a opção da vez vai no aria-activedescendant e a lista fecha com o cartão do plano', async () => {
-    await montar({ lead: leadNovo, mode: 'matricula' });
-    await clicar(campo());
-    await tecla(campo(), 'ArrowDown');
-    await tecla(campo(), 'ArrowDown');
-    expect(campo().getAttribute('aria-activedescendant')).toBe(opcoes()[1].id);
-    await tecla(campo(), 'Enter');
-    expect(opcoes()).toHaveLength(0);
-    const cartao = document.body.querySelector('[data-slot="plano-cartao"]');
-    expect(cartao.textContent).toContain('Musculação Trimestral');
-    expect(total()).toContain('510,00');
-    expect(statusDoRodape()).toBe('Continue para o próximo passo.');
-    // O foco não cai no body: vai ao "Trocar plano".
-    expect(document.activeElement).toBe(botao('Trocar plano'));
-  });
-
-  it('Esc fecha a lista sem escolher e sem fechar a gaveta', async () => {
-    await montar({ lead: leadNovo, mode: 'matricula' });
-    await clicar(campo());
-    expect(opcoes().length).toBeGreaterThan(0);
-    await tecla(campo(), 'Escape');
-    expect(opcoes()).toHaveLength(0);
-    expect(document.body.querySelector('[data-slot="plano-cartao"]')).toBeNull();
-    expect(campo()).toBeTruthy();
-    expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
-  });
-
-  it('clicar fora da lista a fecha sem escolher', async () => {
-    await montar({ lead: leadNovo, mode: 'matricula' });
-    await clicar(campo());
-    const titulo = document.body.querySelector('[role="dialog"] h2');
-    await act(async () => { titulo.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
-    expect(opcoes()).toHaveLength(0);
-    expect(document.body.querySelector('[data-slot="plano-cartao"]')).toBeNull();
-  });
-
-  it('clicar no fundo da gaveta com a lista aberta fecha só a lista', async () => {
-    const onClose = vi.fn();
-    await montar({ lead: leadNovo, mode: 'matricula', onClose });
-    await clicar(campo());
-    await new Promise((r) => setTimeout(r, 5)); // o Radix liga o clique fora um instante depois de montar
-    const fundo = document.body.querySelector('[data-slot="sheet-overlay"]');
-    await act(async () => { fundo.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
-    expect(opcoes()).toHaveLength(0);
-    expect(campo()).toBeTruthy();
-    expect(onClose).not.toHaveBeenCalled();
-    expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
-  });
-
-  it('o cabeçalho "N planos no catálogo ativo" é região viva educada', async () => {
-    await montar({ lead: leadNovo, mode: 'matricula' });
-    await digitar(campo(), 'pilates');
-    const cab = [...document.body.querySelectorAll('[aria-live="polite"]')].find((el) => el.textContent.includes('planos no catálogo ativo'));
-    expect(cab).toBeTruthy();
-  });
-
-  it('"Trocar plano" reabre a busca, e escolher outro troca o cartão', async () => {
+  it('escolher outro plano troca o marcado e o total', async () => {
     await montar({ lead: leadNovo, mode: 'matricula' });
     await escolherPlano('Musculação Semestral');
-    await clicar(botao('Trocar plano'));
-    expect(campo()).toBeTruthy();
-    expect(opcoes().length).toBeGreaterThan(0);
-    await clicar(opcoes().find((o) => o.textContent.includes('Pilates Trimestral')));
-    expect(document.body.querySelector('[data-slot="plano-cartao"]').textContent).toContain('Pilates Trimestral');
-    expect(total()).toContain('990,00');
+    expect(total()).toBe('R$ 960,00');
+    await escolherPlano('Pilates Trimestral');
+    expect(marcados()).toEqual(['Pilates Trimestral']);
+    expect(total()).toBe('R$ 990,00');
   });
 });
 
-describe('LancarContratoGaveta, passo Início e o passo feito', () => {
-  it('Continuar leva ao Início, o plano vira uma linha com Editar e o foco vai ao cabeçalho do passo', async () => {
+describe('Lançar contrato, o começo', () => {
+  it('Continuar leva ao valor, o plano fica na linha dos passos e o foco vai ao título', async () => {
     await montar({ lead: leadNovo, mode: 'matricula' });
     await escolherPlano('Musculação Semestral');
     await clicar(botao('Continuar'));
-    expect(linhaFeita('Plano').textContent).toContain('Musculação Semestral');
-    expect(linhaFeita('Plano').textContent).toContain('Editar');
-    expect(cabecalhoAberto().textContent).toBe('Início');
-    expect(document.activeElement).toBe(cabecalhoAberto());
-    // Matrícula: hoje ou outra data.
-    const radios = [...document.body.querySelectorAll('[role="radiogroup"][aria-label="Início da vigência"] [role="radio"]')];
-    expect(radios).toHaveLength(2);
-    expect(radios[0].textContent).toContain('Hoje');
-    expect(radios[1].textContent).toContain('Outra data');
-    // Sem problema, o Início segue para o passo Valor.
-    expect(botao('Continuar').disabled).toBe(false);
-    expect(statusDoRodape()).toBe('Continue para o próximo passo.');
-    expect(document.body.textContent).toContain('Termina em 16/04/2027');
+    expect(passoAtual()).toBe('valor');
+    expect(document.activeElement.textContent).toBe('Quando começa e por quanto?');
+    expect(document.body.querySelector('nav[aria-label="Passos"]').textContent).toContain('Musculação Semestral');
+    // Matrícula: hoje ou outro dia.
+    expect(inicios()).toHaveLength(2);
+    expect(inicio('Hoje').getAttribute('aria-pressed')).toBe('true');
+    expect(inicio('Em outro dia')).not.toBeNull();
+    expect(ligado(botao('Continuar'))).toBe(true);
+    expect(avisoDaVigencia()).toBeNull();
+    expect(resumo()).toContain('16/10/2026 a 16/04/2027');
   });
 
-  it('digitar a data não faz o rodapé virar região viva: só o anunciador fala, e a frase longa sai uma vez só', async () => {
+  it('digitar a data não repete a vigência em voz alta: só o anunciador fala, uma vez', async () => {
     const atual = { id: 'c1abcdef', leadId: 'l2', planId: 'p3', planName: 'Pilates Trimestral', value: 897, durationMonths: 3, status: 'trancado', startsAt: D(2026, 9, 12), endsAt: D(2026, 12, 12), createdAt: D(2026, 9, 12) };
     const lead = { id: 'l2', name: 'Camila', lifecycleStage: 'cliente', currentContractId: 'c1abcdef', currentPlanName: 'Pilates Trimestral', currentContractValue: 897, currentContractStartsAt: atual.startsAt, currentContractEndsAt: atual.endsAt, currentContractStatus: 'trancado' };
     await montar({ lead, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, [atual], D(2026, 10, 16, 10, 20), ['Date', 'setTimeout', 'clearTimeout']);
     await escolherPlano('Pilates Trimestral');
-    await clicar(botao('Continuar'));
-    await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.includes('Outra data')));
-    await digitar(document.body.querySelector('input[type="date"]'), '2026-11-02');
-    const vivas = () => [...document.body.querySelectorAll('[role="dialog"] [aria-live], [role="dialog"] [role="status"], [role="dialog"] [role="alert"]')];
-    expect(rodape().querySelector('[aria-live], [role="status"], [role="alert"]')).toBeNull();
-    const visivel = rodape().querySelector('[data-slot="lancar-status"]');
-    expect(visivel.getAttribute('aria-hidden')).toBe('true');
-    expect(visivel.textContent).not.toContain('trancado');
-    expect(vivas()).toHaveLength(1);
-    expect(vivas()[0].getAttribute('data-slot')).toBe('contract-announcer');
+    await irAte('valor');
+    await clicar(inicio('Em outro dia'));
+    await digitar(dataDeInicio(), '2026-11-02');
     await act(async () => { vi.advanceTimersByTime(800); });
-    const falado = vivas()[0].textContent;
-    expect(falado.split('Este contrato está trancado').length - 1).toBe(1);
-    expect(falado).toContain('Veja o aviso da vigência.');
+    const vivas = [...dialogo().querySelectorAll('[aria-live], [role="status"], [role="alert"]')].filter((el) => el.textContent.includes('Este contrato está trancado'));
+    expect(vivas.map((el) => el.dataset.slot)).toEqual(['contract-announcer']);
+    expect(vivas[0].textContent.split('Este contrato está trancado').length - 1).toBe(1);
+    // O aviso à vista não é região viva, e o rodapé só diz onde olhar.
+    expect(avisoDaVigencia().closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+    expect(status()).toBe('Veja o aviso da vigência.');
   });
 
-  it('a faixa de vigência reserva a altura do ContractModal e fica escondida do leitor de tela', async () => {
+  it('voltar ao plano não apaga a data escolhida', async () => {
     await montar({ lead: leadNovo, mode: 'matricula' });
     await escolherPlano('Musculação Semestral');
-    await clicar(botao('Continuar'));
-    expect(faixa().getAttribute('aria-hidden')).toBe('true');
-    expect(faixa().className).toContain('min-h-[79px]');
-    expect(faixa().className).toContain('@max-md:min-h-[98px]');
-    expect(faixa().textContent).toContain('Vigência de 16/10/2026 a 16/04/2027, 6 meses.');
-    // Trocar de opção não troca a caixa da faixa.
-    const antes = faixa().className;
-    await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.includes('Outra data')));
-    expect(faixa().className).toBe(antes);
-    expect(document.body.querySelector('[data-slot="contract-announcer"]').getAttribute('role')).toBe('status');
+    await irAte('valor');
+    await clicar(inicio('Em outro dia'));
+    await digitar(dataDeInicio(), '2026-11-20');
+    await irAte('plano');
+    expect(marcados()).toEqual(['Musculação Semestral']);
+    await irAte('valor');
+    expect(dataDeInicio().value).toBe('2026-11-20');
+    expect(avisoDaVigencia().textContent).toContain('A vigência só começa em 20/11/2026');
+    expect(resumo()).toContain('20/11/2026 a 20/05/2027');
   });
 
-  it('Editar reabre o plano sem apagar o início escolhido, e Continuar volta ao Início como estava', async () => {
+  it('o foco nunca cai no body ao trocar de passo', async () => {
     await montar({ lead: leadNovo, mode: 'matricula' });
     await escolherPlano('Musculação Semestral');
-    await clicar(botao('Continuar'));
-    await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.includes('Outra data')));
-    await digitar(document.body.querySelector('input[type="date"]'), '2026-11-20');
-    await clicar(linhaFeita('Plano').querySelector('button'));
-    expect(cabecalhoAberto().textContent).toBe('Plano');
-    expect(document.activeElement).toBe(cabecalhoAberto());
-    expect(document.body.querySelector('[data-slot="plano-cartao"]').textContent).toContain('Musculação Semestral');
-    await clicar(botao('Continuar'));
-    expect(document.body.querySelector('input[type="date"]').value).toBe('2026-11-20');
-    expect(faixa().textContent).toContain('A vigência só começa em 20/11/2026');
-    expect(document.body.textContent).toContain('Termina em 20/05/2027');
+    for (const p of ['valor', 'pagamento', 'valor', 'plano']) {
+      await irAte(p);
+      expect(passoAtual()).toBe(p);
+      expect(document.activeElement).not.toBe(document.body);
+    }
   });
 });
 
-describe('LancarContratoGaveta, renovação', () => {
-  const inicio = D(2026, 9, 12);
+describe('Lançar contrato, renovação', () => {
+  const comecou = D(2026, 9, 12);
   const fim = D(2026, 12, 12);
-  const atual = { id: 'c1abcdef', leadId: 'l2', planId: 'p3', planName: 'Pilates Trimestral', value: 897, durationMonths: 3, status: 'ativo', startsAt: inicio, endsAt: fim, createdAt: inicio };
+  const atual = { id: 'c1abcdef', leadId: 'l2', planId: 'p3', planName: 'Pilates Trimestral', value: 897, durationMonths: 3, status: 'ativo', startsAt: comecou, endsAt: fim, createdAt: comecou };
   const leadCliente = {
     id: 'l2', name: 'Camila Rezende', lifecycleStage: 'cliente', currentContractId: 'c1abcdef', currentPlanName: 'Pilates Trimestral',
-    currentContractValue: 897, currentContractStartsAt: inicio, currentContractEndsAt: fim, currentContractStatus: 'ativo',
+    currentContractValue: 897, currentContractStartsAt: comecou, currentContractEndsAt: fim, currentContractStatus: 'ativo',
   };
   const props = { lead: leadCliente, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' };
-  const irAoInicio = async () => { await escolherPlano('Pilates Trimestral'); await clicar(botao('Continuar')); };
-  const radios = () => [...document.body.querySelectorAll('[role="radiogroup"][aria-label="Início da vigência"] [role="radio"]')];
+  const irAoInicio = async () => { await escolherPlano('Pilates Trimestral'); await irAte('valor'); };
+  const naoContinua = async () => {
+    expect(ligado(botao('Continuar'))).toBe(false);
+    await clicar(botao('Continuar'));
+    expect(passoAtual()).toBe('valor');
+    expect(avisoDaVigencia().dataset.assunto).toBe('grave');
+    expect(status()).toBe('Veja o aviso da vigência.');
+  };
 
   it('mostra o contrato anterior no cabeçalho, sem plano marcado, e o Início abre emendando', async () => {
     await montar(props, [atual]);
-    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Renovação');
-    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Contrato atual: Pilates Trimestral, vence em 12/12/2026');
-    expect(opcoes()).toHaveLength(0);
+    expect(dialogo().textContent).toContain('Renovar');
+    expect(dialogo().textContent).toContain('Contrato atual: Pilates Trimestral, vence em 12/12/2026');
+    expect(marcados()).toEqual([]);
     await irAoInicio();
-    expect(radios()).toHaveLength(3);
-    expect(radios().map((r) => ['Emendar', 'Hoje', 'Outra data'].find((n) => r.textContent.startsWith(n)))).toEqual(['Emendar', 'Hoje', 'Outra data']);
-    expect(radios()[0].getAttribute('aria-checked')).toBe('true');
-    expect(faixa().textContent).toContain('Emenda perfeita, nenhum dia sem contrato.');
+    expect(inicios()).toHaveLength(3);
+    expect(['Quando o de agora terminar', 'Hoje', 'Em outro dia'].map((n) => inicios().indexOf(inicio(n)))).toEqual([0, 1, 2]);
+    expect(inicios()[0].getAttribute('aria-pressed')).toBe('true');
+    expect(inicios()[0].textContent).toContain('sem nenhum dia parado');
+    expect(avisoDaVigencia()).toBeNull();
   });
 
-  it('contrato atual trancado: a faixa mostra a trava e o Continuar fica desligado com a mesma frase', async () => {
+  it('contrato atual trancado: o aviso mostra a trava e o Continuar não anda', async () => {
     const trancado = { ...atual, status: 'trancado' };
     await montar({ ...props, lead: { ...leadCliente, currentContractStatus: 'trancado' }, currentContract: trancado }, [trancado]);
     await irAoInicio();
-    expect(faixa().textContent).toContain('Este contrato está trancado');
-    expect(faixa().dataset.tone).toBe('bad');
-    expect(botao('Continuar').disabled).toBe(true);
-    expect(statusDoRodape()).toBe('Veja o aviso da vigência.');
+    expect(avisoDaVigencia().textContent).toContain('Este contrato está trancado');
+    await naoContinua();
   });
 
   it('contrato cancelado e contrato que ainda não começou também são recusados', async () => {
     const cancelado = { ...atual, status: 'cancelado' };
     await montar({ ...props, lead: { ...leadCliente, currentContractStatus: 'cancelado' }, currentContract: cancelado }, [cancelado]);
     await irAoInicio();
-    expect(faixa().textContent).toContain('Este contrato foi cancelado');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(avisoDaVigencia().textContent).toContain('Este contrato foi cancelado');
+    await naoContinua();
   });
 
   it('contrato que ainda não começou é recusado', async () => {
     const futuro = { ...atual, startsAt: D(2026, 11, 1), endsAt: D(2027, 2, 1) };
     await montar({ ...props, lead: { ...leadCliente, currentContractStartsAt: futuro.startsAt, currentContractEndsAt: futuro.endsAt }, currentContract: futuro }, [futuro]);
     await irAoInicio();
-    expect(faixa().textContent).toContain('ainda não começou');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(avisoDaVigencia().textContent).toContain('ainda não começou');
+    await naoContinua();
   });
 
   it('contrato que já tem renovação de pé é recusado', async () => {
     const renovacao = { id: 'c2xyz', leadId: 'l2', renewedFromId: 'c1abcdef', planName: 'Pilates Semestral', status: 'ativo', startsAt: D(2026, 12, 13), endsAt: D(2027, 6, 13) };
     await montar(props, [atual, renovacao]);
     await irAoInicio();
-    expect(faixa().textContent).toContain('Este contrato já foi renovado');
-    expect(faixa().dataset.tone).toBe('bad');
-    expect(botao('Continuar').disabled).toBe(true);
+    expect(avisoDaVigencia().textContent).toContain('Este contrato já foi renovado');
+    await naoContinua();
   });
 
   it('início a menos de dois dias do início do contrato renovado é recusado', async () => {
     await montar(props, [atual]);
     await irAoInicio();
-    await clicar(radios()[2]);
-    await digitar(document.body.querySelector('input[type="date"]'), '2026-09-13');
-    expect(faixa().textContent).toContain('A renovação precisa começar a partir de 14/09/2026');
-    expect(botao('Continuar').disabled).toBe(true);
+    await clicar(inicio('Em outro dia'));
+    await digitar(dataDeInicio(), '2026-09-13');
+    expect(avisoDaVigencia().textContent).toContain('A renovação precisa começar a partir de 14/09/2026');
+    await naoContinua();
   });
 
   it('começar hoje, com o atual vigente, avisa que o atual passa a terminar antes', async () => {
     await montar(props, [atual]);
     await irAoInicio();
-    await clicar(radios()[1]);
-    expect(faixa().textContent).toContain('antes do previsto');
-    expect(faixa().dataset.tone).toBe('bad');
+    await clicar(inicio('Hoje'));
+    expect(avisoDaVigencia().textContent).toContain('antes do previsto');
+    expect(avisoDaVigencia().dataset.assunto).toBe('grave');
+    expect(ligado(botao('Continuar'))).toBe(true);
   });
 });
 
-describe('LancarContratoGaveta, fechar', () => {
+describe('Lançar contrato, fechar', () => {
+  const fechar = () => clicar(botao('Fechar'));
   it('sem nada escolhido, fechar não pergunta', async () => {
     const onClose = vi.fn();
     await montar({ lead: leadNovo, mode: 'matricula', onClose });
-    await clicar(document.body.querySelector('button[aria-label="Fechar"]'));
+    await fechar();
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(pergunta()).toBeNull();
   });
 
-  it('com plano escolhido, pede confirmação: continuar lançando mantém, Descartar fecha', async () => {
+  it('com plano escolhido, pergunta: Continuar lançando mantém, Descartar fecha', async () => {
     const onClose = vi.fn();
     await montar({ lead: leadNovo, mode: 'matricula', onClose });
     await escolherPlano('Musculação Semestral');
-    await clicar(document.body.querySelector('button[aria-label="Fechar"]'));
+    await fechar();
     expect(onClose).not.toHaveBeenCalled();
-    // O resto da gaveta fica inerte enquanto o aviso está aberto.
-    expect(document.body.querySelector('[inert]')).not.toBeNull();
-    const aviso = document.body.querySelector('[role="alertdialog"]');
-    expect(aviso.textContent).toContain('Descartar este lançamento?');
+    expect(pergunta()).not.toBeNull();
     await clicar(botao('Continuar lançando'));
-    expect(document.body.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(document.body.querySelector('[inert]')).toBeNull();
+    expect(pergunta()).toBeNull();
+    expect(marcados()).toEqual(['Musculação Semestral']);
     expect(onClose).not.toHaveBeenCalled();
-    await clicar(document.body.querySelector('button[aria-label="Fechar"]'));
+    await fechar();
     await clicar(botao('Descartar'));
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('o foco nunca cai no body ao trocar de passo', async () => {
-    await montar({ lead: leadNovo, mode: 'matricula' });
-    await escolherPlano('Musculação Semestral');
-    await clicar(botao('Continuar'));
-    expect(document.activeElement).not.toBe(document.body);
-    await clicar(linhaFeita('Plano').querySelector('button'));
-    expect(document.activeElement).not.toBe(document.body);
   });
 });

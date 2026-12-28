@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-// O movimento da gaveta de lançamento: o total CONTA até o valor novo (só quando o valor
-// muda, e não com movimento reduzido), e toda animação que a gaveta usa está no bloco de
-// movimento reduzido do index.css.
+// O movimento da janela Lançar contrato: o total CONTA até o valor novo (só quando o valor
+// muda, e não com movimento reduzido), e a troca de passo respeita o movimento reduzido.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -9,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { useContagemAte } from '../../hooks/useContagemAte.js';
-import { ResumoRodape } from '../../components/lancar/ResumoRodape.jsx';
+import { TotalQueConta } from '../../components/lancar/lancarPassos.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -92,12 +91,12 @@ describe('useContagemAte', () => {
   });
 });
 
-describe('o total do rodapé', () => {
+describe('o total do resumo', () => {
   it('mostra o número que conta escondido do leitor de tela e o valor final em sr-only', async () => {
     prepara({ reduzido: false });
-    await renderiza(h(ResumoRodape, { total: 0, porMes: 0, semPlano: true, texto: 'x' }));
-    await act(async () => { root.render(h(ResumoRodape, { total: 2484, porMes: 207, texto: 'x' })); });
-    const total = document.body.querySelector('[data-slot="lancar-total"]');
+    await renderiza(h(TotalQueConta, { total: 0 }));
+    await act(async () => { root.render(h(TotalQueConta, { total: 2484 })); });
+    const total = document.body.querySelector('[data-slot="resumo-total"]');
     expect(total.querySelector('[aria-hidden="true"]').textContent).toBe('R$ 0,00');
     expect(total.querySelector('.sr-only').textContent).toBe('R$ 2.484,00');
     await quadro(2000);
@@ -105,25 +104,25 @@ describe('o total do rodapé', () => {
   });
 });
 
-describe('as animações da gaveta estão no bloco de movimento reduzido', () => {
-  const css = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../index.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const guarda = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-  const ANIMACOES = ['step-reveal', 'pop', 'sum-in', 'check-pop', 'recebe-entra'];
-  const raiz = `${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')}/`;
-  const arquivos = [
-    `${raiz}modals/LancarContratoGaveta.jsx`,
-    ...readdirSync(`${raiz}components/lancar`).filter((f) => f.endsWith('.jsx')).map((f) => `${raiz}components/lancar/${f}`),
-  ];
-  const usadas = new Set();
-  for (const a of arquivos) {
-    const fonte = readFileSync(a, 'utf8');
-    for (const c of ANIMACOES) if (new RegExp(`[\\s'"\`]${c}[\\s'"\`]`).test(fonte)) usadas.add(c);
-  }
-
-  it.each(ANIMACOES)('%s está na guarda', (c) => {
-    expect(guarda).toContain(`.${c}`);
+describe('a troca de passo', () => {
+  it('só usa animação que o bloco de movimento reduzido desliga', () => {
+    const aqui = path.dirname(fileURLToPath(import.meta.url));
+    const ler = (p) => readFileSync(path.resolve(aqui, p), 'utf8');
+    const css = ler('../../index.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const guarda = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(guarda).toContain('[class*="animate-in"]');
+    const fontes = ['../../modals/LancarContratoGaveta.jsx', ...readdirSync(path.resolve(aqui, '../../components/lancar')).filter((f) => f.endsWith('.jsx')).map((f) => `../../components/lancar/${f}`)].map(ler).join('\n');
+    expect([...new Set(fontes.match(/\banimate-[\w-]+/g))]).toEqual(['animate-in']);
   });
-  it('a gaveta usa o passo que abre, o cartão do plano, o visto, a linha feita e a lista de títulos', () => {
-    expect([...usadas].sort()).toEqual(['check-pop', 'pop', 'recebe-entra', 'step-reveal', 'sum-in']);
+});
+
+describe('as colunas no celular', () => {
+  const aqui = path.dirname(fileURLToPath(import.meta.url));
+  const ler = (p) => readFileSync(path.resolve(aqui, p), 'utf8');
+  it('a janela em passos só ganha a coluna do resumo com largura para ela', () => {
+    expect(ler('../../modals/LancarContratoGaveta.jsx')).toContain('md:grid-cols-[minmax(0,1fr)_280px]');
+  });
+  it('o ContractModal, do Stronilead, mantém os três cartões de início lado a lado', () => {
+    expect(ler('../../modals/ContractModal.jsx')).toContain("'grid gap-2.5', startOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'");
   });
 });

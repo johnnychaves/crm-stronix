@@ -32,25 +32,26 @@ afterEach(async () => {
 });
 
 describe('LancarContrato', () => {
-  it('com o módulo Stronix 2.0, abre a gaveta', async () => {
+  it('com o módulo Stronix 2.0, abre a janela em passos', async () => {
     await montar(['faltosos']);
-    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Nova matrícula');
-    expect(document.body.querySelector('[role="combobox"]')).not.toBeNull();
+    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Qual é o plano?');
+    expect(document.body.querySelector('input[aria-label="Buscar plano"]')).not.toBeNull();
   });
 
   it('sem o módulo, abre o ContractModal de hoje', async () => {
     await montar([]);
     expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Matricular cliente');
-    expect(document.body.querySelector('[role="combobox"]')).toBeNull();
+    expect(document.body.querySelector('input[aria-label="Buscar plano"]')).toBeNull();
   });
 
-  it('na renovação, abre o modal de hoje sem o módulo e a gaveta com ele', async () => {
+  it('na renovação, abre o modal de hoje sem o módulo e a janela em passos com ele', async () => {
     await montar(undefined, 'renovacao');
     expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Renovar contrato');
     await act(async () => { root.unmount(); });
     root = null;
     document.body.innerHTML = '';
     await montar(['faltosos'], 'renovacao');
-    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Renovação');
+    expect(document.body.querySelector('[role="dialog"]').textContent).toContain('Renovar');
+    expect(document.body.querySelector('input[aria-label="Buscar plano"]')).not.toBeNull();
   });
 });

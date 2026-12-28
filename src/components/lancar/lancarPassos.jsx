@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Minus, Plus, Search } from 'lucide-react';
 import { Button } from '../gestao/button.jsx';
+import { useContagemAte } from '../../hooks/useContagemAte.js';
 import { DISCOUNT_MODES, DISCOUNT_REASONS, searchPlans } from '../../lib/renewal.js';
 import { datasPadrao, linhasDaCobranca, maskPercentual, PROBLEMA_ORDEM } from '../../lib/lancarContrato.js';
 import { emailPode, mascaraDeData, pedidosDoPasso } from '../../lib/contratoModelos/assinatura.js';
@@ -310,7 +311,7 @@ function Parcelas({ l }) {
             </div>
           ))}
         </Grupo>
-        {foraDaOrdem && <p role="status" data-assunto="grave" className="px-1 pt-1.5 text-[13px] leading-[18px] font-medium text-assunto-texto">{PROBLEMA_ORDEM}</p>}
+        {foraDaOrdem && <p data-assunto="grave" className="px-1 pt-1.5 text-[13px] leading-[18px] font-medium text-assunto-texto">{PROBLEMA_ORDEM}</p>}
         {lista.length > 1 && regular && <p className="px-1 pt-1.5 text-[13px] leading-[18px] text-muted-foreground">Os próximos vencem todo dia {Number(primeira.slice(8))}.</p>}
         {l.algumaEditada && (
           <p className="px-1 pt-1.5 text-[13px] leading-[18px] text-muted-foreground">
@@ -401,6 +402,17 @@ function ParaAssinar({ l }) {
 
 // ---------------------------------------------------------------- o resumo, ao lado
 
+// O número conta até o total novo; o leitor de tela recebe só o valor final.
+export function TotalQueConta({ total }) {
+  const contando = useContagemAte(total);
+  return (
+    <p data-slot="resumo-total" className="text-[28px] leading-8 font-bold tracking-tight tabular-nums">
+      <span aria-hidden="true">{fmtBRL(contando)}</span>
+      <span className="sr-only">{fmtBRL(total)}</span>
+    </p>
+  );
+}
+
 export function ResumoDoLancamento({ l, pagamento, className }) {
   const { plano, inicio, valores, total, totalCentavos, parc, jeito, recorrente } = l;
   const lista = parc.parcelas;
@@ -429,7 +441,7 @@ export function ResumoDoLancamento({ l, pagamento, className }) {
             {linhas.map(([a, b]) => <div key={a} className="flex justify-between gap-3"><dt className="min-w-0 text-muted-foreground">{a}</dt><dd className="whitespace-nowrap tabular-nums">{b}</dd></div>)}
           </dl>
           <div className="border-t border-foreground/10 pt-3">
-            <p data-slot="resumo-total" className="text-[28px] leading-8 font-bold tracking-tight tabular-nums">{fmtBRL(total)}</p>
+            <TotalQueConta total={total} />
             <p className="mt-0.5 text-[14px] text-muted-foreground tabular-nums">{pagamento ? comoPaga() : `${fmtBRL(total / (valores.meses || 1))} por mês`}</p>
           </div>
         </>
