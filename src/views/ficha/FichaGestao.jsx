@@ -7,7 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '../../components/gestao/ava
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/gestao/tabs.jsx';
 import { ContractsTab } from '../../components/profile/contracts/ContractsTab.jsx';
 import { FichaJanelas } from '../../components/profile/FichaJanelas.jsx';
-import { FinanceiroTab } from '../../components/profile/financeiro/FinanceiroTab.jsx';
+import { FinanceiroDaFicha } from './FinanceiroDaFicha.jsx';
 import { FrequenciaTab } from '../../components/profile/frequencia/FrequenciaTab.jsx';
 import { ReferralsSection } from '../../components/profile/ReferralsSection.jsx';
 import { useFicha } from '../../hooks/useFicha.js';
@@ -89,7 +89,7 @@ export function FichaGestao({
         </TabsContent>
         {financeiroOn && (
           <TabsContent value="financeiro" className="pt-8">
-            <FinanceiroTab titulos={titulos} erro={titulosErro} contratos={leadContracts} db={db} lead={lead} appUser={appUser} ativo={listenersActive} />
+            <FinanceiroDaFicha firstName={firstName} titulos={titulos} erro={titulosErro} contratos={leadContracts} db={db} lead={lead} appUser={appUser} ativo={listenersActive} />
           </TabsContent>
         )}
         {presencasOn && (

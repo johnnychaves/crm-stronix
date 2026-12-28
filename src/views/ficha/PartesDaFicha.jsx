@@ -195,7 +195,7 @@ export function MenuDaFicha({ gatilho, grupos, align = 'end', triggerRef, classN
 }
 
 function ItemDoMenu({ item, guardar }) {
-  const { nome, Icone, acao, href, selo, perigo, desligado, janela, marcado } = item;
+  const { nome, Icone, acao, href, selo, perigo, desligado, janela, marcado, className } = item;
   const dentro = (
     <>
       {Icone && <Icone aria-hidden="true" />}
@@ -204,7 +204,7 @@ function ItemDoMenu({ item, guardar }) {
       {marcado && <Check aria-label="Atual" />}
     </>
   );
-  const classe = 'min-h-9 text-[15px] pointer-coarse:min-h-11';
+  const classe = cn('min-h-9 text-[15px] pointer-coarse:min-h-11', className);
   if (href) {
     return (
       <DropdownMenuItem asChild className={classe}>
