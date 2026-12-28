@@ -3,9 +3,10 @@
 // dois de quem pedir e guarda que o responsável do menor de 18 autorizou. O treino soma na meta da
 // academia de qualquer jeito.
 import { useRef, useState } from 'react';
+import { Users } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { PopupButton, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
 import { chamarComunidade } from '../hooks/useComunidade.js';
+import { JanelaDaFicha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
 
 const AVISO = Object.freeze({
   tirar: 'O nome e a foto saíram da Comunidade.',
@@ -47,21 +48,20 @@ export function ComunidadeNomeModal({ lead, menor, onClose }) {
   };
 
   return (
-    <PopupShell
-      title="Nome e foto na Comunidade"
-      lead={lead}
-      busy={busy}
-      onClose={onClose}
-      hint={erro}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy}>{busy ? 'Salvando...' : texto[2]}</PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo="Nome e foto na Comunidade"
+      sub={lead.name}
+      assunto="rosa"
+      Icone={Users}
+      botao={texto[2]}
+      salvando={busy}
+      salvandoTexto="Salvando…"
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={onClose}
+      onFechar={onClose}
     >
-      <p className="text-[14.5px] font-semibold leading-snug">{texto[0]}</p>
-      <p className="text-[13.5px] leading-snug text-muted-foreground">{texto[1]}</p>
-    </PopupShell>
+      <Muda nome={texto[0]}>{texto[1]}</Muda>
+    </JanelaDaFicha>
   );
 }

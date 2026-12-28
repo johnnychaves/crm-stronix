@@ -1,15 +1,15 @@
 // "Quer cancelar" da ficha: o cliente disse que pensa em sair. Abre a conversa
 // da coordenação na Meta do STRONIX Coach, com o motivo. Não mexe no contrato:
 // quem encerra é o Cancelar da aba Contratos.
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { HeartHandshake } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { ChoiceChips, PopupButton, PopupLabel, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
-import { POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { MOMENTOS, OUTRO_PEDE_FRASE, faltaFrase, opcoesDe } from '../lib/motivos.js';
 import { marcarQuerCancelar } from '../lib/cancelamentoApi.js';
-import { cn } from '../lib/utils.js';
+import { CampoDaJanela, Pilulas } from '../views/ficha/CamposDaJanela.jsx';
+import { Grupo, JanelaDaFicha, Muda } from '../views/ficha/JanelaDaFicha.jsx';
 
-const MOTIVOS = opcoesDe('cancelar');
+const MOTIVOS = opcoesDe('cancelar').map((o) => [o.id, o.label]);
 
 export function QuerCancelarModal({ lead, onClose }) {
   const toast = useToast();
@@ -18,7 +18,6 @@ export function QuerCancelarModal({ lead, onClose }) {
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const enviando = useRef(false);
-  const id = useId();
 
   const falta = !motivo ? 'Escolha o motivo.' : faltaFrase(motivo, observacao) ? OUTRO_PEDE_FRASE : '';
 
@@ -39,42 +38,31 @@ export function QuerCancelarModal({ lead, onClose }) {
   };
 
   return (
-    <PopupShell
-      title="Quer cancelar"
-      lead={lead}
-      context={lead.currentPlanName || ''}
-      busy={busy}
-      onClose={onClose}
-      hint={erro || falta}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Voltar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy || Boolean(falta)}>{busy ? 'Avisando...' : 'Avisar a coordenação'}</PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo="Quer cancelar"
+      sub={[lead.name, lead.currentPlanName].filter(Boolean).join(' · ')}
+      assunto="grave"
+      Icone={HeartHandshake}
+      botao="Avisar a coordenação"
+      falta={falta}
+      salvando={busy}
+      salvandoTexto="Avisando…"
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={onClose}
+      onFechar={onClose}
     >
-      <p className="text-[13.5px] leading-snug">A coordenação e o gestor são avisados e conversam com o aluno. O contrato não muda.</p>
-      <div>
-        <PopupLabel id={`${id}-motivo`}>{MOMENTOS.cancelar.pergunta}</PopupLabel>
-        <ChoiceChips
-          options={MOTIVOS}
-          value={motivo}
-          onChange={(v) => { setErro(''); setMotivo(v); }}
-          labelledBy={`${id}-motivo`}
-          autoFocusFirst
+      <Grupo titulo={MOMENTOS.cancelar.pergunta} falta={!motivo}>
+        <Pilulas nome={MOMENTOS.cancelar.pergunta} itens={MOTIVOS} valor={motivo} onMudar={(v) => { setErro(''); setMotivo(v); }} className="p-3" />
+      </Grupo>
+      <div data-falta={(motivo === 'outro' && Boolean(falta)) || undefined}>
+        <CampoDaJanela
+          nome={motivo === 'outro' ? 'O que o aluno disse' : 'O que o aluno disse, se quiser'}
+          Como="textarea" rows={2} maxLength={500}
+          value={observacao} onChange={(e) => setObservacao(e.target.value)}
         />
       </div>
-      <div>
-        <PopupLabel htmlFor={`${id}-obs`}>O que o aluno disse{motivo === 'outro' ? '' : ' (opcional)'}</PopupLabel>
-        <textarea
-          id={`${id}-obs`}
-          rows={3}
-          maxLength={500}
-          value={observacao}
-          onChange={(e) => setObservacao(e.target.value)}
-          className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')}
-        />
-      </div>
-    </PopupShell>
+      <Muda nome="O contrato continua valendo">A coordenação e o gestor são avisados e conversam com o aluno.</Muda>
+    </JanelaDaFicha>
   );
 }
