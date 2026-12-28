@@ -14,10 +14,11 @@ import { Rosto } from '../../lista/pecas.jsx';
 const nomeDoDia = (id) => DIAS_DA_SEMANA.find((d) => d.id === id)?.nome || '';
 const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
-export function TelaDaAgenda({ titulo, frase, tituloRef, ao, children }) {
+// `ladoAberto` abre lugar para a gaveta em tela larga: o quadro fica inteiro à vista.
+export function TelaDaAgenda({ titulo, frase, tituloRef, ao, ladoAberto = false, children }) {
   return (
     <div className="gestao relative -m-4 flex h-[calc(100%+2rem)] flex-col bg-background text-foreground animate-fade-in md:-m-8 md:h-[calc(100%+4rem)]">
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-10 md:px-10 md:pt-7">
+      <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-10 md:px-10 md:pt-7', ladoAberto && '2xl:pr-[472px]')}>
         <div className="@container mx-auto max-w-[1160px]">
           <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
             <div className="min-w-0">
@@ -79,15 +80,15 @@ export function CabecaDaSemana({ dias, datas, hoje, noDia }) {
 
 // Uma linha por hora que tem alguma coisa e uma coluna por dia; no celular, a
 // lista do dia escolhido. `itens` são { chave, diaSemana, inicio } e `agora`,
-// { diaSemana, minutos }.
-export function TabelaDaSemana({ itens, bloco, dias, datas = null, dia, agora = null, noDia = null, vazio }) {
+// { diaSemana, minutos }; sem ele, `hoje` só marca o dia.
+export function TabelaDaSemana({ itens, bloco, dias, datas = null, dia, agora = null, hoje = agora?.diaSemana, noDia = null, vazio }) {
   const horas = [...new Set(itens.map((t) => t.inicio))].sort();
   const linha = agora ? horas.findIndex((h) => h > hm(agora.minutos)) : -1;
   const doDia = itens.filter((t) => t.diaSemana === dia).sort((a, b) => a.inicio.localeCompare(b.inicio));
   return (
     <>
       <div className="mt-4 @max-3xl:hidden">
-        <CabecaDaSemana dias={dias} datas={datas} hoje={agora?.diaSemana} noDia={noDia} />
+        <CabecaDaSemana dias={dias} datas={datas} hoje={hoje} noDia={noDia} />
         {horas.map((h, i) => (
           <div key={h} className={cn('relative grid gap-x-1.5 py-1.5', i === 0 && 'pt-3', linha === i && 'pt-6')} style={COLUNAS(dias.length)}>
             {linha === i && (

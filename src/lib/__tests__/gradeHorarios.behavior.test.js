@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // src/lib/__tests__/gradeHorarios.behavior.test.js
-// A tela Grade de horários montada de verdade (jsdom), com o Firestore falso
+// A tela Grade de horários da STRONIX Gestão (e, no fim, a do Stronilead) montada de verdade (jsdom), com o Firestore falso
 // respondendo a lista de stronix_grades e guardando o que a gaveta grava:
 // os estados da tela, a lista, o quadro e a gaveta (professor da modalidade,
 // "Adicionar vários", escolher e tirar horário, salvar, excluir e fechar).
@@ -42,6 +42,7 @@ vi.mock('firebase/firestore', async (original) => {
 });
 
 const { GradeHorariosView } = await import('../../views/agenda/GradeHorariosView.jsx');
+const { GradeGestao } = await import('../../views/agenda/gestao/GradeGestao.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -70,13 +71,13 @@ const GRADES = [
 ];
 
 let root = null;
-async function montar(props = {}) {
+async function montar({ View = GradeGestao, ...props } = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: ['/acad/grade-de-horarios'] }, h(ToastContext.Provider, { value: toast },
-      h(GradeHorariosView, {
+      h(View, {
         db: {}, appUser: { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] },
         modalities: MODS, units: [{ id: 'u1', name: 'Sede' }], professores: PROFS, listenersActive: true, ...props,
       }))));
@@ -123,14 +124,20 @@ const digitar = async (input, texto) => {
 const estados = () => [...gaveta().querySelectorAll('[role="status"]')].map((s) => s.textContent);
 const lista = () => document.querySelector('[aria-label="Grades"]');
 const linhaDaGrade = (nome) => [...lista().querySelectorAll('button')].find((b) => b.textContent.includes(nome));
-const escolherModalidade = async (nome) => clicar([...gaveta().querySelectorAll('[role="radiogroup"][aria-label="Modalidade"] [role="radio"]')].find((r) => r.textContent.includes(nome)));
-const opcoesDoProfessor = () => [...campo('Professor').querySelectorAll('option')].filter((o) => o.value).map((o) => o.textContent);
+const grupo = (nome) => gaveta().querySelector(`[role="group"][aria-label="${nome}"]`);
+const escolherModalidade = async (nome) => clicar(botao(nome, grupo('Modalidade')));
+const escolherProfessor = async (nome) => clicar(botao(nome, grupo('Professor')));
+const opcoesDoProfessor = () => [...(grupo('Professor')?.querySelectorAll('button') || [])].map((b) => b.textContent);
+const professorEscolhido = () => grupo('Professor').querySelector('[aria-pressed="true"]')?.textContent;
+const quadro = () => document.querySelector('[aria-label="Quadro da semana"]');
+// A janela que pergunta por cima da gaveta.
+const janela = () => document.querySelector('[data-slot="dialog-content"]');
 
 describe('estados da tela', () => {
   it('sem grade mostra o vazio e o Nova grade', async () => {
     fs.grades = [];
     await montar();
-    expect(document.body.textContent).toContain('Nenhuma grade ainda. Monte a primeira para definir os horários das aulas, da aula experimental ou da visita.');
+    expect(document.body.textContent).toContain('Nenhuma grade aindaMonte a primeira para definir os horários das aulas, da aula experimental ou da visita.');
     expect(botao('Nova grade')).toBeTruthy();
   });
 
@@ -145,10 +152,10 @@ describe('estados da tela', () => {
   it('a falha na leitura mostra o aviso e o Tentar de novo lê de novo', async () => {
     fs.falha = true;
     await montar();
-    expect(document.body.textContent).toContain('Não deu para carregar as grades.');
+    expect(document.body.textContent).toContain('Não deu para carregar as grades');
     fs.falha = false;
     await clicar(botao('Tentar de novo'));
-    expect(document.body.textContent).not.toContain('Não deu para carregar as grades.');
+    expect(document.body.textContent).not.toContain('Não deu para carregar as grades');
     expect(linhaDaGrade('Pilates manhã')).toBeTruthy();
   });
 });
@@ -168,14 +175,13 @@ describe('lista e quadro', () => {
 
   it('o quadro mostra cada aula como um botão com nome', async () => {
     await montar();
-    const quadro = document.querySelector('[aria-label="Quadro da semana"]');
-    expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro).tagName).toBe('BUTTON');
-    expect(rotulado('Funcional noite, quarta 20:30, 8 vagas', quadro)).toBeTruthy();
+    expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro()).tagName).toBe('BUTTON');
+    expect(rotulado('Funcional noite, quarta 20:30, 8 vagas, inativa', quadro())).toBeTruthy();
   });
 
   it('clicar numa aula do quadro abre a grade com o horário escolhido', async () => {
     await montar();
-    await clicar(rotulado('Pilates manhã, terça 06:00, 4 vagas', document.querySelector('[aria-label="Quadro da semana"]')));
+    await clicar(rotulado('Pilates manhã, terça 06:00, 4 vagas', quadro()));
     expect(gaveta().textContent).toContain('Pilates manhã');
     expect(rotulado('Vagas do horário').value).toBe('4');
     expect(gaveta().textContent).toContain('Terça');
@@ -199,13 +205,13 @@ describe('gaveta', () => {
     await clicar(botao('Nova grade'));
     await escolherModalidade('Pilates');
     expect(opcoesDoProfessor()).toEqual(['Rafael', 'Lívia']);
-    await digitar(campo('Professor'), 'p1');
+    await escolherProfessor('Rafael');
     await escolherModalidade('Funcional');
-    expect(campo('Professor').value).toBe('');
+    expect(professorEscolhido()).toBeUndefined();
     expect(opcoesDoProfessor()).toEqual(['Camila', 'Lívia']);
-    await digitar(campo('Professor'), 'p3');
+    await escolherProfessor('Lívia');
     await escolherModalidade('Pilates');
-    expect(campo('Professor').value).toBe('p3');
+    expect(professorEscolhido()).toBe('Lívia');
   });
 
   it('Adicionar vários gera as aulas e anuncia', async () => {
@@ -236,7 +242,7 @@ describe('gaveta', () => {
     await clicar(botao('Nova grade'));
     await digitar(campo('Nome'), 'Pilates tarde');
     await escolherModalidade('Pilates');
-    await digitar(campo('Professor'), 'p1');
+    await escolherProfessor('Rafael');
     await clicar(botao('Seg', gaveta()));
     await digitar(campo('Das'), '14:00');
     await digitar(campo('Até'), '15:00');
@@ -259,9 +265,9 @@ describe('gaveta', () => {
   it('a grade de aula experimental salva sem professor e sem prazos', async () => {
     await montar();
     await clicar(botao('Nova grade'));
-    const tipos = gaveta().querySelector('[role="radiogroup"][aria-label="Para que é a grade"]');
-    await clicar([...tipos.querySelectorAll('[role="radio"]')].find((r) => r.textContent.includes('Aula experimental')));
-    expect(gaveta().querySelector('#gr-prof')).toBeNull();
+    await clicar([...gaveta().querySelectorAll('button')].find((b) => b.textContent.startsWith('Aula experimental')));
+    expect(opcoesDoProfessor()).toEqual([]);
+    expect(gaveta().textContent).not.toContain('Professor');
     expect(gaveta().textContent).not.toContain('Check-in abre');
     await digitar(campo('Nome'), 'Experimental de pilates');
     await escolherModalidade('Pilates');
@@ -283,10 +289,10 @@ describe('gaveta', () => {
     fs.grades.push({ id: 'g9', tipo: 'visita', name: 'Visitas da sede', modalidadeId: '', unitId: 'u1', professorId: '', professorName: '', ativo: true, order: 3, prazos: PRAZOS,
       horarios: [{ id: 'h9', diaSemana: 4, inicio: '18:00', duracaoMin: 60, vagas: 2, vagasExperimental: 0 }] });
     await montar();
-    expect(lista().textContent).toContain('VisitaVisitas da sedeVisita · Sede · 1 horário · 2 vagas');
+    expect(lista().textContent).toContain('Visitas da sedeVisita, Sede, 1 horário, 2 vagas');
     await clicar(linhaDaGrade('Visitas da sede'));
-    expect(gaveta().querySelector('[role="radiogroup"][aria-label="Modalidade"]')).toBeNull();
-    expect(gaveta().querySelector('[role="radiogroup"][aria-label="Unidade"]')).not.toBeNull();
+    expect(grupo('Modalidade')).toBeNull();
+    expect(grupo('Unidade')).not.toBeNull();
     expect(gaveta().textContent).toContain('Para mudar, crie outra grade.');
     await clicar(botao('Salvar', gaveta()));
     expect(fs.setDoc.mock.calls[0][1]).toMatchObject({ tipo: 'visita', unitId: 'u1', modalidadeId: '', professorId: '' });
@@ -295,7 +301,7 @@ describe('gaveta', () => {
   it('mudar as vagas de um horário escolhido pela lista mantém o id dele', async () => {
     await montar();
     await clicar(linhaDaGrade('Pilates manhã'));
-    expect(gaveta().textContent).toContain('Clique numa aula do quadro ou da lista para mudar as vagas ou tirar o horário.');
+    expect(gaveta().textContent).toContain('Toque numa aula para mudar as vagas ou tirar o horário.');
     await clicar(rotulado('Segunda 06:00, 4 vagas'));
     await digitar(rotulado('Vagas do horário'), '6');
     await clicar(botao('Salvar', gaveta()));
@@ -325,12 +331,14 @@ describe('gaveta', () => {
   });
 
   it('Excluir pede confirmação e apaga', async () => {
-    const confirmar = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirmar);
     await montar();
     await clicar(linhaDaGrade('Pilates manhã'));
-    await clicar(botao('Excluir', gaveta()));
-    expect(confirmar).toHaveBeenCalledWith('Excluir a grade "Pilates manhã"?');
+    await clicar(botao('Excluir a grade', gaveta()));
+    expect(janela().textContent).toContain('Excluir a grade Pilates manhã?');
+    await clicar(botao('Manter a grade', janela()));
+    expect(fs.deleteDoc).not.toHaveBeenCalled();
+    await clicar(botao('Excluir a grade', gaveta()));
+    await clicar(botao('Excluir', janela()));
     expect(fs.deleteDoc).toHaveBeenCalledTimes(1);
     expect(fs.deleteDoc.mock.calls[0][0].id).toBe('g1');
     expect(gaveta()).toBeNull();
@@ -344,12 +352,11 @@ describe('gaveta', () => {
     await clicar(linhaDaGrade('Pilates manhã'));
     await digitar(campo('Nome'), 'Pilates cedo');
     await clicar(botao('Cancelar', gaveta()));
-    expect(gaveta().textContent).toContain('Descartar as alterações?');
-    await clicar(botao('Continuar editando', gaveta()));
+    expect(janela().textContent).toContain('Descartar as alterações?');
+    await clicar(botao('Continuar editando', janela()));
     expect(campo('Nome').value).toBe('Pilates cedo');
-    expect(document.activeElement).toBe(campo('Nome'));
     await clicar(botao('Cancelar', gaveta()));
-    await clicar(botao('Descartar', gaveta()));
+    await clicar(botao('Descartar', janela()));
     expect(gaveta()).toBeNull();
     expect(fs.setDoc).not.toHaveBeenCalled();
   });
@@ -401,7 +408,7 @@ describe('revisão', () => {
     await clicar(linhaDaGrade('Pilates manhã'));
     await act(async () => { fs.ok({ docs: fs.grades.filter((x) => x.id !== 'g1').map((x) => ({ id: x.id, data: () => ({ ...x }) })) }); });
     expect(estados()).toContain('Esta grade foi excluída em outro lugar.');
-    expect(botao('Salvar', gaveta()).disabled).toBe(true);
+    expect(botao('Salvar', gaveta()).getAttribute('aria-disabled')).toBe('true');
     await clicar(botao('Salvar', gaveta()));
     expect(fs.setDoc).not.toHaveBeenCalled();
   });
@@ -419,7 +426,6 @@ describe('revisão', () => {
 
   it('com a gaveta aberta, as aulas do quadro saem do Tab', async () => {
     await montar();
-    const quadro = () => document.querySelector('[aria-label="Quadro da semana"]');
     expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro()).tabIndex).toBe(0);
     await clicar(linhaDaGrade('Pilates manhã'));
     expect(rotulado('Pilates manhã, segunda 06:00, 4 vagas', quadro()).tabIndex).toBe(-1);
@@ -494,28 +500,24 @@ describe('vagas e alunos fixos', () => {
   });
 
   it('excluir a grade com aluno fixo recusa sem perguntar e sem apagar', async () => {
-    const confirmar = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirmar);
     fs.fixos = FIXOS;
     await montar();
     await clicar(linhaDaGrade('Pilates manhã'));
-    await clicar(botao('Excluir', gaveta()));
-    expect(confirmar).not.toHaveBeenCalled();
+    await clicar(botao('Excluir a grade', gaveta()));
+    expect(janela()).toBeNull();
     expect(fs.deleteDoc).not.toHaveBeenCalled();
     expect(estados()).toContain('A grade tem 3 alunos fixos, que precisam sair antes, pela aba Frequência da ficha ou pela gaveta da aula.');
   });
 
   it('antes de ler os fixos, tirar horário e excluir esperam', async () => {
-    const confirmar = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirmar);
     fs.fixosAoVivo = false;
     await montar();
     await clicar(linhaDaGrade('Pilates manhã'));
     await clicar(rotulado('Terça 06:00, 4 vagas'));
     await clicar(botao('Tirar este horário', gaveta()));
     expect(rotulado('Terça 06:00, 4 vagas')).toBeTruthy();
-    await clicar(botao('Excluir', gaveta()));
-    expect(confirmar).not.toHaveBeenCalled();
+    await clicar(botao('Excluir a grade', gaveta()));
+    expect(janela()).toBeNull();
     expect(fs.deleteDoc).not.toHaveBeenCalled();
     expect(estados()).toContain('Carregando os horários fixos…');
   });
@@ -533,7 +535,7 @@ describe('vagas e alunos fixos', () => {
 // Sem o Stronix 2.0 (Johnny, 10/12/2026: a Agenda e a Grade valem para todas as
 // academias), a Grade só tem os horários de aula experimental e de visita.
 describe('sem o Stronix 2.0', () => {
-  const semModulo = { appUser: { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: [] } };
+  const semModulo = { View: GradeHorariosView, appUser: { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: [] } };
 
   it('esconde as grades de aulas e não lê os horários fixos', async () => {
     fs.grades.push({ id: 'g9', tipo: 'experimental', name: 'Experimental de pilates', modalidadeId: 'm1', unitId: 'u1', professorId: '', professorName: '', ativo: true, order: 3, prazos: PRAZOS,
@@ -565,5 +567,49 @@ describe('sem o Stronix 2.0', () => {
     await montar({ ...semModulo, modalities: [] });
     expect(document.body.textContent).not.toContain('Cadastre uma');
     expect(botao('Nova grade')).toBeTruthy();
+  });
+
+  // As regras são as mesmas da Gestão (useGradeAberta): aqui, que a tela do
+  // Stronilead continua ligada nelas.
+  it('monta, salva, tira horário e exclui a grade da aula experimental', async () => {
+    fs.grades = [];
+    await montar(semModulo);
+    await clicar(botao('Nova grade'));
+    await digitar(campo('Nome'), 'Experimental de pilates');
+    await clicar([...gaveta().querySelectorAll('[role="radiogroup"][aria-label="Modalidade"] [role="radio"]')].find((r) => r.textContent.includes('Pilates')));
+    for (const d of ['Seg', 'Ter']) await clicar(botao(d, gaveta()));
+    await digitar(campo('Das'), '14:00');
+    await digitar(campo('Até'), '15:00');
+    await digitar(campo('A cada (min)'), '60');
+    await digitar(campo('Duração (min)'), '60');
+    await digitar(campo('Vagas'), '2');
+    await clicar(botao('Adicionar 2 horários', gaveta()));
+    await clicar(rotulado('Terça 14:00, 2 vagas'));
+    await clicar(botao('Tirar este horário', gaveta()));
+    await clicar(botao('Salvar', gaveta()));
+    const dados = fs.setDoc.mock.calls[0][1];
+    expect(dados).toMatchObject({ tipo: 'experimental', modalidadeId: 'm1', professorId: '' });
+    expect(dados.horarios).toHaveLength(1);
+    await act(async () => { fs.ok({ docs: [{ id: 'g9', data: () => dados }] }); });
+    const confirmar = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirmar);
+    await clicar(linhaDaGrade('Experimental de pilates'));
+    await clicar(botao('Excluir', gaveta()));
+    expect(confirmar).toHaveBeenCalledWith('Excluir a grade "Experimental de pilates"?');
+    expect(fs.deleteDoc.mock.calls[0][0].id).toBe('g9');
+  });
+
+  it('fechar com alteração pergunta antes de descartar', async () => {
+    fs.grades = [];
+    await montar(semModulo);
+    await clicar(botao('Nova grade'));
+    await digitar(campo('Nome'), 'Visitas');
+    await clicar(botao('Cancelar', gaveta()));
+    expect(gaveta().textContent).toContain('Descartar as alterações?');
+    await clicar(botao('Continuar editando', gaveta()));
+    expect(campo('Nome').value).toBe('Visitas');
+    await clicar(botao('Cancelar', gaveta()));
+    await clicar(botao('Descartar', gaveta()));
+    expect(gaveta()).toBeNull();
   });
 });

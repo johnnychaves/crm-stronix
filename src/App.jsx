@@ -143,7 +143,8 @@ import { RotinasView } from './views/RotinasView.jsx';
 import { GradeHorariosView } from './views/agenda/GradeHorariosView.jsx';
 import { AgendaView } from './views/agenda/AgendaView.jsx';
 import { AgendaGestao } from './views/agenda/gestao/AgendaGestao.jsx';
-import { OcupacaoView } from './views/agenda/OcupacaoView.jsx';
+import { GradeGestao } from './views/agenda/gestao/GradeGestao.jsx';
+import { OcupacaoGestao } from './views/agenda/gestao/OcupacaoGestao.jsx';
 import { ProfessoresView } from './views/professores/ProfessoresView.jsx';
 import { ProfessorPerfilView } from './views/professores/ProfessorPerfilView.jsx';
 import { ConsultorPerfilView } from './views/professores/ConsultorPerfilView.jsx';
@@ -2428,13 +2429,15 @@ useEffect(() => {
                 key={sessionTenant} />}
               {activeTab === 'feed' && <FeedView db={db} appUser={appUser} tenantName={tenantDisplayName} modalities={modalities} listenersActive={listenersActive} aba={sub} onAba={(id) => goToSub('feed', id)}
                 key={sessionTenant} />}
-              {activeTab === 'gradeHorarios' && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+              {activeTab === 'gradeHorarios' && gestao && <GradeGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
+                key={sessionTenant} />}
+              {activeTab === 'gradeHorarios' && !gestao && <GradeHorariosView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {activeTab === 'agenda' && gestao && <AgendaGestao db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {activeTab === 'agenda' && !gestao && <AgendaView db={db} appUser={appUser} modalities={modalities} units={units} professores={professores} listenersActive={listenersActive}
                 key={sessionTenant} />}
-              {activeTab === 'ocupacao' && <OcupacaoView db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
+              {activeTab === 'ocupacao' && <OcupacaoGestao db={db} appUser={appUser} modalities={modalities} contratos={contratos} planos={planos} contratosProntos={contractsTenant === sessionTenant} listenersActive={listenersActive}
                 key={sessionTenant} />}
               {/* Meta Diária (G1d): base = ativo ∪ clientes a vencer (metaLeads),
                   flip-safe. computeDailyGoalSlots filtra por consultor e categoria
