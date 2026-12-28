@@ -149,7 +149,7 @@ describe('ligar e desligar (parte 2)', () => {
 
   it('desligar não pergunta', async () => {
     await lista(true);
-    expect(document.body.textContent).toContain('Ligada');
+    expect(document.body.querySelector('[role="switch"]').getAttribute('aria-checked')).toBe('true');
     await clicar(document.body.querySelector('[role="switch"]'));
     expect(ligarRegua).toHaveBeenCalledWith(expect.objectContaining({ id: 'faltou', ligada: false }));
   });

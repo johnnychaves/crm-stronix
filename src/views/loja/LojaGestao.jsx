@@ -1,5 +1,6 @@
-import { ArrowRight, ClipboardList, Gift, ReceiptText, Users } from 'lucide-react';
+import { ClipboardList, Gift, ReceiptText, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Button } from '../../components/gestao/button.jsx';
 import { AppLink } from '../../components/nav/AppLink.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
@@ -9,20 +10,20 @@ import { ACTIONS, can, isGestor } from '../../lib/acesso.js';
 import { configNotaFiscal } from '../../lib/notaFiscal/config.js';
 import { gravarConfigNota } from '../../lib/notaFiscalWrites.js';
 import { hrefFor } from '../../lib/routes.js';
+import { Dica, Quadro, TelaDoCrm } from '../crm/pecas.jsx';
+import { Aviso, Icone } from '../financeiro/pecas.jsx';
 import { ChaveDaComunidade } from './ChaveDaComunidade.jsx';
 import { ChaveDasPesquisas } from './ChaveDasPesquisas.jsx';
 import { ChaveDoClube } from './ChaveDoClube.jsx';
 import { ComunidadePagina } from './ComunidadePagina.jsx';
 import { ChaveDaEmissao, SituacaoDaNota } from './EmissaoDaNota.jsx';
-import { BOTAO_DA_LOJA, LINK_DA_LOJA } from './lojaEstilos.js';
-import { CartaoDoProduto, HeroDaLoja } from './LojaPartes.jsx';
 import { NotaFiscalPagina } from './NotaFiscalPagina.jsx';
 
 // A Loja da STRONIX Gestão (Johnny, 22/12/2026: "dentro de loja, tu deixa a
-// parte de desligar e ligar, que fica mais prático para o gestor"): as
-// Pesquisas dos alunos e o Clube de recompensas, com a chave e a tela própria, e
-// a nota fiscal de serviço, com a chave no cartão e a página de configuração. As
-// três chegam ao vivo pelo GeneralConfigContext; a do emissor é perguntada uma vez, ao abrir a Loja.
+// parte de desligar e ligar, que fica mais prático para o gestor"): um quadro
+// por ferramenta, com a chave e o caminho para a tela dela. O que cada uma traz
+// fica no "i". As configurações chegam ao vivo; a do emissor de notas é
+// perguntada uma vez, ao abrir a Loja.
 export function LojaGestao({ db, appUser, tenantId, pagina }) {
   const toast = useToast();
   const emissor = useEmissor();
@@ -37,151 +38,96 @@ export function LojaGestao({ db, appUser, tenantId, pagina }) {
     toast.success('Salvo.');
   };
 
-  // Sem a configuração da nota lida, só o cartão dela espera: o resto da Loja
+  // Sem a configuração da nota lida, só o quadro dela espera: o resto da Loja
   // continua funcionando.
-  const aviso = lido?.erro
-    ? <p role="alert" className="rounded-2xl border border-border bg-card px-5 py-4 text-[13.5px] text-rose-700 dark:text-rose-300">Não deu para ler a configuração da nota fiscal. Recarregue a página.</p>
-    : !lido || lido.pronta === false
-      ? <p className="rounded-2xl border border-border bg-card px-5 py-4 text-[13.5px] text-muted-foreground">Carregando a nota fiscal…</p>
-      : null;
-  if (pagina === 'comunidade') {
-    return <ComunidadePagina db={db} appUser={appUser} config={comunidade} gestor={gestor} vitrineHref={vitrineHref} />;
-  }
+  const aviso = lido?.erro ? <Aviso erro>Não deu para ler a configuração da nota fiscal. Recarregue a página.</Aviso>
+    : !lido || lido.pronta === false ? <Aviso>Carregando a nota fiscal…</Aviso> : null;
+  if (pagina === 'comunidade') return <ComunidadePagina db={db} appUser={appUser} config={comunidade} gestor={gestor} vitrineHref={vitrineHref} />;
   if (pagina === 'notaFiscal') {
     return aviso
-      ? <div className="mx-auto max-w-[1180px]">{aviso}</div>
+      ? <TelaDoCrm titulo="Nota fiscal de serviço">{aviso}</TelaDoCrm>
       : <NotaFiscalPagina cfg={cfg} emissor={emissor} onSalvar={salvar} gestor={gestor} vitrineHref={vitrineHref} notasHref={notasHref} />;
   }
 
+  const comum = { db, appUser, gestor };
   return (
-    <div className="mx-auto flex max-w-[1180px] flex-col gap-8">
-      <HeroDaLoja
-        loja="Loja da STRONIX Gestão"
-        titulo="As ferramentas da sua academia."
-        texto="Você liga, desliga e configura cada uma por aqui, num lugar só."
-      />
-      <CartaoDasPesquisas db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} pesquisas={pesquisas} />
-      <CartaoDoClube db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} clube={clube} />
-      <CartaoDaComunidade db={db} appUser={appUser} tenantId={tenantId} gestor={gestor} comunidade={comunidade} />
-      {aviso ?? <CartaoDoProduto
-        icone={<ReceiptText size={26} aria-hidden="true" />}
-        iconeClasse="bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300"
-        nome="Nota fiscal"
-        tipo="Nota de serviço automática"
-        canto={gestor ? <ChaveDaEmissao cfg={cfg} emissor={emissor} /> : <Selo ligada={cfg.ligada} />}
-        texto="A nota de serviço sai sozinha a cada recebimento, no valor que entrou."
-        itens={['No cartão parcelado, uma nota por repasse da maquininha', 'Você escolhe em quais formas de pagamento a nota sai', 'PDF e XML de cada nota, e a planilha do mês para o contador']}
-        imagem="/loja/nota-fiscal/notas"
-        imagemClasse="from-brand-50 to-violet-50 dark:from-brand-600/15 dark:to-violet-500/10"
-      >
-        <SituacaoDaNota cfg={cfg} emissor={emissor} />
-        <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
-          <AppLink to={hrefFor(tenantId, 'loja', { sub: 'notaFiscal' })} className={BOTAO_DA_LOJA}>
-            Configurar <ArrowRight className="size-4" aria-hidden="true" />
-          </AppLink>
-          {notasHref && <AppLink to={notasHref} className={LINK_DA_LOJA}>Ver as notas <ArrowRight className="size-4" aria-hidden="true" /></AppLink>}
-        </div>
-      </CartaoDoProduto>}
-    </div>
-  );
-}
-
-const Selo = ({ ligada, textos = ['Ligada', 'Desligada'] }) => (
-  <span className={cn('whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold', ligada ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-muted text-muted-foreground')}>
-    {textos[ligada ? 0 : 1]}
-  </span>
-);
-
-// As Pesquisas dos alunos (Johnny, 22/12/2026: "ela vai ser ativada na loja
-// também"). A chave é só do gestor, como a da nota.
-function CartaoDasPesquisas({ db, appUser, tenantId, gestor, pesquisas }) {
-  const pronta = Boolean(pesquisas?.pronta) && !pesquisas.erro;
-  const ligada = Boolean(pesquisas?.ligada);
-  const situacao = pesquisas?.erro
-    ? 'Não deu para ler se as Pesquisas estão ligadas. Recarregue a página.'
-    : !pronta ? 'Lendo a situação…'
-      : ligada ? 'Ligada. As pesquisas estão no menu Pesquisas.'
-        : gestor ? 'Desligada. Ligue para o menu Pesquisas aparecer.' : 'Desligada. Quem liga é o gestor.';
-  return (
-    <CartaoDoProduto
-      icone={<ClipboardList size={26} aria-hidden="true" />}
-      iconeClasse="bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-      nome="Pesquisas"
-      tipo="A nota dos alunos, pelo app"
-      canto={pronta && (gestor ? <ChaveDasPesquisas db={db} appUser={appUser} ligada={ligada} /> : <Selo ligada={ligada} />)}
-      texto="O aluno avalia o professor e a academia de 0 a 10 no app do STRONIX Coach, e o resultado aparece no menu Pesquisas."
-      itens={['A nota do professor entra sozinha na carteira dele', 'Quanto os alunos recomendariam a academia, pesquisa a pesquisa', 'Os comentários, com o nome de quem escreveu, só para a gestão']}
-      imagem="/loja/pesquisas/pesquisas"
-      imagemClasse="from-emerald-50 to-brand-50 dark:from-emerald-500/10 dark:to-brand-600/15"
-    >
-      <p role={pesquisas?.erro ? 'alert' : undefined} className={cn('m-0 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] font-medium', ligada && 'text-emerald-700 dark:text-emerald-300', pesquisas?.erro && 'text-rose-700 dark:text-rose-300')}>{situacao}</p>
-      {ligada && can(appUser, ACTIONS.PESQUISAS_MONTAR) && (
-        <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
-          <AppLink to={hrefFor(tenantId, 'pesquisas')} className={BOTAO_DA_LOJA}>Abrir as Pesquisas <ArrowRight className="size-4" aria-hidden="true" /></AppLink>
-        </div>
-      )}
-    </CartaoDoProduto>
-  );
-}
-
-// O Clube de recompensas do app do aluno (Johnny, 23/12/2026). Desligado, a tela
-// abre do mesmo jeito, para montar os prêmios antes de o aluno ver.
-function CartaoDoClube({ db, appUser, tenantId, gestor, clube }) {
-  const pronta = Boolean(clube?.pronta) && !clube.erro;
-  const ligada = Boolean(clube?.ligada);
-  const situacao = clube?.erro
-    ? 'Não deu para ler se o Clube está ligado. Recarregue a página.'
-    : !pronta ? 'Lendo a situação…'
-      : ligada ? 'Ligado. Os alunos veem o Clube no app.'
-        : gestor ? 'Desligado. Monte os prêmios antes e ligue quando estiver pronto.' : 'Desligado. Quem liga é o gestor.';
-  return (
-    <CartaoDoProduto
-      icone={<Gift size={26} aria-hidden="true" />}
-      iconeClasse="bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
-      nome="Clube de recompensas"
-      tipo="Pontos e prêmios, pelo app"
-      canto={pronta && (gestor ? <ChaveDoClube db={db} appUser={appUser} ligada={ligada} /> : <Selo ligada={ligada} textos={['Ligado', 'Desligado']} />)}
-      texto="O aluno indica amigos e treina, ganha pontos e troca por prêmios na recepção."
-      itens={['Pontos por indicar e pela frequência do mês, com os valores que você escolher', 'Pix para quem indica um amigo que fecha o plano de 12 meses', 'O aluno mostra um código de 4 números, e a recepção entrega']}
-      imagem="/loja/clube/clube"
-      imagemClasse="from-violet-50 to-brand-50 dark:from-violet-500/10 dark:to-brand-600/15"
-    >
-      <p role={clube?.erro ? 'alert' : undefined} className={cn('m-0 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] font-medium', ligada && 'text-emerald-700 dark:text-emerald-300', clube?.erro && 'text-rose-700 dark:text-rose-300')}>{situacao}</p>
-      {can(appUser, ACTIONS.CLUBE_ENTREGAR) && (
-        <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
-          <AppLink to={hrefFor(tenantId, 'clube', ligada ? undefined : { sub: 'premios' })} className={BOTAO_DA_LOJA}>{ligada ? 'Abrir o Clube' : 'Montar o Clube'} <ArrowRight className="size-4" aria-hidden="true" /></AppLink>
-        </div>
-      )}
-    </CartaoDoProduto>
-  );
-}
-
-// A Comunidade do app do aluno (Johnny, 24/12/2026). A página abre desligada,
-// para escrever a meta e o prêmio antes.
-function CartaoDaComunidade({ db, appUser, tenantId, gestor, comunidade }) {
-  const { ligada, erro } = comunidade;
-  const pronta = comunidade.pronta && !erro;
-  const situacao = erro
-    ? 'Não deu para ler se a Comunidade está ligada. Recarregue a página.'
-    : !pronta ? 'Lendo a situação…'
-      : ligada ? 'Ligada. Os alunos veem a Comunidade no app.'
-        : gestor ? 'Desligada. Escreva a meta e o prêmio antes de ligar.' : 'Desligada. Quem liga é o gestor.';
-  return (
-    <CartaoDoProduto
-      icone={<Users size={26} aria-hidden="true" />}
-      iconeClasse="bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-      nome="Comunidade"
-      tipo="Meta e ranking, pelo app"
-      canto={pronta && (gestor ? <ChaveDaComunidade db={db} appUser={appUser} ligada={ligada} /> : <Selo ligada={ligada} />)}
-      texto="A academia inteira soma treinos para a mesma meta do mês, e quem mais veio aparece no ranking."
-      itens={['Meta do mês com o prêmio que você escolher, para todos', 'Ranking de presença pela catraca, que zera todo dia 1º', 'Os colegas aplaudem as conquistas uns dos outros']}
-      imagem="/loja/comunidade/comunidade"
-      imagemClasse="from-emerald-50 to-brand-50 dark:from-emerald-500/10 dark:to-brand-600/15"
-    >
-      <p role={erro ? 'alert' : undefined} className={cn('m-0 rounded-xl bg-muted px-3.5 py-2.5 text-[13px] font-medium', ligada && 'text-emerald-700 dark:text-emerald-300', erro && 'text-rose-700 dark:text-rose-300')}>{situacao}</p>
-      <div className="mt-auto flex flex-wrap items-start gap-4 pt-2">
-        <AppLink to={hrefFor(tenantId, 'loja', { sub: 'comunidade' })} className={BOTAO_DA_LOJA}>{ligada ? 'Ver a meta' : 'Montar a Comunidade'} <ArrowRight className="size-4" aria-hidden="true" /></AppLink>
+    <TelaDoCrm titulo="Loja" nota="Ligue, desligue e configure cada ferramenta da academia.">
+      <div className="grid gap-3 @3xl:grid-cols-2">
+        <Ferramenta
+          {...comum} Desenho={ClipboardList} nome="Pesquisas" lido={pesquisas} Chave={ChaveDasPesquisas} estados={['Ligadas', 'Desligadas']}
+          texto="O aluno avalia o professor e a academia de 0 a 10, pelo app."
+          itens={['A nota do professor entra sozinha na carteira dele.', 'Quanto os alunos recomendariam a academia, pesquisa a pesquisa.', 'Os comentários, com o nome de quem escreveu, só para a gestão.']}
+          erro="Não deu para ler se as Pesquisas estão ligadas. Recarregue a página."
+          situacao={{ ligada: 'Estão no menu Pesquisas.', gestor: 'Ligue para o menu Pesquisas aparecer.' }}
+          acoes={(ligada) => ligada && can(appUser, ACTIONS.PESQUISAS_MONTAR) && [['Abrir as Pesquisas', hrefFor(tenantId, 'pesquisas')]]}
+        />
+        <Ferramenta
+          {...comum} Desenho={Gift} nome="Clube de recompensas" lido={clube} Chave={ChaveDoClube} estados={['Ligado', 'Desligado']}
+          texto="O aluno indica amigos e treina, ganha pontos e troca por prêmios na recepção."
+          itens={['Pontos por indicar e pela frequência do mês, com os valores que você escolher.', 'Pix para quem indica um amigo que fecha o plano de 12 meses.', 'O aluno mostra um código de 4 números, e a recepção entrega.']}
+          erro="Não deu para ler se o Clube está ligado. Recarregue a página."
+          situacao={{ ligada: 'Os alunos veem o Clube no app.', gestor: 'Monte os prêmios antes e ligue quando estiver pronto.' }}
+          acoes={(ligada) => can(appUser, ACTIONS.CLUBE_ENTREGAR) && [[ligada ? 'Abrir o Clube' : 'Montar o Clube', hrefFor(tenantId, 'clube', ligada ? undefined : { sub: 'premios' })]]}
+        />
+        <Ferramenta
+          {...comum} Desenho={Users} nome="Comunidade" lido={comunidade} Chave={ChaveDaComunidade}
+          texto="A academia inteira soma treinos para a mesma meta do mês, e quem mais veio aparece no ranking."
+          itens={['Meta do mês com o prêmio que você escolher, para todos.', 'Ranking de presença pela catraca, que zera todo dia 1º.', 'Os colegas aplaudem as conquistas uns dos outros.']}
+          erro="Não deu para ler se a Comunidade está ligada. Recarregue a página."
+          situacao={{ ligada: 'Os alunos veem a Comunidade no app.', gestor: 'Escreva a meta e o prêmio antes de ligar.' }}
+          acoes={(ligada) => [[ligada ? 'Ver a meta' : 'Montar a Comunidade', hrefFor(tenantId, 'loja', { sub: 'comunidade' })]]}
+        />
+        {aviso ? <Quadro className="px-5">{aviso}</Quadro> : (
+          <QuadroDaFerramenta
+            Desenho={ReceiptText} nome="Nota fiscal" texto="A nota de serviço sai sozinha a cada recebimento, no valor que entrou."
+            itens={['No cartão parcelado, uma nota por repasse da maquininha.', 'Você escolhe em quais formas de pagamento a nota sai.', 'PDF e XML de cada nota, e a planilha do mês para o contador.']}
+            canto={gestor ? <ChaveDaEmissao cfg={cfg} emissor={emissor} /> : <Estado ligada={cfg.ligada} />}
+            situacao={<SituacaoDaNota cfg={cfg} emissor={emissor} />}
+            acoes={[['Configurar', hrefFor(tenantId, 'loja', { sub: 'notaFiscal' })], notasHref && ['Ver as notas', notasHref]]}
+          />
+        )}
       </div>
-    </CartaoDoProduto>
+    </TelaDoCrm>
+  );
+}
+
+const Estado = ({ ligada, textos = ['Ligada', 'Desligada'] }) => <span className={cn('text-[14px] font-medium whitespace-nowrap', ligada ? 'text-tranquilo-texto' : 'text-muted-foreground')}>{textos[ligada ? 0 : 1]}</span>;
+
+// `acoes` é [[texto, endereço]]; a que não vale vem vazia.
+function QuadroDaFerramenta({ Desenho, nome, texto, itens, canto, situacao, acoes }) {
+  const lista = (acoes || []).filter(Boolean);
+  return (
+    <Quadro aria-label={nome} className="flex flex-col p-5">
+      <div className="flex min-h-10 items-center gap-3">
+        <Icone de={Desenho} assunto="laranja" className="size-10" />
+        <h2 className="flex min-w-0 flex-1 items-center gap-0.5 text-[17px] leading-6 font-semibold tracking-tight">{nome}
+          <Dica sobre={nome}><ul className="flex flex-col gap-2">{itens.map((t) => <li key={t}>{t}</li>)}</ul></Dica>
+        </h2>
+        {canto}
+      </div>
+      <p className="mt-3 text-[15px] leading-[22px]">{texto}</p>
+      <div className="mt-1 mb-4">{situacao}</div>
+      {lista.length > 0 && (
+        <div className="mt-auto flex flex-wrap gap-2">
+          {lista.map(([rotulo, href]) => <Button key={rotulo} asChild variant="outline" size="lg"><AppLink to={href}>{rotulo}</AppLink></Button>)}
+        </div>
+      )}
+    </Quadro>
+  );
+}
+
+// As ferramentas do app do aluno: a chave é só do gestor, e a que ainda não foi
+// lida nunca aparece como desligada.
+function Ferramenta({ db, appUser, gestor, lido, Chave, estados, erro, situacao, acoes, ...quadro }) {
+  const pronta = Boolean(lido?.pronta) && !lido.erro;
+  const ligada = Boolean(lido?.ligada);
+  const texto = lido?.erro ? erro : !pronta ? 'Lendo a situação…' : ligada ? situacao.ligada : gestor ? situacao.gestor : 'Quem liga é o gestor.';
+  return (
+    <QuadroDaFerramenta
+      {...quadro}
+      canto={pronta && (gestor ? <Chave db={db} appUser={appUser} ligada={ligada} /> : <Estado ligada={ligada} textos={estados} />)}
+      situacao={<p role={lido?.erro ? 'alert' : undefined} className={cn('text-[14px] leading-5', lido?.erro ? 'text-grave-texto' : 'text-muted-foreground')}>{texto}</p>}
+      acoes={acoes(ligada)}
+    />
   );
 }

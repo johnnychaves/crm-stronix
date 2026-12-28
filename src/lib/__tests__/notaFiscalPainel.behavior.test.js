@@ -121,7 +121,7 @@ describe('a vitrine da Loja da Gestão', () => {
     vi.stubGlobal('fetch', rede);
     servidor.situacao = () => ({ conectado: true, ambiente: 'producao' });
     await montar(PRONTA, { sub: null });
-    expect(document.body.textContent).toContain('Loja da STRONIX Gestão');
+    expect(document.body.textContent).toContain('Ligue, desligue e configure');
     expect(document.body.textContent).not.toContain('Stronizap');
     expect(botao('Configurar').getAttribute('href')).toBe(`/${ACAD}/loja/nota-fiscal`);
     expect(botao('Ver as notas')).toBe(null);

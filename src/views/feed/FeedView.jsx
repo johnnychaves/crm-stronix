@@ -1,19 +1,18 @@
-// A tela Feed (Administração → Feed, só com o Stronix 2.0 e a permissão
-// feed.postar): o que a academia posta no app do aluno do STRONIX Coach
-// (texto, fotos, link de vídeo ou produto) e os comentários dos alunos. Decisões do
-// Johnny em 18/12/2026: a Gestão é a dona do Feed; o app lê pela ponte.
-// Abas no endereço: postagens (padrão) e comentarios.
+// O Feed (grupo CRM, só na STRONIX Gestão e com a permissão feed.postar): o que
+// a academia posta no app do aluno do STRONIX Coach (texto, fotos, link de vídeo
+// ou produto) e os comentários dos alunos. Decisões do Johnny em 18/12/2026: a
+// Gestão é a dona do Feed; o app lê pela ponte. As postagens são um mural, com a
+// foto na frente. Abas no endereço: postagens (padrão) e comentarios.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, EyeOff, Flag, Heart, Info, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Plus, Reply, ShoppingBag, Trash2 } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs.jsx';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog.jsx';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '../../components/ui/dropdown-menu.jsx';
+import { CalendarClock, Eye, EyeOff, Heart, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Plus, Reply, Trash2 } from 'lucide-react';
+import { Avatar, AvatarFallback } from '../../components/gestao/avatar.jsx';
+import { Button } from '../../components/gestao/button.jsx';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/gestao/dropdown-menu.jsx';
+import { TabsContent } from '../../components/gestao/tabs.jsx';
 import { LeadLink } from '../../components/nav/AppLink.jsx';
-import { FilterBar } from '../dashboard/DashFilterBar.jsx';
 import { useMinuteClock } from '../../hooks/useMinuteClock.js';
 import { useFeed } from '../../hooks/useFeed.js';
+import { usePaginas } from '../../hooks/usePaginas.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { cn } from '../../lib/utils.js';
@@ -24,12 +23,17 @@ import {
 import { precoTexto, produtoDe } from '../../lib/feed/produto.js';
 import { alunosComContrato } from '../../lib/feed/publico.js';
 import { apagarComentarioDaAcademia, apagarPostagem, fixarPostagem, ocultarComentario, responderComentario } from '../../lib/feed/feedWrites.js';
+import { AREA } from '../crm/aparencia.js';
+import { AbasDoCrm, Dica, Pergunta, TelaDoCrm } from '../crm/pecas.jsx';
+import { FOCO, NOME } from '../financeiro/aparencia.js';
+import { Aviso, Vazio } from '../financeiro/pecas.jsx';
+import { PAINEL } from '../professores/aparencia.js';
+import { Paginas } from '../professores/pecas.jsx';
 import { PedidosDialogo } from './PedidosDoFeed.jsx';
 import { PostagemGaveta } from './PostagemGaveta.jsx';
-import { BOTAO_CHEIO, BOTAO_CONTORNO, CAMPO, CARTAO, Miniatura, TAB_TRIGGER } from './partes.jsx';
+import { Capa } from './partes.jsx';
 
 const ABAS = ['postagens', 'comentarios'];
-const SELO = 'inline-flex items-center gap-1 rounded-md px-1.5 py-px text-[11px] font-semibold';
 
 // Quando a pessoa viu os comentários pela última vez, neste navegador: o que
 // chegou depois é "novo". Guardado por academia e pessoa.
@@ -48,103 +52,82 @@ const resumo = (texto, n = 48) => {
   return t.length > n ? `${t.slice(0, n).trimEnd()}…` : t;
 };
 
-function Aviso({ children, tom = 'info' }) {
-  return (
-    <p className={cn('flex items-start gap-2 rounded-xl px-4 py-3 text-[13px]', tom === 'erro'
-      ? 'border border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200'
-      : 'bg-brand-50/70 text-brand-900 dark:bg-brand-500/10 dark:text-brand-100')}
-    role={tom === 'erro' ? 'alert' : undefined}>
-      <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span>{children}</span>
-    </p>
-  );
-}
+const Conta = ({ icone: Icone, n, nome }) => <span title={`${n} ${nome}`} className="inline-flex items-center gap-1 tabular-nums"><Icone className="size-4" strokeWidth={1.9} aria-hidden="true" />{n}<span className="sr-only"> {nome}</span></span>;
 
-function LinhaDaPostagem({ p, agora, modalities, comentarios, novos, onEditar, onFixar, onApagar, onVerComentarios }) {
+function CartaoDaPostagem({ p, agora, modalities, comentarios, novos, onEditar, onFixar, onApagar, onVerComentarios }) {
   const agendada = estadoDaPostagem(p, agora) === 'agendada';
   const produto = produtoDe(p);
-  const selo = produto ? null : seloDaMidia(p);
+  const midia = p.midia?.tipo && p.midia.tipo !== 'nenhuma';
+  const soModalidade = p.modalidades?.length ? alcanceTexto(p, modalities) : null;
+  const apoio = [!agendada && quandoTexto(p.publicarEm, agora), p.criadoPorNome && `por ${p.criadoPorNome.split(' ')[0]}`, p.midia?.tipo === 'video' && seloDaMidia(p)].filter(Boolean).join(', ');
   return (
-    <li className="relative flex gap-4 px-5 py-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] md:px-6">
-      <Miniatura postagem={p} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
-          {agendada && <span className={cn(SELO, 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300')}><CalendarClock className="size-3" aria-hidden="true" />Agendada para {quandoTexto(p.publicarEm, agora).toLowerCase()}</span>}
-          {p.fixada && <span className={cn(SELO, 'bg-accent-50 text-accent-600 dark:bg-accent-500/10 dark:text-accent-400')}><Pin className="size-3" aria-hidden="true" />Fixada</span>}
-          {produto && <span className={cn(SELO, 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300')}><ShoppingBag className="size-3" aria-hidden="true" />Produto</span>}
-          {selo && <span className={cn(SELO, 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300')}>{selo}</span>}
-          {!agendada && <span>{quandoTexto(p.publicarEm, agora)}{p.criadoPorNome ? ` · por ${p.criadoPorNome.split(' ')[0]}` : ''}</span>}
-          <span className={cn(SELO, 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300')}>{alcanceTexto(p, modalities)}</span>
-        </div>
-        {/* O texto é o botão de abrir: a linha inteira responde ao clique. */}
-        <button type="button" onClick={onEditar} className="mt-1 block w-full text-left outline-none after:absolute after:inset-0 focus-visible:after:anel-foco">
-          {produto && <span className="block text-[15px] font-semibold text-foreground">{produto.nome} <span className="num font-normal text-muted-foreground">· {precoTexto(produto.precoCentavos)}</span></span>}
-          {(p.texto || !produto) && <span className={cn('line-clamp-2 text-[14px]', p.texto ? 'text-foreground' : 'italic text-muted-foreground')}>{p.texto || 'Sem texto'}</span>}
+    <li data-assunto="neutro" className="relative flex min-w-0 flex-col overflow-hidden rounded-[22px] bg-tinta">
+      <Capa postagem={p} />
+      {(p.fixada || agendada) && (
+        <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 text-[13px] leading-6 font-medium text-[#ffffff]">
+          {agendada ? <><CalendarClock className="size-3.5" aria-hidden="true" />{quandoTexto(p.publicarEm, agora)}<span className="sr-only">, agendada</span></> : <><Pin className="size-3.5" aria-hidden="true" />Fixada</>}
+        </span>
+      )}
+      <div className="flex flex-1 flex-col gap-2 px-4 pt-3 pb-2">
+        {/* O texto é o botão de abrir: o quadro inteiro responde ao clique. */}
+        <button type="button" onClick={onEditar} className="text-left outline-none after:absolute after:inset-0 after:rounded-[22px] focus-visible:after:anel-foco focus-visible:after:ring-inset">
+          {produto && <span className="flex items-baseline justify-between gap-3 text-[15px] leading-5 font-semibold"><span className="min-w-0 truncate">{produto.nome}</span><span className="shrink-0 font-normal text-muted-foreground tabular-nums">{precoTexto(produto.precoCentavos)}</span></span>}
+          {midia && (p.texto || !produto) && <span className={cn('line-clamp-2 text-[15px] leading-5', !p.texto && 'text-muted-foreground', produto && 'text-[14px] text-muted-foreground')}>{p.texto || 'Sem texto'}</span>}
+          {!midia && <span className="sr-only">Editar a postagem</span>}
         </button>
-        {!agendada && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
-            <span className="num inline-flex items-center gap-1.5"><Heart className="size-4" aria-hidden="true" />{p.curtidas ?? 0} {(p.curtidas ?? 0) === 1 ? 'curtida' : 'curtidas'}</span>
-            {p.comentarios === false
-              ? <span className="inline-flex items-center gap-1.5"><MessageCircle className="size-4" aria-hidden="true" />Comentários desligados</span>
-              : (
-                <button type="button" onClick={onVerComentarios} className="relative z-10 inline-flex items-center gap-1.5 rounded-md outline-none hover:text-foreground focus-visible:anel-foco">
-                  <MessageCircle className="size-4" aria-hidden="true" />
-                  <span className="num">{comentarios} {comentarios === 1 ? 'comentário' : 'comentários'}</span>
-                  {novos > 0 && <b className="num rounded-md bg-brand-50 px-1.5 text-[11px] font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{novos} {novos === 1 ? 'novo' : 'novos'}</b>}
-                </button>
-              )}
-            <span className="num">Vista por {p.vistas ?? 0} {(p.vistas ?? 0) === 1 ? 'aluno' : 'alunos'}</span>
-          </div>
-        )}
+        {(apoio || soModalidade) && <p className="text-[13px] leading-[18px] text-muted-foreground">{apoio}{soModalidade && <span className="block">Só {soModalidade}</span>}</p>}
+        <div className="mt-auto flex min-h-9 items-center gap-3.5 text-[14px] text-muted-foreground">
+          {!agendada && (
+            <>
+              <Conta icone={Heart} n={p.curtidas ?? 0} nome={(p.curtidas ?? 0) === 1 ? 'curtida' : 'curtidas'} />
+              {p.comentarios === false
+                ? <span title="Comentários desligados" className="inline-flex items-center"><MessageCircle className="size-4 opacity-40" aria-hidden="true" /><span className="sr-only">Comentários desligados</span></span>
+                : (
+                  <button type="button" onClick={onVerComentarios} className={cn('relative z-10 inline-flex items-center gap-1.5 rounded-md after:absolute after:-inset-2 hover:text-foreground', FOCO)}>
+                    <Conta icone={MessageCircle} n={comentarios} nome={comentarios === 1 ? 'comentário' : 'comentários'} />
+                    {novos > 0 && <b className="font-semibold text-marca-texto tabular-nums">{novos} {novos === 1 ? 'novo' : 'novos'}</b>}
+                  </button>
+                )}
+              <Conta icone={Eye} n={p.vistas ?? 0} nome={(p.vistas ?? 0) === 1 ? 'aluno viu' : 'alunos viram'} />
+            </>
+          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" size="icon-lg" className="relative z-10 -mr-2 ml-auto" aria-label="Mais ações da postagem"><MoreHorizontal /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onSelect={onEditar}><Pencil />Editar</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onFixar}>{p.fixada ? <PinOff /> : <Pin />}{p.fixada ? 'Soltar do alto' : 'Fixar no alto'}</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={onApagar}><Trash2 />Apagar</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button type="button" aria-label="Mais ações da postagem" className="relative z-10 grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-slate-100 focus-visible:anel-foco dark:hover:bg-white/[0.06]">
-            <MoreHorizontal className="size-5" aria-hidden="true" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
-          <DropdownMenuItem onSelect={onEditar}><Pencil className="size-4" aria-hidden="true" />Editar</DropdownMenuItem>
-          <DropdownMenuItem onSelect={onFixar}>
-            {p.fixada ? <PinOff className="size-4" aria-hidden="true" /> : <Pin className="size-4" aria-hidden="true" />}
-            {p.fixada ? 'Soltar do alto' : 'Fixar no alto'}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={onApagar}><Trash2 className="size-4" aria-hidden="true" />Apagar</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
     </li>
   );
 }
 
 function Postagens({ postagens, agora, modalities, contagem, onEditar, onFixar, onApagar, onVerComentarios, onNova }) {
+  const { visiveis, listaRef, pe } = usePaginas(postagens);
   if (!postagens.length) {
     return (
-      <div className={cn(CARTAO, 'flex flex-col items-center gap-3 px-6 py-12 text-center')}>
-        <p className="font-display text-[17px] font-bold">Nenhuma postagem ainda</p>
-        <p className="max-w-md text-[13.5px] text-muted-foreground">Poste um aviso, as fotos de um evento, o link de um vídeo ou um produto. Os alunos veem no Feed do app, curtem e comentam.</p>
-        <button type="button" onClick={onNova} className={BOTAO_CHEIO}><Plus className="size-4" aria-hidden="true" />Nova postagem</button>
-      </div>
+      <Vazio titulo="Nenhuma postagem ainda" acao={<Button type="button" size="lg" onClick={onNova}><Plus data-icon="inline-start" aria-hidden="true" />Nova postagem</Button>}>
+        Poste um aviso, as fotos de um evento, o link de um vídeo ou um produto. Os alunos veem no Feed do app, curtem e comentam.
+      </Vazio>
     );
   }
   return (
-    <div className={cn(CARTAO, 'overflow-hidden')}>
-      <ul className="divide-y divide-border">
-        {postagens.map((p) => (
-          <LinhaDaPostagem
-            key={p.id}
-            p={p}
-            agora={agora}
-            modalities={modalities}
-            comentarios={contagem.get(p.id)?.total ?? 0}
-            novos={contagem.get(p.id)?.novos ?? 0}
-            onEditar={() => onEditar(p)}
-            onFixar={() => onFixar(p)}
-            onApagar={() => onApagar(p)}
-            onVerComentarios={onVerComentarios}
+    <div>
+      <ul ref={listaRef} className="grid scroll-mt-20 gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))]">
+        {visiveis.map((p) => (
+          <CartaoDaPostagem
+            key={p.id} p={p} agora={agora} modalities={modalities} comentarios={contagem.get(p.id)?.total ?? 0} novos={contagem.get(p.id)?.novos ?? 0}
+            onEditar={() => onEditar(p)} onFixar={() => onFixar(p)} onApagar={() => onApagar(p)} onVerComentarios={onVerComentarios}
           />
         ))}
       </ul>
+      <Paginas {...pe} />
     </div>
   );
 }
@@ -171,24 +154,17 @@ function Responder({ comentario, db, appUser, onFechar }) {
   };
   const id = `resposta-${comentario.id}`;
   return (
-    <div className="mt-2 flex flex-col gap-2">
+    <div className="mt-3 flex flex-col gap-2">
       <label htmlFor={id} className="sr-only">Resposta da academia para {comentario.autor?.nome}</label>
       <textarea
-        id={id}
-        ref={campo}
-        value={texto}
-        maxLength={COMENTARIO_MAX}
-        onChange={(e) => setTexto(e.target.value)}
+        id={id} ref={campo} value={texto} maxLength={COMENTARIO_MAX} onChange={(e) => setTexto(e.target.value)} readOnly={gravando} rows={2}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) enviar(); if (e.key === 'Escape') onFechar(); }}
-        readOnly={gravando}
-        rows={2}
-        placeholder={`Responder ${comentario.autor?.nome || 'o aluno'} como a academia`}
-        className={cn(CAMPO, 'h-auto min-h-[64px] resize-y py-2 text-[14px] leading-relaxed')}
+        placeholder={`Responder ${comentario.autor?.nome || 'o aluno'} como a academia`} className={cn(AREA, 'resize-y')}
       />
       <div className="flex items-center justify-end gap-2">
-        <span className="num mr-auto text-[12px] text-muted-foreground">{texto.length} de {COMENTARIO_MAX}</span>
-        <button type="button" onClick={onFechar} className={cn(BOTAO_CONTORNO, 'h-9 px-3')}>Cancelar</button>
-        <button type="button" onClick={enviar} aria-disabled={vazio || gravando || undefined} className={cn(BOTAO_CHEIO, 'h-9 px-3')}>{gravando ? 'Enviando…' : 'Responder'}</button>
+        <span className="mr-auto text-[13px] text-muted-foreground tabular-nums">{texto.length} de {COMENTARIO_MAX}</span>
+        <Button type="button" variant="secondary" size="lg" onClick={onFechar}>Cancelar</Button>
+        <Button type="button" size="lg" aria-disabled={vazio || gravando || undefined} onClick={enviar}>{gravando ? 'Enviando…' : 'Responder'}</Button>
       </div>
     </div>
   );
@@ -212,71 +188,57 @@ function LinhaDoComentario({ c, post, agora, novo, db, appUser, respondendo, onR
   const ocultar = () => acao(() => ocultarComentario({ db, appUser, id: c.id, ocultar: !c.oculto }), 'Não deu para mudar o comentário. Tente de novo.');
   const apagar = () => acao(() => apagarComentarioDaAcademia({ db, comentario: c }), 'Não deu para apagar o comentário. Tente de novo.');
 
+  const situacao = [
+    denuncias > 0 && <span key="d" className="text-grave-texto">{denuncias} {denuncias === 1 ? 'denúncia' : 'denúncias'}</span>,
+    c.oculto && <span key="o" className="text-muted-foreground">Oculto{c.ocultoPorNome ? ` por ${c.ocultoPorNome.split(' ')[0]}` : ''}</span>,
+    c.respondido && <span key="r" className="text-tranquilo-texto">Respondido</span>,
+  ].filter(Boolean);
   return (
-    <li className={cn('flex items-start gap-3 px-5 py-3.5 md:px-6', c.oculto && 'bg-slate-50/60 dark:bg-white/[0.02]')}>
-      <span className={cn('grid size-9 shrink-0 place-items-center rounded-full text-[12px] font-bold', aluno
-        ? 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
-        : 'bg-brand-600 text-white')} aria-hidden="true">{aluno ? iniciais(nome) : 'A'}</span>
+    <li className="flex items-start gap-3 border-b border-border py-3.5 last:border-b-0">
+      <Avatar className="size-9" aria-hidden="true"><AvatarFallback className={cn('text-[13px]', !aluno && 'bg-primary text-primary-foreground')}>{aluno ? iniciais(nome) : 'A'}</AvatarFallback></Avatar>
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+        <p className="flex flex-wrap items-center gap-x-2 text-[14px] leading-5">
           {aluno && c.autor?.leadId
-            ? <LeadLink leadId={c.autor.leadId} className="font-semibold text-brand-700 hover:underline dark:text-brand-300">{nome}</LeadLink>
-            : <b className="font-semibold text-foreground">{aluno ? nome : `Academia${nome && nome !== 'Academia' ? ` (${nome.split(' ')[0]})` : ''}`}</b>}
-          <span className="text-muted-foreground">
-            {c.respondeA?.nome ? `respondeu ${c.respondeA.nome} ` : ''}em “{resumo(post?.texto || produtoDe(post)?.nome)}” · {haQuantoTempo(c.criadoEm, agora)}
-          </span>
-          {novo && <span className="size-2 rounded-full bg-brand-600" role="img" aria-label="Novo" />}
-          {denuncias > 0 && <span className={cn(SELO, 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300')}><Flag className="size-3" aria-hidden="true" />{denuncias} {denuncias === 1 ? 'denúncia' : 'denúncias'}</span>}
-          {c.oculto && <span className={cn(SELO, 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300')}><EyeOff className="size-3" aria-hidden="true" />Oculto{c.ocultoPorNome ? ` por ${c.ocultoPorNome.split(' ')[0]}` : ''}</span>}
-          {c.respondido && <span className={cn(SELO, 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300')}>Respondido</span>}
+            ? <LeadLink leadId={c.autor.leadId} className={cn(NOME, 'text-[15px]')}>{nome}</LeadLink>
+            : <b className="text-[15px] font-semibold">{aluno ? nome : `Academia${nome && nome !== 'Academia' ? ` (${nome.split(' ')[0]})` : ''}`}</b>}
+          <span className="text-muted-foreground">{haQuantoTempo(c.criadoEm, agora)}</span>
+          {novo && <span className="size-2 rounded-full bg-marca" role="img" aria-label="Novo" />}
         </p>
-        <p className={cn('mt-0.5 whitespace-pre-line break-words text-[14px]', c.oculto ? 'text-muted-foreground' : 'text-foreground')}>{c.texto}</p>
+        <p className={cn('mt-0.5 text-[15px] leading-[22px] whitespace-pre-line [overflow-wrap:anywhere]', c.oculto && 'text-muted-foreground')}>{c.texto}</p>
+        <p className="mt-0.5 flex flex-wrap gap-x-3 text-[13px] leading-[18px] font-medium">
+          <span className="font-normal text-muted-foreground">{c.respondeA?.nome ? `Respondeu ${c.respondeA.nome} em` : 'Em'} “{resumo(post?.texto || produtoDe(post)?.nome)}”</span>
+          {situacao}
+        </p>
         {respondendo && <Responder comentario={c} db={db} appUser={appUser} onFechar={onFecharResposta} />}
       </div>
-      <div className="flex shrink-0 flex-wrap justify-end gap-2">
-        {aluno && !c.oculto && !respondendo && (
-          <button type="button" onClick={onResponder} className={cn(BOTAO_CONTORNO, 'h-9 px-3')}><Reply className="size-4" aria-hidden="true" />Responder</button>
-        )}
-        {aluno
-          ? <button type="button" onClick={ocultar} aria-disabled={gravando || undefined} className={cn(BOTAO_CONTORNO, 'h-9 px-3')}><EyeOff className="size-4" aria-hidden="true" />{c.oculto ? 'Mostrar' : 'Ocultar'}</button>
-          : <button type="button" onClick={apagar} aria-disabled={gravando || undefined} className={cn(BOTAO_CONTORNO, 'h-9 px-3')}><Trash2 className="size-4" aria-hidden="true" />Apagar</button>}
-      </div>
+      {!respondendo && (
+        <div className="flex shrink-0 items-center gap-1">
+          {aluno && !c.oculto && <Button type="button" variant="secondary" onClick={onResponder}><Reply data-icon="inline-start" aria-hidden="true" />Responder</Button>}
+          {aluno
+            ? <Button type="button" variant="ghost" size={c.oculto ? 'default' : 'icon'} className="text-muted-foreground" aria-disabled={gravando || undefined} aria-label={c.oculto ? undefined : 'Ocultar'} title={c.oculto ? undefined : 'Ocultar'} onClick={ocultar}>{c.oculto ? <><Eye data-icon="inline-start" aria-hidden="true" />Mostrar</> : <EyeOff />}</Button>
+            : <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" aria-disabled={gravando || undefined} aria-label="Apagar" title="Apagar" onClick={apagar}><Trash2 /></Button>}
+        </div>
+      )}
     </li>
   );
 }
 
 function Comentarios({ comentarios, porId, agora, vistoAte, db, appUser }) {
   const [respondendo, setRespondendo] = useState(null);
-  if (!comentarios.length) {
-    return (
-      <div className={cn(CARTAO, 'px-6 py-12 text-center')}>
-        <p className="font-display text-[17px] font-bold">Nenhum comentário ainda</p>
-        <p className="mt-1 text-[13.5px] text-muted-foreground">Quando os alunos comentarem pelo app, os comentários aparecem aqui.</p>
-      </div>
-    );
-  }
+  const { visiveis, listaRef, pe } = usePaginas(comentarios);
+  if (!comentarios.length) return <Vazio titulo="Nenhum comentário ainda">Quando os alunos comentarem pelo app, os comentários aparecem aqui.</Vazio>;
   return (
-    <div className={cn(CARTAO, 'overflow-hidden')}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-5 py-3.5 md:px-6">
-        <h3 className="text-[15px] font-semibold">Comentários</h3>
-        <p className="text-[12.5px] text-muted-foreground">Aparecem na hora para os alunos. Oculte o que não cabe: o aluno não é avisado.</p>
-      </div>
-      <ul className="divide-y divide-border">
-        {comentarios.map((c) => (
+    <div className="max-w-[820px]">
+      <p className="text-[14px] text-muted-foreground">Aparecem na hora para os alunos.<Dica sobre="comentários">Oculte o que não cabe: o comentário some para os outros alunos, e quem escreveu não é avisado.</Dica></p>
+      <ul ref={listaRef} className="scroll-mt-20">
+        {visiveis.map((c) => (
           <LinhaDoComentario
-            key={c.id}
-            c={c}
-            post={porId.get(c.postId)}
-            agora={agora}
-            novo={doAluno(c) && (instanteDe(c.criadoEm) ?? 0) > vistoAte}
-            db={db}
-            appUser={appUser}
-            respondendo={respondendo === c.id}
-            onResponder={() => setRespondendo(c.id)}
-            onFecharResposta={() => setRespondendo(null)}
+            key={c.id} c={c} post={porId.get(c.postId)} agora={agora} novo={doAluno(c) && (instanteDe(c.criadoEm) ?? 0) > vistoAte} db={db} appUser={appUser}
+            respondendo={respondendo === c.id} onResponder={() => setRespondendo(c.id)} onFecharResposta={() => setRespondendo(null)}
           />
         ))}
       </ul>
+      <Paginas {...pe} />
     </div>
   );
 }
@@ -298,18 +260,10 @@ function ApagarDialogo({ postagem, onClose, db }) {
     }
   };
   return (
-    <Dialog open={Boolean(postagem)} onOpenChange={(o) => { if (!o && !gravando) onClose(); }}>
-      <DialogContent className="max-w-md">
-        <DialogTitle className="font-display text-[18px] font-bold">Apagar a postagem?</DialogTitle>
-        <DialogDescription className="text-[13.5px]">
-          Ela some do Feed dos alunos, com as curtidas, os comentários e as fotos. Não dá para desfazer.
-        </DialogDescription>
-        <div className="mt-2 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className={BOTAO_CONTORNO}>Cancelar</button>
-          <button type="button" onClick={apagar} aria-disabled={gravando || undefined} className={cn(BOTAO_CHEIO, 'bg-red-600 hover:bg-red-700')}>{gravando ? 'Apagando…' : 'Apagar'}</button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <Pergunta
+      aberta grave titulo="Apagar a postagem?" frase="Ela some do Feed dos alunos, com as curtidas, os comentários e as fotos. Não dá para desfazer."
+      botao="Apagar" fazendo="Apagando…" voltar="Cancelar" gravando={gravando} onConfirmar={apagar} onFechar={onClose}
+    />
   );
 }
 
@@ -372,77 +326,43 @@ export function FeedView({ db, appUser, tenantName = '', modalities = [], listen
   };
 
   return (
-    <div className="-m-4 font-sans md:-m-8">
-      <FilterBar title="Feed" subline="O que a academia posta no app do aluno: texto, fotos, vídeo e produtos. Os alunos curtem e comentam.">
-        {pronto && !erro && (
-          <>
-            {pedidos.estado === 'pronto' && (
-              <button type="button" onClick={() => setPedidosAberto(true)} className={BOTAO_CONTORNO}>
-                <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp dos pedidos
-              </button>
-            )}
-            <button type="button" onClick={() => abrir()} className={BOTAO_CHEIO}>
-              <Plus className="size-4" aria-hidden="true" /> Nova postagem
-            </button>
-          </>
-        )}
-      </FilterBar>
-
-      <div className="flex flex-col gap-4 px-4 pb-10 md:px-8">
-        {erro && <Aviso tom="erro">Não deu para ler o Feed. Recarregue a página.</Aviso>}
-        {!erro && !pronto && <p className="py-10 text-center text-[14px] text-muted-foreground" role="status">Carregando o Feed…</p>}
-        {!erro && pronto && (
-          <>
-            <Aviso>O app do aluno ainda não foi liberado: as postagens ficam guardadas e aparecem no Feed quando a academia liberar o acesso dos alunos.</Aviso>
-            <Tabs value={abaAtual} onValueChange={trocarAba} className="gap-4">
-              <TabsList variant="line" className="w-full justify-start gap-1 rounded-none border-b border-border p-0 group-data-[orientation=horizontal]/tabs:h-10">
-                <TabsTrigger value="postagens" className={TAB_TRIGGER}>
-                  Postagens
-                  <span className="num ml-1.5 rounded-md bg-slate-100 px-1.5 text-[11.5px] dark:bg-white/[0.08]">{postagens.length}</span>
-                </TabsTrigger>
-                <TabsTrigger value="comentarios" className={TAB_TRIGGER}>
-                  Comentários
-                  {novos > 0 && <span className="num ml-1.5 rounded-md bg-brand-600 px-1.5 text-[11.5px] font-semibold text-white">{novos} {novos === 1 ? 'novo' : 'novos'}</span>}
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="postagens" tabIndex={-1} className="outline-none">
-                <Postagens
-                  postagens={ordenadas}
-                  agora={agora}
-                  modalities={modalities}
-                  contagem={contagem}
-                  onEditar={abrir}
-                  onFixar={fixar}
-                  onApagar={setParaApagar}
-                  onVerComentarios={() => trocarAba('comentarios')}
-                  onNova={() => abrir()}
-                />
-              </TabsContent>
-              <TabsContent value="comentarios" tabIndex={-1} className="outline-none">
-                <Comentarios comentarios={daLista} porId={porId} agora={agora} vistoAte={vistoAte} db={db} appUser={appUser} />
-              </TabsContent>
-            </Tabs>
-          </>
-        )}
-      </div>
+    <TelaDoCrm
+      titulo="Feed"
+      nota={<>O que a academia posta no app do aluno.<Dica sobre="Feed">O app do aluno ainda não foi liberado: as postagens ficam guardadas e aparecem no Feed quando a academia liberar o acesso dos alunos.</Dica></>}
+      acao={pronto && !erro && (
+        <>
+          {pedidos.estado === 'pronto' && <Button type="button" variant="secondary" size="lg" onClick={() => setPedidosAberto(true)}><MessageCircle data-icon="inline-start" aria-hidden="true" />WhatsApp dos pedidos</Button>}
+          <Button type="button" size="lg" onClick={() => abrir()}><Plus data-icon="inline-start" aria-hidden="true" />Nova postagem</Button>
+        </>
+      )}
+    >
+      {erro && <Aviso erro>Não deu para ler o Feed. Recarregue a página.</Aviso>}
+      {!erro && !pronto && <Aviso>Carregando o Feed…</Aviso>}
+      {!erro && pronto && (
+        <AbasDoCrm
+          rotulo="Feed" valor={abaAtual} onValor={trocarAba}
+          itens={[{ id: 'postagens', nome: 'Postagens', n: postagens.length }, { id: 'comentarios', nome: 'Comentários', n: novos, novo: novos === 1 ? 'novo' : 'novos' }]}
+        >
+          <TabsContent value="postagens" tabIndex={-1} className={PAINEL}>
+            <Postagens
+              postagens={ordenadas} agora={agora} modalities={modalities} contagem={contagem} onEditar={abrir} onFixar={fixar} onApagar={setParaApagar}
+              onVerComentarios={() => trocarAba('comentarios')} onNova={() => abrir()}
+            />
+          </TabsContent>
+          <TabsContent value="comentarios" tabIndex={-1} className={PAINEL}>
+            <Comentarios comentarios={daLista} porId={porId} agora={agora} vistoAte={vistoAte} db={db} appUser={appUser} />
+          </TabsContent>
+        </AbasDoCrm>
+      )}
 
       {gaveta && (
         <PostagemGaveta
-          key={gaveta.n}
-          open
-          onClose={() => setGaveta(null)}
-          db={db}
-          appUser={appUser}
-          postagem={gaveta.postagem}
-          modalities={modalities}
-          alunos={alunos}
-          academia={tenantName}
-          agora={agora}
-          pedidos={pedidos}
+          key={gaveta.n} onClose={() => setGaveta(null)} db={db} appUser={appUser} postagem={gaveta.postagem} modalities={modalities}
+          alunos={alunos} academia={tenantName} agora={agora} pedidos={pedidos}
         />
       )}
       {pedidosAberto && <PedidosDialogo whatsapp={pedidos.whatsapp} onClose={() => setPedidosAberto(false)} db={db} appUser={appUser} />}
-      <ApagarDialogo postagem={paraApagar} onClose={() => setParaApagar(null)} db={db} />
-    </div>
+      {paraApagar && <ApagarDialogo postagem={paraApagar} onClose={() => setParaApagar(null)} db={db} />}
+    </TelaDoCrm>
   );
 }

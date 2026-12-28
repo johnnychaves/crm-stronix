@@ -1,44 +1,62 @@
-// As peças que a tela de Mensagens divide: os canais com ícone e cor, o selo
-// do tipo e as classes dos botões. O texto sempre diz o canal: a cor só reforça.
+// As peças que as telas das Automações dividem: os canais, a mensagem como ela
+// chega e a barra de variáveis do texto. O ícone do canal é cinza: quem diz o
+// canal é o nome, na tela ou para o leitor de tela.
 /* eslint-disable react-refresh/only-export-components */
-import { Mail, MessageCircle, Smartphone } from 'lucide-react';
+import { CheckCheck, Mail, MessageCircle, Smartphone } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
-import { NOME_DO_CANAL, NOME_DO_TIPO } from '../../lib/mensagens/catalogo.js';
-
-export const CARTAO = 'rounded-2xl border border-border bg-card';
-export const BOTAO = 'inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-[13.5px] font-semibold whitespace-nowrap transition-colors outline-none focus-visible:anel-foco aria-disabled:cursor-not-allowed aria-disabled:opacity-55';
-export const BOTAO_CHEIO = cn(BOTAO, 'bg-brand-600 text-white hover:bg-brand-700 focus-visible:ring-offset-2 focus-visible:ring-offset-background');
-export const BOTAO_CONTORNO = cn(BOTAO, 'border border-border bg-card text-foreground hover:border-brand-200 dark:hover:border-brand-500/45');
-export const CAMPO = 'h-10 rounded-xl border border-border bg-card px-3 text-[14px] text-foreground outline-none focus-visible:anel-foco dark:bg-white/[0.03]';
+import { NOME_DO_CANAL } from '../../lib/mensagens/catalogo.js';
+import { FOCO } from '../financeiro/aparencia.js';
 
 export const ICONE_DO_CANAL = Object.freeze({ app: Smartphone, zap: MessageCircle, email: Mail });
-const COR_DO_CANAL = Object.freeze({
-  app: 'text-brand-700 bg-brand-50 ring-brand-100 dark:text-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/20',
-  zap: 'text-emerald-800 bg-emerald-50 ring-emerald-100 dark:text-emerald-300 dark:bg-emerald-500/10 dark:ring-emerald-500/20',
-  email: 'text-amber-900 bg-amber-50 ring-amber-100 dark:text-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/20',
-});
 
-export function CanalPill({ canal, apagado = false }) {
-  const Icone = ICONE_DO_CANAL[canal];
+export function Canais({ canais, className }) {
+  const nomes = canais.map((c) => NOME_DO_CANAL[c]);
   return (
-    <span className={cn('inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold ring-1', COR_DO_CANAL[canal], apagado && 'opacity-45')}>
-      <Icone className="size-3.5" aria-hidden="true" />{NOME_DO_CANAL[canal]}
+    <span title={nomes.join(', ')} className={cn('inline-flex shrink-0 items-center gap-1.5 text-muted-foreground', className)}>
+      {canais.map((c) => { const Icone = ICONE_DO_CANAL[c]; return <Icone key={c} className="size-4" strokeWidth={1.9} aria-hidden="true" />; })}
+      <span className="sr-only">{nomes.join(', ')}</span>
     </span>
   );
 }
 
-export function Canais({ canais }) {
+// A conversa do WhatsApp, com as cores dele.
+export function Conversa({ texto, academia, hora }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {canais.map((c) => <CanalPill key={c} canal={c} />)}
-    </span>
+    <div className="rounded-[26px] bg-[#EFE7DD] p-3 dark:bg-[#0B141A]">
+      <div className="mb-2 flex items-center gap-2 rounded-xl bg-white/70 px-2.5 py-1.5 text-[13px] font-semibold text-[#111B21] dark:bg-white/[0.06] dark:text-[#E9EDEF]">
+        <span className="grid size-6 place-items-center rounded-full bg-primary text-[13px] font-bold text-primary-foreground" aria-hidden="true">{(academia || 'A').slice(0, 1)}</span>{academia || 'Academia'}
+      </div>
+      <div className="ml-auto max-w-[94%] rounded-xl rounded-tr-sm bg-[#D9FDD3] px-3 py-2 text-[14px] leading-5 whitespace-pre-line text-[#111B21] shadow-sm [overflow-wrap:anywhere] dark:bg-[#005C4B] dark:text-[#E9EDEF]">
+        {texto || <span className="italic opacity-70">Sem texto</span>}
+        <span className="mt-1 flex items-center justify-end gap-1 text-[13px] text-[#54656F] dark:text-[#B4C6C1]">{hora}<CheckCheck className="size-3.5 text-[#53BDEB]" aria-hidden="true" /></span>
+      </div>
+    </div>
   );
 }
 
-export function SeloDoTipo({ tipo }) {
+// As variáveis: o toque põe no texto, onde está o cursor.
+export function Variaveis({ itens, onPor }) {
   return (
-    <span className={cn('rounded-md px-1.5 py-px text-[11px] font-semibold', tipo === 'servico'
-      ? 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
-      : 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300')}>{NOME_DO_TIPO[tipo]}</span>
+    <div className="flex flex-wrap gap-1.5">
+      {itens.map((x) => (
+        <button key={x.id} type="button" title={x.rotulo} onMouseDown={(e) => e.preventDefault()} onClick={() => onPor(x.id)}
+          className={cn('relative rounded-lg bg-muted px-2 py-0.5 text-[13px] leading-5 font-medium text-marca-texto hover:bg-foreground/[.09] pointer-coarse:py-2', FOCO)}>
+          [{x.id}]
+        </button>
+      ))}
+    </div>
   );
+}
+
+// Põe [id] no lugar do cursor e devolve o foco ao texto.
+export function porNoTexto(el, atual, id, gravar) {
+  const ini = el ? el.selectionStart : atual.length;
+  const fim = el ? el.selectionEnd : atual.length;
+  gravar(`${atual.slice(0, ini)}[${id}]${atual.slice(fim)}`);
+  requestAnimationFrame(() => {
+    if (!el) return;
+    el.focus();
+    const pos = ini + id.length + 2;
+    el.setSelectionRange(pos, pos);
+  });
 }
