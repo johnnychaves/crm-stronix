@@ -9,6 +9,7 @@ import { planLoginEmailChange, loginEmailConfirmText, LOGIN_EMAIL_FAILED_MESSAGE
 import { cn } from '../../../lib/utils.js';
 import { useGeneralConfig } from '../../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../../contexts/ToastContext.jsx';
+import { useConfirmar } from '../../configuracoes/confirmar.jsx';
 import { DialogField, FIELD_INPUT, FormDialog, SettingsBtn } from '../settingsBits.jsx';
 import { ProfessorPicker } from './ProfessorPicker.jsx';
 import { usePerfis } from '../../../hooks/usePerfis.js';
@@ -34,6 +35,7 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
   const [abertoPara, setAbertoPara] = useState(null);
   const [form, setForm] = useState(() => formDe(user));
   const [saving, setSaving] = useState(false);
+  const { confirmar, pergunta } = useConfirmar();
   const alvo = user?.id ?? null;
   if (open && abertoPara !== alvo) { setAbertoPara(alvo); setForm(formDe(user)); }
   if (!open && abertoPara !== null) setAbertoPara(null);
@@ -51,6 +53,13 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
   const confirmExtra = (price) => window.confirm(
     `Os consultores inclusos no seu plano já foram usados.\n\nEste consultor entra como extra: +R$ ${Number(price).toLocaleString('pt-BR')}/mês na mensalidade (vale a partir da próxima fatura).\n\nConfirmar?`
   );
+
+  // Na Gestão a pergunta é a janela dela; no Stronilead, a caixinha do navegador.
+  const confirmarEmail = (texto) => {
+    if (!professorEnabled) return window.confirm(texto);
+    const [titulo, frase] = texto.split('\n\n');
+    return confirmar({ titulo, frase, botao: 'Trocar o e-mail' });
+  };
 
   const authHeader = async () => ({
     'Content-Type': 'application/json',
@@ -135,7 +144,7 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
       return;
     }
     if (emailChange.kind === 'account'
-      && !window.confirm(loginEmailConfirmText({ name: target.name, email: emailChange.email, self: ownEmail }))) return;
+      && !(await confirmarEmail(loginEmailConfirmText({ name: target.name, email: emailChange.email, self: ownEmail })))) return;
 
     setSaving(true);
     try {
@@ -297,6 +306,7 @@ export function EditarAcessoDialog({ db, appUser, user, usersList, open, onOpenC
           />
         </DialogField>
       )}
+      {pergunta}
     </FormDialog>
   );
 }

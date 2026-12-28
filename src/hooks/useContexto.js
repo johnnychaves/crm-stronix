@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { isSeller } from '../lib/acesso.js';
+import { perguntarNoNavegador } from '../lib/perguntar.js';
 
 export const CELLS = [
   { key: 'dor', label: 'Dor', cls: '', emptyLabel: 'Sem dor' },
@@ -25,7 +26,9 @@ const withCurrent = (list, current, label = current) =>
 // fecha o editor que a pediu, nunca um aberto depois, nem o mesmo campo reaberto.
 let openSeq = 0;
 
-export function useContexto({ lead, sources = [], usersList = [], canEdit = false, onSave, edit: editProp, setEdit: setEditProp }) {
+const perguntaDoCampo = (key) => `Descartar a alteração em ${CELLS.find((c) => c.key === key)?.label.toLowerCase()}?`;
+
+export function useContexto({ lead, sources = [], usersList = [], canEdit = false, onSave, edit: editProp, setEdit: setEditProp, perguntar = perguntarNoNavegador }) {
   const { dores, modalities, professores } = useGeneralConfig();
   const [ownEdit, setOwnEdit] = useState(null);
   const edit = setEditProp ? editProp : ownEdit;
@@ -97,17 +100,20 @@ export function useContexto({ lead, sources = [], usersList = [], canEdit = fals
 
   const setDraft = (draft) => setEdit((cur) => (cur ? { ...cur, draft } : cur));
   const setPending = (pending) => setEdit((cur) => (cur ? { ...cur, pending } : cur));
+  const abrir = (key) => {
+    const opened = key === 'tags' ? [...(lead.tags || [])] : (lead.observation || '');
+    focusOnOpen.current = key;
+    setEdit({ key, id: ++openSeq, draft: opened, opened });
+  };
   const open = (key) => {
     if (!canEdit) return;
     const cur = latest.current;
     // Trocar de campo com o rascunho mudado pergunta antes de descartar.
     if (cur && cur.key !== key && !sameAsOpened(cur, withPending(cur, cur.draft))) {
-      const label = CELLS.find((c) => c.key === cur.key)?.label.toLowerCase();
-      if (!window.confirm(`Descartar a alteração em ${label}?`)) { focusField(); return; }
+      perguntar(perguntaDoCampo(cur.key), () => abrir(key), focusField);
+      return;
     }
-    const opened = key === 'tags' ? [...(lead.tags || [])] : (lead.observation || '');
-    focusOnOpen.current = key;
-    setEdit({ key, id: ++openSeq, draft: opened, opened });
+    abrir(key);
   };
   const close = () => {
     returnFocusTo.current = latest.current?.key ?? null;
@@ -119,8 +125,8 @@ export function useContexto({ lead, sources = [], usersList = [], canEdit = fals
     const cur = latest.current;
     // Durante a gravação o texto já está indo: fechar não descarta nada.
     if (cur && !cur.saving && !sameAsOpened(cur, withPending(cur, cur.draft))) {
-      const label = CELLS.find((c) => c.key === cur.key)?.label.toLowerCase();
-      if (!window.confirm(`Descartar a alteração em ${label}?`)) { focusField(); return; }
+      perguntar(perguntaDoCampo(cur.key), close, focusField);
+      return;
     }
     close();
   };

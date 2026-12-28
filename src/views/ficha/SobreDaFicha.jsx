@@ -11,6 +11,7 @@ import { Input } from '../../components/gestao/input.jsx';
 import { Select, SelectContent, SelectItem } from '../../components/gestao/select.jsx';
 import { Textarea } from '../../components/gestao/textarea.jsx';
 import { CELLS, useContexto } from '../../hooks/useContexto.js';
+import { usePerguntaDeDescartar } from './perguntaDeDescartar.jsx';
 import { cn } from '../../lib/utils.js';
 
 const NENHUM = '__nenhum__';
@@ -87,9 +88,10 @@ function Etiquetas({ lista, setLista, digitando, setDigitando, travado, sugestoe
 }
 
 export function SobreDaFicha({ lead, nome, sources, usersList, tagsCatalog = [], canEdit, canTrocarResponsavel, onSave, edit: editProp, setEdit, className }) {
+  const { perguntar, pergunta } = usePerguntaDeDescartar();
   const {
     edit, options, current, shown, emptyText, areaRef, cellRefs, setDraft, setPending, open, cancel, save,
-  } = useContexto({ lead, sources, usersList, canEdit, onSave, edit: editProp, setEdit });
+  } = useContexto({ lead, sources, usersList, canEdit, onSave, edit: editProp, setEdit, perguntar });
   // No celular a lista vem fechada, para o histórico não ficar longe.
   const [aberta, setAberta] = useState(false);
   const mostra = aberta || Boolean(edit);
@@ -169,6 +171,7 @@ export function SobreDaFicha({ lead, nome, sources, usersList, tagsCatalog = [],
           );
         })}
       </div>
+      {pergunta}
     </section>
   );
 }

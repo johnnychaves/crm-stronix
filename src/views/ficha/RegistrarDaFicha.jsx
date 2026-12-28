@@ -1,12 +1,12 @@
 // O "Registrar" da Linha do tempo, no visual da STRONIX Gestão: uma caixa só,
-// com os modos em pílulas embaixo do texto. O Mudar fase abre
-// no lugar da caixa (renderStatus) e o Agendar, em janela (AgendarDaFicha). As regras do
-// rascunho e da gravação moram no useCompositor, as mesmas da outra ficha.
+// com os modos em pílulas embaixo do texto. O Agendar e o Mudar fase abrem em
+// janela (AgendarDaFicha e MudarFaseDaFicha). As regras do rascunho e da gravação moram no useCompositor, as mesmas da outra ficha.
 import { MessageCircle, Phone, RefreshCw, StickyNote, CalendarPlus } from 'lucide-react';
 import { StronizapMark } from '../../components/brand/StronizapMark.jsx';
 import { Button } from '../../components/gestao/button.jsx';
 import { Textarea } from '../../components/gestao/textarea.jsx';
 import { useCompositor } from '../../hooks/useCompositor.js';
+import { usePerguntaDeDescartar } from './perguntaDeDescartar.jsx';
 import { appendQuickText, QUICK_TEXTS } from '../../lib/quickTexts.js';
 import { cn } from '../../lib/utils.js';
 
@@ -36,10 +36,13 @@ const Pilula = ({ ligada, className, ...props }) => (
 
 export function RegistrarDaFicha({
   mode, onOpen, onClose, drafts, onDrafts, firstName, whatsappName = null, lastText = null, onGoto, stronizapOn = false,
-  canMudarFase = true, loading = false, onSubmitText, renderStatus,
+  canMudarFase = true, loading = false, onSubmitText,
 }) {
+  const { perguntar, pergunta } = usePerguntaDeDescartar();
   const { via, setVia, hint, textRef, textMode, draft, dirty, setDraft, tryClose, submit } = useCompositor({
     open: true, mode, onClose, drafts, onDrafts, stronizapOn, alwaysOpen: true, loading, onSubmitText,
+    // Descartar tira o próprio botão da tela: o foco vai para a caixa de texto.
+    perguntar: (titulo, sim) => perguntar(titulo, () => { sim(); textRef.current?.focus(); }, () => textRef.current?.focus()),
   });
   const modos = MODOS.filter((m) => m.id !== 'status' || canMudarFase);
   const pelaCaixa = mode === 'whatsapp' && via === 'stronizap';
@@ -47,7 +50,6 @@ export function RegistrarDaFicha({
 
   return (
     <section aria-label="Registrar" className="rounded-3xl bg-muted p-2">
-      {mode === 'status' && canMudarFase && <div className="px-2 pt-2 pb-3">{renderStatus()}</div>}
       {textMode && (
         <>
           {lastText && (
@@ -117,6 +119,7 @@ export function RegistrarDaFicha({
           </div>
         )}
       </div>
+      {pergunta}
     </section>
   );
 }

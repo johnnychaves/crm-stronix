@@ -40,7 +40,7 @@ const PARTES_DAS_TELAS = [
   'modals/NovoLeadGestao.jsx',
   'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
   'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'modals/EncerrarRecorrenteModal.jsx', 'modals/FimDaRecorrenciaModal.jsx',
-  'modals/QuerCancelarModal.jsx', 'modals/ComunidadeNomeModal.jsx', 'modals/LiberarBloqueioModal.jsx', 'modals/CorrigirGestao.jsx', 'modals/TrocarVencimentoModal.jsx', 'modals/CancelarTituloModal.jsx', 'modals/RenegociarModal.jsx', 'modals/NovaCobrancaModal.jsx', 'modals/LinkPagamentoModal.jsx', 'modals/VerRecebimentoModal.jsx', 'modals/CancelarNotaModal.jsx', 'components/financeiro/NotasDoRecebimento.jsx', 'modals/EncerrarFreepassModal.jsx', 'components/profile/contracts/AssinaturaDialog.jsx', 'modals/AtivarGestao.jsx', 'modals/CartaoDoContratoModal.jsx', 'modals/CartaoDoAlunoModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
+  'modals/QuerCancelarModal.jsx', 'modals/ComunidadeNomeModal.jsx', 'modals/LiberarBloqueioModal.jsx', 'modals/LiberarNextFitModal.jsx', 'modals/CorrigirGestao.jsx', 'modals/TrocarVencimentoModal.jsx', 'modals/CancelarTituloModal.jsx', 'modals/RenegociarModal.jsx', 'modals/NovaCobrancaModal.jsx', 'modals/LinkPagamentoModal.jsx', 'modals/VerRecebimentoModal.jsx', 'modals/CancelarNotaModal.jsx', 'components/financeiro/NotasDoRecebimento.jsx', 'modals/EncerrarFreepassModal.jsx', 'components/profile/contracts/AssinaturaDialog.jsx', 'modals/AtivarGestao.jsx', 'modals/CartaoDoContratoModal.jsx', 'modals/CartaoDoAlunoModal.jsx', 'views/ficha/PessoaDaJanela.jsx', 'components/financeiro/DevolucaoNoCartao.jsx',
   'views/settings/cadastro/CadastroObrigatorioSection.jsx',
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['filtros', 'pecas'].map((nome) => `views/lista/${nome}.jsx`),
@@ -49,7 +49,7 @@ const PARTES_DAS_TELAS = [
   ...['AgoraDaMeta', 'JanelasDaMeta', 'LadoDaMeta', 'MetaDoProfessorGestao', 'MetaGestao', 'RemarcarDaMeta'].map((nome) => `views/meta/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
-  ...['AgendarDaFicha', 'AssistentesDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'CalendarioDaFicha', 'ContratosDaFicha', 'DiaEHora', 'FinanceiroDaFicha', 'FrequenciaDaFicha', 'HistoricoDaFicha', 'FotoDaFicha', 'IndicacaoDaFicha', 'IndicacoesDaFicha', 'JanelaDaFicha', 'JanelasDaPessoa', 'RegistroDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
+  ...['AgendarDaFicha', 'MudarFaseDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'CalendarioDaFicha', 'ContratosDaFicha', 'DiaEHora', 'FinanceiroDaFicha', 'FrequenciaDaFicha', 'HistoricoDaFicha', 'FotoDaFicha', 'IndicacaoDaFicha', 'IndicacoesDaFicha', 'JanelaDaFicha', 'JanelasDaPessoa', 'RegistroDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),
   ...['AReceberAba', 'CobrarAba', 'ControlesDaConta', 'FitAba', 'LinksAba', 'MenuDaParcela', 'NotasAba', 'PayPagamentosAba', 'PayRepassesAba', 'PayResumoAba', 'RecorrentesAba', 'filtros', 'pecas', 'pagar/Anexos', 'pagar/BarraDoPagar', 'pagar/CadastrosGaveta', 'pagar/LinhaDaConta', 'pagar/PagarAba'].map((nome) => `views/financeiro/${nome}.jsx`),
   ...['AderenciaTab', 'AulasTab', 'CarteiraTab', 'ConsultorAbas', 'ConsultorPerfilView', 'NpsTab', 'PerfilCabecalho', 'PerfilLista', 'PerfilNumeros', 'PlacarDaCarreira', 'ProfessorPerfilView', 'ProfessoresTabela', 'TrilhaNivelPopover', 'pecas'].map((nome) => `views/professores/${nome}.jsx`),
   ...['GavetasDaRotina', 'HojeGestao', 'ModeloGestao', 'ModelosGestao', 'pecas'].map((nome) => `views/rotinas/${nome}.jsx`),
@@ -329,6 +329,12 @@ describe('quem usa as peças', () => {
     const app = readFileSync(join(SRC, 'App.jsx'), 'utf8');
     expect(app).toContain('const NovoLead = gestao ? NovoLeadGestao : AddLeadModal;');
     expect(app).toContain('<NovoLead\n');
+  });
+
+  it('nenhuma abre a caixinha do navegador: a pergunta é a janela da Gestão', () => {
+    const abrem = [...TELAS_DO_VISUAL_NOVO, ...PARTES_DAS_TELAS]
+      .filter((tela) => /window\.(confirm|alert|prompt)\(/.test(readFileSync(join(SRC, tela), 'utf8')));
+    expect(abrem).toEqual([]);
   });
 
   it('só as telas da lista importam, e cada uma leva a classe', () => {
