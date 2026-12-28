@@ -14,6 +14,7 @@ import { AppLink } from '../../components/nav/AppLink.jsx';
 import { CascaDasConfiguracoes } from '../../components/layout/cascaDaGestao.js';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useConfiguracoes } from '../../hooks/useConfiguracoes.js';
+import { perfilNoEndereco } from '../../lib/perfisTela.js';
 import { useScreenParams } from '../../hooks/useScreenParams.js';
 import { leadFunnelsOf } from '../../lib/crm/scope.js';
 import { isNewFeatureOn } from '../../lib/newFeature.js';
@@ -187,10 +188,11 @@ export function ConfiguracoesGestao(props) {
 
   // Ao abrir uma página, ela começa do topo e o foco vai ao título; ao voltar, o
   // foco vai à linha de onde se saiu. A primeira abertura não rouba o foco.
-  const subTela = Boolean(pessoaId || trilhaId || modeloContratoId);
+  const sub = pessoaId || trilhaId || modeloContratoId || (secao === 'perfis' && perfilNoEndereco(location.search)) || '';
+  const subTela = Boolean(sub);
   const raiz = useRef(null);
   const titulo = useRef(null);
-  const onde = semSub ? null : item.id;
+  const onde = semSub ? null : `${item.id}/${sub}`;
   const antes = useRef(onde);
   useLayoutEffect(() => {
     if (antes.current === onde) return;
@@ -199,8 +201,12 @@ export function ConfiguracoesGestao(props) {
     if (onde) {
       const area = raiz.current?.closest('.custom-scrollbar');
       if (area) area.scrollTop = 0;
-      titulo.current?.focus({ preventScroll: true });
-    } else document.getElementById(`ir-${saiu}`)?.focus();
+      // A sub-tela traz o próprio título. Se ela já pôs o foco num campo (o nome
+      // do que é novo), ele fica.
+      if (raiz.current?.contains(document.activeElement)) return;
+      const alvo = titulo.current ?? raiz.current?.querySelector('h1');
+      if (alvo) { alvo.tabIndex = -1; alvo.focus({ preventScroll: true }); }
+    } else document.getElementById(`ir-${saiu.split('/')[0]}`)?.focus();
   }, [onde]);
 
   // Janela, gaveta e lista das seções abrem no body, fora desta raiz: a classe

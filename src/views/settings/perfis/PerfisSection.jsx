@@ -1,148 +1,112 @@
 // Configurações → Equipe → Perfis de acesso (spec 2026-12-01-perfis-de-acesso;
-// desde os perfis livres, PR 2, o editor do mockup polido). Só com o Stronix 2.0 e só para o gestor (a tela de
-// Configurações já é do gestor). A lista fica à esquerda e o editor à direita.
-// O perfil escolhido mora no endereço (?perfil=<id>); o rascunho de um perfil
-// novo, até ser salvo, fica no estado.
+// visual novo da Gestão, 27/12/2026). Só com o Stronix 2.0 e só para o gestor.
+// A página é a lista dos perfis; o escolhido abre como sub-tela, no endereço
+// (?perfil=<id>, e ?perfil=novo no que ainda não existe). A cópia de um perfil
+// anda no state da navegação, nunca no endereço.
 import { useMemo, useState } from 'react';
-import { Lock, Plus } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
+import { ChevronLeft, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { EmptyState, SettingsBtn, SettingsSectionHeader } from '../../configuracoes/bits.jsx';
-import { useScreenParams } from '../../../hooks/useScreenParams.js';
+import { Button } from '../../../components/gestao/button.jsx';
+import { AppLink } from '../../../components/nav/AppLink.jsx';
+import { AoLadoDoTitulo, Aviso, Bloco, LinhaQueAbre } from '../../configuracoes/pecas.jsx';
+import { FOCO, TITULO } from '../../configuracoes/estilos.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { PERFIL_GESTOR, pessoasPorPerfil } from '../../../lib/perfis.js';
+import { PERFIL_NOVO, fraseDoPerfil, perfilNoEndereco, pessoasTexto } from '../../../lib/perfisTela.js';
 import { PerfilEditor } from './PerfilEditor.jsx';
 
 const VAZIO = { id: null, nome: '', atende: false, coach: 'off', permissoes: [], alcance: {}, fabrica: false, versao: 0, salvo: false };
-const pessoasTexto = (n) => (n === 1 ? '1 pessoa' : `${n} pessoas`);
-const ITEM = (on) => cn(
-  'flex w-full flex-col rounded-2xl px-3 py-2.5 text-left outline-none transition hover:bg-muted focus-visible:anel-foco',
-  on && 'bg-muted hover:bg-muted'
-);
+
+function Volta({ to }) {
+  return (
+    <AppLink to={to} className={cn('-ml-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-[15px] text-muted-foreground hover:text-foreground pointer-coarse:h-11', FOCO)}>
+      <ChevronLeft className="size-4" aria-hidden="true" />
+      Perfis de acesso
+    </AppLink>
+  );
+}
+
+function Gestor({ gestores }) {
+  return (
+    <>
+      <h1 className={cn(TITULO, 'mt-2 text-[34px] max-sm:text-[28px]')}>Gestor</h1>
+      <p className="mt-1 max-w-[60ch] text-[16px] text-muted-foreground">
+        O Gestor sempre pode tudo, inclusive mexer nos perfis. Esse perfil não se edita nem se apaga. Para dar parte desse poder a alguém, crie um perfil como o de um coordenador.
+      </p>
+      <Bloco nome="Quem é gestor">
+        <ul>
+          {gestores.map((u) => <li key={u.id} className="flex min-h-[52px] items-center border-b border-border text-[16px] last:border-b-0">{u.name || u.email || 'Sem nome'}</li>)}
+        </ul>
+      </Bloco>
+    </>
+  );
+}
 
 export function PerfisSection({ db, usersList, listenersActive = true }) {
   const { perfis, erro } = usePerfis({ db, enabled: true, listenersActive });
-  // O perfil recém-criado ainda não chegou pela leitura: o endereço o aceita
-  // assim mesmo.
-  const [pendente, setPendente] = useState(null);
-  const perfilIds = useMemo(
-    () => [...(perfis || []).map((p) => p.id), PERFIL_GESTOR, ...(pendente ? [pendente] : [])],
-    [perfis, pendente]
-  );
-  const ctx = useMemo(() => ({ perfilIds }), [perfilIds]);
-  const [filtros, setFiltros] = useScreenParams('settings', ctx);
-  const [novo, setNovo] = useState(null);
+  const { pathname, search, state, key } = useLocation();
+  const navigate = useNavigate();
   const porPerfil = useMemo(() => pessoasPorPerfil(usersList), [usersList]);
+  // O perfil recém-criado ainda não chegou pela leitura.
+  const [pendente, setPendente] = useState(null);
 
-  const escolher = (id) => { setNovo(null); setFiltros({ perfilEscolhido: id }); };
-  const abrirNovo = (base) => setNovo((n) => ({ n: (n?.n || 0) + 1, perfil: base }));
-  const escolhidoId = filtros.perfilEscolhido || perfis?.[0]?.id || null;
-  const escolhido = (perfis || []).find((p) => p.id === escolhidoId) || null;
+  const pedido = perfilNoEndereco(search);
+  const aberto = (perfis || []).find((p) => p.id === pedido) || null;
   const gestores = porPerfil[PERFIL_GESTOR] || [];
+  const abrir = (id, opcoes) => navigate(`${pathname}?perfil=${encodeURIComponent(id)}`, opcoes);
 
-  let painel;
-  if (novo) {
-    painel = (
-      <PerfilEditor
-        key={`novo-${novo.n}`}
-        perfil={novo.perfil}
-        pessoas={[]}
-        perfis={perfis}
-        onSalvo={(id) => { setPendente(id); escolher(id); }}
-        onApagado={() => setNovo(null)}
-        onDuplicar={() => {}}
-      />
+  if (erro) return <Aviso>Não deu para ler os perfis. Recarregue a página.</Aviso>;
+
+  if (pedido) {
+    let conteudo;
+    if (pedido === PERFIL_GESTOR) conteudo = <Gestor gestores={gestores} />;
+    else if (!perfis) conteudo = <Aviso>Carregando o perfil…</Aviso>;
+    else if (pedido === PERFIL_NOVO || aberto) {
+      const novo = !aberto;
+      conteudo = (
+        <PerfilEditor
+          key={novo ? `novo-${key}` : aberto.id}
+          perfil={novo ? { ...VAZIO, ...(state?.copiaDoPerfil || null) } : aberto}
+          pessoas={novo ? [] : porPerfil[aberto.id] || []}
+          perfis={perfis}
+          onSalvo={(id) => { if (novo) { setPendente(id); abrir(id, { replace: true }); } }}
+          onSair={() => navigate(pathname, { replace: true })}
+          onDuplicar={(r) => abrir(PERFIL_NOVO, {
+            state: { copiaDoPerfil: { nome: `Cópia de ${r.nome}`.slice(0, 40), atende: r.atende, coach: r.coach, permissoes: [...r.permissoes], alcance: { ...r.alcance } } },
+          })}
+        />
+      );
+    } else conteudo = <Aviso>{pedido === pendente ? 'Abrindo o perfil…' : 'Esse perfil não existe mais.'}</Aviso>;
+    return (
+      <div className="mx-auto max-w-[780px]">
+        <Volta to={pathname} />
+        {conteudo}
+      </div>
     );
-  } else if (escolhidoId === PERFIL_GESTOR) {
-    painel = (
-      <section aria-label="Perfil Gestor" className="rounded-2xl border border-border bg-card p-5">
-        <h3 className="text-[18px] font-semibold">Gestor</h3>
-        <p className="text-[13px] text-muted-foreground">Perfil fixo, {pessoasTexto(gestores.length)}</p>
-        <p className="mt-4 flex max-w-prose gap-2 rounded-2xl bg-muted/50 p-3 text-[14px]">
-          <Lock size={16} aria-hidden="true" className="mt-0.5 flex-none text-muted-foreground" />
-          O Gestor sempre pode tudo, inclusive mexer nos perfis. Esse perfil não se edita nem se apaga. Para dar parte desse poder a alguém, crie um perfil como o de um coordenador.
-        </p>
-        {gestores.length > 0 && (
-          <ul className="mt-4 flex flex-col gap-1 text-[14px]">
-            {gestores.map((u) => <li key={u.id}>{u.name || u.email || 'Sem nome'}</li>)}
-          </ul>
-        )}
-      </section>
-    );
-  } else if (escolhido) {
-    painel = (
-      <PerfilEditor
-        key={escolhido.id}
-        perfil={escolhido}
-        pessoas={porPerfil[escolhido.id] || []}
-        perfis={perfis}
-        onSalvo={(id) => escolher(id)}
-        onApagado={() => escolher(null)}
-        onDuplicar={(r) => abrirNovo({
-          ...VAZIO, nome: `Cópia de ${r.nome}`.slice(0, 40), atende: r.atende, coach: r.coach, permissoes: [...r.permissoes], alcance: { ...r.alcance },
-        })}
-      />
-    );
-  } else {
-    painel = <section className="rounded-2xl border border-border bg-card"><EmptyState>Carregando o perfil…</EmptyState></section>;
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <SettingsSectionHeader
-        title="Perfis de acesso"
-        hint="Cada pessoa da equipe tem um perfil. O perfil decide quais telas ela abre, o que pode fazer, se atende leads e o papel dela no STRONIX Coach."
-      >
-        <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={() => abrirNovo(VAZIO)} disabled={!perfis}>
-          Novo perfil
-        </SettingsBtn>
-      </SettingsSectionHeader>
-
-      {erro ? (
-        <section className="rounded-2xl border border-border bg-card">
-          <p role="alert" className="px-5 py-12 text-center text-[13px] text-muted-foreground">Não deu para ler os perfis. Recarregue a página.</p>
-        </section>
-      ) : !perfis ? (
-        <section className="rounded-2xl border border-border bg-card"><EmptyState>Carregando os perfis…</EmptyState></section>
-      ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <ul aria-label="Perfis da academia" className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card p-2">
-            {novo && (
-              <li>
-                <button type="button" aria-current="true" className={ITEM(true)}>
-                  <span className="text-[15px] font-semibold">{novo.perfil.nome || 'Perfil novo'}</span>
-                  <span className="text-[13px] text-muted-foreground">Ainda não salvo</span>
-                </button>
-              </li>
-            )}
-            {perfis.map((p) => {
-              const on = !novo && p.id === escolhidoId;
-              return (
-                <li key={p.id}>
-                  <button type="button" aria-current={on ? 'true' : undefined} className={ITEM(on)} onClick={() => escolher(p.id)}>
-                    <span className="flex items-center gap-2">
-                      <span className="truncate text-[15px] font-semibold">{p.nome}</span>
-                      {p.atende !== false && (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[13px] font-semibold whitespace-nowrap text-muted-foreground">Atende leads</span>
-                      )}
-                    </span>
-                    <span className="text-[13px] text-muted-foreground">{pessoasTexto((porPerfil[p.id] || []).length)}</span>
-                  </button>
-                </li>
-              );
-            })}
-            <li className="mt-1 border-t border-border pt-1">
-              <button type="button" aria-current={!novo && escolhidoId === PERFIL_GESTOR ? 'true' : undefined}
-                className={ITEM(!novo && escolhidoId === PERFIL_GESTOR)} onClick={() => escolher(PERFIL_GESTOR)}>
-                <span className="flex items-center gap-2 text-[15px] font-semibold">
-                  Gestor <Lock size={12} aria-hidden="true" className="text-muted-foreground" />
-                </span>
-                <span className="text-[13px] text-muted-foreground">{pessoasTexto(gestores.length)}, não se edita</span>
-              </button>
-            </li>
-          </ul>
-          {painel}
-        </div>
+    <>
+      <AoLadoDoTitulo>
+        <Button asChild size="lg">
+          <AppLink to={`${pathname}?perfil=${PERFIL_NOVO}`}><Plus data-icon="inline-start" aria-hidden="true" />Novo perfil</AppLink>
+        </Button>
+      </AoLadoDoTitulo>
+      {!perfis ? <Aviso>Carregando os perfis…</Aviso> : (
+        <ul aria-label="Perfis da academia">
+          <LinhaQueAbre to={`${pathname}?perfil=${PERFIL_GESTOR}`} nome="Gestor" sub="Pode tudo, e não se edita" valor={pessoasTexto(gestores.length)} />
+          {perfis.map((p) => (
+            <LinhaQueAbre
+              key={p.id}
+              to={`${pathname}?perfil=${encodeURIComponent(p.id)}`}
+              nome={p.nome}
+              sub={fraseDoPerfil(p)}
+              valor={pessoasTexto((porPerfil[p.id] || []).length)}
+            />
+          ))}
+        </ul>
       )}
-    </div>
+    </>
   );
 }
