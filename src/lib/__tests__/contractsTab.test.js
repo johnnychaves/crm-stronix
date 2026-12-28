@@ -434,7 +434,7 @@ describe('o trancado que a renovação alcançou volta a correr junto com ela', 
     const m = contractsTabModel({ lead: lead('k2'), contracts: [k1, k2], now: HOJE });
     expect(m.hero).toBe(k1);
     expect(m.next).toBe(k2);
-    expect(joinTextOf(m.join)).toBe('O contrato em uso está trancado. Quando este começar, os dias que sobram dele correm junto.');
+    expect(joinTextOf(m.join)).toBe('O contrato em uso está trancado. Este começa quando ele terminar.');
   });
 
   it('a renovação desfeita: nunca começou, sem fim de fato, sem média e sem ordem de renovação', () => {

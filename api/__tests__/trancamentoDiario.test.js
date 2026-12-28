@@ -196,6 +196,86 @@ describe('trancamentosDaAcademia', () => {
   });
 });
 
+// O plano agendado acompanha o trancamento (Johnny, 28/12/2026): muda a data de
+// início, nunca as parcelas.
+describe('o próximo contrato acompanha o trancado', () => {
+  const proximo = (extra = {}) => ({
+    leadId: 'l1', planName: 'Flow', status: 'ativo', value: 2400, durationMonths: 12, renewedFromId: 'k1', seamless: true,
+    startsAt: brt('2027-01-11'), endsAt: brt('2028-01-11'), ...extra,
+  });
+  const leadComProximo = () => lead({ currentContractId: 'k2', currentPlanName: 'Flow', inUseContractId: 'k1', inUseContractStatus: 'trancado' });
+  const k = (id) => ctx.banco.ler(A(COLECOES.contratos, id));
+  const oLead = () => ctx.banco.ler(A('stronix_leads', 'l1'));
+  const parcela = { leadId: 'l1', contratoId: 'k2', valorCentavos: 20000, vencimento: '2027-01-11', status: 'aberto' };
+  const semear = (c, p) => {
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), contrato(c));
+    ctx.banco.semear(A(COLECOES.contratos, 'k2'), proximo(p));
+    ctx.banco.semear(A('stronix_leads', 'l1'), leadComProximo());
+    ctx.banco.semear(A(COLECOES.titulos, 't9'), parcela);
+  };
+  const parcelaIntacta = () => expect(ctx.banco.ler(A(COLECOES.titulos, 't9'))).toEqual(parcela);
+
+  it('a volta de hoje põe o próximo no dia seguinte ao fim novo, no mesmo lote', async () => {
+    semear({ status: 'trancado', pausedAt: brt('2026-11-30'), voltaDia: '2026-12-10', voltaTipo: 'data' });
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 1, desmarcados: 0 });
+    expect(k('k1').endsAt).toEqual(brt('2027-01-20'));
+    expect(k('k2')).toMatchObject({ startsAt: brt('2027-01-21'), endsAt: brt('2028-01-21'), seamless: true, value: 2400 });
+    expect(oLead()).toMatchObject({ currentContractStartsAt: brt('2027-01-21'), currentContractEndsAt: brt('2028-01-21'), inUseContractStatus: 'ativo' });
+    expect(linhas('stronix_interactions')[0].text).toContain('passa a começar em 21/01/2027, em vez de 11/01/2027.');
+    parcelaIntacta();
+  });
+
+  it('já movido ao trancar, a volta no dia certo não mexe de novo', async () => {
+    semear({
+      status: 'trancado', pausedAt: brt('2026-11-30'), voltaDia: '2026-12-10', voltaTipo: 'data',
+      proximoMovido: { id: 'k2', inicioDia: '2027-01-11', paraDia: '2027-01-21' },
+    }, { startsAt: brt('2027-01-21'), endsAt: brt('2028-01-21') });
+    await trancamentosDaAcademia(ACAD, AGORA);
+    expect(k('k2').startsAt).toEqual(brt('2027-01-21'));
+    expect(k('k1').proximoMovido).toBeNull();
+  });
+
+  // Sem data de volta ninguém sabe a data nova na hora de trancar.
+  it.each(['2026-12-10', '2026-12-11'])('sem data de volta, o próximo que começaria em %s espera o trancado', async (inicio) => {
+    const fim = new Date(brt(inicio).getTime() - 86400000);
+    semear({ status: 'trancado', pausedAt: brt('2026-11-30'), voltaDia: null, voltaTipo: 'limite', endsAt: fim },
+      { startsAt: brt(inicio), endsAt: brt(inicio.replace('2026', '2027')) });
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 0, desmarcados: 0, empurrados: 1 });
+    const novo = new Date(brt(inicio).getTime() + 10 * 86400000);
+    expect(k('k2').startsAt).toEqual(novo);
+    expect(k('k1')).toMatchObject({ status: 'trancado', endsAt: fim });
+    expect(k('k1').proximoMovido).toMatchObject({ id: 'k2', inicioDia: inicio });
+    expect(linhas('stronix_interactions')).toHaveLength(1);
+    expect(linhas(COLECOES.registro)[0]).toMatchObject({ tipo: 'proximo_movido', origem: 'sistema' });
+    parcelaIntacta();
+    // A segunda rodada do mesmo dia não acha nada para fazer.
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 0, desmarcados: 0 });
+    expect(linhas('stronix_interactions')).toHaveLength(1);
+  });
+
+  it('ainda trancado quando o próximo chega perto de novo: anda outra vez, sem repetir a linha do tempo', async () => {
+    semear({ status: 'trancado', pausedAt: brt('2026-11-30'), voltaDia: null, voltaTipo: 'limite', endsAt: brt('2026-12-10') },
+      { startsAt: brt('2026-12-11'), endsAt: brt('2027-12-11') });
+    await trancamentosDaAcademia(ACAD, AGORA);
+    await trancamentosDaAcademia(ACAD, new Date('2026-12-20T08:10:00Z'));
+    expect(k('k2').startsAt).toEqual(brt('2026-12-31'));
+    expect(k('k1').proximoMovido).toEqual({ id: 'k2', inicioDia: '2026-12-11', paraDia: '2026-12-31' });
+    expect(linhas('stronix_interactions')).toHaveLength(1);
+    expect(linhas(COLECOES.registro)).toHaveLength(2);
+    // Reativado depois, o próximo fica colado no fim de verdade.
+    ctx.banco.semear(A(COLECOES.contratos, 'k1'), { ...k('k1'), voltaDia: '2026-12-25' });
+    await trancamentosDaAcademia(ACAD, new Date('2026-12-25T08:10:00Z'));
+    expect(k('k1').endsAt).toEqual(brt('2027-01-04'));
+    expect(k('k2').startsAt).toEqual(brt('2027-01-05'));
+  });
+
+  it('o próximo de quem não está trancado começa na data dele', async () => {
+    semear({ status: 'ativo', endsAt: brt('2026-12-10') }, { startsAt: brt('2026-12-11'), endsAt: brt('2027-12-11') });
+    expect(await trancamentosDaAcademia(ACAD, AGORA)).toEqual({ trancados: 0, reativados: 0, desmarcados: 0 });
+    expect(k('k2').startsAt).toEqual(brt('2026-12-11'));
+  });
+});
+
 describe('peças', () => {
   it('o papel do contrato no lead', () => {
     expect(papelNoLead({ currentContractId: 'k1' }, 'k1')).toBe('current');
