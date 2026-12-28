@@ -4,7 +4,7 @@
 // do quadro é a mesma do quadro Contrato, no topo da ficha.
 import { useId, useState } from 'react';
 import {
-  ArrowRightLeft, Ban, CalendarClock, CalendarPlus, CalendarX2, ChevronDown, Ellipsis, FileSignature, PauseCircle, Pencil, PlayCircle, Undo2,
+  ArrowRightLeft, Ban, CalendarClock, CalendarX2, ChevronDown, Ellipsis, FileSignature, PauseCircle, Pencil, PlayCircle, Undo2,
 } from 'lucide-react';
 import { Button } from '../../components/gestao/button.jsx';
 import { AssinaturaDialog } from '../../components/profile/contracts/AssinaturaDialog.jsx';
@@ -35,7 +35,6 @@ const ITEM = {
   mudarVolta: ['Mudar a volta', CalendarClock],
   desfazer: ['Desfazer trancamento', Undo2],
   transferir: ['Transferir', ArrowRightLeft],
-  darDias: ['Mudar validade', CalendarPlus],
   assinatura: ['Assinatura', FileSignature],
   cancelar: ['Cancelar contrato', Ban],
 };
@@ -261,7 +260,6 @@ function Proximo({ proximo, now, pode, isReadOnly, loading, onActivate, onEditCo
   const faltam = inicio ? Math.max(0, calendarDaysBetween(now, inicio) || 0) : 0;
   const menu = [
     pode.corrigir !== false && { id: 'corrigir', acao: () => onEditContract(next) },
-    pode.darDias && { id: 'darDias', acao: () => onContractAction('darDias', next) },
     assinatura && { id: 'assinatura', acao: assinatura.onAbrir },
     pode.cancelar !== false && { id: 'cancelar', nome: canUndo ? 'Cancelar renovação' : null, acao: () => onContractAction('cancelar', next) },
   ].filter(Boolean);

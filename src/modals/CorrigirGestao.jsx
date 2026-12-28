@@ -1,5 +1,6 @@
 // Corrigir o contrato, no visual da Gestão: o plano, o valor, o início e o que
-// muda por causa disso (o fim, o contrato anterior e as parcelas em aberto).
+// muda por causa disso (o fim, o contrato anterior e as parcelas em aberto). A
+// validade também é aqui: os meses de bônus ou a data escolhida.
 // As regras são as do hooks/useCorrigirContrato.js, divididas com a janela do
 // Stronilead (ContractEditModal).
 import { useRef, useState } from 'react';
@@ -10,10 +11,13 @@ import { Button } from '../components/gestao/button.jsx';
 import { fmtBRL, lerValorMensal } from '../lib/format.js';
 import { textoDoValorMensal } from '../lib/lancarContrato.js';
 import { DISCOUNT_REASONS } from '../lib/renewal.js';
-import { CampoNaLinha, DiaDaJanela, Pilulas } from '../views/ficha/CamposDaJanela.jsx';
+import { toDateInputValue } from '../lib/dates.js';
+import { ATALHOS_DA_VALIDADE, MOTIVOS_DA_VALIDADE } from '../lib/transferencia.js';
+import { CampoDaJanela, CampoNaLinha, DiaDaJanela, Pilulas } from '../views/ficha/CamposDaJanela.jsx';
 import { Aviso, Chave, Grupo, JanelaDaFicha, Linha, Muda, Opcao } from '../views/ficha/JanelaDaFicha.jsx';
 
 const MOTIVOS = DISCOUNT_REASONS.map((r) => [r, r]);
+const ATALHOS = ATALHOS_DA_VALIDADE.map((a) => [a.id, a.nome]);
 const data = (d) => d.toLocaleDateString('pt-BR');
 const dataDoDia = (iso) => iso.split('-').reverse().join('/');
 const reais = (centavos) => fmtBRL(centavos / 100);
@@ -31,7 +35,8 @@ export function CorrigirGestao(props) {
   const [trocando, setTrocando] = useState(false);
   const trocarRef = useRef(null);
   const c = useCorrigirContrato({ ...props, campo: textoDoValorMensal, onErro: setErro });
-  const { correcao, plan } = c;
+  const { correcao, plan, validade } = c;
+  const fim = c.novoFim || c.fimAtual;
   const codigo = String(contract?.id || lead?.currentContractId || '').slice(0, 8).toUpperCase();
   const temDesconto = Number.isFinite(c.numericValue) && c.listValue > 0 && c.listValue !== c.numericValue;
   const mexer = (fn) => (v) => { setErro(''); fn(v); };
@@ -63,29 +68,68 @@ export function CorrigirGestao(props) {
       onConfirmar={() => { setErro(''); c.confirmar(); }}
       onFechar={onClose}
     >
-      <Grupo titulo="Plano" falta={!plan}>
-        {trocando
-          ? c.options.map((p) => (
-            <Opcao key={p.id} nome={p.name} nota={`${fmtBRL(p.value)}, ${mesesTexto(p.durationMonths)}`} ligada={p.id === c.planId} onClick={() => escolherPlano(p.id)} />
-          ))
-          : (
-            <Linha nome={plan?.name || 'Nenhum plano escolhido'} nota={plan ? mesesTexto(plan.durationMonths) : null}>
-              <Button ref={trocarRef} type="button" variant="secondary" className="pointer-coarse:h-11" onClick={() => setTrocando(true)}>Trocar</Button>
-            </Linha>
-          )}
+      {!c.soValidade && (
+        <Grupo titulo="Plano" falta={!plan && c.gravaCorrecao}>
+          {trocando
+            ? c.options.map((p) => (
+              <Opcao key={p.id} nome={p.name} nota={`${fmtBRL(p.value)}, ${mesesTexto(p.durationMonths)}`} ligada={p.id === c.planId} onClick={() => escolherPlano(p.id)} />
+            ))
+            : (
+              <Linha nome={plan?.name || 'Nenhum plano escolhido'} nota={plan ? mesesTexto(plan.durationMonths) : null}>
+                <Button ref={trocarRef} type="button" variant="secondary" className="pointer-coarse:h-11" onClick={() => setTrocando(true)}>Trocar</Button>
+              </Linha>
+            )}
+        </Grupo>
+      )}
+      <Grupo falta={(c.gravaCorrecao && !c.soValidade && !Number.isFinite(c.numericValue)) || Boolean(c.startProblem)}>
+        {c.soValidade ? (
+          <Linha nome={contract.planName || 'Contrato'}><span className="text-muted-foreground">Venceu em {data(c.fimAtual)}</span></Linha>
+        ) : (
+          <>
+            <CampoNaLinha
+              nome={c.linhasAdicional.length ? 'Valor do plano' : 'Valor do contrato'}
+              nota={temDesconto ? `Tabela ${fmtBRL(c.listValue)}` : null}
+              valor={c.value}
+              onMudar={mexer(c.setValue)}
+              aria-label="Valor do plano"
+            />
+            <Linha nome="Começou em"><DiaDaJanela id="corrigir-inicio" nome="Começou em" valor={c.startStr} hoje={c.hoje} onMudar={mexer(c.setStartStr)} /></Linha>
+          </>
+        )}
+        {validade && (
+          <Linha nome="Vale até">
+            <DiaDaJanela
+              id="corrigir-validade" nome="Vale até" valor={toDateInputValue(fim)} hoje={c.hoje}
+              min={validade.min} max={validade.max} onMudar={mexer(validade.mudarData)}
+            />
+          </Linha>
+        )}
       </Grupo>
-      <Grupo falta={!Number.isFinite(c.numericValue) || Boolean(c.startProblem)}>
-        <CampoNaLinha
-          nome={c.linhasAdicional.length ? 'Valor do plano' : 'Valor do contrato'}
-          nota={temDesconto ? `Tabela ${fmtBRL(c.listValue)}` : null}
-          valor={c.value}
-          onMudar={mexer(c.setValue)}
-          aria-label="Valor do plano"
-        />
-        <Linha nome="Começou em"><DiaDaJanela id="corrigir-inicio" nome="Começou em" valor={c.startStr} hoje={c.hoje} onMudar={mexer(c.setStartStr)} /></Linha>
-      </Grupo>
+      {validade && <Pilulas nome="Aumentar a validade" itens={ATALHOS} valor={validade.atalho} onMudar={mexer(validade.mudarAtalho)} />}
+      {c.fimMudou && (
+        <Muda nome="O contrato termina em" de={data(c.fimAtual)} para={data(c.novoFim)}>
+          {[
+            validade?.mexida && `${validade.diferenca}.`,
+            validade?.mexida && !c.mostraParcelas && 'As parcelas não mudam.',
+            validade?.mexida && validade.trancado && 'Os dias trancados entram por cima, na volta.',
+            c.pausedDaysTotal > 0 && !validade?.mexida && `Os ${c.pausedDaysTotal} dias já trancados seguem contados.`,
+          ].filter(Boolean).join(' ') || null}
+        </Muda>
+      )}
+      {validade?.mexida && (
+        <>
+          <section data-falta={!validade.motivo || undefined}>
+            <h4 className="px-1 pb-2 text-[14px] font-semibold">Por que a validade muda?</h4>
+            <Pilulas nome="Motivo da validade" itens={MOTIVOS_DA_VALIDADE} valor={validade.motivo} onMudar={mexer(validade.setMotivo)} />
+          </section>
+          <CampoDaJanela
+            id="validade-obs" nome="Observação, se quiser" value={validade.obs} onChange={(e) => validade.setObs(e.target.value)} maxLength={200}
+            placeholder="O que aconteceu, em uma linha"
+          />
+        </>
+      )}
       {c.startProblem && <Aviso assunto="grave" titulo="O início não serve">{c.startProblem}</Aviso>}
-      {c.itensAdicional.length > 0 && (
+      {!c.soValidade && c.itensAdicional.length > 0 && (
         <Grupo titulo={c.itensAdicional.length === 1 ? 'Adicional' : 'Adicionais'} falta={c.adicionalInvalido}>
           {c.itensAdicional.map((i) => {
             const mensal = i.valor == null ? null : lerValorMensal(i.valor);
@@ -115,16 +159,11 @@ export function CorrigirGestao(props) {
           )}
         </Grupo>
       )}
-      {c.pedeMotivo && (
-        <section data-falta={!c.reason || undefined}>
+      {!c.soValidade && c.pedeMotivo && (
+        <section data-falta={(c.gravaCorrecao && !c.reason) || undefined}>
           <h4 className="px-1 pb-2 text-[14px] font-semibold">{c.hasDiscount ? 'Motivo do desconto' : 'Motivo do preço do adicional'}</h4>
           <Pilulas nome="Motivo" itens={MOTIVOS} valor={c.reason} onMudar={mexer(c.setReason)} />
         </section>
-      )}
-      {c.fimMudou && (
-        <Muda nome="O contrato termina em" de={data(c.fimAtual)} para={data(c.novoFim)}>
-          {c.pausedDaysTotal > 0 ? `Os ${c.pausedDaysTotal} dias já trancados seguem contados.` : null}
-        </Muda>
       )}
       {c.anteriorFim && (
         <Aviso titulo="O contrato anterior também muda">
@@ -150,7 +189,7 @@ export function CorrigirGestao(props) {
           )}
         </div>
       )}
-      <p className="px-1 text-[14px] leading-5 text-muted-foreground">Corrigir só conserta o registro. Não cria contrato novo nem muda os marcos de renovação.</p>
+      <p className="px-1 text-[14px] leading-5 text-muted-foreground">Corrigir só conserta o registro. Não cria contrato novo.</p>
     </JanelaDaFicha>
   );
 }

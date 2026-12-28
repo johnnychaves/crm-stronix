@@ -165,11 +165,11 @@ const PERMISSAO_DO_BOTAO = Object.freeze({
   renovar: 'vender', matricula: 'vender', ativar: 'corrigir', corrigir: 'corrigir',
   trancar: 'trancar', reativar: 'trancar', cancelar: 'cancelar',
   mudarVolta: 'trancar', desfazer: 'desfazerTrancamento',
-  transferir: 'transferir', darDias: 'darDias',
+  transferir: 'transferir',
 });
 // Os botões que só aparecem com a permissão dada em `pode` (a que o consultor
 // de fábrica não tem): sem ela, somem.
-const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir', 'darDias']);
+const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir']);
 
 // `marcado` (o trancamento marcado para uma data futura, com a faixa no card)
 // tira o Trancar. No trancado entram o Mudar a volta e o Desfazer trancamento
@@ -181,17 +181,19 @@ const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir', 'darDias']);
 const SO_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer']);
 // `encerra` é o encerramento programado do contrato recorrente (faixa no card,
 // com o Desfazer): o que mexe no fim dele espera a faixa sair.
-const FORA_DO_ENCERRAMENTO = new Set(['renovar', 'transferir', 'darDias', 'cancelar']);
+const FORA_DO_ENCERRAMENTO = new Set(['renovar', 'transferir', 'cancelar']);
 
 export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, encerra = false, pode = {}, trancamento = true } = {}) {
   const r = acoesDoCard({ status, hasNext });
   const semFimMarcado = (a) => !encerra || !FORA_DO_ENCERRAMENTO.has(a);
   const deixa = (botao) => (SO_COM_PERMISSAO.has(botao) ? pode[PERMISSAO_DO_BOTAO[botao]] === true : pode[PERMISSAO_DO_BOTAO[botao]] !== false);
   const trancado = status === CONTRACT_STATUS.TRANCADO;
+  const vencido = status === CONTRACT_STATUS.VENCIDO;
   const semTrancamento = (a) => trancamento || (!SO_DO_TRANCAMENTO.has(a) && (!trancado || a === 'reativar' || a === 'cancelar'));
   return {
     primary: r.primary && deixa(r.primary) && semTrancamento(r.primary) && semFimMarcado(r.primary) ? r.primary : null,
-    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a) && semTrancamento(a) && semFimMarcado(a)),
+    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a) && semTrancamento(a) && semFimMarcado(a)
+      && (!vencido || a !== 'corrigir' || pode.darDias === true)),
   };
 }
 
@@ -201,17 +203,18 @@ function acoesDoCard({ status, hasNext }) {
   // 30/09/2026). Com próximo, o destaque é o contrato em uso no último dia
   // dele (vencido por instante, em uso por dia do calendário): continua
   // com Trancar e Cancelar, nunca a matrícula nova (revisão final).
-  // O vencido ainda aceita Mudar validade (só na Gestão): com uma data à
-  // frente ele volta a valer, o mês bônus dado depois do fim.
+  // O vencido abre o Corrigir só para mudar a validade (na Gestão, com a
+  // permissão): com uma data à frente ele volta a valer, o mês bônus dado
+  // depois do fim. Quem tira o botão dos outros é o heroActionsOf.
   if (!hasNext && status === CONTRACT_STATUS.CANCELADO) return { primary: 'matricula', actions: [] };
-  if (!hasNext && status === CONTRACT_STATUS.VENCIDO) return { primary: 'matricula', actions: ['darDias'] };
+  if (!hasNext && status === CONTRACT_STATUS.VENCIDO) return { primary: 'matricula', actions: ['corrigir'] };
   const paused = status === CONTRACT_STATUS.TRANCADO;
   if (hasNext) return { primary: null, actions: paused ? ['reativar', 'mudarVolta', 'desfazer', 'cancelar'] : ['trancar', 'cancelar'] };
-  // Transferir e Mudar validade (transferencia.js) só no último contrato: com
-  // próximo, mexer no fim dele cruzaria a renovação marcada.
-  if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'darDias', 'cancelar'] };
-  if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'darDias', 'cancelar'] };
-  return { primary: 'renovar', actions: ['corrigir', 'trancar', 'transferir', 'darDias', 'cancelar'] };
+  // Transferir (transferencia.js) só no último contrato: com próximo, mexer no
+  // fim dele cruzaria a renovação marcada.
+  if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'cancelar'] };
+  if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'cancelar'] };
+  return { primary: 'renovar', actions: ['corrigir', 'trancar', 'transferir', 'cancelar'] };
 }
 
 // Os períodos de trancamento: os encerrados (pauseHistory, ou um refeito pelo

@@ -21,7 +21,6 @@ vi.mock('firebase/firestore', async (original) => ({
 }));
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 vi.mock('../../hooks/useLeadSearch.js', () => ({ useLeadSearch: ({ query }) => ({ candidates: query ? [pedro] : [], loading: false }) }));
-const { commitContractPatch } = await import('../contractsWrites.js');
 const { gravarTransferencia } = await import('../transferenciaWrites.js');
 const { ContractOutcomeModal } = await import('../../modals/ContractOutcomeModal.jsx');
 
@@ -138,43 +137,5 @@ describe('Transferir contrato', () => {
     await clicar(document.querySelector('[aria-label="Trocar a pessoa"]'));
     expect(busca()).toBeTruthy();
     expect(document.activeElement).toBe(busca());
-  });
-});
-
-// Johnny, 28/12/2026: "Eu não consigo alterar a data de validade de contratos,
-// isso eu uso bastante quando trabalho com meses bonus".
-describe('Mudar validade', () => {
-  it('dá um mês bônus num toque, e grava com o registro', async () => {
-    await montar({ action: 'darDias' });
-    expect(texto()).toContain('Escolha a nova data.');
-    expect(travado('Mudar validade')).toBe(true);
-    await clicar(botao('+1 mês'));
-    expect(texto()).toContain('26/05/2027');
-    expect(texto()).toContain('As parcelas não mudam.');
-    expect(texto()).toContain('Escolha o motivo.');
-    await clicar(botao('Mês bônus'));
-    await clicar(botao('Mudar validade'));
-    const args = commitContractPatch.mock.calls[0][0];
-    expect(args.contractPatch).toMatchObject({ endsAt: D(2027, 5, 26), diasAjustados: 30 });
-    expect(args.registro).toMatchObject({ acao: 'darDias', motivo: 'Mês bônus' });
-  });
-
-  it('aceita qualquer data, também antes do fim de hoje, e a falha fica na janela', async () => {
-    await montar({ action: 'darDias' });
-    await clicar(botao('Escolher a data'));
-    await clicar(botao('Correção'));
-    expect(travado('Mudar validade')).toBe(true);
-    const data = document.querySelector('input[type="date"]');
-    expect([data.min, data.max]).toEqual(['2026-12-04', '2028-04-26']);
-    await digitar(data, '2026-12-01');
-    expect(texto()).toContain('A nova data precisa ser a partir de 04/12/2026.');
-    expect(travado('Mudar validade')).toBe(true);
-    await digitar(data, '2027-04-16');
-    expect(texto()).toContain('10 dias a menos.');
-    commitContractPatch.mockRejectedValueOnce(new Error('sem rede'));
-    await clicar(botao('Mudar validade'));
-    expect(document.querySelector('[role="alert"]').textContent).toContain('Não deu para salvar');
-    await clicar(botao('Mudar validade'));
-    expect(commitContractPatch.mock.calls[1][0].contractPatch).toMatchObject({ endsAt: D(2027, 4, 16), diasAjustados: -10 });
   });
 });

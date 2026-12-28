@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { buildContractEdit, correctionMovesStart, correctionNeedsReason, editListValueOf, planPartOf, renewalStartProblem } from '../lib/contracts.js';
+import { CONTRACT_STATUS, buildContractEdit, correctionMovesStart, correctionNeedsReason, deriveContractStatus, editListValueOf, planPartOf, renewalStartProblem } from '../lib/contracts.js';
 import { adicionalLinha, adicionaisDoContrato, adicionaisOferecidos } from '../lib/adicionais.js';
 import { planModalityIds } from '../lib/planos.js';
 import { MODULES, hasModule } from '../lib/modules.js';
@@ -7,6 +7,11 @@ import { commitContractPatch } from '../lib/contractsWrites.js';
 import { calendarDaysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { fraseDaCorrecao, mudaAlgo, parcelasDaCorrecao } from '../lib/financeiro/correcao.js';
 import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
+import { ACTIONS, can } from '../lib/acesso.js';
+import { faixaDoEncerramento } from '../lib/pay/recorrencia.js';
+import {
+  diasDaValidade, diferencaTexto, fimComDias, montarValidade, primeiraValidade, problemaDaValidade, problemaParaMudarValidade, ultimaValidade,
+} from '../lib/transferencia.js';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { lerValorMensal, parseValorBRL, valorToInput } from '../lib/format.js';
@@ -21,6 +26,9 @@ import { lerValorMensal, parseValorBRL, valorToInput } from '../lib/format.js';
 //
 // As regras são uma só para as duas janelas: a do Stronilead
 // (ContractEditModal) e a da Gestão (CorrigirGestao).
+// A validade (o mês bônus) também muda aqui, só na Gestão e para quem tem a
+// permissão (Johnny, 28/12/2026: "Coloca em corrigir contrato mesmo"). Ela anda
+// o fim por cima da correção, e as parcelas não mudam por causa dela.
 // `campo` é como o valor aparece no campo (a Gestão mostra já formatado), e
 // `onErro` recebe a frase da gravação que não foi.
 export function useCorrigirContrato({ lead, appUser, db, contract, titulos = null, titulosCarregando = false, titulosErro = false, campo = valorToInput, onErro, onDone }) {
@@ -65,6 +73,15 @@ export function useCorrigirContrato({ lead, appUser, db, contract, titulos = nul
   const [submitting, setSubmitting] = useState(false);
   const enviando = useRef(false);
   const [vencNova, setVencNova] = useState(() => hojeEmBrasilia());
+  const [atalho, setAtalho] = useState(null);
+  const [dataValidade, setDataValidade] = useState('');
+  const [motivoValidade, setMotivoValidade] = useState(null);
+  const [obsValidade, setObsValidade] = useState('');
+  // Como a janela abriu: sem mexer no plano, no valor nem no início, mudar a
+  // validade grava só a validade.
+  const dadosDaCorrecao = JSON.stringify([planId, value, startStr, adicionaisSel, reason]);
+  const [comoAbriu] = useState(dadosDaCorrecao);
+  const mexeuNaCorrecao = dadosDaCorrecao !== comoAbriu;
 
   const plan = options.find(p => p.id === planId) || null;
   const startsAt = fromDateInputValue(startStr);
@@ -148,8 +165,24 @@ export function useCorrigirContrato({ lead, appUser, db, contract, titulos = nul
   // O que impede o salvar, dito no rodapé.
   // A leitura que falhou também segura (titulos fica null), com o aviso certo.
   const rodape = bloqueio || (carregandoParcelas ? (titulosErro ? 'Não deu para ler as parcelas. Recarregue a página.' : 'Carregando as parcelas…') : null);
-  const novoFim = getSafeDateOrNull(preview?.contractPatch?.endsAt);
   const fimAtual = getSafeDateOrNull(contract?.endsAt);
+  // Com o encerramento do recorrente programado, o fim já está decidido.
+  const podeValidade = stronix2 && can(appUser, ACTIONS.CONTRATO_DAR_DIAS) && !faixaDoEncerramento(contract)
+    && !problemaParaMudarValidade({ contrato: contract, lead });
+  // No vencido só a validade muda: é ela que faz o contrato voltar a valer.
+  const soValidade = podeValidade && deriveContractStatus(contract) === CONTRACT_STATUS.VENCIDO;
+  // A validade anda a partir do contrato já corrigido.
+  const corrigido = mexeuNaCorrecao && preview ? { ...contract, ...preview.contractPatch } : contract;
+  const diasMudados = podeValidade ? diasDaValidade(corrigido, { atalho, data: dataValidade }) : null;
+  const validadeMexida = Boolean(diasMudados);
+  const gravaCorrecao = mexeuNaCorrecao || !validadeMexida;
+  const problemaValidade = validadeMexida
+    ? problemaDaValidade({ contrato: corrigido, lead, dias: diasMudados, motivo: motivoValidade })
+    : null;
+  const novoFim = validadeMexida ? fimComDias(corrigido, diasMudados)
+    // Com a data à mostra, o fim só anda se alguém mexer: refazer a conta à toa mudaria
+    // sozinho o fim do contrato importado.
+    : podeValidade && !mexeuNaCorrecao ? fimAtual : getSafeDateOrNull(preview?.contractPatch?.endsAt);
   // O fim de antes ("era ...") só aparece quando o dia muda. O campo de data dá
   // a meia-noite, e o fim gravado pode ter hora: comparar o instante mostraria
   // a mesma data duas vezes.
@@ -169,8 +202,12 @@ export function useCorrigirContrato({ lead, appUser, db, contract, titulos = nul
     setValue(campo(id === contract?.planId ? planPartOf(contract) : p.value));
   };
 
+  // O atalho e a data se revezam, e tocar outra vez no atalho ligado o desliga.
+  const mudarAtalho = (id) => { setDataValidade(''); setAtalho((a) => (a === id ? null : id)); };
+  const mudarDataValidade = (v) => { setAtalho(null); setDataValidade(v); };
+
   // O que falta ou impede, na ordem em que se resolve.
-  const problema = !plan ? 'Selecione um plano.'
+  const problemaCorrecao = !plan ? 'Selecione um plano.'
     : !startsAt ? 'Informe a data de início.'
       : !Number.isFinite(numericValue) || numericValue < 0 ? 'Informe um valor válido.'
         : needsReason && !reason ? (hasDiscount ? 'Escolha o motivo do desconto.' : 'Escolha o motivo do preço do adicional.')
@@ -183,23 +220,51 @@ export function useCorrigirContrato({ lead, appUser, db, contract, titulos = nul
   const mudarAdicional = (id, texto) => setAdicionaisSel((a) => ({ ...a, [id]: texto }));
   const tirarAdicional = (id) => setAdicionaisSel((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== id)));
 
+  const problema = (gravaCorrecao && !soValidade ? problemaCorrecao : null) || problemaValidade
+    || (soValidade && !validadeMexida ? 'Escolha a nova data.' : null)
+    || (podeValidade && !mexeuNaCorrecao && !validadeMexida ? 'Nada mudou ainda.' : null);
+
   const confirmar = async () => {
     if (problema || enviando.current) return;
     enviando.current = true;
     setSubmitting(true);
     try {
+      const validade = validadeMexida
+        ? montarValidade({ contrato: corrigido, lead, dias: diasMudados, motivo: motivoValidade, obs: obsValidade, appUser })
+        : null;
+      if (!gravaCorrecao) {
+        await commitContractPatch({
+          db,
+          lead,
+          appUser,
+          contractId: contract.id,
+          contractPatch: validade.contractPatch,
+          leadPatch: validade.leadPatch,
+          interactionText: validade.interactionText,
+          linkedContractId: null,
+          linkedContractPatch: null,
+          registro: { acao: 'darDias', contract, motivo: validade.motivoDoRegistro, parcelas: [] }
+        });
+        toast.success(`O contrato agora vai até ${validade.contractPatch.endsAt.toLocaleDateString('pt-BR')}.`);
+        onDone && onDone();
+        return;
+      }
       const built = buildContractEdit({ contract, plan, value: numericValue, startsAt, discountReason, previous, lead, adicionais: lista });
       // O fim novo do contrato anterior vai no mesmo batch. O id gravado é o do
       // contrato recebido; o do resumo do lead só vale sem contrato (legado).
-      const frase = correcao ? fraseDaCorrecao(correcao, { vencimento: vencNova }) : '';
+      const frases = [
+        built.interactionText,
+        correcao ? fraseDaCorrecao(correcao, { vencimento: vencNova }) : '',
+        validade?.interactionText
+      ];
       await commitContractPatch({
         db,
         lead,
         appUser,
         contractId: contract ? contract.id : lead?.currentContractId,
-        contractPatch: built.contractPatch,
-        leadPatch: built.leadPatch,
-        interactionText: frase ? `${built.interactionText} ${frase}` : built.interactionText,
+        contractPatch: { ...built.contractPatch, ...validade?.contractPatch },
+        leadPatch: { ...built.leadPatch, ...validade?.leadPatch },
+        interactionText: frases.filter(Boolean).join(' '),
         linkedContractId: built.previousPatch ? previous.id : null,
         linkedContractPatch: built.previousPatch || null,
         titulosCorrigidos: correcao?.atualizar || [],
@@ -207,7 +272,7 @@ export function useCorrigirContrato({ lead, appUser, db, contract, titulos = nul
         tituloNovo: correcao?.criar
           ? { contratoId, leadId: lead.id, valorCentavos: correcao.criar.valorCentavos, ordem: correcao.criar.ordem, vencimento: vencNova }
           : null,
-        registro: { acao: 'corrigir', contract: contract || null, linkedContract: previous || null, motivo: discountReason || null, parcelas: correcao?.cancelar || [] }
+        registro: { acao: 'corrigir', contract: contract || null, linkedContract: previous || null, motivo: [discountReason, validade?.motivoDoRegistro].filter(Boolean).join(' · ') || null, parcelas: correcao?.cancelar || [] }
       });
       toast.success('Contrato corrigido.');
       onDone && onDone();
@@ -234,5 +299,14 @@ export function useCorrigirContrato({ lead, appUser, db, contract, titulos = nul
     linhasAdicional, listValue, meses, mostraParcelas, mudarAdicional, novoFim, numericValue, onChangePlan, options, pausedDaysTotal, pedeMotivo, plan, planId,
     planoAceito: (id) => novos.some((a) => a.id === id) || noContrato.some((l) => l.id === id && planoAceita(l)), preview, previous, problema, reason, rodape,
     setReason, setStartStr, setValue, setVencNova, startProblem, startStr, submitting, tirarAdicional, value, vencNova,
+    gravaCorrecao, soValidade,
+    // null para quem não muda a validade deste contrato.
+    validade: podeValidade ? {
+      atalho, mudarAtalho, mudarData: mudarDataValidade, mexida: validadeMexida, problema: problemaValidade,
+      motivo: motivoValidade, setMotivo: setMotivoValidade, obs: obsValidade, setObs: setObsValidade,
+      min: toDateInputValue(primeiraValidade(corrigido)), max: toDateInputValue(ultimaValidade(corrigido)),
+      diferenca: validadeMexida ? diferencaTexto(calendarDaysBetween(fimAtual, novoFim)) : '',
+      trancado: deriveContractStatus(contract) === CONTRACT_STATUS.TRANCADO,
+    } : null,
   };
 }
