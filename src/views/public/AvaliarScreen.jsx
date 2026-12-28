@@ -12,7 +12,7 @@ import './avaliar.css';
 // A página PÚBLICA da pesquisa de NPS dos alunos (/avaliar/<academia>/<código>,
 // PR 5 do perfil do professor), aberta no celular, sem login, pelo link ou pelo
 // QR code do professor. No padrão do link de indicação (Johnny, 28/12/2026): uma peça
-// leva o nome de quem dá a aula, a outra enche com a nota, e no envio as duas se
+// leva a foto de quem dá a aula (ou o nome, sem foto), a outra enche com a nota, e no envio as duas se
 // encaixam. Quem confere tudo é o servidor (api/_npsPublico.js), que também manda as
 // perguntas já com o nome do professor e, por último, a da academia (Johnny, 22/12/2026).
 const COMENTARIO_MAX = 500;
@@ -24,18 +24,6 @@ const CINZA = '#3A3A3C';
 const so = (v) => String(v || '').replace(/\D/g, '').slice(0, 11);
 const mascara = (d) => d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2');
 const palavra = (v) => (v === 0 ? 'Péssimo' : v <= 2 ? 'Muito ruim' : v <= 4 ? 'Ruim' : v <= 6 ? 'Mais ou menos' : v <= 8 ? 'Bom' : v === 9 ? 'Muito bom' : 'Excelente');
-
-// A foto (quando o professor tem uma) e as modalidades, acima do título.
-function Professor({ prof }) {
-  const mods = (prof.modalidades || []).join(' e ');
-  if (!prof.photoUrl && !mods) return null;
-  return (
-    <div className="ur-professor">
-      {prof.photoUrl && <img src={prof.photoUrl} alt="" />}
-      {mods && <span>{mods}</span>}
-    </div>
-  );
-}
 
 // O topo, igual ao do link de indicação: voltar, o logo e o passo.
 function Topo({ info, onVoltar, voltar, conta }) {
@@ -290,7 +278,7 @@ export function AvaliarScreen({ slug, code }) {
     conteudo = (
       <form className="ur-tela" noValidate aria-labelledby="avl-cpf-t" onSubmit={conferirCpf}>
         <div className="ur-corpo">
-          <Professor prof={info.professor} />
+          {info.professor.modalidades?.length > 0 && <p className="ur-sobre">{info.professor.modalidades.join(' e ')}</p>}
           <h1 className="ur-pt" id="avl-cpf-t">Avalie o atendimento de {professor}{temAcademia && ' e a academia'}</h1>
           <p className="ur-sub">{N === 1 ? '1 pergunta' : `${N} perguntas`}, menos de 1 minuto.</p>
           <div className="ur-grupo">
@@ -334,6 +322,7 @@ export function AvaliarScreen({ slug, code }) {
         <PecasDaIndicacao
           step={cena} forma={formaDaAcademia(slug)} palcoRef={palcoRef} cor={cena === 'vencido' ? CINZA : cores.cor} corSobre={cores.sobre}
           aluno={daAcademia ? info.academia : professor} marca={nota == null ? null : String(nota)}
+          foto={daAcademia ? null : info?.professor?.photoUrl}
           pronto={(cena === 'resumo' ? media : nota ?? 0) / 10}
         />
         {topo ?? <div className="ur-topo" />}

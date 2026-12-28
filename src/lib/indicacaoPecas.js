@@ -8,17 +8,18 @@ import { idDaAcademia } from './tenantSlug.js';
 export const QUADRO = { w: 1659, h: 1261 };
 
 // `d` é o contorno da peça do aluno, `topo` e `alto` dizem onde ela começa e quanto
-// mede na vertical, e `letra` é o ponto e a largura em que o nome cabe.
+// mede na vertical, `letra` é o ponto e a largura em que o nome cabe, e `foto` é o círculo
+// em que a foto do professor entra na pesquisa.
 export const FORMAS = {
   // O símbolo da Stronix, do manual da marca de 2023: as duas peças juntas são o logo.
   stronix: {
     d: 'M740 2L1288 0A50 50 0 0 1 1324 87L534 877A51 51 0 0 1 462 877L14 426A50 50 0 0 1 51 340H320A145 145 0 0 0 422 297L703 17A52 52 0 0 1 740 2Z',
-    topo: 0, alto: 892, letra: { x: 655, y: 400, largura: 590 },
+    topo: 0, alto: 892, letra: { x: 655, y: 400, largura: 590 }, foto: { x: 580, y: 445, r: 285 },
   },
   // Para as outras academias: um retângulo arredondado partido por uma curva.
   neutra: {
     d: 'M400 150H920Q970 150 970 205C970 560 629 701 629 1056Q629 1111 579 1111H400A220 220 0 0 1 180 891V370A220 220 0 0 1 400 150Z',
-    topo: 150, alto: 961, letra: { x: 490, y: 560, largura: 520 },
+    topo: 150, alto: 961, letra: { x: 490, y: 560, largura: 520 }, foto: { x: 500, y: 570, r: 285 },
   },
 };
 

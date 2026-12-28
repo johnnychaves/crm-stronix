@@ -21,6 +21,8 @@ describe('a forma de cada academia', () => {
       expect(f.topo + f.alto).toBeLessThanOrEqual(QUADRO.h);
       expect(f.letra.y).toBeGreaterThan(f.topo);
       expect(f.letra.y).toBeLessThan(f.topo + f.alto);
+      expect(f.foto.y - f.foto.r).toBeGreaterThan(f.topo);
+      expect(f.foto.y + f.foto.r).toBeLessThan(f.topo + f.alto);
     }
   });
 });

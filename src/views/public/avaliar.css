@@ -1,8 +1,7 @@
 /* O que só a pesquisa do professor tem (/avaliar): a régua da nota e o resumo. O resto é o
    desenho do link de indicação (universalReferral.css). */
-.ur-professor { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; color: var(--nevoa); }
-.ur-professor img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
 .ur-sobre { color: var(--nevoa); }
+.ur-sobre + h1 { margin-top: 6px; }
 .ur-root .ur-pergunta { margin: 6px 0 0; font-weight: 700; font-size: clamp(23px, 6.6vw, 27px); line-height: 1.16; letter-spacing: -.025em; }
 .ur-root h2.ur-pt { margin: 0; }
 .ur-nota { margin-top: 18px; color: var(--nevoa); min-height: 1.45em; }
