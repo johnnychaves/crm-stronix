@@ -28,7 +28,7 @@ import { canEditLead, isLeadConverted } from '../lib/leads.js';
 import { soDaAula, ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { motivoComFrase } from '../lib/motivos.js';
-import { getSafeDateOrNull } from '../lib/dates.js';
+import { calendarDaysBetween, getSafeDateOrNull } from '../lib/dates.js';
 import { contactOf, firstName as contactFirstName, stronizapHref, whatsappHref } from '../lib/guardian.js';
 import { hasLiveContract } from '../lib/contracts.js';
 import { isSystemFunnel } from '../lib/funnels.js';
@@ -69,8 +69,10 @@ import { origemDosLinks } from '../lib/produto.js';
 
 // Quantos registros a linha do tempo desenha de cada vez.
 const TIMELINE_MOSTRA = 50;
+// Quantos dias de aulas experimentais e visitas o Agendar lê ao abrir.
+const DIAS_DOS_HORARIOS = 60;
 
-function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive = true, appUser, statuses, usersList, db, funnels, tab, onBack }) {
+function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive = true, appUser, statuses, usersList, db, funnels, tab, onBack, agendarEmJanela = false }) {
   // Timeline por query própria (G2): histórico COMPLETO do lead (índice #10),
   // ao vivo. Antes vinha do prop global filtrado por leadId — que pós-G2 é só o
   // mês corrente. A ficha remonta por lead (key), então o hook não reseta.
@@ -176,12 +178,16 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   const [composerDrafts, setComposerDrafts] = useState(EMPTY_DRAFTS);
   // O Remarcar de uma aula do freepass (o diálogo do cartão).
   const [aulaMove, setAulaMove] = useState(null);
+  const [diasDosHorarios, setDiasDosHorarios] = useState(DIAS_DOS_HORARIOS);
   // O Agendar, o lançamento do freepass e o Remarcar de uma aula dele leem 60
   // dias: o freepass por aulas marca uma por semana.
   const { registros: registrosDosHorarios, erro: erroDosHorarios } = useRegistrosDosHorarios({
     db, enabled: listenersActive && horariosOn && ((composer.open && composer.mode === 'schedule') || freepassOpen || Boolean(aulaMove)),
-    dias: 60,
+    dias: diasDosHorarios,
   });
+  // O Agendar da Gestão marca qualquer data: ao abrir um mês lá na frente, a
+  // leitura cresce até o fim dele. Nunca encolhe com a ficha aberta.
+  const lerHorariosAte = (dia) => setDiasDosHorarios((n) => Math.max(n, calendarDaysBetween(new Date(), dia) + 1));
   // Os agendamentos pendentes do próprio lead: o Agendar os move, então não ocupam o horário.
   const agendamentosDoLead = (leadAulas || []).filter((r) => r.status === AULA_STATUS.AGENDADA).map((r) => r.id);
   // Os horários de aula experimental de uma modalidade, para o "Marcar as aulas"
@@ -197,9 +203,9 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   // e, no "Agendar" da vaga livre, preso ao freepass (`freepassId`, o modo
   // 'new'). Abrir o compositor por outro caminho limpa tudo, para o próximo
   // Agendar nascer em branco.
-  const [scheduleStart, setScheduleStart] = useState({ type: null, modalidade: null, freepassId: null, n: 0 });
+  const [scheduleStart, setScheduleStart] = useState({ type: null, modalidade: null, freepassId: null, remarcar: false, n: 0 });
   const openComposer = (mode = 'note') => {
-    setScheduleStart((s) => (s.type || s.freepassId || s.encaixe ? { ...s, type: null, modalidade: null, freepassId: null, encaixe: null } : s));
+    setScheduleStart((s) => (s.type || s.freepassId || s.encaixe ? { ...s, type: null, modalidade: null, freepassId: null, encaixe: null, remarcar: false } : s));
     setComposer({ open: true, mode });
   };
   const closeComposer = () => setComposer({ open: true, mode: 'note' });
@@ -421,7 +427,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     if (lead.status === 'Perda') { toast.warning('Reative o lead antes de lançar o freepass.'); return; }
     setFreepassOpen(true);
   };
-  const confirmFreepass = async ({ type, modalidadeName, startsAt, aulas = null }) => {
+  const confirmFreepass = async ({ type, modalidadeName, startsAt, aulas = null, note = '' }) => {
     if (isReadOnly) { toast.warning('Você não tem permissão para alterar este lead.'); return; }
     if (!canFreepass) { negarAcesso(); return; }
     if (lead.status === 'Perda') { toast.warning('Reative o lead antes de lançar o freepass.'); return; }
@@ -437,17 +443,18 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
       const fresh = !reusablePendingAula({ lead, pendingAula, modalidadeName });
       const ok = await handleWizardConfirm({
         typeLabel: 'Aula Experimental', date: first.date, modalidade: modalidadeName,
-        professorId: first.professorId, soloTraining: first.soloTraining, note: '',
+        professorId: first.professorId, soloTraining: first.soloTraining, professorIds: first.professorIds || null, note,
         freepass: { kind: 'launch', typeId: type.id, aulas, via: 'contratos', ...(fresh && { fresh: true }) },
       });
       if (ok === true) setFreepassOpen(false);
-      return;
+      return ok;
     }
     setLoading(true);
     try {
       await writeFreepassLaunch({ db, lead, appUser, type, modalidadeName, startsAt, existing: activeFreepassesOf(lead, freepasses, new Date()) });
       setFreepassOpen(false);
       toast.success('Freepass lançado.');
+      return true;
     } catch (e) {
       console.error(e);
       toast.error('Não foi possível lançar o freepass.');
@@ -483,16 +490,18 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     if (!canCardSchedule) { toast.warning('Você não tem permissão para agendar neste lead.'); return; }
     setScheduleStart((s) => ({ ...start, n: s.n + 1 }));
     setComposer({ open: true, mode: 'schedule' });
+    // Na Gestão o Agendar é uma janela: a pessoa continua na aba em que estava.
+    if (agendarEmJanela) return;
     onTab('timeline');
     requestAnimationFrame(() => composerRef.current?.scrollIntoView?.({ block: 'nearest' }));
   };
   const remarcarAula = (aula, { number, taken }) => {
-    if (aula.id === lead.currentAulaId) { openScheduleFromCard({ type: 'aula', modalidade: aula.modality || null, freepassId: null }); return; }
+    if (aula.id === lead.currentAulaId) { openScheduleFromCard({ type: 'aula', modalidade: aula.modality || null, freepassId: null, remarcar: true }); return; }
     if (!canCardSchedule) { toast.warning('Você não tem permissão para agendar neste lead.'); return; }
     setAulaMove({ aula, number, taken });
   };
   const agendarAula = (fp) => openScheduleFromCard({ type: 'aula', modalidade: fp.modalidadeName || null, freepassId: fp.id });
-  const saveAulaMove = async ({ date, professorId, soloTraining, horarioId = null }) => {
+  const saveAulaMove = async ({ date, professorId, soloTraining, professorIds = null, horarioId = null }) => {
     if (!canCardSchedule) { toast.warning('Você não tem permissão para agendar neste lead.'); return; }
     if (freepasses === null) return;
     setLoading(true);
@@ -512,7 +521,10 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
       const professorName = professorId ? professorNameById(professores, professorId) : null;
       // A aula com vários professores (horário de experimental): com o mesmo
       // primeiro, a lista fica; com outro, passa a ser só ele.
-      const lista = Array.isArray(aula.professorIds) && aula.professorIds[0] !== (professorId || null)
+      // A janela da Gestão manda a lista escolhida.
+      const lista = Array.isArray(professorIds)
+        ? { professorIds, professorNames: professorIds.map((id) => professorNameById(professores, id)) }
+        : Array.isArray(aula.professorIds) && aula.professorIds[0] !== (professorId || null)
         ? { professorIds: professorId ? [professorId] : [], professorNames: professorId ? [professorName] : [] }
         : {};
       const { refused } = await writeFreepassAulaMove({
@@ -522,6 +534,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
       if (refused) { toast.warning(refused); return; }
       toast.success(`Aula ${aulaMove.number} remarcada.`);
       setAulaMove(null);
+      return true;
     } catch (e) {
       console.error(e);
       if (horarioId && e?.code === 'permission-denied') toast.warning('Esse horário acabou de ser ocupado. Escolha outro.');
@@ -1178,9 +1191,10 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   // gravação, quem já foi digitar em outro lugar continua onde está.
   const openScheduleFor = (item) => {
     const a = document.activeElement;
-    if (a && (a === registroRef.current || a.closest?.('[aria-label="A seguir"]'))) a.blur();
-    setScheduleStart((s) => ({ type: schedulePresetOf(item), n: s.n + 1 }));
+    if (!agendarEmJanela && a && (a === registroRef.current || a.closest?.('[aria-label="A seguir"]'))) a.blur();
+    setScheduleStart((s) => ({ type: schedulePresetOf(item), remarcar: true, n: s.n + 1 }));
     setComposer({ open: true, mode: 'schedule' });
+    if (agendarEmJanela) return;
     requestAnimationFrame(() => composerRef.current?.scrollIntoView?.({ block: 'nearest' }));
   };
   const handleReschedule = (item) => {
@@ -1320,7 +1334,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     cadastroRequest, loading, lossModalOpen, setLossModalOpen, reactivateOpen, setReactivateOpen,
     matriculaOpen, setMatriculaOpen, matriculaMode, contractAction, setContractAction, editingContractId,
     setEditingContractId, activatingId, setActivatingId, freepassChoice, composer, composerDrafts,
-    setComposerDrafts, aulaMove, setAulaMove, registrosDosHorarios, erroDosHorarios, agendamentosDoLead,
+    setComposerDrafts, aulaMove, setAulaMove, registrosDosHorarios, erroDosHorarios, agendamentosDoLead, lerHorariosAte,
     plannerDe, wizardOpen, scheduleStart, openComposer, closeComposer, esquecerEncaixe, podeEncaixar,
     irEncaixar, closeComposerIn, composerRef, registroAberto, setRegistroAberto, maisAcoesRef, setCartaoId,
     podeRegistro, headerRef, headerGone, registroRef, savingOutcomeId, flashId, setTimelineLimit,

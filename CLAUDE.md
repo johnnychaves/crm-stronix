@@ -1254,8 +1254,13 @@ São duas telas sobre as mesmas regras: o `LeadProfileView` (Stronilead) e a `Fi
 - **O topo** (`TopoDaFicha.jsx`, contas em `src/lib/fichaTopo.js`, puro): a etiqueta ao lado do nome (Ativo, Suspenso, Inativo, Bloqueado) e o anel da foto têm a mesma cor. Não há faixa de bloqueio: o motivo, a parcela e o Liberar aparecem ao tocar em Bloqueado.
 - **Os quatro quadros** (Contrato, Financeiro, Frequência e Próximo passo) tomam o lugar dos selos, das faixas e da pílula do risco. O Próximo passo só mostra o que está agendado (`upNext.js`).
 - **O cadastro não é aba:** abre em gaveta pelo Editar cadastro (`CadastroEmGaveta.jsx`). O endereço `/ficha/<id>/cadastro` continua valendo.
+- **O Agendar é uma janela em passos** (`AgendarDaFicha.jsx`, aprovado pelo Johnny em 27/12/2026; casca e peças em `JanelaDaFicha.jsx`, calendário em `DiaEHora.jsx`, contas em `src/lib/agendarGestao.js`, puro). Serve ao Registrar, ao Remarcar, ao cartão do freepass (`modo="aula"` na aula que não é a da vez) e ao Dar freepass (`modo="passe"`).
+  - Um passo por vez: modalidade, freepass, dia e horário, professor e conferir. O Freepass também existe sozinho; o por dias só pergunta quando começa, e o por aulas marca todas.
+  - **Qualquer data para a frente.** Os 5 dias (`DIAS_NO_AGENDAR`) e os 30 do início do freepass valem só para o Stronilead, a Agenda diária e a ponte. A leitura dos horários ocupados começa com 60 dias e cresce até o mês aberto (`lerHorariosAte`, no `useFicha`).
+  - O pedido tem as mesmas chaves do `ScheduleWizard`, e quem grava é o `gravarAgendamento`: mudou um, confira o outro. Aqui a aula aceita vários professores também sem horário cadastrado.
+  - O Remarcar abre no Dia e horário com o resto pronto (`estadoInicial`) e vai direto para conferir. Recusada, a janela fica aberta como estava.
 - **As cores dizem a gravidade**, sempre com texto: no Financeiro, recebido verde, em aberto amarelo e vencido vermelho, e o total em aberto não conta o vencido. Na Frequência, quem está sem vir fica em vermelho no quadro, no ponto da aba e no cartão, urgente ou não.
-- Testes: `fichaTopo`, `fichaGestao`, `indicacoesDaFicha.behavior`, `visualDaGestao`, e os das abas, que rodam o mesmo caso nas duas telas.
+- Testes: `fichaTopo`, `fichaGestao`, `agendarGestao`, `agendarDaFicha.behavior`, `indicacoesDaFicha.behavior`, `visualDaGestao`, e os das abas, que rodam o mesmo caso nas duas telas.
 
 ## Linha do tempo da ficha
 

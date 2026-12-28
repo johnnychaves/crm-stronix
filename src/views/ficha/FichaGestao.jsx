@@ -10,6 +10,7 @@ import { useFicha } from '../../hooks/useFicha.js';
 import { textoDoBloqueio, travaEm } from '../../lib/bloqueioInadimplencia.js';
 import { avisoDaFrequencia } from '../../lib/fichaTopo.js';
 import { getKanbanInitials } from '../../lib/kanban.js';
+import { AgendarDaFicha } from './AgendarDaFicha.jsx';
 import { CadastroEmGaveta } from './CadastroEmGaveta.jsx';
 import { ContratosDaFicha } from './ContratosDaFicha.jsx';
 import { FinanceiroDaFicha } from './FinanceiroDaFicha.jsx';
@@ -24,14 +25,14 @@ export function FichaGestao({
   lead, tab, onTab, onBack, onDeleteStart, onDeleteFailed, listenersActive = true, appUser, statuses, tags, lossReasons, usersList, db,
   funnels, sources = [],
 }) {
-  const ficha = useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive, appUser, statuses, usersList, db, funnels, tab, onBack });
+  const ficha = useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive, appUser, statuses, usersList, db, funnels, tab, onBack, agendarEmJanela: true });
   const {
     freepassOn, contractThresholdDays, contratos, planos, renewalCheckpoints, modalities, financeiro, freepasses, leadAulas, isReadOnly,
     podeContrato, algumaDeContrato, canFreepass, financeiroOn, canIndicar, cadastroRequest, loading, headerGone, handleWin, openFreepass,
     endFreepass, canCardSchedule, remarcarAula, agendarAula, handleRenew, openContractAction, openContractEdit, openActivate, handleCadastroSave,
     firstName, isClient, presencasOn, aulasOn, activeProfileTab, referralsCount, referralItems, referralsLoading, titulos, titulosErro, hojeDia,
     faltoso, mesPresencas, setMesPresencas, presencas, bloqueio, canQuickReferral, setQuickReferralOpen, interactionsWithClass, leadContracts,
-    verNaLinhaDoTempo, faixaFalta,
+    verNaLinhaDoTempo, faixaFalta, canTimeline, composer, closeComposer, scheduleStart, esquecerEncaixe, freepassOpen, setFreepassOpen, aulaMove, setAulaMove,
   } = ficha;
 
   // A aba que fica atrás da gaveta do cadastro: a última que não era ele.
@@ -126,7 +127,12 @@ export function FichaGestao({
       </Tabs>
 
       <CadastroEmGaveta aberta={activeProfileTab === 'cadastro'} onFechar={() => onTab(atras)} lead={lead} db={db} request={cadastroRequest} onSave={handleCadastroSave} />
-      <FichaJanelas ficha={ficha} lead={lead} appUser={appUser} statuses={statuses} lossReasons={lossReasons} usersList={usersList} db={db} />
+      {canTimeline && composer.mode === 'schedule' && (
+        <AgendarDaFicha key={scheduleStart.n} ficha={ficha} lead={lead} appUser={appUser} onFechar={() => { esquecerEncaixe(); closeComposer(); }} />
+      )}
+      {freepassOpen && <AgendarDaFicha modo="passe" ficha={ficha} lead={lead} appUser={appUser} onFechar={() => setFreepassOpen(false)} />}
+      {aulaMove && <AgendarDaFicha key={aulaMove.aula.id} modo="aula" ficha={ficha} lead={lead} appUser={appUser} onFechar={() => setAulaMove(null)} />}
+      <FichaJanelas agendaPropria ficha={ficha} lead={lead} appUser={appUser} statuses={statuses} lossReasons={lossReasons} usersList={usersList} db={db} />
     </div>
   );
 }

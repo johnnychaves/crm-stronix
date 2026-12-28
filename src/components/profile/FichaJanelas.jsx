@@ -24,7 +24,8 @@ import { Handshake } from 'lucide-react';
 
 // As janelas que a ficha abre (contrato, freepass, indicação, perda, cartão…).
 // `ficha` é o que o useFicha devolve; as duas telas da ficha montam esta peça.
-function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, db }) {
+// Com `agendaPropria` (a da Gestão), o freepass e a aula dele abrem no AgendarDaFicha.
+function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, db, agendaPropria = false }) {
   const {
     freepassOn, freepassTypes, modalities, freepasses, pendingAula, financeiroOn, freepassOpen,
     setFreepassOpen, loading, lossModalOpen, setLossModalOpen, reactivateOpen, setReactivateOpen,
@@ -171,7 +172,7 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
           onDone={() => setActivatingId(null)}
         />
       )}
-      {freepassOpen && (
+      {freepassOpen && !agendaPropria && (
         <FreepassLaunchModal
           open={freepassOpen}
           onOpenChange={setFreepassOpen}
@@ -186,7 +187,7 @@ function FichaJanelas({ ficha, lead, appUser, statuses, lossReasons, usersList, 
           plannerDe={plannerDe}
         />
       )}
-      {aulaMove && (
+      {aulaMove && !agendaPropria && (
         <FreepassAulaModal
           open
           onOpenChange={(o) => { if (!o) setAulaMove(null); }}

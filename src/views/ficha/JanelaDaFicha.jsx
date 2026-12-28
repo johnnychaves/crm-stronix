@@ -1,0 +1,178 @@
+// A casca das janelas da ficha na STRONIX Gestão e as peças que elas dividem: o
+// assunto no alto, o que escolher no meio e um botão principal no pé, com o que
+// falta escrito ao lado. No celular ela sobe do pé da tela.
+import { useId, useRef } from 'react';
+import { ArrowRight, Check, ChevronRight } from 'lucide-react';
+import { Button } from '../../components/gestao/button.jsx';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/gestao/dialog.jsx';
+import { Switch } from '../../components/gestao/switch.jsx';
+import { cn } from '../../lib/utils.js';
+
+const LARGURA = { normal: 'sm:max-w-[500px]', larga: 'sm:max-w-[720px]' };
+const CAIXA = 'rounded-[20px] bg-muted';
+
+// `falta` é o texto do que ainda falta: o botão fica apagado, e o clique nele
+// leva o foco ao primeiro controle do bloco marcado com data-falta.
+export function JanelaDaFicha({ titulo, sub, assunto = 'neutro', Icone, tamanho = 'normal', botao, onConfirmar, falta = '', nota = null, voltar = 'Voltar', onVoltar, salvando = false, onFechar, children }) {
+  const corpoRef = useRef(null);
+  const confirmar = () => {
+    if (salvando) return;
+    if (falta) { corpoRef.current?.querySelector('[data-falta] :is(button, input):not(:disabled)')?.focus(); return; }
+    onConfirmar();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onFechar(); }}>
+      <DialogContent
+        data-assunto={assunto}
+        onOpenAutoFocus={(e) => { e.preventDefault(); e.currentTarget.focus(); }}
+        className={cn(
+          'flex max-h-[calc(100dvh-32px)] flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:z-10',
+          'max-sm:top-auto max-sm:bottom-0 max-sm:max-h-[calc(100dvh-24px)] max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none',
+          LARGURA[tamanho],
+        )}
+      >
+        <header className="flex items-start gap-3.5 px-5 pt-5 pr-16 pb-4 sm:px-6 sm:pt-6">
+          {Icone && (
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-full bg-tinta-forte text-assunto-texto">
+              <Icone className="size-[21px]" strokeWidth={2.1} />
+            </span>
+          )}
+          <div className="min-w-0 self-center">
+            <DialogTitle className="text-[20px] leading-6 font-bold tracking-tight">{titulo}</DialogTitle>
+            <DialogDescription className="mt-0.5 text-[14px] leading-5">{sub}</DialogDescription>
+          </div>
+        </header>
+        {/* relative: o que é só para leitor de tela fica preso aqui, senão a janela inteira rola. */}
+        <div ref={corpoRef} inert={salvando} className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-6 sm:px-6">{children}</div>
+        <footer className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 pt-4 pb-[max(16px,env(safe-area-inset-bottom))] sm:px-6">
+          <p role="status" className="min-w-0 flex-1 basis-[150px] text-[14px] leading-5 text-muted-foreground max-sm:basis-full max-sm:empty:hidden">{salvando ? 'Salvando…' : falta || nota}</p>
+          <Button type="button" size="lg" variant="secondary" className="max-sm:h-11 max-sm:flex-1" aria-disabled={salvando || undefined} onClick={() => { if (!salvando) onVoltar(); }}>{voltar}</Button>
+          <Button type="button" size="lg" className="px-5 max-sm:h-11 max-sm:flex-[1.4]" aria-disabled={Boolean(falta) || salvando || undefined} onClick={confirmar}>{botao}</Button>
+        </footer>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// A linha dos passos: o que já foi escolhido fica à vista e volta com um toque.
+export function Passos({ passos, atual, nomes, valores, onIr }) {
+  const i = passos.indexOf(atual);
+  return (
+    <nav aria-label="Passos">
+      <ol className="flex gap-1.5">
+        {passos.map((p, j) => (
+          <li key={p} className="min-w-0 flex-1">
+            <button
+              type="button"
+              disabled={j >= i}
+              aria-current={j === i ? 'step' : undefined}
+              aria-label={`Passo ${j + 1} de ${passos.length}: ${nomes[p]}${j < i && valores[p] ? `, ${valores[p]}. Mudar` : ''}`}
+              onClick={() => onIr(p)}
+              className={cn('relative flex w-full flex-col rounded-lg text-left outline-none focus-visible:anel-foco', j < i && 'after:absolute after:inset-x-0 after:-top-5 after:h-11 sm:after:hidden sm:pointer-coarse:min-h-11')}
+            >
+              <span className={cn('block h-1 rounded-full', j <= i ? 'bg-marca' : 'bg-foreground/12')} />
+              <span className={cn('mt-2 hidden truncate text-[13px] leading-[18px] sm:block', j === i ? 'font-semibold' : 'text-muted-foreground')}>{nomes[p]}</span>
+              <span className="hidden min-h-[18px] truncate text-[13px] leading-[18px] font-medium text-marca-texto sm:block">{j < i ? valores[p] : ''}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-[13px] text-muted-foreground sm:hidden">{i + 1} de {passos.length}, {nomes[atual].toLowerCase()}</p>
+    </nav>
+  );
+}
+
+export const TituloDoPasso = ({ children, nota, ref }) => (
+  <div className="px-1">
+    <h3 ref={ref} tabIndex={-1} className="text-[18px] leading-6 font-semibold outline-none">{children}</h3>
+    {nota && <p className="mt-0.5 text-[14px] leading-5 text-muted-foreground">{nota}</p>}
+  </div>
+);
+
+export const Grupo = ({ titulo, falta = false, className, children, ...resto }) => (
+  <section data-falta={falta || undefined} className="min-w-0" {...resto}>
+    {titulo && <h4 className="px-1 pb-1.5 text-[14px] font-semibold">{titulo}</h4>}
+    <div className={cn('divide-y divide-border overflow-hidden', CAIXA, className)}>{children}</div>
+  </section>
+);
+
+export const Linha = ({ nome, nota, children }) => (
+  <div className="flex min-h-12 items-center justify-between gap-4 px-4 py-2 text-[15px]">
+    <span className="min-w-0">
+      <span className="block leading-5">{nome}</span>
+      {nota && <span className="block text-[13px] leading-[18px] text-muted-foreground">{nota}</span>}
+    </span>
+    <span className="text-right font-medium tabular-nums [overflow-wrap:anywhere]">{children}</span>
+  </div>
+);
+
+export function Chave({ nome, nota, ligada, onMudar }) {
+  const id = useId();
+  return (
+    <div className="flex min-h-13 items-center justify-between gap-4 px-4 py-2.5 text-[15px]">
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+        {nome}
+        {nota && <span className="block text-[13px] leading-[18px] text-muted-foreground">{nota}</span>}
+      </label>
+      <Switch id={id} checked={ligada} onCheckedChange={onMudar} />
+    </div>
+  );
+}
+
+export const Redondo = ({ ligado }) => (
+  <span aria-hidden="true" className={cn('grid size-[22px] shrink-0 place-items-center rounded-full border-[1.5px] border-foreground/25', ligado && 'border-transparent bg-primary text-primary-foreground')}>
+    {ligado && <Check className="size-3.5" strokeWidth={3} />}
+  </span>
+);
+
+// Uma linha grande que escolhe e já leva ao próximo passo.
+export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = false, onClick }) => (
+  <button
+    type="button"
+    aria-pressed={ligada}
+    aria-disabled={desligada || undefined}
+    data-assunto={assunto}
+    onClick={() => { if (!desligada) onClick(); }}
+    className={cn('flex min-h-[68px] w-full items-center gap-3.5 px-4 py-3 text-left outline-none transition-colors focus-visible:anel-foco focus-visible:ring-inset', desligada ? 'cursor-not-allowed' : 'hover:bg-foreground/[.03]')}
+  >
+    {Icone && (
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-tinta-forte text-assunto-texto">
+        <Icone className="size-5" strokeWidth={2} />
+      </span>
+    )}
+    <span className="min-w-0 flex-1">
+      <span className={cn('flex flex-wrap items-center gap-x-2 text-[16px] leading-6 font-medium', desligada && 'text-muted-foreground')}>
+        {nome}
+        {selo && <span className="rounded-full bg-tinta-forte px-2 text-[13px] leading-5 font-semibold text-assunto-texto">{selo}</span>}
+      </span>
+      {nota && <span className="block text-[14px] leading-5 text-muted-foreground">{nota}</span>}
+    </span>
+    {ligada ? <Redondo ligado /> : !desligada && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+  </button>
+);
+
+export const ACESA = 'bg-marca/14 text-marca-texto ring-[1.5px] ring-marca ring-inset';
+
+// O que muda depois de confirmar: antes, seta e depois.
+export const Muda = ({ nome, de, para, children }) => (
+  <section className="rounded-[20px] bg-tinta px-4 py-3.5" aria-live="polite">
+    <p className="text-[13px] font-semibold text-assunto-texto">{nome}</p>
+    <p className="mt-1 flex flex-wrap items-center gap-x-2.5 text-[19px] leading-7 font-semibold tracking-tight tabular-nums">
+      {de && (
+        <>
+          <span className="text-[17px] font-normal text-muted-foreground"><span className="sr-only">De </span>{de}</span>
+          <ArrowRight className="size-[18px] text-assunto-texto" strokeWidth={2.4} role="img" aria-label="para" />
+        </>
+      )}
+      <span>{para}</span>
+    </p>
+    {children && <p className="mt-1.5 text-[14px] leading-5">{children}</p>}
+  </section>
+);
+
+export const Aviso = ({ titulo, children }) => (
+  <section data-assunto="atencao" role="status" className="rounded-[20px] bg-tinta px-4 py-3.5 text-[14px] leading-5">
+    {titulo && <p className="text-[15px] font-semibold text-assunto-texto">{titulo}</p>}
+    <div>{children}</div>
+  </section>
+);

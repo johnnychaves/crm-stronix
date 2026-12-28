@@ -44,6 +44,7 @@ const REVISADOS = {
   'src/components/profile/ScheduleWizard.jsx': 'escolha do professor da aula',
   'src/hooks/useFicha.js': 'registro da aula do assistente',
   'src/lib/agendamentoWrites.js': 'registro da aula do Agendar (ficha e gaveta do horário da Agenda)',
+  'src/lib/agendarGestao.js': 'pedido do Agendar da Gestão (professor da aula); quem grava é o agendamentoWrites',
   'src/views/agenda/AgendarNoHorario.jsx': 'pedido do Agendar da gaveta do horário, grava pelo gravarAgendamento',
   'api/_coachEquipe.js': 'a pessoa da equipe que entra no STRONIX Coach, não grava o lead',
   'api/_coachMeta.js': 'lê o professor pedido pela Meta do STRONIX Coach, não grava o lead',

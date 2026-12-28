@@ -1,6 +1,6 @@
 // O "Registrar" da Linha do tempo, no visual da STRONIX Gestão: uma caixa só,
-// com os modos em pílulas embaixo do texto. Agendar e Mudar fase abrem o
-// assistente no lugar da caixa (renderSchedule e renderStatus). As regras do
+// com os modos em pílulas embaixo do texto. O Mudar fase abre
+// no lugar da caixa (renderStatus) e o Agendar, em janela (AgendarDaFicha). As regras do
 // rascunho e da gravação moram no useCompositor, as mesmas da outra ficha.
 import { MessageCircle, Phone, RefreshCw, StickyNote, CalendarPlus } from 'lucide-react';
 import { StronizapMark } from '../../components/brand/StronizapMark.jsx';
@@ -36,7 +36,7 @@ const Pilula = ({ ligada, className, ...props }) => (
 
 export function RegistrarDaFicha({
   mode, onOpen, onClose, drafts, onDrafts, firstName, whatsappName = null, lastText = null, onGoto, stronizapOn = false,
-  canMudarFase = true, loading = false, onSubmitText, renderStatus, renderSchedule,
+  canMudarFase = true, loading = false, onSubmitText, renderStatus,
 }) {
   const { via, setVia, hint, textRef, textMode, draft, dirty, setDraft, tryClose, submit } = useCompositor({
     open: true, mode, onClose, drafts, onDrafts, stronizapOn, alwaysOpen: true, loading, onSubmitText,
@@ -48,7 +48,6 @@ export function RegistrarDaFicha({
   return (
     <section aria-label="Registrar" className="rounded-3xl bg-muted p-2">
       {mode === 'status' && canMudarFase && <div className="px-2 pt-2 pb-3">{renderStatus()}</div>}
-      {mode === 'schedule' && <div className="px-2 pt-2 pb-3">{renderSchedule()}</div>}
       {textMode && (
         <>
           {lastText && (

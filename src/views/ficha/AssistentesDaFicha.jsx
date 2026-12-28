@@ -1,8 +1,7 @@
-// Os assistentes de Agendar e de Mudar fase dentro do Registrar. Por enquanto
-// são os mesmos da ficha do Stronilead: o desenho novo das janelas entra depois,
-// com o OK do Johnny, sem mudar estas ligações.
+// O assistente de Mudar fase dentro do Registrar. Por enquanto é o mesmo da ficha
+// do Stronilead: o desenho novo entra depois, com o OK do Johnny. O Agendar já é
+// a janela AgendarDaFicha.
 import { PhaseChanger } from '../../components/profile/PhaseChanger.jsx';
-import { ScheduleWizard } from '../../components/profile/ScheduleWizard.jsx';
 
 export function PhaseChangerDaFicha({ ficha, db, statuses, onTab }) {
   const { isClient, firstName, upgradeFunnel, phaseChangerLead, phaseChangerFunnels, handlePhaseConfirm, closeComposer } = ficha;
@@ -20,35 +19,5 @@ export function PhaseChangerDaFicha({ ficha, db, statuses, onTab }) {
       )}
       <PhaseChanger lead={phaseChangerLead} db={db} funnels={phaseChangerFunnels} statuses={statuses} onConfirm={handlePhaseConfirm} onCancel={closeComposer} />
     </>
-  );
-}
-
-export function ScheduleDaFicha({ ficha, lead }) {
-  const {
-    scheduleStart, handleWizardConfirm, esquecerEncaixe, closeComposer, loading, activeUsers, freepassOn, freepassChoice, firstName, horariosOn,
-    registrosDosHorarios, erroDosHorarios, agendamentosDoLead, podeEncaixar, irEncaixar,
-  } = ficha;
-  return (
-    <ScheduleWizard
-      key={scheduleStart.n}
-      initialTypeId={scheduleStart.type}
-      initialModalidade={scheduleStart.modalidade}
-      freshFreepassId={scheduleStart.freepassId}
-      onConfirm={handleWizardConfirm}
-      onCancel={() => { esquecerEncaixe(); closeComposer(); }}
-      submitting={loading}
-      usersList={activeUsers}
-      leadOwnerName={lead.consultantName || null}
-      leadOwnerId={lead.consultantId || null}
-      freepassOn={freepassOn}
-      freepassChoice={freepassOn && lead.status !== 'Perda' ? freepassChoice : null}
-      leadFirstName={firstName}
-      horariosOn={horariosOn}
-      registrosDosHorarios={registrosDosHorarios}
-      erroDosHorarios={erroDosHorarios}
-      ignorarIds={scheduleStart.freepassId ? [] : agendamentosDoLead}
-      initialEncaixe={scheduleStart.encaixe || null}
-      onEncaixar={podeEncaixar && !scheduleStart.freepassId ? irEncaixar : null}
-    />
   );
 }
