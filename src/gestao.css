@@ -1,6 +1,7 @@
 /* ============================================================================
-   Visual da STRONIX Gestão: grafite, branco e preto, o laranja da marca e a
-   letra do próprio aparelho. Vermelho, amarelo e verde só dizem a gravidade.
+   Visual da STRONIX Gestão: fundo branco, o laranja da marca nos botões, uma cor
+   suave para cada assunto e a letra do próprio aparelho. Vermelho, amarelo e
+   verde só dizem a gravidade ou a situação.
 
    Só vale dentro de um elemento com a classe `gestao`: a tela nova da Gestão
    leva a classe na raiz, e o que abre no body (janela, gaveta, menu, lista,
@@ -33,7 +34,8 @@
   --card-foreground: #1d1d1f;
   --popover: #ffffff;
   --popover-foreground: #1d1d1f;
-  --primary: #1d1d1f;
+  /* O botão é mais escuro que o --marca: branco no #EA5636 não se lê. */
+  --primary: #cf480f;
   --primary-foreground: #ffffff;
   --secondary: #f1f1f4;
   --secondary-foreground: #1d1d1f;
@@ -54,12 +56,25 @@
 
   /* Gravidade (Johnny, 27/12/2026): vermelho é grave, amarelo pede atenção e
      verde está bem. A cor pinta ponto e barra; a -texto escreve. */
-  --grave: #ff3b30;
+  --grave: #e5342a;
   --grave-texto: #c4231a;
   --atencao: #ffcc00;
   --atencao-texto: #806100;
-  --tranquilo: #34c759;
+  --tranquilo: #2fb356;
   --tranquilo-texto: #1d7a38;
+
+  /* Uma cor por assunto (Johnny, 27/12/2026: "Muito preto e branco"). Quem usa
+     escreve data-assunto no elemento e pinta com assunto e tinta, abaixo. */
+  --azul: #0a6cff;
+  --azul-texto: #0058d6;
+  --roxo: #7a4fe0;
+  --roxo-texto: #6439c9;
+  --ciano: #0d8a94;
+  --ciano-texto: #0a6f78;
+  --rosa: #cf3b8f;
+  --rosa-texto: #ad2873;
+  --neutro: #8e8e93;
+  --neutro-texto: #5c5c61;
 }
 
 .dark .gestao {
@@ -69,8 +84,8 @@
   --card-foreground: #f5f5f7;
   --popover: #1c1c1e;
   --popover-foreground: #f5f5f7;
-  --primary: #f5f5f7;
-  --primary-foreground: #1d1d1f;
+  --primary: #cf480f;
+  --primary-foreground: #ffffff;
   --secondary: #242427;
   --secondary-foreground: #f5f5f7;
   --muted: #1c1c1e;
@@ -85,11 +100,46 @@
   --marca: #ff6b4a;
   --marca-texto: #ff8468;
   --grave: #ff453a;
-  --grave-texto: #ff6961;
+  --grave-texto: #ff8a82;
   --atencao: #ffd60a;
   --atencao-texto: #ffd60a;
   --tranquilo: #30d158;
-  --tranquilo-texto: #30d158;
+  --tranquilo-texto: #5be07c;
+  --azul: #2f86ff;
+  --azul-texto: #7db4ff;
+  --roxo: #8a63ea;
+  --roxo-texto: #b79cff;
+  --ciano: #1597a1;
+  --ciano-texto: #5fd0d9;
+  --rosa: #d9489b;
+  --rosa-texto: #ff8ccb;
+  --neutro: #98989d;
+  --neutro-texto: #c7c7cc;
+}
+
+/* data-assunto na própria peça ou em quem a envolve. --assunto pinta barra e
+   ícone, --assunto-texto escreve, --tinta é o fundo do quadro e --tinta-forte o
+   da pílula e do mouse em cima. O amarelo é claro demais e leva mais tinta. */
+:where(.gestao, .gestao *)[data-assunto=azul] { --assunto: var(--azul); --assunto-texto: var(--azul-texto); }
+:where(.gestao, .gestao *)[data-assunto=roxo] { --assunto: var(--roxo); --assunto-texto: var(--roxo-texto); }
+:where(.gestao, .gestao *)[data-assunto=ciano] { --assunto: var(--ciano); --assunto-texto: var(--ciano-texto); }
+:where(.gestao, .gestao *)[data-assunto=rosa] { --assunto: var(--rosa); --assunto-texto: var(--rosa-texto); }
+:where(.gestao, .gestao *)[data-assunto=laranja] { --assunto: var(--marca); --assunto-texto: var(--marca-texto); }
+:where(.gestao, .gestao *)[data-assunto=neutro] { --assunto: var(--neutro); --assunto-texto: var(--neutro-texto); }
+:where(.gestao, .gestao *)[data-assunto=grave] { --assunto: var(--grave); --assunto-texto: var(--grave-texto); }
+:where(.gestao, .gestao *)[data-assunto=atencao] { --assunto: var(--atencao); --assunto-texto: var(--atencao-texto); }
+:where(.gestao, .gestao *)[data-assunto=tranquilo] { --assunto: var(--tranquilo); --assunto-texto: var(--tranquilo-texto); }
+:where(.gestao, .gestao *)[data-assunto] {
+  --tinta: color-mix(in srgb, var(--assunto) 8%, transparent);
+  --tinta-forte: color-mix(in srgb, var(--assunto) 15%, transparent);
+}
+:where(.gestao, .gestao *)[data-assunto=atencao] {
+  --tinta: color-mix(in srgb, var(--assunto) 14%, transparent);
+  --tinta-forte: color-mix(in srgb, var(--assunto) 26%, transparent);
+}
+.dark :where(.gestao, .gestao *)[data-assunto] {
+  --tinta: color-mix(in srgb, var(--assunto) 17%, transparent);
+  --tinta-forte: color-mix(in srgb, var(--assunto) 24%, transparent);
 }
 
 @theme inline {
@@ -101,6 +151,10 @@
   --color-atencao-texto: var(--atencao-texto);
   --color-tranquilo: var(--tranquilo);
   --color-tranquilo-texto: var(--tranquilo-texto);
+  --color-assunto: var(--assunto);
+  --color-assunto-texto: var(--assunto-texto);
+  --color-tinta: var(--tinta);
+  --color-tinta-forte: var(--tinta-forte);
 }
 
 @layer base {

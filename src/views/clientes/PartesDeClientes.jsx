@@ -10,7 +10,7 @@ import { CONTRACT_STATUS } from '../../lib/contracts.js';
 import { contactLabel, contactOf, firstName } from '../../lib/guardian.js';
 import { getKanbanInitials } from '../../lib/kanban.js';
 import { SEM_CONTRATO } from '../../lib/screenParams.js';
-import { colunas, COR_DA_SITUACAO, PONTO_DO_RISCO, TEXTO_DO_RISCO } from './aparencia.js';
+import { colunas, ASSUNTO_DA_SITUACAO, COR_DA_SITUACAO, PONTO_DO_RISCO, TEXTO_DO_RISCO } from './aparencia.js';
 
 const NO_PLURAL = {
   [CONTRACT_STATUS.ATIVO]: 'Ativos',
@@ -31,6 +31,7 @@ export function Carteira({ conta, total, escolhidas, trocar }) {
         {STATUS_OPTIONS.filter((s) => conta[s] > 0).map((s) => (
           <span
             key={s}
+            data-assunto={ASSUNTO_DA_SITUACAO[s]}
             onClick={() => trocar(s)}
             style={{ flexGrow: conta[s] }}
             className={cn('min-w-1.5 basis-0 cursor-pointer transition-[flex-grow,opacity] duration-300 motion-reduce:transition-none', COR_DA_SITUACAO[s], temFiltro && !escolhidas.includes(s) && 'opacity-25')}
@@ -45,16 +46,17 @@ export function Carteira({ conta, total, escolhidas, trocar }) {
             <button
               key={s}
               type="button"
+              data-assunto={ASSUNTO_DA_SITUACAO[s]}
               aria-pressed={ligada}
               onClick={() => trocar(s)}
-              className={cn('flex min-w-0 flex-col items-start rounded-2xl px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted focus-visible:anel-foco @max-4xl:px-2 motion-reduce:transition-none', ligada && 'bg-secondary hover:bg-secondary')}
+              className={cn('flex min-w-0 flex-col items-start rounded-2xl px-3 py-2.5 text-left outline-none transition-colors hover:bg-tinta focus-visible:anel-foco @max-4xl:px-2 motion-reduce:transition-none', ligada && 'bg-tinta-forte hover:bg-tinta-forte')}
             >
               <span className={cn('text-[28px] leading-none font-semibold tracking-[-.025em] tabular-nums max-md:text-[22px]', !ligada && (temFiltro || n === 0) && 'text-muted-foreground')}>{n}</span>
               <span className={cn('mt-2 flex max-w-full items-center gap-1.5 text-[13px]', ligada ? 'font-medium' : 'text-muted-foreground')}>
                 <i aria-hidden="true" className={cn('size-2 shrink-0 rounded-full @max-4xl:hidden', COR_DA_SITUACAO[s])} />
                 <span className="truncate">{NO_PLURAL[s] || STATUS_LABEL[s]}</span>
               </span>
-              <span className="mt-0.5 text-[13px] text-muted-foreground tabular-nums @4xl:pl-3.5">{total ? Math.round((n / total) * 100) : 0}%</span>
+              <span className={cn('mt-0.5 text-[13px] tabular-nums @4xl:pl-3.5', !ligada && 'text-muted-foreground')}>{total ? Math.round((n / total) * 100) : 0}%</span>
             </button>
           );
         })}
@@ -63,21 +65,11 @@ export function Carteira({ conta, total, escolhidas, trocar }) {
   );
 }
 
-function Situacao({ situacao }) {
-  if (situacao === CONTRACT_STATUS.ATIVO) return <span className="text-muted-foreground">{STATUS_LABEL[situacao]}</span>;
-  return (
-    <Badge
-      variant="secondary"
-      className={cn(
-        'h-6 px-2.5',
-        situacao === CONTRACT_STATUS.A_VENCER && 'bg-marca/12 text-marca-texto',
-        (situacao === CONTRACT_STATUS.CANCELADO || situacao === SEM_CONTRATO) && 'text-muted-foreground',
-      )}
-    >
-      {STATUS_LABEL[situacao]}
-    </Badge>
-  );
-}
+const Situacao = ({ situacao }) => (
+  <Badge variant="secondary" data-assunto={ASSUNTO_DA_SITUACAO[situacao]} className="h-6 bg-tinta-forte px-2.5 text-assunto-texto">
+    {STATUS_LABEL[situacao]}
+  </Badge>
+);
 
 // O motivo por extenso: na dica do mouse e no nome lido.
 const motivoDoRisco = (risco) => `${risco.motivo} Dias com treino por semana: ${risco.semanas.join(', ')}.`.trim();
@@ -128,7 +120,7 @@ export function LinhaDoCliente({ c, st, risco, now, riscoOn }) {
       <span className="flex min-w-0 items-center gap-3">
         <Avatar className="size-9" aria-hidden="true">
           {c.photoUrl && <AvatarImage src={c.photoUrl} alt="" />}
-          <AvatarFallback className="bg-secondary text-[13px] font-semibold text-foreground">{getKanbanInitials(c.name)}</AvatarFallback>
+          <AvatarFallback className="text-[13px]">{getKanbanInitials(c.name)}</AvatarFallback>
         </Avatar>
         <span className="min-w-0 leading-snug">
           <span className="block truncate font-semibold">{c.name}</span>

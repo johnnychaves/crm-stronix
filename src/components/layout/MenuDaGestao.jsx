@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { AppLink } from '../nav/AppLink.jsx';
 
 const LINHA = 'flex w-full items-center rounded-xl text-left text-[14px] text-foreground outline-none transition-colors hover:bg-foreground/5 focus-visible:anel-foco focus-visible:ring-inset motion-reduce:transition-none dark:hover:bg-foreground/10';
-const ACESA = 'bg-foreground/[.07] font-semibold dark:bg-foreground/15';
+const ACESA = 'bg-marca/13 font-semibold text-marca-texto hover:bg-marca/18 dark:bg-marca/20 dark:hover:bg-marca/25';
 const NUMERO = 'ml-auto shrink-0 text-[13px] font-medium text-marca-texto tabular-nums';
 
 // Com `href` é link de verdade; sem, é botão. Os dois têm a mesma aparência.

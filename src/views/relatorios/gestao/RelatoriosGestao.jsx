@@ -16,7 +16,7 @@ import { relatoriosGroups, relatoriosLugar } from '../../../lib/relatoriosRail.j
 import { hrefFor } from '../../../lib/routes.js';
 import { screenParamsQuery } from '../../../lib/screenParams.js';
 import { BarraDosRelatorios } from './BarraDosRelatorios.jsx';
-import { FOCO, TEXTO_LINK } from './estilos.js';
+import { FOCO, TEXTO_LINK, assuntoDe } from './estilos.js';
 import { GrupoDeRelatorios } from './GrupoDeRelatorios.jsx';
 import { ListaDoRelatorio } from './ListaDoRelatorio.jsx';
 import { Voltar } from './Partes.jsx';
@@ -125,7 +125,7 @@ export function RelatoriosGestao({
 
   return (
     <div ref={raizRef} className="gestao -m-4 min-h-[calc(100%+2rem)] bg-background px-5 pt-5 pb-24 text-foreground md:-m-8 md:min-h-[calc(100%+4rem)] md:px-10 md:pt-7">
-      <div className="@container mx-auto max-w-[960px]">
+      <div data-assunto={assuntoDe(grupo, secao)} className="@container mx-auto max-w-[960px]">
         <BarraDosRelatorios dados={dados} grupo={grupo} secao={secao} comPeriodo={!secao || !RETRATOS.includes(secao)} ano={ano} />
         {secao ? (
           <Aberto

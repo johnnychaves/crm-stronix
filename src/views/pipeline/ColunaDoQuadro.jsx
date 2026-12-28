@@ -1,5 +1,5 @@
-// A coluna do Pipeline da Gestão, sem caixa: o número, o nome da etapa e uma
-// barra fina que compara com a coluna mais cheia.
+// A coluna do Pipeline da Gestão, na cor da etapa: o número, o nome e uma barra
+// fina que compara com a coluna mais cheia.
 import { memo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '../../components/gestao/button.jsx';
@@ -9,7 +9,7 @@ import { lastInteractionDateOf } from '../../lib/leadStatus.js';
 import { somaDosContratos } from '../../lib/pipelineCartao.js';
 import { CartaoDoQuadro } from './CartaoDoQuadro.jsx';
 
-const BARRA = { win: 'bg-tranquilo', loss: 'bg-foreground/30' };
+const COR = { win: 'tranquilo', loss: 'neutro' };
 
 function textoVazio({ estado, sobre, especial, funilDeClientes }) {
   if (estado === 'loading') return 'Carregando…';
@@ -25,7 +25,7 @@ function textoVazio({ estado, sobre, especial, funilDeClientes }) {
 // porque não sabe. `especial`: 'win' (Venda), 'loss' (Perda) ou null. `contado`:
 // o total veio do servidor; sem ele, com página por ler, o número leva um "+".
 export const ColunaDoQuadro = memo(function ColunaDoQuadro({
-  nome, especial = null, leads, total, maior, mes = null, contaAtraso = true, estado = null, sobre,
+  nome, especial = null, cor = 'neutro', leads, total, maior, mes = null, contaAtraso = true, estado = null, sobre,
   contado = false, temMais = false, onMais = null, buscando = false,
   levandoId, interactionIndex, agoraMs,
   onColumnDragOver, onColumnDragLeave, onDropLead,
@@ -46,12 +46,13 @@ export const ColunaDoQuadro = memo(function ColunaDoQuadro({
   return (
     <section
       aria-labelledby={id}
+      data-assunto={COR[especial] || cor}
       onDragOver={(e) => { e.preventDefault(); onColumnDragOver(nome); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) onColumnDragLeave(nome); }}
       onDrop={(e) => onDropLead(e, nome, especial)}
       className={cn(
-        'flex h-full w-[272px] shrink-0 snap-start flex-col rounded-3xl px-2 transition-colors max-md:w-[calc(100vw-72px)] motion-reduce:transition-none',
-        sobre && 'bg-foreground/10'
+        'flex h-full w-[272px] shrink-0 snap-start flex-col rounded-3xl bg-tinta px-2 transition-colors max-md:w-[calc(100vw-72px)] motion-reduce:transition-none',
+        sobre && 'bg-tinta-forte'
       )}
     >
       <header className="shrink-0 px-1.5 pt-2 pb-3">
@@ -63,10 +64,10 @@ export const ColunaDoQuadro = memo(function ColunaDoQuadro({
           {!estado && nota && <span className="min-w-0 truncate text-[13px] text-muted-foreground tabular-nums" title={nota}>{nota}</span>}
         </div>
         <h2 id={id} tabIndex={-1} title={nome} className="mt-2 truncate rounded text-[14px] leading-5 font-semibold outline-none focus-visible:anel-foco">{nome}</h2>
-        <div aria-hidden="true" className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-foreground/8">
+        <div aria-hidden="true" className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-tinta-forte">
           <div
             style={{ width: `${estado ? 0 : Math.min(100, (total / Math.max(1, maior)) * 100)}%` }}
-            className={cn('h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none', BARRA[especial] || 'bg-foreground')}
+            className="h-full rounded-full bg-assunto transition-[width] duration-300 motion-reduce:transition-none"
           />
         </div>
       </header>

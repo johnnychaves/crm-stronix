@@ -17,7 +17,7 @@ import { intervalRefusal, oldestDayKey } from '../../../lib/period.js';
 import { nomeDoPeriodo } from '../../../lib/relatoriosGestao.js';
 import { relatoriosGroups } from '../../../lib/relatoriosRail.js';
 import { DIAS_PARADOS, DIAS_PARADOS_PADRAO } from '../../../lib/screenParams.js';
-import { FOCO } from './estilos.js';
+import { FOCO, assuntoDe } from './estilos.js';
 
 const OPCAO = cn('flex min-h-9 w-full items-center pointer-coarse:min-h-11 justify-between gap-3 rounded-xl px-2.5 text-left text-[14px] hover:bg-accent', FOCO);
 
@@ -214,9 +214,10 @@ export function BarraDosRelatorios({ dados, grupo, secao, comPeriodo, ano }) {
         {relatoriosGroups(true, dados.veParcelas).map((g) => (
           <AppLink
             key={g.id} to={dados.hrefOf(g.id)} aria-current={g.id === grupo ? 'page' : undefined}
+            data-assunto={assuntoDe(g.id)}
             className={cn(
               'flex h-8 items-center rounded-full px-4 text-[14px] transition-colors pointer-coarse:h-[38px] motion-reduce:transition-none', FOCO,
-              g.id === grupo ? 'bg-background font-semibold shadow-sm dark:bg-foreground/15' : 'text-muted-foreground hover:text-foreground',
+              g.id === grupo ? 'bg-background font-semibold text-assunto-texto shadow-sm dark:bg-foreground/15' : 'text-muted-foreground hover:text-foreground',
             )}
           >
             {g.label}

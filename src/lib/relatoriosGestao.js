@@ -119,7 +119,8 @@ const proximo = (r, { ano, agora }, vazio) => {
 const MOVIMENTO = Object.freeze({ entraram: 'bom', voltaram: 'bom', cancelaram: 'grave', venceram: 'grave', trancados: 'neutro' });
 const situacaoDoCliente = (r) => (MOVIMENTO[r.grupo] ? ponto(MOVIMENTO[r.grupo], situacaoTexto(r)) : fraco('Ativo'));
 const semVirHa = (r) => tinta(r.dias > 30 ? 'grave' : null, dias(r.dias));
-const atraso = (r) => tinta(r.dias > 30 ? 'grave' : r.dias > 7 ? 'atencao' : null, dias(r.dias));
+// Parcela vencida é sempre vermelha (Johnny, 27/12/2026).
+const atraso = (r) => tinta('grave', dias(r.dias));
 const motivoDoBloqueio = (r) => (r.solto ? 'Liberado' : r.motivos.map((m) => MOTIVOS[m]).join(' e '));
 const tempoDoBloqueio = (r) => {
   if (r.solto) return `Volta a bloquear em ${dias(r.dias + 1)}`;
@@ -420,7 +421,7 @@ export const RELATORIOS_DA_GESTAO = Object.freeze({
       return !r.total ? 'Ninguém em atraso' : `${plural(r.total, 'cliente', 'clientes')}${muito ? `, ${fmtNum(muito)} há mais de 30 dias` : ''}`;
     },
     divisoes: (r) => [
-      numeros('situacao', 'Tempo de atraso', r.cells, { escreve: emReaisInteiros }),
+      numeros('situacao', 'Tempo de atraso', r.cells.map((c) => ({ ...c, tone: 'rose' })), { escreve: emReaisInteiros }),
       ...[['consultor', 'Consultor', r.byOwner], ['plano', 'Plano', r.byPlan], ['tempo', 'Tempo de casa', r.byTempo]]
         .map(([id, nome, rows]) => contagem(id, nome, rows, { escreve: emReaisInteiros })),
     ],
