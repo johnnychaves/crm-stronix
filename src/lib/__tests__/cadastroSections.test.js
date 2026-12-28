@@ -22,8 +22,8 @@ const IDENTIDADE_PATCH = [
 
 describe('CADASTRO_SECTIONS', () => {
   it('são quatro, na ordem da aba', () => {
-    expect(CADASTRO_SECTIONS.map((s) => s.id)).toEqual(['identidade', 'endereco', 'emergencia', 'pessoais']);
-    expect(CADASTRO_SECTIONS.map((s) => s.title)).toEqual(['Identidade', 'Endereço', 'Contato de emergência', 'Dados pessoais']);
+    expect(CADASTRO_SECTIONS.map((s) => s.id)).toEqual(['identidade', 'endereco', 'emergencia', 'pessoais', 'rotina']);
+    expect(CADASTRO_SECTIONS.map((s) => s.title)).toEqual(['Identidade', 'Endereço', 'Contato de emergência', 'Dados pessoais', 'Rotina de treino']);
   });
 });
 

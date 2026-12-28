@@ -53,14 +53,15 @@ export const Segmento = ({ nome, itens, valor, onMudar }) => (
 );
 
 // Uma escolha entre várias palavras curtas, que quebram de linha. O item é o texto ou
-// [valor, texto]; com `valor` em lista, dá para marcar mais de uma.
+// [valor, texto, falado]; com `valor` em lista, dá para marcar mais de uma.
 export const Pilulas = ({ nome, itens, valor, onMudar, className }) => (
   <div role="group" aria-label={nome} className={cn('flex flex-wrap gap-2', className)}>
-    {itens.map((item) => (Array.isArray(item) ? item : [item, item])).map(([id, texto]) => ({ id, texto, ligada: Array.isArray(valor) ? valor.includes(id) : valor === id })).map(({ id, texto, ligada }) => (
+    {itens.map((item) => (Array.isArray(item) ? item : [item, item])).map(([id, texto, falado]) => ({ id, texto, falado, ligada: Array.isArray(valor) ? valor.includes(id) : valor === id })).map(({ id, texto, falado, ligada }) => (
       <button
         key={id}
         type="button"
         aria-pressed={ligada}
+        aria-label={falado}
         onClick={() => onMudar(id)}
         className={cn(
           'inline-flex min-h-9 items-center rounded-full px-3.5 text-[14px] outline-none transition-colors focus-visible:anel-foco pointer-coarse:min-h-11',

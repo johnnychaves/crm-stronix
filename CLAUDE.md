@@ -647,11 +647,18 @@ O "Cadastrar lead" abre uma gaveta pela direita (`AddLeadModal.jsx`, sobre o `Sh
 
 Configurações → Leads e alunos → Cadastro obrigatório (`/configuracoes/cadastro-obrigatorio`, seção `cadastro`, `CadastroObrigatorioSection`), só com o Stronix 2.0 e só do gestor (`perm: null`). Pedido do Johnny em 27/12/2026: marcar sim ou não, campo por campo, separado para o lead e para o cliente. Protótipo: https://claude.ai/artifact/JsBRonQQG4TXfvfgGo88t7.
 
-- **Por enquanto é só a página** (Johnny: "só suba a página de regras agora"): as marcas ficam guardadas, e nenhuma outra tela as lê. O Novo lead, a matrícula e o aviso na ficha vêm na entrega seguinte.
-- **Não há chave geral** (Johnny: "não precisa desligar e ligar no topo"): quem decide é a marca de cada campo. O campo em que ninguém mexeu vale o que o cadastro sempre pediu (`SEMPRE_PEDIU`: origem e objetivo no lead, nada na matrícula), e a lista aprovada (`SUGESTAO`) entra só pelo "Usar a lista sugerida", que tem Desfazer.
-- **O documento** é `stronix_config/cadastro` (`{ lead, cliente }`), gravado um campo por vez com merge (`cadastroObrigatorioWrites.js`) e entregue pelo App em `cadastro` do `GeneralConfigContext`. Vale a regra geral de `stronix_config`: o gestor grava.
-- **As regras** moram em `src/lib/cadastroObrigatorio.js`, puro. Campo novo entra ali. Nome e WhatsApp são sempre pedidos.
-- Testes: `cadastroObrigatorio` e `cadastroObrigatorioRules`.
+- **Não há chave geral** (Johnny: "não precisa desligar e ligar no topo"): quem decide é a marca de cada campo. O campo em que ninguém mexeu vale o que o cadastro sempre pediu (`SEMPRE_PEDIU`: origem e objetivo no lead, nada na matrícula), e a lista aprovada (`SUGESTAO`) entra só pelo "Usar a lista sugerida", que tem Desfazer. O documento é `stronix_config/cadastro` (`{ lead, cliente }`), gravado um campo por vez com merge (`cadastroObrigatorioWrites.js`). Vale a regra geral de `stronix_config`: só o gestor grava.
+- **As regras** moram em `src/lib/cadastroObrigatorio.js`, puro: a lista dos campos, o que vale para cada um (`problemaDoCampo`), o que falta (`faltaNoCadastro`) e o que cada tela pergunta. Campo novo entra ali. Nome e WhatsApp são sempre pedidos.
+- **Dois campos novos no lead,** de resposta fixa: `melhorHorario` (`HORARIOS`) e `diasSemana` (número de 1 a 6). O id gravado nunca muda. Resposta livre e pessoal fica na anamnese do Coach.
+- **Endereço separado, com busca de CEP** (Johnny): CEP, rua, número, complemento e bairro têm cada um a sua chave; a cidade e a UF vêm do CEP. Pedindo um pedaço, aparecem todos, e o que ninguém marcou é opcional. CEP não encontrado libera a digitação.
+- **Trava só a equipe, em dois lugares**, com as regras do `useCamposObrigatorios` e dois desenhos dos campos: `CamposObrigatorios.jsx` no Novo lead e `CamposDaMatricula.jsx` no Lançar contrato:
+  - **Novo lead:** origem, dor e modalidade só se pulam quando não são obrigatórias, e aparecem os passos Melhor horário e Dados da pessoa.
+  - **Lançar contrato:** passo "Dados do aluno" depois do Plano, só com o que falta no cadastro (`dadosDaMatricula.js`). Vai para o lead no mesmo lote da venda (`leadExtra` do `commitMatricula`). Plano de uma modalidade a preenche sozinho, a lista de professores é a de quem dá a modalidade do plano, o da aula experimental vem marcado, e o escolhido vence o carimbo dela (`carimbaProfessor`). O contrato para assinar não pede de novo o que o passo respondeu (`previaComDados`).
+- **Nunca trava** quem já está cadastrado, o Stronizap, a IA, a importação nem o link de indicação: a ficha só diz o que falta (`avisoDaFicha`), na gaveta Editar cadastro da Gestão, onde fica também a Rotina de treino.
+- **Menor de idade:** vale o WhatsApp e o CPF do responsável.
+- Catálogo vazio não trava (`semOpcao`).
+- **Limites:** a trava é só da tela, as regras do Firestore não conferem os campos do lead; o Corrigir e o Ativar agora não perguntam; o CEP sai do ViaCEP pelo navegador.
+- Testes: `cadastroObrigatorio`, `cadastroObrigatorioRules`, `dadosDaMatricula`, `lancarDadosDoAluno.behavior`, `addLeadModalSteps` e `cadastroEmGaveta.behavior`.
 
 ## Aba Contratos da ficha
 
@@ -1061,6 +1068,7 @@ Com o módulo, matrícula e renovação abrem uma janela em três passos no luga
 - **`src/modals/LancarContrato.jsx`** escolhe pelo `hasModule(..., MODULES.FALTOSOS)`; os dois recebem as mesmas props e avisam `onDone({ stale })`. Ficha, Pipeline e Meta importam só ele, com o `onDone` em linha (`contractModalChamadores.sweep.test.js`). O Corrigir e o Ativar agora seguem nos modais de hoje.
 - **Arquivos:** as regras moram em `src/hooks/useLancarContrato.js` e a gravação em `useGravarLancamento.js`; a janela é a `LancarContratoGaveta.jsx` (sobre a `JanelaDaFicha`) e os passos, `src/components/lancar/lancarPassos.jsx`. Contas puras em `src/lib/lancarContrato.js` e `lancarInicio.js`.
 - **Passos:** `plano`, `valor` e `pagamento`, com o resumo ao lado o tempo todo. Mexer num passo não apaga os seguintes.
+  - **Dados do aluno:** passo entre o Plano e o Valor, só quando falta algo do Cadastro obrigatório (`PassoDosDados`, campos em `CamposDaMatricula.jsx`).
   - **Plano:** começa vazio, com os mais vendidos e a busca. A oferta do adicional fica no próprio passo. Trocar de plano zera o desconto e desliga os adicionais que o novo não aceita; na renovação pré-marca os do contrato anterior, sem repor os tirados (`adicionaisTirados`).
   - **Valor:** o início (o do `ContractModal`, `inicioDoLancamento`, espelho: mexeu num, mexa no outro), o desconto e, só para o gestor, de quem é a venda.
   - **O desconto** nasce desligado e é só do plano (adicionais por fora). Porcentagem tem atalhos e mostra a conta; "Em reais" e "Valor final" nascem com R$ e o milhar enquanto se digita; trocar de um para o outro mantém o mesmo desconto. O motivo só é pedido quando obrigatório. **Valor final acima da tabela bloqueia** (diferença de propósito do `ContractModal`).
@@ -1318,7 +1326,7 @@ Em toda academia desde 11/12/2026 (Johnny: o Stronilead também tem, sem nada de
 
 ## Cadastro da ficha
 
-A segunda aba da ficha (`/ficha/<id>/cadastro`): anel com a porcentagem, os itens que faltam como atalhos e quatro cartões, Identidade (com a chave de menor e o responsável), Endereço, Contato de emergência e Dados pessoais. O que é do Contexto comercial não passa por aqui.
+A segunda aba da ficha (`/ficha/<id>/cadastro`): anel com a porcentagem, os itens que faltam como atalhos e quatro cartões, Identidade (com a chave de menor e o responsável), Endereço, Contato de emergência e Dados pessoais. Na STRONIX Gestão as mesmas seções, mais a Rotina de treino e o aviso do Cadastro obrigatório, ficam na gaveta Editar cadastro (`CadastroEmGaveta.jsx`). O que é do Contexto comercial não passa por aqui.
 
 - **Só existe para quem edita cadastro** (`canEditCadastro`). Para os outros, o link `/cadastro` abre a Linha do tempo (`activeProfileTab`). O professor nunca vê CPF, endereço nem contato de emergência. O `handleCadastroSave` repete a trava.
 - **Uma seção abre por vez e grava só as chaves dela** (`src/lib/cadastroSections.js`): `readSectionForm` lê o lead na abertura, e `buildSectionPatch` monta o patch pelo `buildClientRegistrationPatch` e descarta o que não é da seção (`PATCH_KEYS`). A identidade leva os derivados de busca (`buildLeadSearchFields`) e, quando o patch os traz, os do responsável (`buildGuardianPatch`). Gravação em `saveCadastroSection` (`src/lib/cadastroWrites.js`). Editar cadastro não deixa registro na linha do tempo.

@@ -1,8 +1,8 @@
-// A janela Lançar contrato anda em passos (plano, valor e pagamento): estes atalhos
+// A janela Lançar contrato anda em passos (plano, dados do aluno, valor e pagamento): estes atalhos
 // vão ao passo certo pelos mesmos botões que a pessoa usa.
 import { act } from 'react';
 
-const NOMES = { plano: 'Plano', valor: 'Valor', pagamento: 'Pagamento' };
+const NOMES = { plano: 'Plano', dados: 'Dados do aluno', valor: 'Valor', pagamento: 'Pagamento' };
 const ORDEM = Object.keys(NOMES);
 const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
 const todos = (sel, raiz = document.body) => [...raiz.querySelectorAll(sel)];
@@ -31,7 +31,7 @@ export async function irAte(nome) {
   if (ORDEM.indexOf(passoAtual()) > ORDEM.indexOf(nome)) {
     await clicar(todos('nav[aria-label="Passos"] button').find((b) => b.getAttribute('aria-label').includes(`: ${NOMES[nome]}`)));
   }
-  for (let i = 0; i < 3 && passoAtual() !== nome; i += 1) await clicar(botao('Continuar'));
+  for (let i = 0; i < 4 && passoAtual() !== nome; i += 1) await clicar(botao('Continuar'));
 }
 
 // ---- plano

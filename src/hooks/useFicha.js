@@ -28,7 +28,7 @@ import { canEditLead, isLeadConverted } from '../lib/leads.js';
 import { soDaAula, ACTIONS, can, donoFiltro, isSeller } from '../lib/acesso.js';
 import { MODULES, hasModule } from '../lib/modules.js';
 import { motivoComFrase } from '../lib/motivos.js';
-import { calendarDaysBetween, getSafeDateOrNull } from '../lib/dates.js';
+import { calendarDaysBetween, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
 import { contactOf, firstName as contactFirstName, stronizapHref, whatsappHref } from '../lib/guardian.js';
 import { hasLiveContract } from '../lib/contracts.js';
 import { isSystemFunnel } from '../lib/funnels.js';
@@ -80,7 +80,7 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
   // Freepass só existe com o módulo Stronix 2.0 (faltosos); sem ele a ficha é a de antes.
   const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);
   // Threshold de vencimento do contexto (sem prop-drilling) p/ a seção Contrato.
-  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita, financeiro } = useGeneralConfig();
+  const { contractThresholdDays, contratos, planos, professores, renewalCheckpoints, freepassTypes, modalities, units, horariosExperimental, horariosVisita, financeiro, cadastro, sources: origens, dores } = useGeneralConfig();
   // Horários de aula experimental e de visita (src/lib/agenda/horariosExp.js):
   // valem para todas as academias (Johnny, 10/12/2026). Com algum horário
   // cadastrado, o Agendar aberto lê ao vivo os agendamentos dos próximos dias
@@ -1340,7 +1340,16 @@ function useFicha({ lead, onTab, onDeleteStart, onDeleteFailed, listenersActive 
     }
   };
 
+  // O que o Cadastro obrigatório ainda pede desta pessoa (só a ficha da Gestão mostra).
+  const cadastroObrigatorio = freepassOn && cadastro ? {
+    config: cadastro,
+    quem: isClient ? 'cliente' : 'lead',
+    hoje: toDateInputValue(new Date()),
+    catalogos: { origem: origens, objetivo: dores, modalidade: modalities, professor: professores },
+  } : null;
+
   return {
+    cadastroObrigatorio,
     interactions, freepassOn, contractThresholdDays, contratos, planos, renewalCheckpoints, freepassTypes,
     modalities, financeiro, horariosOn, freepasses, leadAulas, pendingAula, isReadOnly, canTimeline,
     canEditCadastro, canMudarFase, canPerda, canTrocarResponsavel, canContrato, podeContrato,

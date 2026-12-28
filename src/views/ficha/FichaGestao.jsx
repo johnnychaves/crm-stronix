@@ -126,7 +126,7 @@ export function FichaGestao({
         )}
       </Tabs>
 
-      <CadastroEmGaveta aberta={activeProfileTab === 'cadastro'} onFechar={() => onTab(atras)} lead={lead} db={db} request={cadastroRequest} onSave={handleCadastroSave} />
+      <CadastroEmGaveta aberta={activeProfileTab === 'cadastro'} onFechar={() => onTab(atras)} lead={lead} db={db} request={cadastroRequest} obrigatorio={ficha.cadastroObrigatorio} onSave={handleCadastroSave} />
       {canTimeline && composer.mode === 'schedule' && (
         <AgendarDaFicha key={scheduleStart.n} ficha={ficha} lead={lead} appUser={appUser} onFechar={() => { esquecerEncaixe(); closeComposer(); }} />
       )}

@@ -1,9 +1,11 @@
 // A janela de lançar contrato na STRONIX Gestão, na matrícula e na renovação: três passos
-// (plano, valor e pagamento) e o resumo ao lado. Só com o módulo `faltosos`, pelo
+// (plano, valor e pagamento), mais os dados do aluno quando falta algo do Cadastro
+// obrigatório, e o resumo ao lado. Só com o módulo `faltosos`, pelo
 // LancarContrato.jsx; o ContractModal segue no Stronilead. As regras e a gravação são do
 // useLancarContrato, e os passos, do lancarPassos.jsx.
 import { useEffect, useRef, useState } from 'react';
 import { PencilLine } from 'lucide-react';
+import { PassoDosDados } from '../components/lancar/CamposDaMatricula.jsx';
 import { PassoDoPagamento, PassoDoPlano, PassoDoValor, ResumoDoLancamento } from '../components/lancar/lancarPassos.jsx';
 import { Announcer } from '../components/lancar/partesDoModal.jsx';
 import { useLancarContrato } from '../hooks/useLancarContrato.js';
@@ -14,15 +16,16 @@ import { CartaoDoAlunoModal } from './CartaoDoAlunoModal.jsx';
 import { ReceberTitulosModal } from './ReceberTitulosModal.jsx';
 import { cn } from '../lib/utils.js';
 
-const PASSOS = ['plano', 'valor', 'pagamento'];
-const NOMES = { plano: 'Plano', valor: 'Valor', pagamento: 'Pagamento' };
-const TELAS = { plano: PassoDoPlano, valor: PassoDoValor, pagamento: PassoDoPagamento };
+const NOMES = { plano: 'Plano', dados: 'Dados do aluno', valor: 'Valor', pagamento: 'Pagamento' };
+const TELAS = { plano: PassoDoPlano, dados: PassoDosDados, valor: PassoDoValor, pagamento: PassoDoPagamento };
 
 export function LancarContratoGaveta(props) {
   const l = useLancarContrato(props);
   const { lead, appUser, plano, g } = l;
   const { db, onClose } = props;
-  const [passo, setPasso] = useState('plano');
+  const [aberto, setPasso] = useState('plano');
+  const passosDaJanela = ['plano', l.temDados && 'dados', 'valor', 'pagamento'].filter(Boolean);
+  const passo = passosDaJanela.includes(aberto) ? aberto : 'valor';
   const { confirmar, pergunta } = useConfirmar();
   const topoRef = useRef(null);
   const andou = useRef(false);
@@ -43,8 +46,8 @@ export function LancarContratoGaveta(props) {
     return <CartaoDoAlunoModal lead={lead} appUser={appUser} contratoId={g.cartao.contratoId} titulos={g.cartao.titulos} plano={plano?.name} onClose={g.terminar} />;
   }
 
-  const i = PASSOS.indexOf(passo);
-  const ultimo = i === PASSOS.length - 1;
+  const i = passosDaJanela.indexOf(passo);
+  const ultimo = i === passosDaJanela.length - 1;
   const falta = l.faltaNoPasso[passo] || '';
   const ir = (p) => { andou.current = true; setPasso(p); };
   // Durante a gravação o X fecha direto: sem internet ela pode ficar parada, e a pessoa
@@ -54,7 +57,7 @@ export function LancarContratoGaveta(props) {
     if (await confirmar({ titulo: 'Descartar este lançamento?', frase: 'O que você preencheu será perdido.', botao: 'Descartar', voltar: 'Continuar lançando', grave: true })) onClose?.();
   };
   const recebe = l.totalCentavos > 0;
-  const principal = !ultimo ? { texto: 'Continuar', onClick: () => ir(PASSOS[i + 1]) }
+  const principal = !ultimo ? { texto: 'Continuar', onClick: () => ir(passosDaJanela[i + 1]) }
     : l.recorrente && recebe ? { texto: 'Lançar e cadastrar o cartão', onClick: () => l.gravar(false) }
       : recebe ? { texto: 'Receber agora', onClick: () => l.gravar(true) }
         : { texto: 'Lançar contrato', onClick: () => l.gravar(false) };
@@ -78,16 +81,16 @@ export function LancarContratoGaveta(props) {
         segundo={ultimo && recebe && !l.recorrente ? { texto: 'Receber depois', onClick: () => l.gravar(false) } : null}
         falta={falta}
         voltar={i ? 'Voltar' : 'Cancelar'}
-        onVoltar={() => (i ? ir(PASSOS[i - 1]) : fechar())}
+        onVoltar={() => (i ? ir(passosDaJanela[i - 1]) : fechar())}
         salvando={g.enviando}
         salvandoTexto="Gravando…"
         erro={g.erroEm === l.formKey ? 'Não foi possível salvar. Tente novamente.' : ''}
         onFechar={fechar}
       >
-        <Passos passos={PASSOS} atual={passo} nomes={NOMES} valores={{ plano: plano?.name, valor: fmtBRL(l.total) }} onIr={ir} />
+        <Passos passos={passosDaJanela} atual={passo} nomes={NOMES} valores={{ plano: plano?.name, dados: 'Completos', valor: fmtBRL(l.total) }} onIr={ir} />
         <div className="grid gap-x-7 gap-y-5 md:grid-cols-[minmax(0,1fr)_280px]">
           <div key={passo} data-passo={passo} className="flex min-w-0 animate-in flex-col gap-5 duration-200 fade-in-0 slide-in-from-right-2 sm:min-h-[min(400px,calc(100dvh-286px))]">
-            <TituloDoPasso ref={topoRef}>{{ plano: 'Qual é o plano?', valor: 'Quando começa e por quanto?', pagamento: 'Como vai pagar?' }[passo]}</TituloDoPasso>
+            <TituloDoPasso ref={topoRef}>{{ plano: 'Qual é o plano?', dados: 'O que falta no cadastro?', valor: 'Quando começa e por quanto?', pagamento: 'Como vai pagar?' }[passo]}</TituloDoPasso>
             <Tela l={l} />
           </div>
           <ResumoDoLancamento l={l} pagamento={ultimo} className={cn(!plano && 'max-md:hidden')} />

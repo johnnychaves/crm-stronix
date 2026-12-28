@@ -18,6 +18,8 @@ import { payLigado } from '../lib/pay/link.js';
 import { regraDeAgenda } from '../lib/agenda/regra.js';
 import { avisoDaVenda, donoDoLead, responsavelDaVenda, vendedoresParaResponsavel } from '../lib/vendaResponsavel.js';
 import { canaisPadrao, faltaDoPassoAssinatura, pedidosDoPasso, regraDeAssinatura, textoDoEnvio } from '../lib/contratoModelos/assinatura.js';
+import { passoDosDados, patchDosDados, previaComDados } from '../lib/dadosDaMatricula.js';
+import { problemaDasPerguntas } from '../lib/cadastroObrigatorio.js';
 import { useGravarLancamento } from './useGravarLancamento.js';
 import { chamarAssinatura, usePreviaDaAssinatura } from './useAssinatura.js';
 import { useToast } from '../contexts/ToastContext.jsx';
@@ -37,6 +39,7 @@ const ESTADO_INICIAL = {
   inicioData: null, // null = o padrão do campo "Outra data"
   descontoLigado: false, descontoModo: null, descontoValor: '', motivo: null, adicionais: {},
   responsavelId: null, motivoTroca: '',
+  dados: {}, // o que foi respondido no passo Dados do aluno
   adicionaisTirados: [],
   parcelas: { jeito: 'avista', vezes: 2, entradaTexto: '', datasEditadas: DATAS_VAZIAS },
   // O contrato para assinar: `canais` null é o padrão do cadastro (canaisPadrao).
@@ -48,7 +51,7 @@ export function useLancarContrato({
   db, usersList = [], onDone,
 }) {
   const toast = useToast();
-  const { planos: livePlanos, contratos: liveContratos, modalities, adicionais: catalogo } = useGeneralConfig();
+  const { planos: livePlanos, contratos: liveContratos, modalities, adicionais: catalogo, cadastro, professores, sources, dores } = useGeneralConfig();
   // O que vem de fora, congelado ao gravar, como no ContractModal: a escrita local chega às
   // listas antes do servidor confirmar, e o lead e os contratos de fora já mostrariam o
   // contrato novo (e "Este contrato já foi renovado") ao lado do "Gravando…". Se a gravação
@@ -77,8 +80,13 @@ export function useLancarContrato({
   const recorrente = Boolean(regraRec);
   // O contrato para assinar: o passo existe quando o plano tem modelo.
   const temModelo = Boolean(regraDeAssinatura(plano).modeloId);
-  const passos = passosDe({ gestor, assinatura: temModelo, recorrente }); // o `responsavel` só existe para o gestor
-  const previa = usePreviaDaAssinatura({ leadId: lead?.id, planoId: plano?.id, ativo: temModelo });
+  // O que o Cadastro obrigatório pede e o cadastro ainda não tem. Sem nada a pedir, não há passo.
+  const hojeIso = toDateInputValue(new Date());
+  const dados = passoDosDados({ config: cadastro, lead, plano, modalities, professores, sources, dores, respostas: est.dados, hoje: hojeIso });
+  const temDados = dados.ids.length > 0;
+  const mudarDados = (patch) => setEst((e) => ({ ...e, dados: { ...e.dados, ...patch } }));
+  const passos = passosDe({ gestor, assinatura: temModelo, recorrente, dados: temDados }); // o `responsavel` só existe para o gestor
+  const previa = previaComDados(usePreviaDaAssinatura({ leadId: lead?.id, planoId: plano?.id, ativo: temModelo }), dados.ids, dados.form);
   const canaisAssin = est.assinatura.canais ?? canaisPadrao(previa);
   const mandarAssin = temModelo && est.assinatura.mandar;
   const mudarAssinatura = (patch) => setEst((e) => ({ ...e, assinatura: { ...e.assinatura, ...patch } }));
@@ -183,22 +191,23 @@ export function useLancarContrato({
     pedeMotivo: valores.pedeMotivo, motivoDe: valores.motivoDe, motivo: est.motivo, parcelas: parc,
     payDesligado: recorrente && !payLigado(appUser),
   };
-  const hojeIso = toDateInputValue(agora);
-  const faltaDe = (passo) => (passo === 'assinatura'
-    ? faltaDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados, hoje: hojeIso })
-    : faltaParaContinuar({ passo, estado: estadoFalta }));
+  const faltaDe = (passo) => (passo === 'dados'
+    ? problemaDasPerguntas(cadastro, 'cliente', dados.ids, dados.form, hojeIso)?.problema || null
+    : passo === 'assinatura' ? faltaDoPassoAssinatura({ previa, mandar: mandarAssin, canais: canaisAssin, dados: est.assinatura.dados, hoje: hojeIso })
+      : faltaParaContinuar({ passo, estado: estadoFalta }));
   // O que impede de gravar, em qualquer passo (a pessoa pode ter voltado e deixado algo errado).
   const problemaParaGravar = passos.map(faltaDe).find(Boolean) || null;
-  // O que falta em cada um dos três passos da janela. No início, a frase longa do problema
+  // O que falta em cada passo da janela. No início, a frase longa do problema
   // fica no aviso, e aqui vai a curta. O último passo confere tudo, porque a pessoa pode
   // ter voltado e deixado algo errado.
   const faltaNoPasso = {
     plano: faltaDe('plano') || (valores.adicionalInvalido ? 'Informe o valor por mês do adicional.' : null),
+    dados: faltaDe('dados'),
     valor: (inicio.startProblem ? 'Veja o aviso da vigência.' : faltaDe('inicio')) || faltaDe('valor') || (gestor ? faltaDe('responsavel') : null),
     pagamento: faltaDe(recorrente ? 'cobranca' : 'parcelas') || (temModelo ? faltaDe('assinatura') : null) || problemaParaGravar,
   };
   // Qualquer coisa escolhida conta: plano, desconto, adicional, parcelas ou responsável.
-  const dirty = Boolean(est.planoId || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto || est.responsavelId);
+  const dirty = Boolean(est.planoId || Object.keys(est.dados).length || est.descontoLigado || Object.keys(est.adicionais).length || est.parcelas.jeito !== 'avista' || est.parcelas.entradaTexto || est.responsavelId);
 
   // ---- gravar ----
   // O texto do formulário: muda em qualquer escolha. O aviso de falha sai na primeira
@@ -259,6 +268,7 @@ export function useLancarContrato({
       },
       adicionais: valores.linhas,
       titulos,
+      leadExtra: patchDosDados({ config: cadastro, lead, ids: dados.ids, form: dados.form, professores, modalidadeDoPlano: dados.modalidadeDoPlano }),
       responsavel: venda.responsavel,
       troca: venda.troca,
     }).then((gravado) => { void mandarDepois(gravado); return gravado; }), {
@@ -280,6 +290,6 @@ export function useLancarContrato({
     previa, canaisAssin, mandarAssin, mudarAssinatura, gestor, isRenewal, mudarInicio, mudarParcelas, atualizarValor, mudarTipoDeDesconto,
     escolherPlano, incluirAdicional, mudarAdicional, tirarAdicional, limite, jeito, vezes, minVezes, entradaCentavos, parc, mudarData, mudarPrimeira, voltarDatas,
     algumaEditada: Object.keys(datasAtuais).length > 0, dono, venda, opcoesResponsavel, avisoDoDono, faltaNoPasso, problemaParaGravar, dirty,
-    formKey, gravar, g, headerSub, hojeIso,
+    formKey, gravar, g, headerSub, hojeIso, temDados, dados, mudarDados,
   };
 }
