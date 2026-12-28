@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
-import { useToast } from '../../../contexts/ToastContext.jsx';
+import { useFichaDados } from '../../../hooks/useFichaDados.js';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
 import { AddressForm, Fld } from '../../../components/profile/cadastro/CadastroForms.jsx';
 import { RadioGroup, RadioGroupOption } from '@/components/ui/radio-group';
@@ -10,13 +10,11 @@ import { formatCPF, formatPhone } from '../../../lib/masks.js';
 import { hrefFor } from '../../../lib/routes.js';
 import { professorModalityNames } from '../../../lib/professores.js';
 import { nivelTexto } from '../../../lib/professor/metas.js';
-import { FUNCAO_TEXTO, TRATAMENTOS, VINCULOS, admissaoDe, dataBR, faltasDaFicha, fotoDe, formDoBloco, patchDoBloco, tempoDeCasa, vinculoTexto } from '../../../lib/equipe/ficha.js';
-import { gravarBloco, gravarProfessor, renomearPessoa } from '../../../lib/equipe/equipeWrites.js';
+import { FUNCAO_TEXTO, TRATAMENTOS, VINCULOS, admissaoDe, dataBR, faltasDaFicha, fotoDe, tempoDeCasa, vinculoTexto } from '../../../lib/equipe/ficha.js';
 import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
 
 // Siglas ficam em maiúsculas na linha "Falta".
 const baixa = (t) => (/^[A-Z]{2,}$/.test(t) ? t : t.toLowerCase());
-const SUCESSO = { identidade: 'Identidade salva.', contato: 'Contato salvo.', trabalho: 'Trabalho salvo.', cadastro: 'Cadastro salvo.' };
 const PRIMEIRO = 'input:not([aria-hidden]), select, textarea, [role="radio"]';
 const TITULOS = { identidade: 'Identidade', contato: 'Contato', trabalho: 'Trabalho', cadastro: 'Cadastro' };
 const ITENS = { identidade: ['foto', 'cpf', 'rg', 'nascimento'], contato: ['celular', 'emailPessoal', 'endereco'], trabalho: ['vinculo', 'admissao', 'cref', 'tratamento'], cadastro: [] };
@@ -38,22 +36,18 @@ function Linha({ rotulo, children }) {
 // abre o bloco do item com o cursor no campo. Com `simples` (professor sem o
 // Stronix 2.0) é um bloco só, Cadastro, com o nome e as modalidades.
 export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalities, professorEnabled, leads, agora, onLeadsChanged, onFoto, simples = false }) {
-  const toast = useToast();
   const uid = useId();
   const raiz = useRef(null);
-  const [aberto, setAberto] = useState(null); // { bloco, form, erro, campo }
-  const [salvando, setSalvando] = useState(false);
   const [foco, setFoco] = useState(null);
+  // Para onde o foco vai depois do render: o campo pedido (ou o primeiro do
+  // bloco), ou o Editar do bloco. Cada pedido é um objeto novo.
+  const { aberto, salvando, abrir, fechar, set, setForm, salvar } = useFichaDados({ db, appUser, pessoa, professores, agora, onLeadsChanged, focar: (alvo) => setFoco({ ...alvo }) });
   const faltam = faltasDaFicha(pessoa).faltam;
-  const autor = { id: appUser?.id ?? null, nome: appUser?.name ?? null };
   const f = pessoa.ficha || {};
   const prof = pessoa.funcao === 'professor';
   const comTratamento = professorEnabled && Boolean(pessoa.professor);
   const erroId = `${uid}-erro`;
 
-  // Para onde o foco vai depois do render: o campo pedido (ou o primeiro do
-  // bloco), ou o Editar do bloco. Cada pedido é um objeto novo.
-  const pedirFoco = (alvo) => setFoco({ ...alvo });
   useEffect(() => {
     const bloco = foco && raiz.current?.querySelector(`[data-bloco="${foco.bloco}"]`);
     if (!bloco) return;
@@ -61,45 +55,6 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
       : (['vinculo', 'tratamento'].includes(foco.campo) ? bloco.querySelector(`[data-campo="${foco.campo}"] [role="radio"]`) : foco.campo && bloco.querySelector(`[name="${foco.campo}"]`)) || bloco.querySelector(PRIMEIRO);
     alvo?.focus();
   }, [foco]);
-
-  const abrir = (bloco, campo = null) => {
-    setAberto({ bloco, form: formDoBloco(bloco, pessoa), erro: null, campo });
-    pedirFoco({ bloco, campo });
-  };
-  const fechar = () => {
-    const bloco = aberto?.bloco;
-    setAberto(null);
-    if (bloco) pedirFoco({ bloco, editar: true });
-  };
-  const set = (k, v) => setAberto((a) => ({ ...a, form: { ...a.form, [k]: v }, erro: null }));
-
-  const salvar = async () => {
-    const r = patchDoBloco(aberto.bloco, aberto.form, { pessoa, autor, agora, professores });
-    if (r.erro) { setAberto((a) => ({ ...a, erro: r.erro, campo: r.campo })); pedirFoco({ bloco: aberto.bloco, campo: r.campo }); return; }
-    setSalvando(true);
-    let renomeando = false;
-    try {
-      if (aberto.bloco === 'identidade' || aberto.bloco === 'cadastro') {
-        // Sempre: o renomearPessoa compara cada cópia e acerta o login ou o
-        // professor que ficou com outro nome, inclusive depois de uma falha.
-        const nome = r.ficha.nome;
-        renomeando = Boolean((pessoa.user && pessoa.user.name !== nome) || (pessoa.professor && pessoa.professor.nome !== nome));
-        if (await renomearPessoa(db, pessoa, nome)) onLeadsChanged?.();
-      }
-      await gravarBloco(db, pessoa, r.ficha, autor);
-      if (r.professor && pessoa.professor) await gravarProfessor(db, pessoa.professor.id, r.professor);
-      toast.success(SUCESSO[aberto.bloco]);
-      fechar();
-    } catch (e) {
-      console.error('Erro ao salvar a ficha:', e?.code || e);
-      // A troca de nome copia nos leads antes de gravar: se caiu no meio, eles podem ter mudado.
-      if (renomeando) onLeadsChanged?.();
-      setAberto((a) => ({ ...a, erro: 'Não deu para salvar. Tente de novo.', campo: null }));
-      pedirFoco({ bloco: aberto.bloco, campo: null });
-    } finally {
-      setSalvando(false);
-    }
-  };
 
   const campo = (rotulo, nome, { mascara = null, ...props } = {}) => (
     <Fld label={rotulo}>
@@ -228,7 +183,7 @@ export function FichaDados({ db, appUser, tenantId, pessoa, professores, modalit
         ), aberto?.bloco === 'contato' && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">{campo('Celular', 'celular', { inputMode: 'tel', placeholder: '(51) 9 0000-0000', mascara: formatPhone })}{campo('E-mail pessoal', 'emailPessoal', { type: 'email' })}</div>
-            <AddressForm form={aberto.form} set={set} setForm={(fn) => setAberto((a) => (a?.bloco === 'contato' ? { ...a, form: typeof fn === 'function' ? fn(a.form) : fn } : a))} />
+            <AddressForm form={aberto.form} set={set} setForm={setForm('contato')} />
           </>
         ))}
 

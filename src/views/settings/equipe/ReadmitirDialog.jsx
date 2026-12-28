@@ -60,7 +60,7 @@ export function ReadmitirDialog({ open, onOpenChange, db, appUser, pessoa, agora
             </Fld>
           </div>
           <div className="flex flex-col gap-1.5">
-            <span id="readmitir-vinculo" className="text-[12.5px] font-medium text-muted-foreground">Vínculo</span>
+            <span id="readmitir-vinculo" className="text-[12.5px] gestao:text-[14px] font-medium text-muted-foreground">Vínculo</span>
             <RadioGroup aria-labelledby="readmitir-vinculo" value={vinculo} onValueChange={setVinculo} className="flex flex-wrap gap-2">
               {VINCULOS.map((v) => <RadioGroupOption key={v.id} value={v.id} className={PILULA(vinculo === v.id)}>{v.label}</RadioGroupOption>)}
             </RadioGroup>

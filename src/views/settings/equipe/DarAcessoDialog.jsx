@@ -109,7 +109,7 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
               <PassoAcesso funcao={pessoa.funcao} email={email.trim()} professorEnabled={professorEnabled} value={modo} onChange={setModo} extra={extra} modos={modos} />
             </div>
             {fim?.extra != null ? (
-              <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] text-amber-800 dark:text-amber-300">{fim.erroAcesso}</p>
+              <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] gestao:text-[14px] text-amber-800 dark:text-amber-300">{fim.erroAcesso}</p>
             ) : fim?.erroAcesso && <p role="alert" className="text-[13px] font-semibold text-rose-700 dark:text-rose-400">{fim.erroAcesso}</p>}
             <div className="flex justify-end gap-2">
               <SettingsBtn size={38} onClick={pedirFechar} disabled={salvando}>Cancelar</SettingsBtn>
@@ -120,8 +120,8 @@ export function DarAcessoDialog({ open, onOpenChange, db, appUser, pessoa, profe
         </div>
         {perguntando && (
           <div role="alertdialog" aria-labelledby="senha-acesso-titulo" aria-describedby="senha-acesso-texto"
-            className="absolute inset-0 z-30 grid place-items-center rounded-lg bg-white/85 px-6 backdrop-blur-[2px] dark:bg-ink-900/85">
-            <div className="w-full rounded-2xl border border-border bg-white p-5 shadow-card-lg dark:bg-ink-800">
+            className="absolute inset-0 z-30 grid place-items-center rounded-lg bg-white/85 px-6 backdrop-blur-[2px] dark:bg-ink-900/85 dark:gestao:bg-background/85">
+            <div className="w-full rounded-2xl border border-border bg-white p-5 shadow-card-lg dark:bg-ink-800 dark:gestao:bg-popover">
               <h3 id="senha-acesso-titulo" className="font-display text-[18px] font-bold">{fim?.senha ? SOME.senha[0] : SOME.link[0]}</h3>
               <p id="senha-acesso-texto" className="mt-1 text-[13.5px] text-muted-foreground">{fim?.senha ? SOME.senha[1] : SOME.link[1]}</p>
               <div className="mt-5 flex flex-wrap justify-end gap-2">

@@ -227,10 +227,10 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
               // Clicar na já escolhida não muda o valor, mas confirma o passo.
               onClick={() => { if (escolhaPrimeiro === id && !setaRef.current) confirmar('funcao'); }}>
               <span className="text-[14px] font-semibold">{titulo}</span>
-              <span className="text-[12.5px] text-muted-foreground">{desc}</span>
+              <span className="text-[12.5px] gestao:text-[14px] text-muted-foreground">{desc}</span>
             </RadioGroupOption>
           ))}
-          {professorEnabled && !perfis && <p className="text-[12.5px] text-muted-foreground">Carregando os perfis…</p>}
+          {professorEnabled && !perfis && <p className="text-[12.5px] gestao:text-[14px] text-muted-foreground">Carregando os perfis…</p>}
         </RadioGroup>
         {pergunta(form.perfilId) && (
           <div className="mt-3 flex flex-col gap-1.5">
@@ -318,8 +318,8 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
         side="right" showCloseButton={false}
         onOpenAutoFocus={(e) => { abridorRef.current = document.activeElement; e.preventDefault(); focarPassoAberto(); }}
         onCloseAutoFocus={focoAoFechar}
-        overlayClassName="z-[130] bg-ink-950/35"
-        className="z-[130] flex w-full flex-col gap-0 border-border bg-white p-0 sm:max-w-[520px] dark:bg-ink-900"
+        overlayClassName="z-[130] bg-ink-950/35 gestao:bg-black/30"
+        className="z-[130] flex w-full flex-col gap-0 border-border bg-white p-0 gestao:bg-popover sm:max-w-[520px] dark:bg-ink-900 dark:gestao:bg-popover"
       >
         <div className="flex min-h-0 flex-1 flex-col" inert={descartar ? true : undefined}>
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
@@ -339,8 +339,8 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
                 <h3 ref={tituloFimRef} tabIndex={-1} className="font-display text-[20px] font-bold outline-none">{form.nome.trim()} entrou na equipe</h3>
                 <ResultadoAcesso fim={fim} />
                 {fim.extra != null ? (
-                  <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] text-amber-800 dark:text-amber-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso até confirmar.</p>
-                ) : fim.erroAcesso && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-[13px] text-rose-700 dark:text-rose-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso.</p>}
+                  <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] gestao:text-[14px] text-amber-800 dark:text-amber-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso até confirmar.</p>
+                ) : fim.erroAcesso && <p role="alert" className="rounded-xl bg-rose-500/10 p-3 text-[13px] gestao:text-[14px] text-rose-700 dark:text-rose-300">{fim.erroAcesso} A pessoa já está na lista, sem acesso.</p>}
                 <p className="text-[13px] text-muted-foreground">{simples
                   ? 'Já dá para escolher no Agendar da ficha do lead.'
                   : 'Falta completar na ficha: foto, CPF, RG, nascimento e endereço.'}</p>
@@ -360,7 +360,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
                       className="group flex w-full items-center gap-2.5 rounded-lg text-left outline-none focus-visible:anel-foco">
                       {numero}
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[12.5px] text-muted-foreground">{titulo(p)}</span>
+                        <span className="block text-[12.5px] gestao:text-[14px] text-muted-foreground">{titulo(p)}</span>
                         <span className="block truncate text-[14px] font-semibold text-brand-700 dark:text-brand-300">{resumo(p)}</span>
                       </span>
                       <span className="text-[13px] font-semibold text-muted-foreground group-hover:text-foreground">Editar</span>
@@ -410,8 +410,8 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
 
         {descartar && (
           <div role="alertdialog" aria-labelledby="descartar-pessoa-titulo" aria-describedby="descartar-pessoa-texto"
-            className="absolute inset-0 z-30 grid place-items-center bg-white/85 px-6 backdrop-blur-[2px] dark:bg-ink-900/85">
-            <div className="w-full rounded-2xl border border-border bg-white p-5 shadow-card-lg dark:bg-ink-800">
+            className="absolute inset-0 z-30 grid place-items-center bg-white/85 px-6 backdrop-blur-[2px] dark:bg-ink-900/85 dark:gestao:bg-background/85">
+            <div className="w-full rounded-2xl border border-border bg-white p-5 shadow-card-lg dark:bg-ink-800 dark:gestao:bg-popover">
               <h3 id="descartar-pessoa-titulo" className="font-display text-[18px] font-bold">{SOME[descartar.tipo]?.[0] ?? 'Descartar este cadastro?'}</h3>
               <p id="descartar-pessoa-texto" className="mt-1 text-[13.5px] text-muted-foreground">
                 {SOME[descartar.tipo]?.[1] ?? 'O que você já preencheu vai ser perdido.'}

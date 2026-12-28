@@ -32,6 +32,14 @@ const PARTES_DAS_TELAS = [
   ...['CartaoDoQuadro', 'ColunaDoQuadro', 'FiltrosDoQuadro', 'MotivoDaPerda', 'SaidasDoQuadro', 'TrocaFunil'].map((nome) => `views/pipeline/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
+  ...['EditorDoItem', 'bits', 'confirmar', 'pecas'].map((nome) => `views/configuracoes/${nome}.jsx`),
+  ...['CatracaPagina', 'CoachPagina', 'CobrancaPagina', 'DadosDaPessoa', 'FaltasPagina', 'FotoDaPessoa', 'FunisPagina', 'ItensDaLista', 'MarcaPagina', 'PayPagina', 'PessoaFicha', 'PessoasPagina', 'conexoes'].map((nome) => `views/configuracoes/paginas/${nome}.jsx`),
+  ...['CarreiraSettingsSection', 'TrilhaEditor', 'TrilhaGrade', 'TrilhaRegras'].map((nome) => `views/settings/carreira/${nome}.jsx`),
+  ...['ComissoesMes', 'ComissoesSection', 'ContasDaComissao', 'RegraGaveta'].map((nome) => `views/settings/comissoes/${nome}.jsx`),
+  ...['ContratoGaveta', 'ContratosSection'].map((nome) => `views/settings/contratos/${nome}.jsx`),
+  ...['EditorDaMeta', 'MesAnoBalao', 'MetasSection', 'NiveisDialog'].map((nome) => `views/settings/metas/${nome}.jsx`),
+  ...['EditorDoModelo', 'ImportarModelo', 'ModelosContratoSection'].map((nome) => `views/settings/modelosContrato/${nome}.jsx`),
+  ...['MapaDoPerfil', 'PerfilEditor', 'PerfisSection'].map((nome) => `views/settings/perfis/${nome}.jsx`),
 ];
 
 function blocos(seletor) {

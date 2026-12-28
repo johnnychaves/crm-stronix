@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 // O que cada página das Configurações da Gestão desenha, pelo id da seção
 // (lib/settingsRail.js).
-import { TeamAccessSection } from '../settings/TeamAccessSection.jsx';
+import { PessoasPagina } from './paginas/PessoasPagina.jsx';
 import { CarreiraSettingsSection } from '../settings/carreira/CarreiraSettingsSection.jsx';
 import { PerfisSection } from '../settings/perfis/PerfisSection.jsx';
 import { TransferirCarteiraSection } from '../settings/transferir/TransferirCarteiraSection.jsx';
@@ -57,7 +57,7 @@ export function ConteudoDaPagina({
         bloqueadosHref={can(appUser, ACTIONS.TELA_RELATORIOS) ? hrefFor(tenantSlug, 'relatorios', { sub: 'bloqueados' }) : null}
       />
     );
-    case 'team': return <TeamAccessSection db={db} appUser={appUser} usersList={usersList} leads={leads} focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} />;
+    case 'team': return <PessoasPagina db={db} appUser={appUser} usersList={usersList} leads={leads} focusId={focus} onFocusHandled={clearFocus} onLeadsChanged={reloadLeads} listenersActive={listenersActive} pessoaId={pessoaId} pessoaAba={pessoaAba} />;
     case 'perfis': return <PerfisSection db={db} usersList={usersList} listenersActive={listenersActive} />;
     case 'carreira': return <CarreiraSettingsSection db={db} appUser={appUser} usersList={usersList} listenersActive={listenersActive} tenantSlug={tenantSlug} trilhaId={trilhaId} trilhaAba={trilhaAba} onAba={onCarreiraAba} />;
     case 'transfer': return <TransferirCarteiraSection db={db} usersList={usersList} appUser={appUser} leads={leads} onLeadsChanged={reloadLeads} />;

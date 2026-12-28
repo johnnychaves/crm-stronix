@@ -1,7 +1,7 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { AlertTriangle, Baby, Briefcase, Calendar, IdCard, Mail, Phone, User, Users } from 'lucide-react';
 import { zapMatchKey } from '../../../../api/_zapPhone.js';
-import { isCepComplete, isCpfComplete, isValidCpf, lookupCep } from '../../../lib/brazilLookups.js';
+import { isCpfComplete, isValidCpf } from '../../../lib/brazilLookups.js';
 import { MARITAL_STATUS_OPTIONS } from '../../../lib/clientRegistration.js';
 import { fromDateInputValue, toDateInputValue } from '../../../lib/dates.js';
 import { GUARDIAN_RELATIONSHIPS, adultSince } from '../../../lib/guardian.js';
@@ -9,7 +9,7 @@ import { sameContactPhone } from '../../../lib/leadDerived.js';
 import { formatCPF, formatPhone } from '../../../lib/masks.js';
 import { phoneNoticeLines } from '../../../lib/phoneNotice.js';
 import { cn } from '../../../lib/utils.js';
-import { useToast } from '../../../contexts/ToastContext.jsx';
+import { useBuscaCep } from '../../../hooks/useBuscaCep.js';
 import { useDuplicateLead } from '../../../hooks/useDuplicateLead.js';
 import { useGuardianMatches } from '../../../hooks/useGuardianMatches.js';
 import { StyledInput, StyledSelect } from '../../ui/Field.jsx';
@@ -28,7 +28,7 @@ export function Fld({ label, required, hint, error, msgId, className, children }
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
       <label className="flex min-w-0 flex-col gap-1.5">
-        <span className="text-[12.5px] font-medium text-muted-foreground">
+        <span className="text-[12.5px] gestao:text-[14px] font-medium text-muted-foreground">
           {label}
           {required && <span aria-hidden="true" className="ml-0.5 text-accent-600 dark:text-accent-400">*</span>}
         </span>
@@ -210,26 +210,11 @@ function IdentityForm({ form, set, setMany, lead, db }) {
 }
 
 export function AddressForm({ form, set, setForm }) {
-  const toast = useToast();
-  const [cepBusy, setCepBusy] = useState(false);
-  const onCepBlur = async () => {
-    if (!isCepComplete(form.cep)) return;
-    setCepBusy(true);
-    const r = await lookupCep(form.cep);
-    setCepBusy(false);
-    if (r) {
-      setForm((f) => ({
-        ...f, street: r.street || f.street, neighborhood: r.neighborhood || f.neighborhood,
-        city: r.city || f.city, state: r.state || f.state,
-      }));
-    } else {
-      toast.warning('CEP não encontrado. Confira o número.');
-    }
-  };
+  const { buscando, buscar } = useBuscaCep(setForm);
   return (
     <div className={GRID}>
-      <Fld label="CEP" hint={cepBusy ? 'Buscando…' : undefined} className="@xs:col-span-2">
-        <StyledInput autoComplete="off" name="cep" inputMode="numeric" value={form.cep} onChange={(e) => set('cep', e.target.value)} onBlur={onCepBlur} placeholder="00000-000" />
+      <Fld label="CEP" hint={buscando ? 'Buscando…' : undefined} className="@xs:col-span-2">
+        <StyledInput autoComplete="off" name="cep" inputMode="numeric" value={form.cep} onChange={(e) => set('cep', e.target.value)} onBlur={() => buscar(form.cep)} placeholder="00000-000" />
       </Fld>
       <Fld label="Rua" className="@xs:col-span-4">
         <StyledInput autoComplete="off" name="street" value={form.street} onChange={(e) => set('street', e.target.value)} placeholder="Av. Exemplo" />

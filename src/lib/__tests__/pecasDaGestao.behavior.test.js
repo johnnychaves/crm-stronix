@@ -145,3 +145,39 @@ describe('campos e chaves', () => {
     expect($('[role="alert"]').textContent).toBe('Falta o nome.');
   });
 });
+
+describe('janela aberta por estado, sem Trigger, devolve o foco', () => {
+  function Tela({ Janela, Conteudo, Titulo }) {
+    const [aberta, setAberta] = useState(false);
+    return h('div', null,
+      h('button', { id: 'direto', onClick: () => setAberta(true) }, 'Editar'),
+      h(DropdownMenu, null,
+        h(DropdownMenuTrigger, null, 'Opções'),
+        h(DropdownMenuContent, null, h(DropdownMenuItem, { id: 'item', onSelect: () => setAberta(true) }, 'Editar'))),
+      h(Janela, { open: aberta, onOpenChange: setAberta },
+        h(Conteudo, { 'aria-describedby': undefined }, h(Titulo, null, 'Editar'))));
+  }
+  for (const [nome, partes, slot] of [
+    ['gaveta', { Janela: Sheet, Conteudo: SheetContent, Titulo: SheetTitle }, 'sheet-content'],
+    ['janela', { Janela: Dialog, Conteudo: DialogContent, Titulo: DialogTitle }, 'dialog-content'],
+  ]) {
+    it(`${nome}: volta ao botão que abriu`, async () => {
+      await montar(h(Tela, partes));
+      await clicar($('#direto'));
+      expect(parte(slot).contains(document.activeElement)).toBe(true);
+      await tecla(document.activeElement, 'Escape');
+      expect(parte(slot)).toBeNull();
+      expect(document.activeElement.id).toBe('direto');
+    });
+    it(`${nome}: aberta por um item de menu, volta ao botão do menu`, async () => {
+      await montar(h(Tela, partes));
+      const botao = parte('dropdown-menu-trigger');
+      await act(async () => { botao.focus(); });
+      await tecla(botao, 'Enter');
+      await clicar($('#item'));
+      await tecla(document.activeElement, 'Escape');
+      expect(parte(slot)).toBeNull();
+      expect(document.activeElement).toBe(botao);
+    });
+  }
+});

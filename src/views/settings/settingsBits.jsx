@@ -32,6 +32,8 @@ function SettingsBtn({ kind = 'secondary', size = 34, icon, children, className 
       {...props}
       className={cn(
         'inline-flex items-center gap-1.5 rounded-[10px] font-semibold whitespace-nowrap transition active:scale-[.98]',
+        // Na STRONIX Gestão (classe `gestao`), a pílula do visual novo.
+        'gestao:rounded-full gestao:font-medium gestao:pointer-coarse:h-11',
         'focus-visible:outline-none focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         'disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100',
         BTN_SIZES[size] || BTN_SIZES[34], BTN_KINDS[kind] || BTN_KINDS.secondary, className
@@ -148,10 +150,10 @@ function FormDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn('gap-5 rounded-2xl', size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg')}>
+      <DialogContent className={cn('gap-5 rounded-2xl gestao:rounded-[24px]', size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-lg')}>
         <DialogHeader>
-          <DialogTitle className="text-[16px]">{title}</DialogTitle>
-          {description && <DialogDescription className="text-[12.5px]">{description}</DialogDescription>}
+          <DialogTitle className="text-[16px] gestao:text-[20px] gestao:leading-snug gestao:font-bold gestao:tracking-tight">{title}</DialogTitle>
+          {description && <DialogDescription className="text-[12.5px] gestao:text-[14px]">{description}</DialogDescription>}
         </DialogHeader>
         <form
           onSubmit={(e) => { e.preventDefault(); onSubmit?.(e); }}
@@ -175,14 +177,14 @@ function FormDialog({
 function DialogField({ label, hint, children, className = '' }) {
   return (
     <label className={cn('flex flex-col gap-1.5', className)}>
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground gestao:text-[14px] gestao:font-medium gestao:tracking-normal gestao:text-foreground gestao:normal-case">{label}</span>
       {children}
-      {hint && <span className="text-[11.5px] text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-[11.5px] text-muted-foreground gestao:text-[13px]">{hint}</span>}
     </label>
   );
 }
 
-const FIELD_INPUT = 'w-full h-10 px-3 rounded-[10px] bg-card border border-border text-[13px] outline-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20';
+const FIELD_INPUT = 'w-full h-10 px-3 rounded-[10px] bg-card border border-border text-[13px] outline-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-500/20 gestao:rounded-xl gestao:border-transparent gestao:bg-muted gestao:text-[15px] gestao:pointer-coarse:h-11 gestao:pointer-coarse:text-[16px] gestao:focus-visible:anel-foco';
 
 export {
   SettingsBtn, SettingsAddBtn, RowAction, DashedTile, TableHeadRow,

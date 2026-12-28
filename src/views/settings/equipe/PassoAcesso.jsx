@@ -32,17 +32,17 @@ export function PassoAcesso({ funcao, email, professorEnabled, value, onChange, 
               <span aria-hidden="true" className={cn('mt-0.5 size-[18px] flex-none rounded-full border-2', on ? 'border-[5px] border-brand-600' : 'border-slate-300 dark:border-slate-600')} />
               <span className="min-w-0">
                 <span className="block text-[14px] font-semibold">{titulo}</span>
-                <span className="block text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{desc(email)}</span>
+                <span className="block text-[12.5px] gestao:text-[14px] text-muted-foreground [overflow-wrap:anywhere]">{desc(email)}</span>
               </span>
             </RadioGroupOption>
           );
         })}
       </RadioGroup>
       {funcao === 'gestor' && (
-        <p className="rounded-xl bg-brand-50 p-3 text-[13px] text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">Gestor entra só por convite, para a senha ser dele desde o começo.</p>
+        <p className="rounded-xl bg-brand-50 p-3 text-[13px] gestao:text-[14px] text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">Gestor entra só por convite, para a senha ser dele desde o começo.</p>
       )}
       {extra != null && funcao === 'consultor' && value !== 'sem' && (
-        <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] text-amber-800 dark:text-amber-300">
+        <p className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] gestao:text-[14px] text-amber-800 dark:text-amber-300">
           Os consultores do plano já estão em uso. Este entra como extra: mais {precoExtra(extra)} por mês, a partir da próxima fatura.
         </p>
       )}
@@ -59,10 +59,10 @@ export function ResultadoAcesso({ fim }) {
   return (
     <>
       {fim.senha && <p className="text-[13.5px]">Senha temporária: <b className="font-semibold tabular-nums">{fim.senha}</b>. Entregue à pessoa, que troca depois.</p>}
-      {fim.semLigar && <p role="alert" className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] text-amber-800 dark:text-amber-300">{SEM_LIGAR}</p>}
+      {fim.semLigar && <p role="alert" className="rounded-xl bg-amber-500/[0.14] p-3 text-[13px] gestao:text-[14px] text-amber-800 dark:text-amber-300">{SEM_LIGAR}</p>}
       {fim.link && (
         <div className="flex items-center gap-2 rounded-[10px] border border-border bg-muted/60 p-2.5">
-          <span className="min-w-0 flex-1 text-[12.5px] [overflow-wrap:anywhere]">{fim.link}</span>
+          <span className="min-w-0 flex-1 text-[12.5px] gestao:text-[14px] [overflow-wrap:anywhere]">{fim.link}</span>
           <SettingsBtn size={34} icon={<Copy size={13} />} onClick={copiar}>Copiar</SettingsBtn>
         </div>
       )}

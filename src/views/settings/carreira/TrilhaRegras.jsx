@@ -3,6 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { NUMEROS, numerosDaBase } from '../../../lib/carreira/numeros.js';
 import { mesesDaAvaliacao } from '../../../lib/carreira/periodo.js';
 import { com, trocarAjuste, trocarBase, trocarFrequencia, trocarSugestao } from '../../../lib/carreira/rascunho.js';
+import { CHIP } from '../../configuracoes/estilos.js';
 import { Bloco } from '../../configuracoes/pecas.jsx';
 import { maiuscula, MESES, NUMERO_UI, periodoTexto } from './carreiraTexto.js';
 import { CampoNumero } from './CampoNumero.jsx';
@@ -13,7 +14,6 @@ import { CampoNumero } from './CampoNumero.jsx';
 const SEG = 'inline-flex w-fit max-w-full flex-wrap gap-0 rounded-[20px] bg-muted p-[3px]';
 const PILULA = 'inline-flex h-8 items-center rounded-full px-3.5 text-[14px] font-medium text-muted-foreground pointer-coarse:h-11 data-[state=checked]:bg-background data-[state=checked]:text-foreground data-[state=checked]:shadow-sm dark:data-[state=checked]:bg-foreground/15';
 // O chip de escolha (vínculo) e o de marcar (modalidades): cheio quando escolhido.
-const CHIP = 'inline-flex h-9 items-center rounded-full bg-muted px-3.5 text-[14px] font-medium text-foreground outline-none hover:bg-muted/70 focus-visible:anel-foco focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:h-11 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground';
 const AJUSTE = 'mt-2.5 flex flex-wrap items-center gap-2 text-[14px] text-foreground/80';
 const VINCULOS = [['qualquer', 'Qualquer vínculo'], ['formado', 'Formados'], ['estagio', 'Estagiários']];
 

@@ -67,7 +67,7 @@ const LISTAS_DE_QUEM_VENDE = [
   'hooks/useClientes.js',
   'views/LeadProfileView.jsx',
   'components/profile/ContextCard.jsx',
-  'views/settings/PaceSection.jsx',
+  'hooks/useRitmo.js',
   // Rotinas: quem pode seguir modelo (routineParticipants).
   'lib/rotinas.js',
   // Relatórios: o filtro de consultores e os nomes dos recortes.

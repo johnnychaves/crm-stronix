@@ -3,11 +3,8 @@ import { Camera, ChevronLeft } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AppLink } from '../../../components/nav/AppLink.jsx';
 import { PhotoCaptureMenu } from '../../../components/profile/PhotoCaptureMenu.jsx';
-import { useToast } from '../../../contexts/ToastContext.jsx';
-import { storage, appId } from '../../../lib/firebase.js';
-import { uploadProfessorPhoto, deleteProfessorPhoto } from '../../../lib/professorPhoto.js';
+import { useFotoDaEquipe } from '../../../hooks/useFotoDaEquipe.js';
 import { admissaoDe, dataBR, desligadoEmTexto, faltasDaFicha, fotoDe, naEquipeTexto, periodoNaEquipe, soCadastroDaPessoa } from '../../../lib/equipe/ficha.js';
-import { apagarFotoDaEquipe, gravarBloco, gravarProfessor, subirFotoDaEquipe } from '../../../lib/equipe/equipeWrites.js';
 import { professorModalityNames } from '../../../lib/professores.js';
 import { AcessoSelo, FichaAnel, FuncaoSelo, PessoaAvatar, VinculoSelo } from './equipeVisual.jsx';
 import { FichaDados } from './FichaDados.jsx';
@@ -24,14 +21,13 @@ export function EquipeFicha({
   db, appUser, tenantId, pessoa, aba, onAba, voltarHref, modalities, professores, leads, professorEnabled, agora = new Date(),
   onEditarAcesso, onTirarAcesso, onDarAcesso, onLeadsChanged, acoesDaFicha = null, acoesDasMovimentacoes = null,
 }) {
-  const toast = useToast();
   const fichaId = pessoa.id; // chave do formulário: outra pessoa, outro formulário
   const [fotoAberta, setFotoAberta] = useState(false);
   const { total, faltam } = faltasDaFicha(pessoa);
   const admissao = admissaoDe(pessoa.ficha);
   const periodo = pessoa.desligada ? periodoNaEquipe(pessoa.ficha) : null;
   const mods = pessoa.funcao === 'professor' ? professorModalityNames(pessoa.professor, modalities) : [];
-  const autor = { id: appUser?.id ?? null, nome: appUser?.name ?? null };
+  const { salvarFoto, removerFoto } = useFotoDaEquipe({ db, appUser, pessoa });
   const fotoAtual = fotoDe(pessoa);
   const simples = soCadastroDaPessoa(pessoa, professorEnabled);
   const dados = (
@@ -40,36 +36,6 @@ export function EquipeFicha({
       db={db} appUser={appUser} tenantId={tenantId} pessoa={pessoa} professores={professores} modalities={modalities}
       professorEnabled={professorEnabled} leads={leads} agora={agora} onLeadsChanged={onLeadsChanged} onFoto={() => setFotoAberta(true)} simples={simples} />
   );
-
-  const salvarFoto = async (blob) => {
-    try {
-      if (pessoa.professor) {
-        const { url, path } = await uploadProfessorPhoto(storage, appId, pessoa.professor.id, blob);
-        await gravarProfessor(db, pessoa.professor.id, { photoUrl: url, photoPath: path });
-      } else {
-        await gravarBloco(db, pessoa, { foto: await subirFotoDaEquipe(pessoa.id, blob) }, autor);
-      }
-      toast.success('Foto atualizada.');
-    } catch (e) {
-      console.error('Erro ao salvar a foto:', e?.code || e);
-      toast.error(e?.code === 'storage/unauthorized' ? 'Sem permissão no Storage. Publique as regras no console do Firebase.' : 'Não deu para salvar a foto. Tente de novo.');
-    }
-  };
-  const removerFoto = async () => {
-    try {
-      if (pessoa.professor) {
-        await gravarProfessor(db, pessoa.professor.id, { photoUrl: null, photoPath: null });
-        deleteProfessorPhoto(storage, pessoa.professor.photoPath).catch(() => {});
-      } else {
-        await gravarBloco(db, pessoa, { foto: null }, autor);
-        apagarFotoDaEquipe(pessoa.ficha?.foto?.path).catch(() => {});
-      }
-      toast.success('Foto removida.');
-    } catch (e) {
-      console.error('Erro ao remover a foto:', e?.code || e);
-      toast.error('Não deu para remover a foto.');
-    }
-  };
 
   return (
     <div className="flex flex-col gap-4">
