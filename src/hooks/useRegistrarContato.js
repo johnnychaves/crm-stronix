@@ -1,6 +1,5 @@
 // O Registrar contato da Meta do professor: canal, resultado, motivo e
-// observação, com o que falta e a recusa. Dividido pela janela do Stronilead
-// (RegistrarContatoDialog) e pela da STRONIX Gestão.
+// observação, com o que falta e a recusa. Quem desenha é a JanelaDoRegistro.
 import { useState } from 'react';
 import { momentoDoContato } from '../lib/faltosos/metaProfessor.js';
 import { TAREFA_MUDOU } from '../lib/faltosos/contatoDeFalta.js';

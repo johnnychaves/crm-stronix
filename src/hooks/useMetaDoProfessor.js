@@ -1,6 +1,5 @@
 // As contas da Meta diária do professor: quem está no Agora, a fila, o Pular, as
-// abas Faltosos e Em risco e os textos. Dividido pela tela do Stronilead
-// (ProfessorMetaScreen) e pela da STRONIX Gestão.
+// abas Faltosos e Em risco e os textos. Quem desenha é a MetaDoProfessorGestao.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { hojeEmBrasilia, ddmm, diaEmBrasilia } from '../lib/faltosos/dias.js';
 import { pendentesDe, pendentesDeRisco, feitosDaSemana, inicioDosFeitos, ultimoContatoDe } from '../lib/faltosos/metaProfessor.js';
@@ -9,7 +8,7 @@ const DIA_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta',
 const diaDaSemana = (dia) => DIA_SEMANA[new Date(`${dia}T12:00:00`).getDay()];
 const dataDe = (v) => (v?.toDate ? v.toDate() : v);
 
-export function useMetaDoProfessor({ now, estados, leadsById, ultimaImportacao, ultimaContaCatraca = null, saudacao, nomeVisto, gestorVendo }) {
+export function useMetaDoProfessor({ now, estados, leadsById, ultimaImportacao, ultimaContaCatraca = null }) {
   const hojeDia = hojeEmBrasilia(now);
   const [pulados, setPulados] = useState([]);
   const [agoraId, setAgoraId] = useState(null);
@@ -50,7 +49,6 @@ export function useMetaDoProfessor({ now, estados, leadsById, ultimaImportacao, 
   const trocarAba = (v) => { setAba(v); setTroca(null); };
 
   const total = faltosos.length + emRisco.length + feitos.length;
-  const titulo = gestorVendo ? `Meta diária de ${nomeVisto}` : `${saudacao}, ${nomeVisto}`;
   const linhaImport = ultimaContaCatraca
     ? 'Faltosos pela catraca, contados todo dia de manhã.'
     : ultimaImportacao?.dataFaltantes
@@ -68,7 +66,7 @@ export function useMetaDoProfessor({ now, estados, leadsById, ultimaImportacao, 
     : { titulo: 'Nenhum faltoso ainda', texto: 'A lista aparece depois da primeira importação.' };
 
   return {
-    hojeDia, registrando, setRegistrando, agoraRef, nomeDe, faltosos, emRisco, foco, feitos, agora, fila, troca, trocar, trocarAba, total, titulo,
+    hojeDia, registrando, setRegistrando, agoraRef, nomeDe, faltosos, emRisco, foco, feitos, agora, fila, troca, trocar, trocarAba, total,
     linhaImport, ultimoContato, vazio,
   };
 }

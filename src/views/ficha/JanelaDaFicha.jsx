@@ -129,8 +129,9 @@ export const Redondo = ({ ligado }) => (
   </span>
 );
 
-// Uma linha grande que escolhe e já leva ao próximo passo.
-export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = false, onClick }) => (
+// Uma linha grande que escolhe e já leva ao próximo passo. Com `fica`, é uma
+// escolha na mesma tela: a apagada mostra o círculo vazio, e não a seta.
+export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = false, fica = false, onClick }) => (
   <button
     type="button"
     aria-pressed={ligada}
@@ -151,7 +152,7 @@ export const Opcao = ({ nome, nota, selo, Icone, assunto, ligada, desligada = fa
       </span>
       {nota && <span className="block text-[14px] leading-5 text-muted-foreground">{nota}</span>}
     </span>
-    {ligada ? <Redondo ligado /> : !desligada && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+    {ligada || (fica && !desligada) ? <Redondo ligado={ligada} /> : !desligada && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
   </button>
 );
 

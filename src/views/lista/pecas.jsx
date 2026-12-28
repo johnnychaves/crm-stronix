@@ -17,12 +17,13 @@ export function Rosto({ nome, foto, className }) {
   );
 }
 
-export function Telefone({ lead }) {
+// `comNome` põe o nome do responsável antes do número.
+export function Telefone({ lead, comNome = false }) {
   const contato = contactOf(lead);
   if (!contato.phone) return null;
   return (
     <span title={contato.viaGuardian ? `Telefone de ${contactLabel(contato)}, responsável` : undefined}>
-      {contato.phone}
+      {comNome && contato.viaGuardian && `${contactLabel(contato)} · `}{contato.phone}
       {contato.viaGuardian && <><span aria-hidden="true"> resp.</span><span className="sr-only"> (telefone do responsável)</span></>}
     </span>
   );
