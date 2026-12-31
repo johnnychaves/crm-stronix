@@ -173,7 +173,6 @@ import { CONFIG_CADASTRO_ID, configDoCadastro } from './lib/cadastroObrigatorio.
 import { RelatoriosNovo, NOVO_ATE as RELATORIOS_NOVO_ATE } from './views/relatorios/RelatoriosNovo.jsx';
 import { RotinasNovo, NOVO_ATE as ROTINAS_NOVO_ATE } from './components/rotinas/RotinasIntro.jsx';
 import { SettingsView } from './views/settings/SettingsView.jsx';
-import { WalkthroughModal } from './components/WalkthroughModal.jsx';
 import { MetaUrgentCount } from './components/dailygoal/MetaUrgentCount.jsx';
 import { HelpCenterModal } from './components/HelpCenterModal.jsx';
 import { NotificationBell } from './components/layout/NotificationBell.jsx';
@@ -2524,8 +2523,7 @@ useEffect(() => {
 
       {/* Os modais daqui para baixo ficam fora do AppErrorBoundary. Cada um
           tem proteção própria: um erro nele troca o modal pelo aviso "Essa
-          janela travou" e o resto do app fica de pé, em vez da tela branca.
-          O tour abre sozinho, então quebra em silêncio. */}
+          janela travou" e o resto do app fica de pé, em vez da tela branca. */}
       {/* Quick-add lead, alcançável de qualquer aba pelo botão do menu lateral
           ou pelo botão da LeadsView. O "Ver ficha" abre na hora a ficha do lead
           recém-criado, porque ela lê o documento pelo id. */}
@@ -2555,9 +2553,6 @@ useEffect(() => {
           <SupportCenterModal appUser={appUser} tickets={tickets} onClose={() => setTicketModalOpen(false)} />
         </ModalErrorBoundary>
       )}
-      <SilentErrorBoundary>
-        <WalkthroughModal appUser={appUser} />
-      </SilentErrorBoundary>
       {/* O número de urgentes da Meta no título da aba. Não desenha nada. */}
       {isSeller(appUser) && (
         <SilentErrorBoundary>
