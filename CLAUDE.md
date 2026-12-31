@@ -1129,6 +1129,11 @@ Com o módulo, matrícula e renovação abrem uma janela em três passos no luga
 
 - A semana é uma tabela com uma linha por hora que tem aula (`TabelaDaSemana`), e o bloco se enche conforme as vagas (`BlocoDaAula`). No celular, um dia por vez.
 - A cor da modalidade é o `assuntoDaModalidade` (`quadro.js`). O texto do bloco fica sobre a parte cheia: confira 4,5:1 nas duas.
+- **A agenda do professor** (Johnny, 31/12/2026; desenho: https://claude.ai/artifact/LRkHAtsUxWzHpWfvyqM3iX). Quem tem `professorId` e não tem `agenda.marcar` abre em Minhas turmas e troca para Todas (`turmas=todas` no endereço, `meuProf` e `trocarTurmas` no `useAgendaDaSemana`). Ele só mexe na turma dele; na dos outros vê quem está marcado, sem botão.
+  - **O professor grava pelo servidor**, nunca pelo `agendaWrites.js`, porque a regra do Firestore não sabe de quem é a turma: ações `aula-marcar`, `aula-cancelar`, `aula-destinos`, `aula-reagendar` e `aula-experimental` do `api/zap.js` (`api/_aulaDaEquipe.js`, pelo ID token), com as mesmas contas da agenda do Coach (`_coachAulasRegras.js`). No navegador, `src/lib/agenda/aulaDaEquipeApi.js`.
+  - **Reagendar** (`ReagendarAula.jsx`, no menu "…" de cada aluno, só em aula futura) troca as duas aulas num pedido só, nesta semana ou na seguinte. Vale para o professor e para quem tem `agenda.marcar`. A recusa mantém a janela e relê a lista.
+  - **O recado da experimental** (`RecadoDaExperimental.jsx`, na gaveta do horário): depois que a aula começou e por 7 dias, o professor dela ou quem tem `agenda.marcar` conta se a pessoa veio e como foi. Fica em `professorDiz` e na ficha do lead, e não muda desfecho, fase nem Meta.
+  - Testes: `agenda.behavior`, `agendaExperimentaisGestao.behavior` e `api/__tests__/aulaDaEquipe`.
 - O Agendar do horário é uma janela em passos por cima da gaveta. Na Grade, as horas que vão nascer aparecem tracejadas no quadro e na gaveta.
 
 Spec em `docs/superpowers/specs/2026-12-03-agendas-design.md`. Tudo atrás do Stronix 2.0, menos a Agenda diária e a Grade de horários com os horários de aula experimental e de visita, que valem para todas as academias (ver "Sem o Stronix 2.0" abaixo). A presença está em "Presença na aula", abaixo.

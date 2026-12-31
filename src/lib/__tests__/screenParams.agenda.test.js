@@ -10,7 +10,7 @@ const ler = (q, c = ctx) => readScreenParams('agenda', q, c);
 
 describe('Agenda no endereço', () => {
   it('os nomes, na ordem', () => {
-    expect(SCREEN_PARAM_NAMES.agenda).toEqual(['semana', 'mod', 'grade', 'prof', 'aula', 'vista', 'bloco']);
+    expect(SCREEN_PARAM_NAMES.agenda).toEqual(['semana', 'mod', 'grade', 'prof', 'aula', 'vista', 'turmas', 'bloco']);
     expect(SCREEN_PARAM_NAMES.ocupacao).toEqual(['semana', 'mod']);
   });
 

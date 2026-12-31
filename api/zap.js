@@ -79,6 +79,7 @@ import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
 import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
+import { ehDaEquipe, handleAulaDaEquipe } from './_aulaDaEquipe.js';
 import { handleAulaPresenca } from './_aulaPresenca.js';
 import { handleMensagensZap } from './_mensagensZap.js';
 import { handleClube, handleClubeDiario } from './_clube.js';
@@ -326,7 +327,10 @@ async function handlePost(req, res) {
   if (typeof action === 'string' && action.startsWith('comunidade-')) return handleComunidade(req, res);
   // Quem assina o STRONIX Fit, perguntado ao Coach (gestor logado, pelo ID token).
   if (action === 'fit-situacao') return handleFit(req, res);
-  // As ações aula-* são da confirmação de presença pela Agenda (equipe logada,
+  // Marcar, cancelar, reagendar e o recado da experimental pela Agenda (equipe
+  // logada, pelo ID token). Quem as atende é o api/_aulaDaEquipe.js.
+  if (ehDaEquipe(action)) return handleAulaDaEquipe(req, res);
+  // As outras aula-* são da confirmação de presença pela Agenda (equipe logada,
   // pelo ID token). Quem as atende é o api/_aulaPresenca.js.
   if (typeof action === 'string' && action.startsWith('aula-')) return handleAulaPresenca(req, res);
   // O "Quer cancelar" da ficha (equipe logada, pelo ID token), no api/_coordenacao.js.

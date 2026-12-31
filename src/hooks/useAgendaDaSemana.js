@@ -58,7 +58,12 @@ export function useAgendaDaSemana({ db, appUser, modalities = [], professores = 
   const semGrade = !(grades || []).some((g) => g.ativo !== false) && (docs || []).length === 0;
   const comGrade = modalities.filter((m) => m.id === f.mod || (grades || []).some((g) => g.modalidadeId === m.id));
   const nomeMod = (id) => modalities.find((m) => m.id === id)?.name || 'Sem modalidade';
-  const doFiltro = todas.filter((a) => (!f.mod || a.modalidadeId === f.mod) && (!f.grade || a.gradeId === f.grade) && (!f.prof || a.professorId === f.prof));
+  // Quem dá aula e não marca nas turmas dos outros abre nas dele (Johnny,
+  // 31/12/2026). O link com professor escolhido mostra o que ele pede.
+  const meuProf = appUser?.professorId && !can(appUser, ACTIONS.AGENDA_MARCAR) ? appUser.professorId : null;
+  const soMinhas = Boolean(meuProf) && f.turmas !== 'todas' && !f.prof;
+  const trocarTurmas = (todasElas) => setF({ turmas: todasElas ? 'todas' : null, prof: null, aula: null });
+  const doFiltro = todas.filter((a) => (!soMinhas || a.professorId === meuProf) && (!f.mod || a.modalidadeId === f.mod) && (!f.grade || a.gradeId === f.grade) && (!f.prof || a.professorId === f.prof));
   // O escolhido sempre fica nas opções, para o Select nunca ficar sem texto.
   const opcoesGrade = (grades || []).filter((g) => g.id === f.grade || ((!f.mod || g.modalidadeId === f.mod) && (g.ativo !== false || todas.some((a) => a.gradeId === g.id))));
   const opcoesProf = professores.filter((p) => p.id === f.prof || todas.some((a) => a.professorId === p.id));
@@ -118,5 +123,6 @@ export function useAgendaDaSemana({ db, appUser, modalities = [], professores = 
   return {
     agora, hoje, f, setF, segunda, grades, fixos, erro, lendo, temHorarios, tituloRef, foraDe, todas, dias, naSemanaDeHoje, linhaAgora, podeIr, irPara, semGrade,
     comGrade, nomeMod, doFiltro, opcoesGrade, opcoesProf, ocupadas, vagas, infoDaAula, aulasParaCancelar, aberta, abrir, fechar,
+    meuProf, soMinhas, trocarTurmas,
   };
 }

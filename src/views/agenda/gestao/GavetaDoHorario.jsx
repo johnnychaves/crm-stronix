@@ -3,7 +3,7 @@
 // Cancelar. Escolher a pessoa abre o Agendar em passos, já neste horário. As
 // regras são as do useHorarioAberto e do useAgendarNoHorario.
 import { useEffect, useRef, useState } from 'react';
-import { CalendarClock, Dumbbell, Ellipsis, MapPin, Ticket, X } from 'lucide-react';
+import { CalendarClock, Dumbbell, Ellipsis, MapPin, MessageSquareText, Ticket, X } from 'lucide-react';
 import { Button } from '../../../components/gestao/button.jsx';
 import { useAgendarNoHorario } from '../../../hooks/useAgendarNoHorario.js';
 import { useHorarioAberto } from '../../../hooks/useHorarioAberto.js';
@@ -19,6 +19,7 @@ import { Grupo, JanelaDaFicha, Linha, Opcao, Passos, TituloDoPasso } from '../..
 import { MenuDaFicha } from '../../ficha/PartesDaFicha.jsx';
 import { Etiqueta } from '../../meta/PartesDaMeta.jsx';
 import { Achado, Alerta, CampoDeBusca, Gaveta, Lugares, Pessoa, Rodape, TituloDaParte } from './PartesDaAgenda.jsx';
+import { RecadoDaExperimental } from './RecadoDaExperimental.jsx';
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const STATUS = { attended: ['Compareceu', 'tranquilo'], no_show: ['Não veio', 'grave'] };
@@ -109,7 +110,7 @@ export function GavetaDoHorario({ aberto, appUser, db, agora, listenersActive = 
   const h = useHorarioAberto({ aberto, appUser, db, agora });
   const {
     tituloRef, corpoRef, busca, setBusca, escolha, escolhido, confirmando, setConfirmando, gravando, msg, setMsg, visita, livres, pedido, setEscolhido, loading, soClientes, resultados, jaMarcados,
-    fechado, tiravel, oQue, levarParaAgendar, manter, tirar, status, desistir, agendou,
+    fechado, tiravel, oQue, levarParaAgendar, manter, tirar, status, desistir, agendou, contavel, recado, setRecado, contou,
   } = h;
   const nomeDaMod = aberto.modalidade || aberto.ocupantes[0]?.modality;
   const assunto = assuntoDaModalidade(visita ? null : modalities.find((m) => m.name === nomeDaMod)?.id, modalities);
@@ -146,6 +147,8 @@ export function GavetaDoHorario({ aberto, appUser, db, agora, listenersActive = 
                 const quemDa = r.professorNames?.filter(Boolean).length ? r.professorNames.filter(Boolean) : [r.professorName].filter(Boolean);
                 const fora = aberto.horario && at && at.getTime() !== aberto.inicio.getTime();
                 const pode = tiravel(r);
+                const conta = contavel(r);
+                const diz = r.professorDiz;
                 const pergunta = pode && confirmando === r.id;
                 const passou = at && at.getTime() + DURACAO_DO_REGISTRO * 60_000 <= agora.getTime();
                 const [texto, cor] = STATUS[r.status] || (passou && r.status === 'agendada' ? ['Sem desfecho', 'atencao'] : []);
@@ -165,6 +168,16 @@ export function GavetaDoHorario({ aberto, appUser, db, agora, listenersActive = 
                       />
                     ) : texto && <Etiqueta assunto={cor}>{texto}</Etiqueta>}
                   >
+                    {!pergunta && (conta || diz) && (
+                      <div className="flex flex-col items-start gap-2">
+                        {diz && (
+                          <p className="text-[14px] leading-5 text-muted-foreground">
+                            <b className="font-semibold text-foreground">{`${diz.porNome ? `${primeiroNome(diz.porNome)} contou` : 'Recado'}: ${diz.veio ? 'veio' : 'não veio'}.`}</b>{diz.como ? ` ${diz.como}` : ''}
+                          </p>
+                        )}
+                        {conta && <Button variant="secondary" className="pointer-coarse:h-11" aria-label={`${diz ? 'Mudar o recado' : 'Contar como foi'}, ${r.leadName || 'Lead'}`} onClick={() => { setMsg(null); setRecado(r); }}><MessageSquareText />{diz ? 'Mudar o recado' : 'Contar como foi'}</Button>}
+                      </div>
+                    )}
                     {pergunta && (
                       <div role="group" aria-label={`Cancelar a ${oQue} de ${primeiroNome(r.leadName)}`} className="flex flex-col gap-2">
                         <p className="text-[14px] leading-5"><b className="font-semibold">{`Cancelar a ${oQue} de ${primeiroNome(r.leadName)}?`}</b> A vaga fica livre, e a ficha ganha uma anotação.</p>
@@ -181,6 +194,12 @@ export function GavetaDoHorario({ aberto, appUser, db, agora, listenersActive = 
           )}
         </section>
       </div>
+      {recado && (
+        <RecadoDaExperimental
+          registro={recado} quando={`${diaPorExtenso(getSafeDateOrNull(recado.scheduledFor), agora)}, ${horaDe(getSafeDateOrNull(recado.scheduledFor))}`} assunto={assunto}
+          onFeito={contou} onFechar={() => setRecado(null)}
+        />
+      )}
       {escolhido && (
         <AgendarNesteHorario
           key={escolhido.id}

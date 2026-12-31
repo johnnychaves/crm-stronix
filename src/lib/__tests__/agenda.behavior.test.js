@@ -22,6 +22,9 @@ vi.mock('../agendaTutorial.js', async (original) => ({ ...(await original()), ag
 vi.mock('../agenda/agendaWrites.js', () => grava);
 const presenca = vi.hoisted(() => ({ lerChegadas: vi.fn(), confirmarPresenca: vi.fn() }));
 vi.mock('../agenda/presencaApi.js', () => presenca);
+// Os pedidos ao servidor (quem confere de quem é a turma é a api, em aulaDaEquipe.test.js).
+const equipe = vi.hoisted(() => ({ pedirMarcar: vi.fn(), pedirCancelar: vi.fn(), lerDestinos: vi.fn(), pedirReagendar: vi.fn() }));
+vi.mock('../agenda/aulaDaEquipeApi.js', () => equipe);
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
   return {
@@ -77,6 +80,7 @@ function Espiao() {
   rota = { search: loc.search, tipo: useNavigationType() };
   return null;
 }
+const professor = (professorId) => ({ id: 'u-prof', authUid: 'uid-prof', tenantId: 'acad', role: 'professor', professorId, tenantModules: ['faltosos'] });
 const GESTOR = { id: 'u-gestor', tenantId: 'acad', role: 'admin', tenantModules: ['faltosos'] };
 async function montar({ appUser = GESTOR, entrada = '/acad/agenda', contratos = [], planos = [], contratosProntos = false, financeiro = null } = {}) {
   const el = document.createElement('div');
@@ -102,6 +106,7 @@ beforeEach(() => {
   fs.falhaGetDocs = false;
   presenca.lerChegadas.mockReset().mockResolvedValue({ chegadas: {}, catraca: { ligada: true, emDia: true } });
   presenca.confirmarPresenca.mockReset().mockResolvedValue({ ok: true });
+  Object.values(equipe).forEach((f) => { f.mockReset(); });
   Object.values(grava).forEach((f) => { f.mockReset(); f.mockResolvedValue(undefined); });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -114,6 +119,15 @@ afterEach(async () => {
 });
 
 const clicar = async (el) => { await act(async () => { el.click(); }); };
+// O Radix abre o menu pelo teclado, e a ação roda depois que ele fecha.
+const itensDoMenu = async (gatilho) => {
+  await act(async () => { gatilho.focus(); gatilho.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+  return [...document.querySelectorAll('[role="menuitem"]')];
+};
+const escolherNoMenu = async (gatilho, texto) => {
+  await clicar((await itensDoMenu(gatilho)).find((i) => i.textContent.trim() === texto));
+  await act(async () => { await new Promise((r) => { setTimeout(r, 20); }); });
+};
 const bloco = (inicio) => document.querySelector(`button[aria-label*="às ${inicio}"]`);
 const gaveta = () => document.querySelector('[data-slot="sheet-content"]');
 const janela = () => document.querySelector('[data-slot="dialog-content"]');
@@ -235,12 +249,14 @@ describe('Agenda da semana', () => {
     expect(bloco('18:00')).toBeTruthy();
   });
 
-  it('o professor abre a gaveta e só tem o Fechar', async () => {
-    await montar({ appUser: { id: 'u-prof', tenantId: 'acad', role: 'professor', professorId: 'p1', tenantModules: ['faltosos'] } });
+  it('na turma de outro, o professor vê quem está marcado e só tem o Fechar', async () => {
+    await montar({ entrada: '/acad/agenda?turmas=todas', appUser: professor('p2') });
     await clicar(bloco('18:00'));
     const botoes = [...gaveta().querySelectorAll('button')];
     expect(botoes.length).toBeGreaterThan(0);
     for (const b of botoes) expect(b.textContent.trim() === 'Fechar' || b.getAttribute('aria-label') === 'Fechar').toBe(true);
+    expect(gaveta().textContent).toContain('Ana Souza');
+    expect(gaveta().textContent).toContain('Esta turma é de Rafael. Você vê quem está marcado, mas só mexe nas suas.');
   });
 
   it('o Select de professor mostra o escolhido numa semana em que ele não tem aula', async () => {
@@ -553,7 +569,7 @@ describe('Gaveta da aula', () => {
     await montar({ contratos: CONTRATOS });
     await clicar(bloco('18:00'));
     const linha = [...gaveta().querySelectorAll('section[aria-label="Marcados"] li')].find((li) => li.textContent.includes('Bia Lima'));
-    await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar'));
+    await escolherNoMenu(linha.querySelector('[data-cancelar]'), 'Cancelar a aula');
     expect(linha.textContent).toContain('Cancelar a aula de Bia?');
     expect(linha.textContent).toContain('Fora do prazo de cancelamento (até 08:00).');
     await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar a aula'));
@@ -569,7 +585,7 @@ describe('Gaveta da aula', () => {
     await montar({ contratos: CONTRATOS });
     await clicar(bloco('18:00'));
     const linha = [...gaveta().querySelectorAll('section[aria-label="Marcados"] li')].find((li) => li.textContent.includes('Bia Lima'));
-    await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar'));
+    await escolherNoMenu(linha.querySelector('[data-cancelar]'), 'Cancelar a aula');
     expect(linha.textContent).not.toContain('Fora do prazo');
     vi.setSystemTime(new Date('2026-12-08T20:30:40Z'));
     await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar a aula'));
@@ -692,7 +708,7 @@ describe('Gaveta da aula', () => {
       expect(botao('Confirmar a aula')).toBeTruthy();
       await act(async () => { root.unmount(); });
       document.body.innerHTML = '';
-      await abrir({ appUser: prof('p2') });
+      await abrir({ appUser: prof('p2'), entrada: '/acad/agenda?turmas=todas' });
       expect(botao('Confirmar a aula')).toBeUndefined();
       expect(gaveta().textContent).toContain('Ninguém confirmou a presença desta aula.');
     });
@@ -832,7 +848,7 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
       expect(gaveta().textContent).toContain('Se uma vaga abrir até as 06:30, o primeiro da fila que ainda couber entra sozinho.');
       expect(status()).toBe('Aula lotada. 2 na fila.');
       const linha = [...gaveta().querySelectorAll('section[aria-label="Marcados"] li')].find((li) => li.textContent.includes('Duda Reis'));
-      await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar'));
+      await escolherNoMenu(linha.querySelector('[data-cancelar]'), 'Cancelar a aula');
       await clicar([...linha.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar a aula'));
       await esperar();
       return grava.cancelarReserva.mock.calls[0][0];
@@ -922,8 +938,8 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
   it('o Cancelar de cada marcado diz o nome no aria-label', async () => {
     await montar({ contratos: [contrato('l1'), contrato('l2'), contrato('l3')], contratosProntos: true });
     await clicar(bloco('18:00'));
-    const cancelar = [...gaveta().querySelectorAll('section[aria-label="Marcados"] button')].filter((b) => b.textContent.trim() === 'Cancelar');
-    expect(cancelar.map((b) => b.getAttribute('aria-label'))).toEqual(['Cancelar Ana Souza', 'Cancelar Bia Lima', 'Cancelar Caio Melo']);
+    const cancelar = [...gaveta().querySelectorAll('section[aria-label="Marcados"] [data-cancelar]')];
+    expect(cancelar.map((b) => b.getAttribute('aria-label'))).toEqual(['Opções de Ana Souza', 'Opções de Bia Lima', 'Opções de Caio Melo']);
   });
 
   it('"Cancelar esta aula" só com a permissão, com os números e o motivo', async () => {
@@ -969,5 +985,85 @@ describe('Gaveta: reposição, exceção, fila e aula cancelada', () => {
     expect(status()).toBe('Esta aula não aceita marcação.');
     expect(gaveta().querySelector('#agenda-busca-aluno')).toBeNull();
     expect(botao('Cancelar esta aula')).toBeUndefined();
+  });
+});
+
+describe('A agenda do professor e o Reagendar', () => {
+  const linhaDe = (nome) => [...gaveta().querySelectorAll('section[aria-label="Marcados"] li')].find((li) => li.textContent.includes(nome));
+  const janela = () => document.querySelector('[data-slot="dialog-content"]');
+  const naJanela = (texto) => [...janela().querySelectorAll('button')].find((b) => b.textContent.includes(texto));
+  const recusa = (message, motivo) => Object.assign(new Error(message), { code: 'SERVIDOR', motivo });
+  const status = () => gaveta().querySelector('[role="status"]').textContent;
+  const destino = (dia, inicio, mais = {}) => ({ chave: `g1_${dia}_${inicio.replace(':', '')}`, dia, inicio, professor: 'Rafael', ocupadas: 1, vagas: 4, pode: true, origem: 'avulso', texto: '', ...mais });
+  const comDestinos = (mais = {}) => equipe.lerDestinos.mockImplementation(async ({ segunda }) => ({
+    ok: true, segunda, noPrazo: true, aviso: '', ...mais,
+    aulas: segunda === '2026-12-07'
+      ? [destino('2026-12-10', '07:00', { ocupadas: 2, vagas: 2, pode: false, texto: 'Aula lotada.' }), destino('2026-12-11', '19:00')]
+      : [destino('2026-12-15', '18:00', { origem: 'reposicao' })],
+  }));
+
+  it('abre só nas turmas dele, e "Todas" mostra as dos outros', async () => {
+    await montar({ appUser: professor('p2') });
+    expect(bloco('18:00')).toBeFalsy();
+    await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Todas'));
+    expect(new URLSearchParams(rota.search).get('turmas')).toBe('todas');
+    expect(bloco('18:00')).toBeTruthy();
+  });
+
+  it('cancelar na turma dele vai pelo servidor, sem gravar pelo navegador', async () => {
+    equipe.pedirCancelar.mockResolvedValue({ ok: true, noPrazo: true, subiu: null, filaFalhou: false });
+    await montar({ appUser: professor('p1') });
+    await clicar(bloco('18:00'));
+    await escolherNoMenu(linhaDe('Bia Lima').querySelector('[data-cancelar]'), 'Cancelar a aula');
+    await clicar([...linhaDe('Bia Lima').querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancelar a aula'));
+    expect(equipe.pedirCancelar.mock.calls[0][0]).toMatchObject({ chave: 'g1_2026-12-08_1800', leadId: 'l2' });
+    expect(grava.cancelarReserva).not.toHaveBeenCalled();
+    expect(status()).toBe('Aula de Bia cancelada.');
+  });
+
+  it('reagendar mostra esta semana e a outra, e troca as duas aulas num pedido só', async () => {
+    comDestinos();
+    equipe.pedirReagendar.mockResolvedValue({ ok: true, noPrazo: true, subiu: null, filaFalhou: false });
+    await montar({ appUser: professor('p1') });
+    await clicar(bloco('18:00'));
+    await escolherNoMenu(linhaDe('Bia Lima').querySelector('[data-cancelar]'), 'Reagendar');
+    expect(janela().textContent).toContain('Sai de Pilates, terça, 08/12 às 18:00');
+    expect(equipe.lerDestinos.mock.calls.map(([d]) => d.segunda)).toEqual(['2026-12-07', '2026-12-14']);
+    expect(naJanela('Quinta, 10/12').textContent).toContain('Aula lotada.');
+    expect(naJanela('Quinta, 10/12').getAttribute('aria-disabled') === 'true' || naJanela('Quinta, 10/12').disabled).toBe(true);
+    expect(naJanela('Terça, 15/12').textContent).toContain('usa a reposição');
+    // Sem escolher, o botão não manda nada.
+    await clicar([...janela().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Reagendar'));
+    expect(equipe.pedirReagendar).not.toHaveBeenCalled();
+    await clicar(naJanela('Sexta, 11/12'));
+    await clicar([...janela().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Reagendar'));
+    expect(equipe.pedirReagendar.mock.calls[0][0]).toEqual({ chave: 'g1_2026-12-08_1800', para: 'g1_2026-12-11_1900', leadId: 'l2', foraDoPrazo: false });
+    expect(janela()).toBeNull();
+    expect(status()).toBe('Bia foi para sexta, 11/12 às 19:00.');
+  });
+
+  it('fora do prazo avisa antes, e a recusa deixa a janela aberta com a lista relida', async () => {
+    comDestinos({ noPrazo: false, aviso: 'Fora do prazo de cancelamento. A aula de hoje conta como feita.' });
+    equipe.pedirReagendar.mockRejectedValue(recusa('Essa aula lotou agora.', 'lotada'));
+    await montar({ appUser: professor('p1') });
+    await clicar(bloco('18:00'));
+    await escolherNoMenu(linhaDe('Bia Lima').querySelector('[data-cancelar]'), 'Reagendar');
+    expect(janela().textContent).toContain('A aula de hoje conta como feita.');
+    await clicar(naJanela('Sexta, 11/12'));
+    await clicar([...janela().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Reagendar'));
+    expect(equipe.pedirReagendar.mock.calls[0][0].foraDoPrazo).toBe(true);
+    expect(janela().querySelector('[role="alert"]').textContent).toContain('Essa aula lotou agora.');
+    expect(equipe.lerDestinos).toHaveBeenCalledTimes(4);
+  });
+
+  it('se as aulas não puderem ser lidas, diz isso e oferece tentar de novo', async () => {
+    equipe.lerDestinos.mockRejectedValue(recusa('Sem conexão agora. Tente de novo.'));
+    await montar({ appUser: professor('p1') });
+    await clicar(bloco('18:00'));
+    await escolherNoMenu(linhaDe('Bia Lima').querySelector('[data-cancelar]'), 'Reagendar');
+    expect(janela().textContent).toContain('Sem conexão agora.');
+    comDestinos();
+    await clicar(naJanela('Tentar de novo'));
+    expect(naJanela('Sexta, 11/12')).toBeTruthy();
   });
 });

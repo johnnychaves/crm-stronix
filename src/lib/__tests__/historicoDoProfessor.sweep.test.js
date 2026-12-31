@@ -46,6 +46,8 @@ const REVISADOS = {
   'src/lib/agendamentoWrites.js': 'registro da aula do Agendar (ficha e gaveta do horário da Agenda)',
   'src/lib/agendarGestao.js': 'pedido do Agendar da Gestão (professor da aula); quem grava é o agendamentoWrites',
   'src/hooks/useAgendarNoHorario.js': 'pedido do Agendar da gaveta do horário, grava pelo gravarAgendamento',
+  'api/_aulaDaEquipe.js': 'diz quem é a pessoa da equipe que mexe na aula, não grava o lead',
+  'src/hooks/useAgendaDaSemana.js': 'filtra a Agenda pelas turmas do professor, não grava o lead',
   'api/_coachEquipe.js': 'a pessoa da equipe que entra no STRONIX Coach, não grava o lead',
   'api/_coachMeta.js': 'lê o professor pedido pela Meta do STRONIX Coach, não grava o lead',
   'api/_coachMetaDados.js': 'lê os faltosos do professor e grava só a tarefa e a interação, não o professor do lead',

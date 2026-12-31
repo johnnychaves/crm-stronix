@@ -615,6 +615,8 @@ const aulaAberta = param(
 // he_/hv_ são os do quadro antigo de Modalidades e unidades; ou r_ mais o id
 // do agendamento fora da lista) e só vale com a vista.
 const vistaDaAgenda = umDe('vista', ['exp']);
+// O professor abre nas turmas dele; `todas` mostra as dos outros também.
+const turmasDaAgenda = umDe('turmas', ['todas']);
 const BLOCO_RE = /^(?:h[ev]?_[a-z0-9]{1,8}|r_[A-Za-z0-9]{1,40})$/;
 const blocoAberto = param(
   'bloco',
@@ -673,7 +675,7 @@ const TABELA = {
     // recorte, a lista já é a dele e o `lista` não precisa vir.
     lista: ligado('lista'),
   },
-  agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },
+  agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, turmas: turmasDaAgenda, bloco: blocoAberto },
   ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },
   loja: { aba: abaDaNota },
   pesquisas: { pesquisa: pesquisaDaTela, nota: umDe('nota', GRUPOS_DE_NOTA.map(([id]) => id)), prof: profDaAgenda },

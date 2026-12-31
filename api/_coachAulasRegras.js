@@ -63,8 +63,8 @@ export const LINHAS = Object.freeze({
 });
 
 // A linha da ficha: o tipo da Agenda é inerte (não é contato nem mexe no lead).
-export const linhaDaFicha = ({ lead, quem, text, aula = null }) => ({
-  leadId: lead.id, leadName: lead.name ?? null, type: AGENDA_FIXO_TYPE, text, via: 'coach',
+export const linhaDaFicha = ({ lead, quem, text, aula = null, via = 'coach' }) => ({
+  leadId: lead.id, leadName: lead.name ?? null, type: AGENDA_FIXO_TYPE, text, via,
   gradeId: aula?.gradeId ?? null, horarioId: aula?.horarioId ?? null,
   consultantName: quem.name ?? null, ...getInteractionSecurityFields(lead, quem),
   actorId: quem.id ?? null, actorAuthUid: quem.authUid ?? null,
@@ -81,7 +81,7 @@ export function lerRecado(body) {
 }
 
 // { patch, linha } ou { erro: 'sumiu' | 'deOutro' | 'naoComecou' | 'antiga' }.
-export function recadoDaExperimental({ registro, lead, pessoa, quem, pedido, agora }) {
+export function recadoDaExperimental({ registro, lead, pessoa, quem, via, pedido, agora }) {
   const inicio = getSafeDateOrNull(registro?.scheduledFor);
   if (!registro || !lead || !inicio || !isAulaRecord(registro) || registro.status === AULA_STATUS.CANCELLED) return { erro: 'sumiu' };
   const dele = pessoa.papel === 'professor' && Boolean(pessoa.professorId) && professoresDoRegistro(registro).includes(pessoa.professorId);
@@ -93,7 +93,7 @@ export function recadoDaExperimental({ registro, lead, pessoa, quem, pedido, ago
   return {
     patch: { professorDiz: { veio, como: como || null, porNome: quem.name ?? null, porUid: quem.authUid ?? null, em: agora.toISOString() } },
     linha: linhaDaFicha({
-      lead, quem,
+      lead, quem, via,
       text: `Recado da aula experimental de ${ddmm(dia)} às ${horaDeBrasilia(inicio)}: ${veio ? 'veio' : 'não veio'}.${como ? ` ${como}` : ''}`,
     }),
   };
