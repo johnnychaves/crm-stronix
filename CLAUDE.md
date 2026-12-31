@@ -327,6 +327,12 @@ A tela dos alunos faltosos da carteira do professor, no desenho "Foco agora" do 
 - **Regras:** o professor cria o `absence_contact` (`professorInteractionTypes()`) e fecha a tarefa pelo `professorFaltosoOk` (só aluno dele, só os campos da tarefa, de `pendente` para `feita` ou `voltou`, nunca `voltou` na de risco, `feitaEm` do servidor, `feitaPor` igual ao uid).
 - **Leitura:** `useFaltososDoProfessor` assina por `professorId` e lê os leads por id em lotes de 30, relendo o lead quando o estado muda; `serverTimestamps: 'estimate'`.
 - O sino do gestor tem "Querem cancelar" (`useQuerCancelar`, últimos 30 dias, lido na abertura).
+- **Os treinos e as mensagens do app** (Johnny, 31/12/2026) vêm do STRONIX Coach e só existem na tela com ele ligado. Os grupos são Faltosos, Mensagens, Treinos vencidos, A vencer e Em risco (`foco` no endereço, `GRUPOS_DO_PROFESSOR`). Contas em `src/lib/metaTreinos.js`, puro; leitura e gravação no `useMetaDosTreinos`.
+  - **Quem decide o que é tarefa é o Coach** (`web/src/features/meta/paraGestao.ts` de lá). "Sem treino", treino combinado e bloco concluído entram em Treinos vencidos, com a etiqueta de cada um. Montar o treino e trocar exercício continuam no Coach, e a tarefa some daqui quando ele fica pronto lá.
+  - **Servidor** (`api/_metaDosTreinos.js`, sem função nova, pelo ID token): `meta-treinos` e `meta-treinos-gravar` do `api/zap.js`. Manda ao Coach a frequência, os dias combinados e as conversas de cancelamento, pela mesma ponte e segredo do Ligar. O professor só recebe a turma dele; a avaliação é só de quem vê a academia. 600 pedidos de cada por hora por pessoa. Nada do Coach é guardado no Firestore.
+  - **Coach fora do ar** não derruba os faltosos: a tela avisa e oferece tentar de novo, e nunca mostra zero.
+  - Não é ao vivo: relê a cada gravação e quando a memória da tela vence.
+  - Testes: `metaTreinos`, `metaDosTreinos.behavior` e `api/__tests__/metaDosTreinos`.
 - Limite conhecido: a importação grava cada estado inteiro, sem merge; um contato registrado no meio pode se perder no estado (a interação fica).
 
 ## Meta da coordenação e do gestor na Gestão
@@ -337,7 +343,7 @@ Aprovada pelo Johnny em 31/12/2026: a Meta do professor e a do coordenador ficam
 - **A tela** é a `MetaDaCoordenacao.jsx` (`src/views/meta/`), com as janelas em `JanelasDaCoordenacao.jsx`, a leitura e as gravações no `useMetaDaCoordenacao` e as contas em `src/lib/metaCoordenacao.js`, puro. Coordenador: Querem cancelar, Renovações, Vencidos e Equipe. O gestor tem antes o "Precisa de você" (conversa que passou do prazo, pedido da coordenação, professor com muita tarefa parada e faltoso sem professor) e os quatro números da academia.
 - **Não é ao vivo:** lê na abertura, a cada gravação e quando a memória de 5 minutos vence. Quem acabou de ser gravado sai da fila mesmo se a releitura falhar.
 - **Servidor** (`handleMetaDaCoordenacao`, em `api/_coordenacao.js`, pelo ID token e sem função nova): `meta-coordenacao`, `meta-coordenacao-contato` e `meta-coordenacao-decidir` (só o gestor). O perfil é relido na hora, e a gravação é a mesma do Coach, com a `chave` (409 relê a lista e mantém a janela).
-- **As avaliações físicas** ainda são só do Coach.
+- **As avaliações físicas** são a aba Avaliações, entre Vencidos e Equipe, só com o Coach ligado. Vêm da mesma leitura dos treinos (ver Meta diária do professor), e registrar o contato grava no Coach (`tipo: 'avaliacao'`). A medida continua sendo lançada lá.
 - Testes: `metaCoordenacao`, `metaDaCoordenacao.behavior`, `metaDiariaRoute.behavior` e `api/__tests__/coordenacao`.
 
 ## Frequência na ficha

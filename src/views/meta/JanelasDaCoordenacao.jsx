@@ -2,6 +2,7 @@
 // aluno, pedir algo ao gestor e decidir.
 import { useState } from 'react';
 import { MessageCircle, Scale, Send } from 'lucide-react';
+import { useEnvio } from '../../hooks/useEnvio.js';
 import { DECISOES, NOME_DA_AREA, RESULTADOS_DA_COORDENACAO } from '../../lib/coordenacao.js';
 import { decidirPedido, registrarConversa } from '../../lib/coordenacaoApi.js';
 import { ddmm } from '../../lib/faltosos/dias.js';
@@ -24,21 +25,7 @@ function depoisDe(area, r) {
   return `Volta para a sua lista em ${r.volta} dias`;
 }
 
-// O envio das três janelas: grava, tira a tarefa da tela e fecha; o que falhou
-// fica escrito na janela. Aluno que mudou em outra tela relê a lista.
-function useEnvio(gravar, onFeito, onMudou) {
-  const [erro, setErro] = useState('');
-  const [salvando, setSalvando] = useState(false);
-  const enviar = async (dados) => {
-    if (salvando) return;
-    setSalvando(true);
-    setErro('');
-    try { onFeito(await gravar(dados)); } catch (e) { setErro(e.message); setSalvando(false); if (e.mudou) onMudou?.(); }
-  };
-  return { erro, salvando, enviar };
-}
-
-function ComoFoi({ canal, setCanal }) {
+export function ComoFoi({ canal, setCanal }) {
   return (
     <section data-falta={canal ? undefined : true}>
       <h3 className="px-1 pb-2 text-[14px] font-semibold">Como foi o contato</h3>

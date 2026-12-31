@@ -8,6 +8,7 @@ import { useScreenParams } from '../hooks/useScreenParams.js';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { useMinuteClock, useFrozenWhileIdle } from '../hooks/useMinuteClock.js';
 import { useFaltososDoProfessor } from '../hooks/useFaltososDoProfessor.js';
+import { useMetaDosTreinos } from '../hooks/useMetaDosTreinos.js';
 import { useAulasDeHojeDoProfessor } from '../hooks/useAulasDeHojeDoProfessor.js';
 import { registrarContatoDeFalta, marcarJaVoltou } from '../lib/faltosos/contatoDeFaltaWrites.js';
 import { TAREFA_MUDOU } from '../lib/faltosos/contatoDeFalta.js';
@@ -38,7 +39,9 @@ function SemMetaAqui({ seletor }) {
   );
 }
 
-function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, listenersActive, seletor = null }) {
+const chaveDe = (appUser) => `${appUser?.tenantId || ''}:${appUser?.authUid || appUser?.id || ''}`;
+
+function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, listenersActive, academia = '', seletor = null }) {
   const toast = useToast();
   const { faltosos } = useGeneralConfig();
   const config = configDasTelas(faltosos);
@@ -46,6 +49,18 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
   const now = useFrozenWhileIdle(liveNow, listenersActive);
   const { estados, leadsById, carregando, erro, erroLeads } = useFaltososDoProfessor({ db, professorId, listenersActive });
   const aulas = useAulasDeHojeDoProfessor({ db, professorId, now, listenersActive });
+  // Sem professor ligado nada é pedido: a lista viria da academia inteira.
+  const doCoach = useMetaDosTreinos({ db, quem: chaveDe(appUser), professorId, listenersActive: listenersActive && Boolean(professorId) });
+  const gravarNoCoach = async (tarefa, tipo, corpo) => {
+    try {
+      await doCoach.gravar(tarefa, tipo, corpo);
+    } catch (e) {
+      // A resposta escrita mostra o erro na própria janela.
+      if (!corpo.resposta) { toast.error(e.message); if (e.mudou) doCoach.atualizar(); }
+      throw e;
+    }
+    toast.success(corpo.resposta ? 'Resposta enviada.' : tipo === 'combinado' ? 'Marcado como feito.' : 'Marcado como visto.');
+  };
   // O erro sobe para o diálogo, que diz "Não deu para registrar".
   // Sem o lead lido, a interação gravaria quem registrou como dono do lead.
   const onRegistrar = async (estado, r) => {
@@ -82,12 +97,13 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
         onRegistrar={onRegistrar}
         onJaVoltou={onJaVoltou}
         zapOn={Boolean(appUser?.tenantZap)}
+        treinos={professorId ? { ...doCoach, gravar: gravarNoCoach, eu: firstName(appUser?.name), academia } : null}
         seletor={seletor}
       />
   );
 }
 
-export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }) {
+export function MetaDiariaRoute({ db, appUser, listenersActive, academia = '', dailyGoalProps }) {
   const { professores = [] } = useGeneralConfig();
   const gestor = can(appUser, ACTIONS.META_VER_OUTROS); // quem vê a Meta de outra pessoa
   const podeVerProf = hasModule(appUser?.tenantModules, MODULES.FALTOSOS) && gestor;
@@ -119,7 +135,7 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
   // a turma ou os leads deles.
   const daAcademia = gestao && (meta === 'coordenador' || meta === 'gestor');
   const meu = typeof appUser?.professorId === 'string' && appUser.professorId.trim() ? appUser.professorId : null;
-  const minhaTurma = (seletor = null) => <MetaDoProfessor key={meu || 'sem'} db={db} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} seletor={seletor} />;
+  const minhaTurma = (seletor = null) => <MetaDoProfessor key={meu || 'sem'} db={db} academia={academia} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} seletor={seletor} />;
   // O professor sem aula ligada cai no aviso da própria tela.
   if (!daAcademia && (soDaAula(appUser) || meta === 'professor')) return minhaTurma();
   const semMeta = !daAcademia && (meta === 'coordenador' || meta === 'nenhuma');
@@ -141,7 +157,7 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
   ) : <SeletorDeMeta professores={profsNoSeletor} consultores={consultores} valor={valor} onEscolher={escolher} />;
   if (prof) {
     const nome = ativos.find((p) => p.id === prof)?.nome || '';
-    return <MetaDoProfessor key={prof} db={db} appUser={appUser} professorId={prof} nomeVisto={firstName(nome) || nome} gestorVendo listenersActive={listenersActive} seletor={escolha} />;
+    return <MetaDoProfessor key={prof} db={db} academia={academia} appUser={appUser} professorId={prof} nomeVisto={firstName(nome) || nome} gestorVendo listenersActive={listenersActive} seletor={escolha} />;
   }
   // O seletor fica no mesmo lugar nas duas Metas: dentro do cabeçalho, à
   // direita. Na do consultor, antes da faixa do topo, ele ficava coberto.
@@ -165,7 +181,7 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
     if (!minha) {
       return (
         <MetaDaCoordenacao
-          chave={`${appUser?.tenantId || ''}:${appUser?.authUid || appUser?.id || ''}`} gestor={doGestor} foco={foco} onFoco={(id) => setParams({ foco: id })} seletor={seletor}
+          chave={chaveDe(appUser)} db={db} eu={firstName(appUser?.name)} academia={academia} gestor={doGestor} foco={foco} onFoco={(id) => setParams({ foco: id })} seletor={seletor}
           listenersActive={listenersActive} professoresAtivos={profsNoSeletor} onVerProfessor={(id) => setParams({ prof: id, foco: null })}
         />
       );

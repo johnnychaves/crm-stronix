@@ -8,6 +8,7 @@ import { RESPOSTA } from './fixtures/metaDaCoordenacao.js';
 
 const api = vi.hoisted(() => ({ ler: vi.fn(), contato: vi.fn(), decidir: vi.fn() }));
 vi.mock('../coordenacaoApi.js', () => ({ lerMetaDaCoordenacao: api.ler, registrarConversa: api.contato, decidirPedido: api.decidir }));
+vi.mock('../metaTreinosApi.js', () => ({ lerMetaDosTreinos: async () => ({ ligado: false, tarefas: [] }), gravarNaMetaDosTreinos: vi.fn() }));
 
 const { MetaDaCoordenacao } = await import('../../views/meta/MetaDaCoordenacao.jsx');
 const { esquecerMetaDaCoordenacao } = await import('../../hooks/useMetaDaCoordenacao.js');

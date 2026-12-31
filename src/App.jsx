@@ -2413,6 +2413,7 @@ useEffect(() => {
                   db={db}
                   appUser={appUser}
                   listenersActive={listenersActive}
+                  academia={tenantDisplayName}
                   dailyGoalProps={{ leads: goalLeads, agendaLeads: dayAgendaLeads, interactions, appUser, statuses, db, tags, lossReasons, usersList, funnels, listenersActive, pronto: !loadingData && renewalReady && contactTodayReady && !dayAgendaLoading }}
                 />
               )}

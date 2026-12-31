@@ -553,6 +553,7 @@ describe('contrato do contexto de Todos os leads e da Meta', () => {
   it('a Meta guarda só a categoria no endereço, e parâmetro desconhecido cai no padrão', () => {
     expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor', 'ver', 'foco']);
     expect(ler('dailyGoal', '?ver=minha&foco=renovar', {})).toMatchObject({ ver: 'minha', foco: 'renovar' });
+    expect(ler('dailyGoal', '?foco=avaliacoes', {}).foco).toBe('avaliacoes');
     expect(ler('dailyGoal', '?ver=todos&foco=outro', {})).toMatchObject({ ver: null, foco: null });
     expect(ler('dailyGoal', '?visao=equipe&dia=14', {})).toEqual({ cat: 'all', prof: null, consultor: null, ver: null, foco: null });
   });

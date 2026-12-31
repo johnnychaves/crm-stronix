@@ -12,6 +12,8 @@ import { Rosto } from '../lista/pecas.jsx';
 import { saidasDaConversa } from './doAgora.js';
 
 export const QUADRO = 'rounded-[24px] bg-tinta';
+// O quadro do Agora, que recebe o foco quando a tarefa troca.
+export const SECAO = `${QUADRO} scroll-mt-6 px-4 py-3.5 outline-none sm:px-5 sm:py-4`;
 export const BOTAO = 'max-sm:h-11 max-sm:flex-1';
 
 export function TelaDaMeta({ frase, seletor, aviso = null, children }) {

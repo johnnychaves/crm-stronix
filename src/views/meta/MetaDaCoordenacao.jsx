@@ -11,13 +11,18 @@ import { LeadLink } from '../../components/nav/AppLink.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { useToast } from '../../contexts/ToastContext.jsx';
 import { useMetaDaCoordenacao } from '../../hooks/useMetaDaCoordenacao.js';
-import { ddmm, ddmmaaaa } from '../../lib/faltosos/dias.js';
-import { stronizapHref, whatsappHref } from '../../lib/guardian.js';
+import { useMetaDosTreinos } from '../../hooks/useMetaDosTreinos.js';
+import { useMinuteClock } from '../../hooks/useMinuteClock.js';
+import { ddmm, ddmmaaaa, diaEmBrasilia } from '../../lib/faltosos/dias.js';
+import { contactOf, stronizapHref, whatsappHref } from '../../lib/guardian.js';
 import { DIAS_PARADO, espera, etiquetaDoItem, fraseDoItem } from '../../lib/metaCoordenacao.js';
+import { assuntoDoTom, fraseDoFim, mensagemPronta, primeiroNome, textoLiso } from '../../lib/metaTreinos.js';
 import { Rosto } from '../lista/pecas.jsx';
+import { AgoraDaAvaliacao } from './AgoraDaAvaliacao.jsx';
 import { TOM_DA_PRESENCA } from './doAgora.js';
 import { DecidirPedido, PedirAoGestor, RegistrarConversa } from './JanelasDaCoordenacao.jsx';
-import { BOTAO, Conversar, Depois, EstadoDaMeta, Etiqueta, Fatos, Frase, Grupos, LinhaDoDia, ListaCurta, QUADRO, Recolhe, TelaDaMeta } from './PartesDaMeta.jsx';
+import { MensagemPronta, RegistrarAvaliacao } from './JanelasDosTreinos.jsx';
+import { BOTAO, Conversar, Depois, EstadoDaMeta, Etiqueta, Fatos, Frase, Grupos, LinhaDoDia, ListaCurta, QUADRO, Recolhe, SECAO, TelaDaMeta } from './PartesDaMeta.jsx';
 
 // A tarefa que não é de um aluno leva ícone no lugar das iniciais.
 const ICONE_DA_EQUIPE = { parado: HeartPulse, 'sem-professor': UsersRound };
@@ -30,6 +35,7 @@ const VAZIO = {
   cancelar: ['Ninguém para conversar agora', 'Quem disser que quer cancelar aparece aqui.'],
   renovar: ['Nenhuma renovação para hoje', 'O contrato entra aqui 60 dias antes de terminar.'],
   vencidos: ['Nenhum contrato vencido para hoje', 'Quem passar do vencimento sem renovar aparece aqui.'],
+  avaliacoes: ['Nenhuma avaliação para marcar', 'A avaliação física que vence ou venceu aparece aqui.'],
 };
 const abrir = (href) => window.open(href, '_blank', 'noopener,noreferrer');
 const pct = (n, total) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
@@ -97,7 +103,7 @@ function Agora({ ref, tarefa, hoje, nomeDoProfessor, zapOn, entrando, onJanela, 
   const href = whatsappHref(fone);
   const Icone = ICONE_DA_EQUIPE[tipo];
   return (
-    <section ref={ref} tabIndex={-1} aria-label={`Agora: ${tarefa.nome}`} data-assunto={assunto} data-slot="quadro" className={cn(QUADRO, 'scroll-mt-6 px-4 py-3.5 outline-none sm:px-5 sm:py-4', entrando && 'meta-entra')}>
+    <section ref={ref} tabIndex={-1} aria-label={`Agora: ${tarefa.nome}`} data-assunto={assunto} data-slot="quadro" className={cn(SECAO, entrando && 'meta-entra')}>
       <div className="flex items-center gap-3">
         {aluno
           ? <Rosto nome={aluno.nome} className="size-10 [&_[data-slot=avatar-fallback]]:bg-background dark:[&_[data-slot=avatar-fallback]]:bg-tinta-forte [&_[data-slot=avatar-fallback]]:text-assunto-texto" />
@@ -206,16 +212,23 @@ const JANELAS = {
 
 // `foco` é o grupo aberto, do endereço (null é o primeiro). `professoresAtivos`
 // são os que o seletor abre.
-export function MetaDaCoordenacao({ chave, gestor, foco, onFoco, seletor, listenersActive, professoresAtivos, onVerProfessor }) {
+export function MetaDaCoordenacao({ db, chave, eu = '', academia = '', gestor, foco, onFoco, seletor, listenersActive, professoresAtivos, onVerProfessor }) {
   const { professores = [] } = useGeneralConfig();
   const toast = useToast();
-  const grupo = foco && (gestor || foco !== 'voce') ? foco : gestor ? 'voce' : 'cancelar';
-  const { agoraRef, ...m } = useMetaDaCoordenacao({ chave, gestor, listenersActive, professores, grupo });
+  const now = useMinuteClock();
+  // As avaliações físicas vêm do STRONIX Coach. Sem ele, ou se ele não responder,
+  // só a aba delas sai: o resto da Meta não espera.
+  const doCoach = useMetaDosTreinos({ db, quem: chave, professorId: null, listenersActive });
+  const temAvaliacoes = doCoach.pronto && doCoach.ligado;
+  const primeiro = gestor ? 'voce' : 'cancelar';
+  const grupo = !foco || (foco === 'voce' && !gestor) || (foco === 'avaliacoes' && !temAvaliacoes) ? primeiro : foco;
+  const { agoraRef, ...m } = useMetaDaCoordenacao({ chave, gestor, listenersActive, professores, grupo, avaliacoes: doCoach.grupos.avaliacoes });
   const [janela, setJanela] = useState(null); // { qual, item }
   const frase = FRASE[gestor ? 'gestor' : 'coordenador'];
   const tentar = <Button size="lg" variant="secondary" className="mt-4" onClick={m.atualizar}><RotateCw aria-hidden="true" />Tentar de novo</Button>;
 
-  if (!m.dados) {
+  const esperando = foco === 'avaliacoes' && !doCoach.pronto && !doCoach.erro;
+  if (!m.dados || esperando) {
     return (
       <TelaDaMeta frase={frase} seletor={seletor}>
         <div className="mt-6">{m.erro ? <EstadoDaMeta alerta titulo="Não deu para abrir a Meta" texto={m.erro} acao={tentar} /> : <EstadoDaMeta texto="Carregando a Meta de hoje…" />}</div>
@@ -234,35 +247,56 @@ export function MetaDaCoordenacao({ chave, gestor, foco, onFoco, seletor, listen
     { id: 'cancelar', label: 'Querem cancelar', pending: grupos.cancelar.length, dot: 'late' },
     { id: 'renovar', label: 'Renovações', pending: grupos.renovar.length },
     { id: 'vencidos', label: 'Vencidos', pending: grupos.vencidos.length, dot: 'late' },
+    ...(temAvaliacoes ? [{ id: 'avaliacoes', label: 'Avaliações', pending: doCoach.grupos.avaliacoes.length }] : []),
     { id: 'equipe', label: 'Equipe', pending: parados, why: parados ? `${tarefas(parados)} de professor há mais de ${DIAS_PARADO} dias` : 'Nenhuma tarefa parada' },
   ].map((g) => (g.dot && !g.pending ? { ...g, dot: undefined } : g));
 
+  const nomeDoAluno = (t) => doCoach.leads.get(t.leadId)?.name || t.nome || 'Aluno';
+  const pronta = grupo === 'avaliacoes' && agora
+    ? mensagemPronta(doCoach.roteiros, agora.roteiro, { nome: primeiroNome(nomeDoAluno(agora)), eu, academia, fim: fraseDoFim(agora.vence, diaEmBrasilia(now)) })
+    : null;
   const naFila = (t) => {
+    if (grupo === 'avaliacoes') return { id: t.id, nome: nomeDoAluno(t), etiqueta: { assunto: assuntoDoTom(t.tom), texto: t.tag }, nota: textoLiso(t.resumo) };
     const etiqueta = t.etiqueta ?? etiquetaDoItem(t, dados.hoje);
     return { id: t.id ?? t.leadId, nome: t.nome, etiqueta, nota: t.item || t.professor || t.alunos ? t.nota || t.frase.map((p) => p.b ?? p).join('') : [t.plano, t.consultor].filter(Boolean).join(' · ') || 'Sem plano no cadastro', extra: t.presenca?.texto, icone: ICONE_DA_EQUIPE[t.tipo] };
   };
 
   const [tituloVazio, textoVazio] = VAZIO[grupo] ?? [];
+  const pular = fila.length ? () => m.trocar(fila[0].id ?? fila[0].leadId, true) : null;
   const lista = grupo === 'equipe' ? <Equipe equipe={m.equipe} semana={m.semana} podeVer={podeVer} onVer={onVerProfessor} /> : !agora ? <EstadoDaMeta feito titulo={tituloVazio} texto={textoVazio} /> : (
     <>
-      <Agora
+      {grupo === 'avaliacoes' ? (
+        <AgoraDaAvaliacao
+          key={`${grupo}:${troca?.n || 0}`} ref={agoraRef} tarefa={agora} lead={doCoach.leads.get(agora.leadId)} professor={nomes.get(agora.professorId)} now={now}
+          zapOn={dados.stronizap} entrando={Boolean(troca)} onRegistrar={() => setJanela({ qual: 'avaliacao', item: agora })}
+          onPronta={pronta && (() => setJanela({ qual: 'pronta', item: agora, pronta }))} onPular={pular}
+        />
+      ) : <Agora
         key={`${grupo}:${troca?.n || 0}`} ref={agoraRef} tarefa={agora} hoje={dados.hoje} nomeDoProfessor={(id) => nomes.get(id)} zapOn={dados.stronizap} entrando={Boolean(troca)}
         onJanela={(qual, item) => setJanela({ qual, item })} onVerProfessor={verProfessor}
         onVerConversa={(item) => { m.irPara('cancelar', item.leadId); onFoco('cancelar'); }}
-        onPular={fila.length ? () => m.trocar(fila[0].id ?? fila[0].leadId, true) : null}
-      />
+        onPular={pular}
+      />}
       <Depois key={grupo} itens={fila.map(naFila)} onEscolher={(id) => m.trocar(id)} voltouId={troca?.saiu} />
     </>
   );
   const depois = dados.depois.length;
 
-  const [Janela, aviso] = janela ? JANELAS[janela.qual] : [];
+  const [Janela, aviso] = JANELAS[janela?.qual] ?? [];
+  const fechar = () => setJanela(null);
+  const foneDe = (t) => { const l = doCoach.leads.get(t.leadId); const fone = l && contactOf(l, now).phone; return fone && whatsappHref(fone) ? fone : null; };
   return (
     <TelaDaMeta frase={frase} seletor={seletor}>
       {m.erro && (
         <div role="alert" data-assunto="atencao" className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[20px] bg-tinta px-4 py-3 text-[14px]">
           <p className="min-w-0 flex-1">Não deu para atualizar a lista. {m.erro}</p>
           <Button variant="ghost" onClick={m.atualizar}>Tentar de novo</Button>
+        </div>
+      )}
+      {doCoach.erro && (
+        <div role="alert" data-assunto="atencao" className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[20px] bg-tinta px-4 py-3 text-[14px]">
+          <p className="min-w-0 flex-1">Não deu para ler as avaliações físicas. {doCoach.erro}</p>
+          <Button variant="ghost" onClick={doCoach.atualizar}>Tentar de novo</Button>
         </div>
       )}
       {gestor && dados.resumo ? <NumerosDaAcademia resumo={dados.resumo} /> : <BarraDaSemana progresso={m.progresso} />}
@@ -276,9 +310,21 @@ export function MetaDaCoordenacao({ chave, gestor, foco, onFoco, seletor, listen
         </div>
         {grupo !== 'equipe' && <Lateral equipe={m.equipe} esperando={m.esperando} feitos={dados.time} />}
       </div>
-      {janela && (
+      {janela?.qual === 'avaliacao' && (
+        <RegistrarAvaliacao
+          tarefa={{ ...janela.item, nome: nomeDoAluno(janela.item) }} now={now} gravar={doCoach.gravar} onMudou={doCoach.atualizar} onFechar={fechar}
+          onFeito={() => { fechar(); toast.success('Conversa registrada.'); }}
+        />
+      )}
+      {janela?.qual === 'pronta' && (
+        <MensagemPronta
+          nome={nomeDoAluno(janela.item)} motivo={janela.item.tag} pronta={janela.pronta} onFechar={fechar}
+          onWhatsapp={foneDe(janela.item) ? (t) => abrir(whatsappHref(foneDe(janela.item), t)) : null}
+        />
+      )}
+      {Janela && (
         <Janela
-          item={janela.item} onFechar={() => setJanela(null)} onMudou={m.atualizar}
+          item={janela.item} onFechar={fechar} onMudou={m.atualizar}
           onFeito={() => { m.tirar(janela.item); setJanela(null); toast.success(aviso); m.atualizar(); }}
         />
       )}

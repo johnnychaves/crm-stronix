@@ -12,8 +12,8 @@ export function coachDaAcademia(tenant) {
   return { url, segredo };
 }
 
-// A resposta do Coach, ou null quando ele recusa ou não responde a tempo.
-export async function pedirAoCoach({ url, segredo }, pedido) {
+// O status e o corpo da resposta do Coach. Sem resposta a tempo, status 0.
+export async function chamarCoach({ url, segredo }, pedido) {
   try {
     const r = await fetch(url, {
       method: 'POST',
@@ -21,9 +21,14 @@ export async function pedirAoCoach({ url, segredo }, pedido) {
       body: JSON.stringify(pedido),
       signal: AbortSignal.timeout(COACH_TEMPO_MS),
     });
-    const corpo = r.ok ? await r.json().catch(() => null) : null;
-    return corpo?.ok === true ? corpo : null;
+    return { ok: r.ok, status: r.status, corpo: await r.json().catch(() => null) };
   } catch {
-    return null;
+    return { ok: false, status: 0, corpo: null };
   }
+}
+
+// A resposta do Coach, ou null quando ele recusa ou não responde a tempo.
+export async function pedirAoCoach(coach, pedido) {
+  const { ok, corpo } = await chamarCoach(coach, pedido);
+  return ok && corpo?.ok === true ? corpo : null;
 }

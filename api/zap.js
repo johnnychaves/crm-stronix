@@ -38,6 +38,7 @@ import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
 import { withSentry } from './_sentry.js';
 import { podeNoServidor } from './_perfis.js';
 import { handleCancelamento, handleMetaDaCoordenacao } from './_coordenacao.js';
+import { handleMetaDosTreinos } from './_metaDosTreinos.js';
 import { ACTIONS } from '../src/lib/acesso.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
@@ -332,6 +333,7 @@ async function handlePost(req, res) {
   if (action === 'cancelamento-marcar') return handleCancelamento(req, res);
   // A Meta do Coordenador e a do Gestor (equipe logada, pelo ID token), no mesmo arquivo.
   if (typeof action === 'string' && action.startsWith('meta-coordenacao')) return handleMetaDaCoordenacao(req, res);
+  if (typeof action === 'string' && action.startsWith('meta-treinos')) return handleMetaDosTreinos(req, res);
   // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
   if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
   // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os

@@ -14,7 +14,8 @@ const marca = (i) => `${i.leadId}|${i.chave}`;
 const idDaTarefa = (t) => t.id ?? t.leadId;
 const NENHUM = [];
 
-export function useMetaDaCoordenacao({ chave, gestor, listenersActive, professores, grupo }) {
+// `avaliacoes` são as tarefas do STRONIX Coach, lidas e gravadas à parte.
+export function useMetaDaCoordenacao({ chave, gestor, listenersActive, professores, grupo, avaliacoes = NENHUM }) {
   const [lido, setLido] = useState(() => ({ dados: daMemoria(chave), erro: '', saiu: NENHUM }));
   const [volta, setVolta] = useState(0);
   const { dados, erro, saiu } = lido;
@@ -46,7 +47,7 @@ export function useMetaDaCoordenacao({ chave, gestor, listenersActive, professor
   const [pulados, setPulados] = useState(NENHUM);
   const [troca, setTroca] = useState(null);
   const agoraRef = useRef(null);
-  const base = contas?.grupos[grupo] ?? NENHUM;
+  const base = (grupo === 'avaliacoes' ? avaliacoes : contas?.grupos[grupo]) ?? NENHUM;
   const ordem = [...base.filter((t) => !pulados.includes(idDaTarefa(t))), ...pulados.map((id) => base.find((t) => idDaTarefa(t) === id)).filter(Boolean)];
   const agoraId = porGrupo[grupo] ?? null;
   const guardar = (id, g = grupo) => setPorGrupo((p) => ({ ...p, [g]: id }));
