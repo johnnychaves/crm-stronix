@@ -12,7 +12,7 @@ import { useAulasDeHojeDoProfessor } from '../hooks/useAulasDeHojeDoProfessor.js
 import { registrarContatoDeFalta, marcarJaVoltou } from '../lib/faltosos/contatoDeFaltaWrites.js';
 import { TAREFA_MUDOU } from '../lib/faltosos/contatoDeFalta.js';
 import { configDasTelas } from '../lib/faltosos/configFaltosos.js';
-import { ACTIONS, can, isMetaParticipant, soDaAula } from '../lib/acesso.js';
+import { ACTIONS, can, isMetaParticipant, metaDe, soDaAula } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { firstName } from '../lib/guardian.js';
 import { DailyGoalView } from './DailyGoalView.jsx';
@@ -21,6 +21,21 @@ import { ehGestao } from '../lib/produto.js';
 import { Escolha } from './lista/filtros.jsx';
 import { MetaDoProfessorGestao } from './meta/MetaDoProfessorGestao.jsx';
 import { MetaGestao } from './meta/MetaGestao.jsx';
+import { TelaDaMeta } from './meta/PartesDaMeta.jsx';
+
+// Quem não segue uma Meta que exista aqui: a da coordenação ainda mora no
+// STRONIX Coach (etapa 2 do plano de 31/12/2026), e o perfil da academia pode
+// não seguir nenhuma. Chega aqui também quem só pode ver a dos outros.
+function SemMetaAqui({ meta, seletor }) {
+  return (
+    <TelaDaMeta
+      frase={meta === 'coordenador' ? 'Por enquanto, a Meta da coordenação fica no STRONIX Coach.' : 'O seu perfil de acesso não segue uma Meta diária.'}
+      seletor={seletor}
+    >
+      {seletor && <p className="mt-6 text-[16px] text-muted-foreground">Para acompanhar a equipe, escolha uma pessoa no alto da tela.</p>}
+    </TelaDaMeta>
+  );
+}
 
 function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, listenersActive, seletor = null }) {
   const toast = useToast();
@@ -97,10 +112,13 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
   );
   const [{ prof, consultor }, setParams] = useScreenParams('dailyGoal', ctx);
 
-  if (soDaAula(appUser)) {
+  // O professor sem aula ligada cai no aviso da própria tela.
+  const meta = metaDe(appUser);
+  if (soDaAula(appUser) || meta === 'professor') {
     const meu = typeof appUser?.professorId === 'string' && appUser.professorId.trim() ? appUser.professorId : null;
     return <MetaDoProfessor key={meu || 'sem'} db={db} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} />;
   }
+  const semMeta = meta === 'coordenador' || meta === 'nenhuma';
   const profsNoSeletor = podeVerProf ? ativos : [];
   const gestao = ehGestao(appUser?.tenantModules);
   const Consultor = gestao ? MetaGestao : DailyGoalView;
@@ -111,7 +129,7 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
       rotulo="Ver a Meta de" padrao="" valor={valor}
       onValor={(id) => escolher(id ? { tipo: id[0] === 'p' ? 'professor' : 'consultor', id: id.slice(2) } : null)}
       itens={[
-        { id: '', name: 'Minha meta' },
+        { id: '', name: semMeta ? 'Escolha uma pessoa' : 'Minha meta' },
         ...consultores.map((c) => ({ id: `c:${c.id}`, name: c.nome, nota: 'Consultor' })),
         ...profsNoSeletor.map((p) => ({ id: `p:${p.id}`, name: p.nome, nota: 'Professor' })),
       ]}
@@ -124,5 +142,6 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
   // O seletor fica no mesmo lugar nas duas Metas: dentro do cabeçalho, à
   // direita. Na do consultor, antes da faixa do topo, ele ficava coberto.
   const vendo = consultor ? (usersList || []).find((u) => u?.id === consultor) || null : null;
+  if (semMeta && !vendo) return <SemMetaAqui meta={meta} seletor={escolha} />;
   return <Consultor key={vendo?.id || 'eu'} {...dailyGoalProps} seletor={escolha} vendo={vendo} paramsCtx={ctx} />;
 }

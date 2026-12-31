@@ -194,14 +194,21 @@ const SO_DO_GESTOR = Object.freeze([
 // `atende` é o Atende leads do perfil e `coach`, o papel no STRONIX Coach
 // (perfis livres, PR 2). Nos de fábrica o Atende leads não muda.
 const fabrica = (id, nome, atende, coach, permissoes) => Object.freeze({
-  id, nome, atende, coach, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
+  id, nome, atende, coach, meta: id, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
 });
-// Os perfis que já vêm prontos. O Gestor não está aqui: ele é o papel
-// 'admin' e pode tudo (can). O professor fica com Clientes e a Agenda (só para ver); na ficha ele
+// Os perfis fixos: não se excluem, e cada um diz qual Meta diária a pessoa
+// segue (Johnny, 31/12/2026). O Gestor não está aqui: ele é o papel 'admin' e
+// pode tudo (can). O professor fica com Clientes e a Agenda (só para ver); na ficha ele
 // registra anotação, WhatsApp, ligação e agendamento, que não passam pelo
 // catálogo, e as travas dele moram em firestore.rules.
 export const PERFIS_FABRICA = Object.freeze({
   consultor: fabrica('consultor', 'Consultor', true, 'off', CATALOGO_IDS.filter((p) => !SO_DO_GESTOR.includes(p))),
+  coordenador: fabrica('coordenador', 'Coordenador', false, 'coordenacao', [
+    A.TELA_OPERACIONAL, A.TELA_LEADS, A.TELA_CLIENTES, A.CADASTRO_EDITAR, A.FICHA_REGISTRO,
+    A.CONTRATO_TRANCAR, A.FREEPASS_LANCAR, A.TELA_FINANCEIRO, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
+    A.TELA_AGENDA, A.TELA_OCUPACAO, A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO,
+    A.AGENDA_CANCELAR_AULA, A.TELA_RELATORIOS, A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
+  ]),
   professor: fabrica('professor', 'Professor', false, 'professor', [A.TELA_CLIENTES, A.TELA_AGENDA]),
 });
 
@@ -267,6 +274,31 @@ export function donoFiltro(user, areaId) {
 // professor ou coordenação. O gestor é sempre o dono, fora daqui.
 export const COACH_PAPEIS = Object.freeze(['off', 'professor', 'coordenacao']);
 
+// A Meta diária de cada perfil (Johnny, 31/12/2026). Os fixos seguem a deles;
+// o perfil da academia escolhe uma, ou nenhuma. Quem atende leads segue sempre a
+// do Consultor, senão os leads dele ficariam sem ninguém cobrando.
+export const METAS = Object.freeze(['nenhuma', 'consultor', 'coordenador', 'professor']);
+export const metasDoPerfil = (atende) => (atende ? ['consultor'] : ['nenhuma', 'coordenador', 'professor']);
+
+// A Meta gravada no perfil ou na cópia e, no que é de antes dela, a que o papel
+// no STRONIX Coach já dizia.
+export function metaDoPerfil(dados, atende) {
+  if (atende) return 'consultor';
+  if (metasDoPerfil(false).includes(dados?.meta)) return dados.meta;
+  if (dados?.coach === 'coordenacao') return 'coordenador';
+  return dados?.coach === 'professor' ? 'professor' : 'nenhuma';
+}
+
+// Qual Meta diária a pessoa segue: 'gestor', 'consultor', 'coordenador',
+// 'professor' ou 'nenhuma'. Quem dá aula num perfil sem Meta continua com a da
+// turma dele, para nenhum faltoso ficar sem dono.
+export function metaDe(user) {
+  if (!user) return 'nenhuma';
+  if (isGestor(user)) return 'gestor';
+  const meta = metaDoPerfil(user.acesso, atendeLeads(user));
+  return meta === 'nenhuma' && daAula(user) ? 'professor' : meta;
+}
+
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
 // O que impede salvar um perfil, ou '' quando nada impede. A tela e o
@@ -279,6 +311,7 @@ export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false }
   if (typeof perfil.atende !== 'boolean') return 'Diga se quem está no perfil atende leads.';
   if (!perfil.atende && !comModulo) return 'O perfil que não atende leads só existe com o Stronix 2.0.';
   if (!COACH_PAPEIS.includes(perfil.coach)) return 'Escolha o papel no STRONIX Coach.';
+  if (!metasDoPerfil(perfil.atende).includes(perfil.meta)) return 'Escolha a Meta diária do perfil.';
   if (!Array.isArray(perfil.permissoes) || perfil.permissoes.some((p) => !CATALOGO_IDS.includes(p))) {
     return 'Há uma permissão que não existe mais. Recarregue a página.';
   }
@@ -300,8 +333,10 @@ export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes
 // Quem não atende abre as telas do professor e as que têm permissão própria
 // (`def` é a entrada da tela em SCREENS: `perm` ou `cfg`), que o canAccess
 // confere em seguida.
+// A Meta diária é de quem segue uma, ou de quem pode ver a dos outros.
 export function canOpenScreen(user, screenId, def = null) {
   if (!user || atendeLeads(user)) return true;
+  if (screenId === 'dailyGoal') return metaDe(user) !== 'nenhuma' || can(user, ACTIONS.META_VER_OUTROS);
   if (PROFESSOR_SCREENS.includes(screenId)) return true;
   return Boolean(def?.perm || def?.cfg);
 }

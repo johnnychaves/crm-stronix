@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { FUNCAO_TEXTO, TRATAMENTOS, VINCULOS, dataBR, nomeLimpo, vinculoTexto } from '../../../lib/equipe/ficha.js';
 import { faltaNoPasso, formVazio, funcaoDoPerfil, modosDeAcesso, passosDe, perguntaDaAula, soCadastro } from '../../../lib/equipe/cadastro.js';
+import { SOBRE_A_META } from '../../../lib/perfisTela.js';
 import { usePerfis } from '../../../hooks/usePerfis.js';
 import { isGestor } from '../../../lib/acesso.js';
 import { criarPessoa } from '../../../lib/equipe/equipeWrites.js';
@@ -87,7 +88,7 @@ export function CadastrarPessoa({ open, onOpenChange, db, appUser, professorEnab
   const gestorLogado = isGestor(appUser);
   const opcoesPerfil = [
     ...(perfis || []).filter((p) => gestorLogado || p.id === 'consultor' || p.atende === false)
-      .map((p) => [p.id, p.nome, p.atende === false ? 'Não atende leads.' : 'Atende leads e tem Meta diária.']),
+      .map((p) => [p.id, p.nome, `${p.atende === false ? 'Não atende leads.' : 'Atende leads.'} ${SOBRE_A_META[p.meta].frase}.`]),
     ...(gestorLogado ? [['gestor', 'Gestor', 'Pode tudo, inclusive mexer nos perfis. Entra por convite.']] : [])];
   const ctx = { professorEnabled, agora, professores, logins: (usersList || []).map((u) => u?.email) };
   const simples = soCadastro(form, professorEnabled);

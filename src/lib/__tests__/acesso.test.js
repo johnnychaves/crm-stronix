@@ -5,6 +5,7 @@ import {
   ROLES, roleOf, isGestor, isProfessor, isSeller, isMetaParticipant, ROLE_LABELS, roleLabel,
   ACTIONS, can, PROFESSOR_SCREENS, canOpenScreen, atendeLeads, daAula, soDaAula,
   AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, problemaDoPerfil,
+  metaDe, metaDoPerfil, metasDoPerfil,
 } from '../acesso.js';
 import { canAccess, SCREENS } from '../routes.js';
 
@@ -311,7 +312,7 @@ describe('alcanceDe', () => {
 });
 
 describe('problemaDoPerfil', () => {
-  const ok = { nome: 'Estagiário', atende: true, coach: 'off', permissoes: ['tela.leads'], alcance: { leads: 'meu' } };
+  const ok = { nome: 'Estagiário', atende: true, coach: 'off', meta: 'consultor', permissoes: ['tela.leads'], alcance: { leads: 'meu' } };
   const ctx = { nomesUsados: ['Gestor', 'Consultor'], comModulo: true };
 
   it('perfil certo não tem problema', () => {
@@ -329,10 +330,18 @@ describe('problemaDoPerfil', () => {
     expect(problemaDoPerfil({ ...ok, atende: undefined }, ctx)).toBe('Diga se quem está no perfil atende leads.');
     expect(problemaDoPerfil({ ...ok, atende: 'sim' }, ctx)).toBe('Diga se quem está no perfil atende leads.');
     expect(problemaDoPerfil({ ...ok, atende: false }, { ...ctx, comModulo: false })).toBe('O perfil que não atende leads só existe com o Stronix 2.0.');
-    expect(problemaDoPerfil({ ...ok, atende: false }, ctx)).toBe('');
+    expect(problemaDoPerfil({ ...ok, atende: false, meta: 'nenhuma' }, ctx)).toBe('');
     expect(problemaDoPerfil({ ...ok, coach: 'chefe' }, ctx)).toBe('Escolha o papel no STRONIX Coach.');
     expect(problemaDoPerfil({ ...ok, coach: undefined }, ctx)).toBe('Escolha o papel no STRONIX Coach.');
     for (const coach of ['off', 'professor', 'coordenacao']) expect(problemaDoPerfil({ ...ok, coach }, ctx)).toBe('');
+  });
+
+  it('a Meta diária: quem atende leads segue a do Consultor; quem não atende escolhe, ou fica sem', () => {
+    const recusa = 'Escolha a Meta diária do perfil.';
+    expect(problemaDoPerfil({ ...ok, meta: undefined }, ctx)).toBe(recusa);
+    for (const meta of ['nenhuma', 'coordenador', 'professor', 'gestor']) expect(problemaDoPerfil({ ...ok, meta }, ctx)).toBe(recusa);
+    for (const meta of ['nenhuma', 'coordenador', 'professor']) expect(problemaDoPerfil({ ...ok, atende: false, meta }, ctx)).toBe('');
+    expect(problemaDoPerfil({ ...ok, atende: false, meta: 'consultor' }, ctx)).toBe(recusa);
   });
 
   it('permissão fora do catálogo ou lista que não é lista', () => {
@@ -343,6 +352,39 @@ describe('problemaDoPerfil', () => {
   it('alcance só nas áreas que têm, com tudo ou meu', () => {
     expect(problemaDoPerfil({ ...ok, alcance: { contratos: 'meu' } }, ctx)).toBe('Há um alcance que não existe. Recarregue a página.');
     expect(problemaDoPerfil({ ...ok, alcance: { leads: 'nenhum' } }, ctx)).toBe('Há um alcance que não existe. Recarregue a página.');
+  });
+});
+
+describe('a Meta diária de cada pessoa', () => {
+  const com = (acesso, resto = {}) => ({ id: 'x', role: 'consultant', authUid: 'x', acesso: { permissoes: [], alcance: {}, ...acesso }, ...resto });
+
+  it('os quatro perfis fixos ditam a Meta; sem cópia, vale a do papel', () => {
+    expect(metaDe(gestor)).toBe('gestor');
+    expect(metaDe(consultor)).toBe('consultor');
+    expect(metaDe(professor)).toBe('professor');
+    expect(Object.values(PERFIS_FABRICA).map((p) => [p.id, p.meta])).toEqual([['consultor', 'consultor'], ['coordenador', 'coordenador'], ['professor', 'professor']]);
+    expect(metaDe(com({ perfilId: 'coordenador', atende: false, coach: 'coordenacao', meta: 'coordenador' }))).toBe('coordenador');
+  });
+
+  it('a cópia de antes do campo segue o papel no Coach, e quem dá aula não perde a da turma', () => {
+    expect(metaDe(com({ atende: false, coach: 'coordenacao' }))).toBe('coordenador');
+    expect(metaDe(com({ atende: false, coach: 'off' }))).toBe('nenhuma');
+    expect(metaDe(com({ atende: true, coach: 'off' }))).toBe('consultor');
+    expect(metaDe(com({ atende: false, coach: 'off' }, { professorId: 'p1' }))).toBe('professor');
+    expect(metaDe(com({ atende: false, coach: 'off', meta: 'nenhuma' }, { professorId: 'p1' }))).toBe('professor');
+  });
+
+  it('a Meta que o Atende leads não permite nunca vale', () => {
+    expect(metasDoPerfil(true)).toEqual(['consultor']);
+    expect(metaDoPerfil({ meta: 'professor' }, true)).toBe('consultor');
+    expect(metaDoPerfil({ meta: 'consultor', coach: 'off' }, false)).toBe('nenhuma');
+  });
+
+  it('sem Meta não abre a tela, a não ser para ver a dos outros', () => {
+    expect(canOpenScreen(com({ atende: false, coach: 'off', meta: 'nenhuma' }), 'dailyGoal')).toBe(false);
+    expect(canOpenScreen(com({ atende: false, coach: 'off', meta: 'nenhuma', permissoes: [ACTIONS.META_VER_OUTROS] }), 'dailyGoal')).toBe(true);
+    expect(canOpenScreen(com({ atende: false, coach: 'coordenacao', meta: 'coordenador' }), 'dailyGoal')).toBe(true);
+    expect(canOpenScreen(consultor, 'dailyGoal')).toBe(true);
   });
 });
 

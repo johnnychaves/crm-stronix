@@ -3,7 +3,7 @@
 // mapa das áreas em grupos, o estado de cada uma, o resumo do topo, o que
 // mudou desde o último salvar, a comparação com outro perfil e os pontos de
 // partida do perfil novo. Puro: só importa acesso.js e perfis.js.
-import { ACTIONS, AREAS, PERFIS_FABRICA } from './acesso.js';
+import { ACTIONS, AREAS, PERFIS_FABRICA, metasDoPerfil } from './acesso.js';
 import { nivelDaArea } from './perfis.js';
 
 // O STRONIX Coach entra no mapa como uma área a mais, mas não tem permissão do
@@ -78,7 +78,8 @@ export function seloDaArea(area, r) {
 // tela que abre sem os botões de ação.
 export function menuDoPerfil(r) {
   const tem = (p) => r.permissoes.includes(p);
-  const itens = [['Início', false], ['Meta diária', false]];
+  const itens = [['Início', false]];
+  if (r.meta !== 'nenhuma' || tem(ACTIONS.META_VER_OUTROS)) itens.push(['Meta diária', false]);
   const comTela = ['visao', 'leads', 'clientes', 'financeiro', 'relatorios'];
   for (const id of comTela) {
     const area = porId[id];
@@ -150,36 +151,48 @@ export function diferencaDaArea(area, r, cmp) {
   };
 }
 
-// Pontos de partida do perfil novo ("Começar de"). Coordenação e Recepção são
-// sugestões: o perfil nasce com o nome que o gestor der e fica todo editável.
+// A Meta diária de cada perfil: a frase da lista e o que aparece nela hoje. A do
+// Coordenador ainda mora no STRONIX Coach, e a do Professor não tem aqui os
+// treinos nem as mensagens dos alunos (etapas 2 e 3 do plano de 31/12/2026).
+export const SOBRE_A_META = Object.freeze({
+  gestor: { frase: 'Meta dos leads dele, e vê a de cada pessoa', itens: [] },
+  consultor: {
+    frase: 'Meta de vendas: leads, visitas, aulas, renovações e vencidos',
+    itens: ['Visitas e aulas de hoje', 'Leads novos', 'Contatos de hoje e atrasados', 'Renovações', 'Contratos vencidos'],
+  },
+  coordenador: {
+    frase: 'Meta da coordenação, por enquanto no STRONIX Coach',
+    itens: ['Querem cancelar', 'Renovações, até 60 dias antes', 'Contratos vencidos', 'Avaliações físicas', 'Equipe'],
+    nota: 'Por enquanto, essa Meta aparece no STRONIX Coach.',
+  },
+  professor: {
+    frase: 'Meta da turma: faltosos, em risco e aulas experimentais do dia',
+    itens: ['Faltosos', 'Em risco', 'Aulas experimentais do dia'],
+    nota: 'Os treinos e as mensagens dos alunos, por enquanto, ficam no STRONIX Coach.',
+  },
+  nenhuma: { frase: 'Sem Meta diária', itens: [] },
+});
+export const NOMES_DAS_METAS = Object.freeze({
+  nenhuma: 'Nenhuma', consultor: 'Consultor', coordenador: 'Coordenador', professor: 'Professor',
+});
+
+// O rascunho com a Meta que o Atende leads permite: quem atende segue a do
+// Consultor, e quem deixa de atender fica sem nenhuma até o gestor escolher.
+export function comMetaPossivel(r) {
+  const opcoes = metasDoPerfil(r.atende !== false);
+  return opcoes.includes(r.meta) ? r : { ...r, meta: opcoes[0] };
+}
+
+// Pontos de partida do perfil novo ("Começar de"): os fixos e a Recepção, que é
+// uma sugestão. O perfil nasce com o nome que o gestor der e fica todo editável.
 // A Recepção não cadastra lead, porque o lead nasce com quem cadastra como dono
 // e ela não atende leads.
-const daArea = (id) => idsDaArea(porId[id]);
 export const MODELOS_DE_PERFIL = Object.freeze([
+  ...Object.values(PERFIS_FABRICA).map(({ id, nome, atende, coach, meta, permissoes }) => ({
+    id, nome, atende, coach, meta, permissoes: [...permissoes], alcance: {},
+  })),
   {
-    id: 'consultor', nome: 'Consultor', atende: true, coach: 'off',
-    permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {},
-  },
-  {
-    id: 'professor', nome: 'Professor', atende: false, coach: 'professor',
-    permissoes: [...PERFIS_FABRICA.professor.permissoes], alcance: {},
-  },
-  {
-    id: 'coordenacao', nome: 'Coordenação', atende: false, coach: 'coordenacao',
-    permissoes: [
-      ACTIONS.TELA_OPERACIONAL, ACTIONS.TELA_LEADS,
-      ACTIONS.TELA_CLIENTES, ACTIONS.CADASTRO_EDITAR, ACTIONS.FICHA_REGISTRO,
-      ACTIONS.CONTRATO_TRANCAR, ACTIONS.FREEPASS_LANCAR,
-      ACTIONS.TELA_FINANCEIRO,
-      ACTIONS.META_VER_OUTROS, ACTIONS.ROTINAS_MONTAR,
-      ...daArea('agenda'),
-      ACTIONS.TELA_RELATORIOS,
-      ACTIONS.CARREIRA_EQUIPE, ACTIONS.FALTOSOS_IMPORTAR,
-    ],
-    alcance: {},
-  },
-  {
-    id: 'recepcao', nome: 'Recepção', atende: false, coach: 'off',
+    id: 'recepcao', nome: 'Recepção', atende: false, coach: 'off', meta: 'nenhuma',
     permissoes: [
       ACTIONS.TELA_LEADS,
       ACTIONS.TELA_CLIENTES, ACTIONS.CADASTRO_EDITAR,

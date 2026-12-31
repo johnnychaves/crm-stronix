@@ -392,6 +392,9 @@ describe('Cadastrar pessoa', () => {
     expect(document.activeElement.textContent).toContain('Consultor');
     await tecla('keydown', 'ArrowDown');
     await tecla('keyup', 'ArrowDown');
+    expect(document.activeElement.textContent).toContain('Coordenador');
+    await tecla('keydown', 'ArrowDown');
+    await tecla('keyup', 'ArrowDown');
     expect(document.activeElement.textContent).toContain('Professor');
     expect(botao('Professor').getAttribute('aria-checked')).toBe('true');
     expect(document.querySelector('[role="radiogroup"][aria-label="Perfil de acesso"]')).toBeTruthy();
@@ -477,8 +480,8 @@ describe('Dar acesso', () => {
   it('professor sem ficha: cria a ficha antes e manda o fichaId', async () => {
     await abrir(marina);
     expect(botao('Sem acesso por enquanto')).toBeUndefined();
-    // Só os perfis que dão aula, porque a ficha é de professor.
-    expect([...document.querySelector('select[name="perfil"]').options].map((o) => o.value)).toEqual(['professor']);
+    // Só os perfis que não atendem leads, porque a ficha é de professor.
+    expect([...document.querySelector('select[name="perfil"]').options].map((o) => o.value)).toEqual(['coordenador', 'professor']);
     await escrever('email', 'marina@x.com');
     await clicar(botao('Criar com senha temporária'));
     await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Dar acesso'));
