@@ -18,6 +18,8 @@ const grava = vi.hoisted(() => ({ tirar: vi.fn(), mover: vi.fn(), agendar: vi.fn
 vi.mock('../agenda/tirarDoHorarioWrites.js', () => ({ REGISTRO_MUDOU: 'REGISTRO_MUDOU', tirarDoHorario: (...a) => grava.tirar(...a) }));
 vi.mock('../agenda/moverHorarioWrites.js', async (original) => ({ ...(await original()), moverNoHorario: (...a) => grava.mover(...a) }));
 vi.mock('../agendamentoWrites.js', async (original) => ({ ...(await original()), gravarAgendamento: (...a) => grava.agendar(...a) }));
+const recados = vi.hoisted(() => ({ mandarRecado: vi.fn() }));
+vi.mock('../agenda/aulaDaEquipeApi.js', () => recados);
 vi.mock('firebase/firestore', async (original) => ({
   ...(await original()),
   collection: (_db, ...p) => ({ tipo: 'col', caminho: p.join('/') }),
@@ -218,6 +220,56 @@ describe('quem já está marcado', () => {
     expect(gaveta().querySelector('button[aria-label="Opções de Ana Souza"]')).toBeNull();
     await clicar(blocoDas('16:00'));
     expect(gaveta().querySelector('input[type="search"]')).not.toBeNull();
+  });
+});
+
+describe('o recado da aula experimental', () => {
+  const professor = (professorId) => ({ id: 'u-prof', authUid: 'uid-prof', tenantId: 'acad', role: 'professor', professorId, tenantModules: ['faltosos'] });
+  const depoisDaAula = (mais = {}) => {
+    vi.setSystemTime(new Date(2026, 11, 10, 16, 30));
+    fs.registros = [{ ...fs.registros[0], professorId: 'p1', professorIds: ['p1'], ...mais }];
+    recados.mandarRecado = vi.fn(async () => ({ ok: true }));
+  };
+  const contar = () => gaveta().querySelector('button[aria-label^="Contar como foi"]');
+
+  it('quem deu a aula conta se a pessoa veio e como foi', async () => {
+    depoisDaAula();
+    await montar({ appUser: professor('p1') });
+    await clicar(blocoDas('15:00'));
+    await clicar(contar());
+    await clicar(botao('Enviar recado', janela()));
+    expect(recados.mandarRecado).not.toHaveBeenCalled();
+    await clicar(botao('Veio', janela()));
+    const campo = janela().querySelector('textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(campo, ' Gostou e quer voltar. ');
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await clicar(botao('Enviar recado', janela()));
+    expect(recados.mandarRecado).toHaveBeenCalledWith({ id: 'r1', veio: true, como: 'Gostou e quer voltar.' });
+    expect(janela()).toBeNull();
+    expect(gaveta().querySelector('[role="status"]').textContent).toBe('Recado enviado.');
+  });
+
+  it('o recado já dado aparece na linha e pode mudar', async () => {
+    depoisDaAula({ professorDiz: { veio: true, como: 'Dor no joelho.', porNome: 'Carla Dias' } });
+    await montar({ appUser: professor('p1') });
+    await clicar(blocoDas('15:00'));
+    expect(gaveta().textContent).toContain('Carla contou: veio. Dor no joelho.');
+    expect(gaveta().querySelector('button[aria-label="Mudar o recado, Ana Souza"]')).not.toBeNull();
+  });
+
+  it('outro professor não conta, nem antes de a aula começar', async () => {
+    depoisDaAula();
+    await montar({ appUser: professor('p2') });
+    await clicar(blocoDas('15:00'));
+    expect(contar()).toBeNull();
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    vi.setSystemTime(new Date(2026, 11, 10, 14, 0));
+    await montar({ appUser: professor('p1') });
+    await clicar(blocoDas('15:00'));
+    expect(contar()).toBeNull();
   });
 });
 

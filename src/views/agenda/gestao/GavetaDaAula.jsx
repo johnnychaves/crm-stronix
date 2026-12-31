@@ -2,7 +2,7 @@
 // busca para marcar ou pôr na fila, a presença e o cancelamento. As regras são
 // as do useAulaAberta.
 import { useState } from 'react';
-import { Ban, Lock } from 'lucide-react';
+import { Ban, CalendarClock, Ellipsis, Lock, X } from 'lucide-react';
 import { Button } from '../../../components/gestao/button.jsx';
 import { useAulaAberta } from '../../../hooks/useAulaAberta.js';
 import { filaComSituacao } from '../../../lib/agenda/fila.js';
@@ -13,9 +13,11 @@ import { ddmm } from '../../../lib/faltosos/dias.js';
 import { horaDeBrasilia } from '../../../../api/_horarioDeBrasilia.js';
 import { CampoDaJanela } from '../../ficha/CamposDaJanela.jsx';
 import { Grupo, JanelaDaFicha, Opcao } from '../../ficha/JanelaDaFicha.jsx';
+import { MenuDaFicha } from '../../ficha/PartesDaFicha.jsx';
 import { Etiqueta } from '../../meta/PartesDaMeta.jsx';
 import { Achado, Alerta, CampoDeBusca, Gaveta, Lugares, Pessoa, Rodape, TituloDaParte } from './PartesDaAgenda.jsx';
 import { PresencaNaGaveta } from './PresencaNaGaveta.jsx';
+import { ReagendarAula } from './ReagendarAula.jsx';
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const primeiroNome = (nome) => String(nome || 'Aluno').trim().split(/\s+/)[0];
@@ -51,7 +53,7 @@ export function GavetaDaAula({ onFechar, ...props }) {
   const {
     tituloRef, corpoRef, tela, busca, escolhido, como, setComo, confirmando, setConfirmando, gravando, msg, setMsg, excecaoAberta, setExcecaoAberta, motivoExc, setMotivoExc, cancelandoAula,
     setCancelandoAula, setPresencaAberta, buscando, loading, modalidade, diaNome, quando, toda, reservas, marcados, naoOcupam, cancelados, fila, fixas, vagas, livres, passou,
-    cancelada, fechada, podeMarcar, podeExcecao, podeCancelarAula, podeConfirmar, confirmada, listaDePresenca, filaAbre, filaFecha, mostraBusca, naFila, desdeNaTela, aulaComecou, textoDaSituacao,
+    cancelada, fechada, podeMarcar, podeFila, podeReagendar, deOutro, reagendando, setReagendando, reagendou, podeExcecao, podeCancelarAula, podeConfirmar, confirmada, listaDePresenca, filaAbre, filaFecha, mostraBusca, naFila, desdeNaTela, aulaComecou, textoDaSituacao,
     resultados, saldoEsc, sitEsc, reposicao, barradoNoLimite, comExcecao, fixoMotivo, avisoMarcar, avisoCancelar, nomeEsc, alunoPode, prontoParaGravar, voltarParaAula, digitarBusca, escolher,
     marcar, porNaFila, cancelar, tirarDaFila, cancelarEstaAula, manter, venceuEm, textoFora, status, depois,
   } = g;
@@ -90,6 +92,8 @@ export function GavetaDaAula({ onFechar, ...props }) {
             {podeConfirmar && !confirmada && !listaDePresenca && marcados.length > 0 && <Button size="lg" className="mt-4" onClick={() => { setMsg(null); setConfirmando(null); setPresencaAberta(true); }}>Fazer a chamada</Button>}
           </div>
         )}
+
+        {deOutro && !cancelada && <Alerta assunto="neutro">{`Esta turma é ${aula.professorName ? `de ${aula.professorName}` : 'de outra pessoa'}. Você vê quem está marcado, mas só mexe nas suas.`}</Alerta>}
 
         {mostraBusca && (
           <div>
@@ -176,7 +180,17 @@ export function GavetaDaAula({ onFechar, ...props }) {
                       return (
                         <Pessoa
                           key={r.leadId} leadId={r.leadId} nome={r.nome || 'Aluno'} etiquetas={<Marcas r={r} />} nota={detalheDaReserva(r)}
-                          ao={podeMarcar && !pergunta && <Button size="sm" variant="ghost" className="text-muted-foreground pointer-coarse:h-11" data-cancelar={r.leadId} aria-label={`Cancelar ${r.nome || 'Aluno'}`} onClick={() => { setMsg(null); setConfirmando(r.leadId); }}>Cancelar</Button>}
+                          ao={podeMarcar && !pergunta && (
+                            <MenuDaFicha
+                              gatilho={<Button size="icon-lg" variant="ghost" data-cancelar={r.leadId} aria-label={`Opções de ${r.nome || 'Aluno'}`}><Ellipsis /></Button>}
+                              grupos={[{
+                                itens: [
+                                  podeReagendar && { id: 'reagendar', nome: 'Reagendar', Icone: CalendarClock, acao: () => { setMsg(null); setConfirmando(null); setReagendando(r); } },
+                                  { id: 'cancelar', nome: 'Cancelar a aula', Icone: X, perigo: true, acao: () => { setMsg(null); setConfirmando(r.leadId); } },
+                                ],
+                              }]}
+                            />
+                          )}
                         >
                           {pergunta && (
                             <div role="group" aria-label={`Cancelar a aula de ${primeiroNome(r.nome)}`} className="flex flex-col gap-2">
@@ -210,7 +224,7 @@ export function GavetaDaAula({ onFechar, ...props }) {
                       <Pessoa
                         key={e.leadId} leadId={e.leadId} nome={e.nome || 'Aluno'} apagada={e.cabe === false} antes={<span className="w-4 shrink-0 text-center text-[14px] font-semibold text-muted-foreground tabular-nums">{i + 1}</span>}
                         nota={e.cabe === true && quandoFoi(e.entrouEm) ? `Entrou em ${quandoFoi(e.entrouEm)}. ${e.texto}` : e.texto} corDaNota={e.cabe === true ? null : 'text-atencao-texto'}
-                        ao={podeMarcar && <Button size="sm" variant="ghost" className="text-muted-foreground pointer-coarse:h-11" aria-label={`Tirar ${e.nome || 'Aluno'} da fila`} aria-disabled={gravando || undefined} onClick={() => tirarDaFila(e)}>Tirar</Button>}
+                        ao={podeFila && <Button size="sm" variant="ghost" className="text-muted-foreground pointer-coarse:h-11" aria-label={`Tirar ${e.nome || 'Aluno'} da fila`} aria-disabled={gravando || undefined} onClick={() => tirarDaFila(e)}>Tirar</Button>}
                       />
                     ))}
                   </Lista>
@@ -241,6 +255,13 @@ export function GavetaDaAula({ onFechar, ...props }) {
           </>
         )}
       </div>
+
+      {reagendando && (
+        <ReagendarAula
+          aula={aula} pessoa={reagendando} modalidade={modalidade} assunto={assunto} nomeNaFila={(id) => fila.find((e) => e.leadId === id)?.nome}
+          onFeito={reagendou} onFechar={() => setReagendando(null)}
+        />
+      )}
 
       {cancelandoAula && (
         <JanelaDoMotivo

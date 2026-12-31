@@ -36,7 +36,7 @@ const TELAS_DO_VISUAL_NOVO = [
 ];
 // As partes de uma tela da lista, que só abrem dentro dela.
 const PARTES_DAS_TELAS = [
-  'views/inicio/InicioPartes.jsx', ...['BarraDoPainel', 'CrmDetalhes', 'CrmGestao', 'GerencialDetalhes', 'GerencialGestao', 'OperacionalDetalhes', 'OperacionalGestao', 'pecas'].map((nome) => `views/dashboard/gestao/${nome}.jsx`),
+  'views/agenda/gestao/ReagendarAula.jsx', 'views/inicio/InicioPartes.jsx', ...['BarraDoPainel', 'CrmDetalhes', 'CrmGestao', 'GerencialDetalhes', 'GerencialGestao', 'OperacionalDetalhes', 'OperacionalGestao', 'pecas'].map((nome) => `views/dashboard/gestao/${nome}.jsx`),
   'modals/NovoLeadGestao.jsx',
   'components/financeiro/receberPassos.jsx', 'modals/ReceberTitulosModal.jsx',
   'components/lancar/lancarPassos.jsx', 'modals/LancarContratoGaveta.jsx', 'modals/TrancamentoModal.jsx', 'modals/DesfechoGestao.jsx', 'modals/TransferenciaModal.jsx', 'modals/EncerrarRecorrenteModal.jsx', 'modals/FimDaRecorrenciaModal.jsx',

@@ -126,8 +126,8 @@ const situacaoNa = ({ sem, aula, leadId, aulas = sem.aulas, saldo }) => situacao
   aula, aluno: { leadId }, contratos: sem.contratos, planos: sem.planos, aulas, modalities: sem.modalidades, saldo,
 });
 
-async function marcar(ctx) {
-  const { tenantId, pessoa, quem, porId, agora, body } = ctx;
+export async function marcar(ctx) {
+  const { tenantId, pessoa, quem, porId, agora, body, via = 'coach' } = ctx;
   const a = await abrirAula(ctx);
   if (a.refusal) return a.refusal;
   const { aluno, sem, aula, grade } = a;
@@ -135,10 +135,11 @@ async function marcar(ctx) {
 
   const s = situacaoNa({ sem, aula, leadId: aluno.id, saldo: sem.saldoDe(aula.modalidadeId, aula.dia) });
   const excecao = !s.pode && body.motivo != null;
-  if (excecao && !mexeEmTudo(pessoa)) return refusal(403, 'sem_excecao', M.excecao);
+  const daExcecao = pessoa.excecao ?? mexeEmTudo(pessoa);
+  if (excecao && !daExcecao) return refusal(403, 'sem_excecao', M.excecao);
   const motivo = excecao ? lerMotivo(body.motivo) : null;
   if (!s.pode && !(excecao && s.podeExcecao)) {
-    return refusal(409, s.motivo.replaceAll('-', '_'), s.texto, { podeExcecao: s.podeExcecao === true && mexeEmTudo(pessoa) });
+    return refusal(409, s.motivo.replaceAll('-', '_'), s.texto, { podeExcecao: s.podeExcecao === true && daExcecao });
   }
   if (excecao && !motivo) return refusal(409, 'motivo_vazio', FRASES_DA_AGENDA.MOTIVO_VAZIO, { podeExcecao: true });
 
@@ -149,12 +150,12 @@ async function marcar(ctx) {
       const { reservas, fila } = marcarNoLido(lido, {
         aluno: { leadId: aluno.id, nome: String(aluno.name ?? '').trim() || null }, contractId: s.contrato?.id ?? null, agora, porUid: porId, origem,
         creditoUsado: s.creditoUsado ?? null, fora: foraDaAula(aula),
-        marca: { via: 'coach', ...(excecao ? { excecao: { porUid: porId, motivo } } : {}) },
+        marca: { via, ...(excecao ? { excecao: { porUid: porId, motivo } } : {}) },
       });
       return {
         reservas,
         extra: { fila, ...(excecao ? { excecoes: [...new Set([...(lido.doc0.excecoes ?? []), aluno.id])] } : {}) },
-        linha: linhaDaFicha({ lead: aluno, quem, aula, text: LINHAS.marcou({ aula, modalidade: nomeDaModalidade(sem, aula), motivo }) }),
+        linha: linhaDaFicha({ lead: aluno, quem, via, aula, text: LINHAS.marcou({ aula, modalidade: nomeDaModalidade(sem, aula), motivo }) }),
       };
     },
   });
@@ -180,8 +181,8 @@ function saidaDa({ aluno, aula, grade }, { agora, body }) {
   return { prazos, noPrazo };
 }
 
-async function cancelar(ctx) {
-  const { tenantId, quem, porId, agora } = ctx;
+export async function cancelar(ctx) {
+  const { tenantId, quem, porId, agora, via = 'coach' } = ctx;
   const a = await abrirAula(ctx);
   if (a.refusal) return a.refusal;
   const { aluno, sem, aula, grade } = a;
@@ -194,11 +195,11 @@ async function cancelar(ctx) {
     mudar: (lido) => {
       const r = cancelarNoLido(lido, {
         leadId: aluno.id, noPrazo, agora, porUid: porId, promover, fora: foraDaAula(aula), prazos,
-        marca: { canceladaVia: 'coach', canceladaPorNome: quem.name ?? null },
+        marca: { canceladaVia: via, canceladaPorNome: quem.name ?? null },
       });
       return {
         reservas: r.reservas, extra: { fila: r.fila }, resultado: r.subiu,
-        linha: linhaDaFicha({ lead: aluno, quem, aula, text: LINHAS.cancelou({ aula, modalidade: nomeDaModalidade(sem, aula), noPrazo }) }),
+        linha: linhaDaFicha({ lead: aluno, quem, via, aula, text: LINHAS.cancelou({ aula, modalidade: nomeDaModalidade(sem, aula), noPrazo }) }),
       };
     },
   });
@@ -221,7 +222,7 @@ const semanaDo = async ({ tenantId, agora }, { sem, aula, aluno }, segunda) => (
 
 // Os horários da mesma modalidade na semana pedida, com o que dá e o porquê do
 // que não dá. Só lê.
-async function destinos(ctx) {
+export async function destinos(ctx) {
   const { agora, body } = ctx;
   const a = await abrirAula(ctx);
   if (a.refusal) return a.refusal;
@@ -244,8 +245,8 @@ async function destinos(ctx) {
   return ok({ segunda, noPrazo: saida.noPrazo, aviso, aulas });
 }
 
-async function reagendar(ctx) {
-  const { tenantId, quem, porId, agora, body } = ctx;
+export async function reagendar(ctx) {
+  const { tenantId, quem, porId, agora, body, via = 'coach' } = ctx;
   const diaNovo = diaDe(body.para);
   if (!diaNovo) return invalidData('para', M.chave);
   if (body.para === body.chave) return refusal(409, 'mesma', M.mesma);
@@ -274,11 +275,11 @@ async function reagendar(ctx) {
     mudar: ([lidoAntigo, lidoNovo]) => {
       const entrou = marcarNoLido(lidoNovo, {
         aluno: { leadId: aluno.id, nome: String(aluno.name ?? '').trim() || null }, contractId: s.contrato?.id ?? null, agora, porUid: porId,
-        origem: s.origem ?? 'checkin', creditoUsado: s.creditoUsado ?? null, fora: foraDaAula(nova), marca: { via: 'coach', reagendadaDe: aula.chave, ...(doFixo ? { doFixo: true } : {}) },
+        origem: s.origem ?? 'checkin', creditoUsado: s.creditoUsado ?? null, fora: foraDaAula(nova), marca: { via, reagendadaDe: aula.chave, ...(doFixo ? { doFixo: true } : {}) },
       });
       const saiu = cancelarNoLido(lidoAntigo, {
         leadId: aluno.id, noPrazo, agora, porUid: porId, promover, fora: foraDaAula(aula), prazos,
-        marca: { ...s.marca, canceladaVia: 'coach', canceladaPorNome: quem.name ?? null },
+        marca: { ...s.marca, canceladaVia: via, canceladaPorNome: quem.name ?? null },
       });
       return {
         partes: [
@@ -286,7 +287,7 @@ async function reagendar(ctx) {
           { reservas: entrou.reservas, extra: { fila: entrou.fila } },
         ],
         resultado: saiu.subiu,
-        linha: linhaDaFicha({ lead: aluno, quem, aula: nova, text: LINHAS.reagendou({ aula, nova, modalidade: nomeDaModalidade(sem, aula), noPrazo }) }),
+        linha: linhaDaFicha({ lead: aluno, quem, via, aula: nova, text: LINHAS.reagendou({ aula, nova, modalidade: nomeDaModalidade(sem, aula), noPrazo }) }),
       };
     },
   });
@@ -308,11 +309,11 @@ async function confirmar({ tenantId, pessoa, quem, porId, agora, body }) {
 }
 
 const RECUSA_DO_RECADO = { sumiu: 404, deOutro: 403, naoComecou: 409, antiga: 409 };
-async function experimental({ tenantId, pessoa, quem, agora, body }) {
+export async function experimental({ tenantId, pessoa, quem, agora, body, via = 'coach' }) {
   const pedido = lerRecado(body);
   if (!pedido) return invalidData('id', M.pedido);
   const r = await gravarRecadoDaExperimental({
-    tenantId, id: pedido.id, montar: (registro, lead) => recadoDaExperimental({ registro, lead, pessoa, quem, pedido, agora }),
+    tenantId, id: pedido.id, montar: (registro, lead) => recadoDaExperimental({ registro, lead, pessoa, quem, via, pedido, agora }),
   });
   if (!r.erro) return ok({});
   const frase = r.erro === 'deOutro' ? 'Esta aula experimental é de outro professor.' : M[r.erro];

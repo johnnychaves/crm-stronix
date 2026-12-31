@@ -16,6 +16,7 @@ import { FILA_FALHOU, filaAberta, filaFechaEm, quemSobe, situacaoParaFila } from
 import { saldoDeReposicao } from '../lib/agenda/reposicao.js';
 import { ddmm, diaEmBrasilia, hojeEmBrasilia, somarDias } from '../lib/faltosos/dias.js';
 import { aulasDoAluno, aulasGravadasDoHorario } from '../lib/agenda/aulasGravadas.js';
+import { pedirCancelar, pedirMarcar } from '../lib/agenda/aulaDaEquipeApi.js';
 import { erroConhecido, fraseDoErro } from '../lib/agenda/errosDaAgenda.js';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { useLeadSearch } from './useLeadSearch.js';
@@ -46,6 +47,7 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
   const [motivoExc, setMotivoExc] = useState('');
   const [cancelandoAula, setCancelandoAula] = useState(false);
   const [presencaAberta, setPresencaAberta] = useState(false);
+  const [reagendando, setReagendando] = useState(null);
   const buscando = tela === 'marcar' || tela === 'fila';
   const { candidates, loading } = useLeadSearch({ db, query: buscando ? busca : '', candidatePageSize: 60 });
   // 60 porque a busca recorta só clientes depois da leitura: com 20, um cliente
@@ -70,13 +72,20 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
   const passou = inicio ? inicio.getTime() + (Number(aula.duracaoMin) || 60) * 60_000 <= agoraT : false;
   const cancelada = aula.status === 'cancelada';
   const fechada = Boolean(aula.status) && aula.status !== 'aberta';
-  const podeMarcar = can(appUser, ACTIONS.AGENDA_MARCAR) && !passou && !fechada;
-  const podeExcecao = can(appUser, ACTIONS.AGENDA_EXCECAO);
-  const podeCancelarAula = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA) && aula.status === 'aberta' && aulaFutura(aula.dia, aula.inicio, agoraT);
-  // A presença: o gestor e a recepção em qualquer aula, o professor na dele
-  // (as mesmas travas do servidor, em api/_aulaPresenca.js).
+  const futura = aulaFutura(aula.dia, aula.inicio, agoraT);
   const marcaAlunos = can(appUser, ACTIONS.AGENDA_MARCAR);
   const daAula = Boolean(appUser?.professorId) && appUser.professorId === aula.professorId && can(appUser, ACTIONS.TELA_AGENDA);
+  // O professor marca, cancela e reagenda só nas turmas dele. As regras do Firestore
+  // não o deixam gravar a aula: quem grava é o servidor, que confere de quem ela é.
+  const doServidor = daAula && !marcaAlunos;
+  const deOutro = Boolean(appUser?.professorId) && !marcaAlunos && !daAula;
+  const podeMarcar = !passou && !fechada && (marcaAlunos || (daAula && futura));
+  const podeFila = marcaAlunos && !passou && !fechada;
+  const podeReagendar = (marcaAlunos || daAula) && futura && !fechada;
+  const podeExcecao = can(appUser, ACTIONS.AGENDA_EXCECAO);
+  const podeCancelarAula = can(appUser, ACTIONS.AGENDA_CANCELAR_AULA) && aula.status === 'aberta' && futura;
+  // A presença: o gestor e a recepção em qualquer aula, o professor na dele
+  // (as mesmas travas do servidor, em api/_aulaPresenca.js).
   const podeConfirmar = (marcaAlunos || daAula) && impedeConfirmar(aula, { agora: new Date(agoraT), corrigeDepois: marcaAlunos }) === null;
   const confirmada = Boolean(aula.concluidaEm) && !fechada;
   // Acabou e ninguém confirmou: a lista já abre. Na aula em andamento, só no botão.
@@ -86,7 +95,7 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
   // A busca fica aberta na gaveta (Johnny, 10/12/2026: sem botão embaixo, a
   // barra de pesquisa para procurar e pôr): com vaga ela marca, lotada põe na fila.
   const qualBusca = livres > 0 ? 'marcar' : 'fila';
-  const mostraBusca = buscando || (tela === 'aula' && !cancelada && podeMarcar && (livres > 0 || filaAbre));
+  const mostraBusca = buscando || (tela === 'aula' && !cancelada && podeMarcar && (livres > 0 || (podeFila && filaAbre)));
   const naFila = (buscando ? tela : qualBusca) === 'fila';
   const horario = horarioDaAula(grade, aula.dia, aula.chave);
   // A aula em andamento guarda as vagas gravadas, e a conferência de lotação usa
@@ -226,10 +235,10 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
       const motivo = motivoExc.trim();
       if (!motivo) { setMsg({ texto: 'Escreva o motivo.', erro: true }); return; }
       gravar(
-        () => marcarAluno({
+        () => (doServidor ? pedirMarcar({ chave: aula.chave, leadId: aluno.leadId, motivo }) : marcarAluno({
           db, appUser, aula, grade, aluno, contractId: sitEsc.contrato?.id ?? null, agora: new Date(),
           origem: 'checkin', excecao: { motivo }, fora, modalidadeNome: modalidade,
-        }),
+        })),
         () => voltarParaAula(`Aula marcada para ${nomeEsc}, com exceção.`),
       );
       return;
@@ -250,11 +259,11 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
       }, () => voltarParaAula(`Horário fixo de ${nomeEsc}: ${toda.toLowerCase()}${desde !== aula.dia ? `, a partir de ${ddmm(desde)}` : ''}.`));
     } else {
       gravar(
-        () => marcarAluno({
+        () => (doServidor ? pedirMarcar({ chave: aula.chave, leadId: aluno.leadId }) : marcarAluno({
           db, appUser, aula, grade, aluno, contractId: sitEsc.contrato?.id ?? null, agora: new Date(),
           origem: reposicao ? 'reposicao' : 'checkin', creditoUsado: reposicao ? sitEsc.creditoUsado : null,
           excecao: null, fora, modalidadeNome: modalidade,
-        }),
+        })),
         () => voltarParaAula(reposicao ? `Aula marcada para ${nomeEsc}, como reposição.` : `Aula marcada para ${nomeEsc}.`),
       );
     }
@@ -275,6 +284,10 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
     const { noPrazo } = avisoDePrazo({ aula, agora: instante, acao: 'cancelar' });
     const comFila = fila.length > 0 && filaAberta({ aula, agora: instante });
     gravar(async () => {
+      if (doServidor) {
+        const res = await pedirCancelar({ chave: aula.chave, leadId: r.leadId, foraDoPrazo: !noPrazo });
+        return { ...res, subiu: res.subiu && { nome: fila.find((e) => e.leadId === res.subiu.leadId)?.nome } };
+      }
       let conta = { promover: [], falhou: false };
       if (comFila) {
         setMsg({ texto: 'Conferindo a fila…' });
@@ -294,6 +307,13 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
       focarTitulo();
     });
   }
+
+  // A janela Reagendar grava sozinha e devolve o que dizer.
+  const reagendou = (texto) => {
+    setReagendando(null);
+    setMsg({ texto });
+    focarTitulo();
+  };
 
   function tirarDaFila(e) {
     gravar(
@@ -355,7 +375,7 @@ export function useAulaAberta({ aula, grade, grades = [], aulas, fixos, contrato
     tituloRef, corpoRef, tela, busca, escolhido, como, setComo, confirmando, setConfirmando, gravando, msg, setMsg, excecaoAberta, setExcecaoAberta,
     motivoExc, setMotivoExc, cancelandoAula, setCancelandoAula, setPresencaAberta, buscando, loading, modalidade, diaNome,
     quando, toda, reservas, marcados, naoOcupam, cancelados, fila, fora, fixas, vagas, livres, inicio, passou, cancelada, fechada, podeMarcar,
-    podeExcecao, podeCancelarAula, podeConfirmar, confirmada, listaDePresenca, filaAbre, filaFecha, mostraBusca, naFila, desdeNaTela, aulaComecou,
+    podeFila, podeReagendar, deOutro, reagendando, setReagendando, reagendou, podeExcecao, podeCancelarAula, podeConfirmar, confirmada, listaDePresenca, filaAbre, filaFecha, mostraBusca, naFila, desdeNaTela, aulaComecou,
     textoDaSituacao, resultados, saldoEsc, sitEsc, reposicao, barradoNoLimite, comExcecao, fixoMotivo, avisoMarcar, avisoCancelar, nomeEsc, alunoPode,
     prontoParaGravar, voltarParaAula, digitarBusca, escolher, gravar, marcar, porNaFila, cancelar, tirarDaFila, cancelarEstaAula, manter, venceuEm,
     textoFora, status, depois,

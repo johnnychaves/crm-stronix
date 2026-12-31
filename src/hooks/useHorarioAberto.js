@@ -5,6 +5,8 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { hrefFor } from '../lib/routes.js';
 import { ACTIONS, can } from '../lib/acesso.js';
+import { registroDoProfessor } from '../lib/aulas.js';
+import { diaEmBrasilia, diasEntre, hojeEmBrasilia } from '../lib/faltosos/dias.js';
 import { isClientLead } from '../lib/leads.js';
 import { searchPeople } from '../lib/globalSearch.js';
 import { MODULES, hasModule } from '../lib/modules.js';
@@ -15,6 +17,8 @@ import { DURACAO_DO_REGISTRO, TIPOS_DE_HORARIO } from '../lib/agenda/horariosExp
 import { pedidoDoHorario } from '../lib/agenda/encaixe.js';
 import { REGISTRO_MUDOU, tirarDoHorario } from '../lib/agenda/tirarDoHorarioWrites.js';
 
+// Até quantos dias depois da aula o recado ainda entra (o mesmo de api/_coachAulasRegras.js).
+const RECADO_DIAS = 7;
 const primeiroNome = (nome) => String(nome || 'Lead').trim().split(/\s+/)[0];
 const dataDe = (v) => (v?.toDate ? v.toDate() : v instanceof Date ? v : null);
 
@@ -54,6 +58,16 @@ export function useHorarioAberto({ aberto, appUser, db, agora }) {
   const tiravel = (r) => {
     const at = dataDe(r.scheduledFor);
     return podeTirar && r.status === 'agendada' && at && at.getTime() + DURACAO_DO_REGISTRO * 60_000 > agora.getTime();
+  };
+  // O recado da experimental (só a Gestão mostra): de quem deu a aula ou de quem
+  // marca na agenda, do começo dela até RECADO_DIAS depois. O servidor confere de novo.
+  const [recado, setRecado] = useState(null);
+  const contavel = (r) => {
+    const at = dataDe(r.scheduledFor);
+    if (!appUser?.authUid || visita || !r.leadId || r.status === 'cancelled' || !at || at > agora) return false;
+    if (diasEntre(diaEmBrasilia(at), hojeEmBrasilia(agora)) > RECADO_DIAS) return false;
+    if (can(appUser, ACTIONS.AGENDA_MARCAR)) return true;
+    return can(appUser, ACTIONS.TELA_AGENDA) && registroDoProfessor(r, appUser.professorId);
   };
   const oQue = visita ? 'visita' : 'aula experimental';
 
@@ -97,6 +111,11 @@ export function useHorarioAberto({ aberto, appUser, db, agora }) {
     if (!pedido) { focarTitulo(); return; }
     setTimeout(() => document.getElementById('exp-busca-pessoa')?.focus(), 0);
   };
+  const contou = (texto) => {
+    setRecado(null);
+    setMsg({ texto });
+    focarTitulo();
+  };
   const agendou = (texto) => {
     setEscolhido(null);
     setBusca('');
@@ -106,6 +125,6 @@ export function useHorarioAberto({ aberto, appUser, db, agora }) {
 
   return {
     tituloRef, corpoRef, busca, setBusca, escolha, escolhido, confirmando, setConfirmando, gravando, msg, setMsg, visita, cor, livres, pedido,
-    setEscolhido, loading, soClientes, resultados, jaMarcados, fechado, tiravel, oQue, levarParaAgendar, manter, tirar, status, desistir, agendou,
+    setEscolhido, loading, soClientes, resultados, jaMarcados, fechado, tiravel, oQue, levarParaAgendar, manter, tirar, status, desistir, agendou, contavel, recado, setRecado, contou,
   };
 }

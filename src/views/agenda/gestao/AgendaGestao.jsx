@@ -33,15 +33,19 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const DIAS_UTEIS = [1, 2, 3, 4, 5, 6];
 const primeiroNome = (nome) => String(nome || '').trim().split(/\s+/)[0];
 
-function Vista({ vista, onTrocar }) {
+function Troca({ rotulo, valor, opcoes, onTrocar, ...resto }) {
   return (
-    <div role="group" aria-label="O que a agenda mostra" data-tutorial="agenda-vista" className="inline-flex max-w-full rounded-full bg-muted p-[3px]">
-      {[[null, 'Turmas'], ['exp', 'Experimentais e visitas']].map(([id, nome]) => (
-        <button key={nome} type="button" aria-pressed={vista === id} onClick={() => onTrocar(id)} className={cn('h-9 rounded-full px-4 text-[14px] font-medium outline-none focus-visible:anel-foco pointer-coarse:h-11', vista === id ? 'bg-background shadow-sm dark:bg-foreground/15' : 'text-muted-foreground hover:text-foreground')}>{nome}</button>
+    <div role="group" aria-label={rotulo} {...resto} className="inline-flex max-w-full rounded-full bg-muted p-[3px]">
+      {opcoes.map(([id, nome]) => (
+        <button key={nome} type="button" aria-pressed={valor === id} onClick={() => onTrocar(id)} className={cn('h-9 rounded-full px-4 text-[14px] font-medium outline-none focus-visible:anel-foco pointer-coarse:h-11', valor === id ? 'bg-background shadow-sm dark:bg-foreground/15' : 'text-muted-foreground hover:text-foreground')}>{nome}</button>
       ))}
     </div>
   );
 }
+
+const Vista = ({ vista, onTrocar }) => (
+  <Troca rotulo="O que a agenda mostra" data-tutorial="agenda-vista" valor={vista} opcoes={[[null, 'Turmas'], ['exp', 'Experimentais e visitas']]} onTrocar={onTrocar} />
+);
 
 const ComoUsar = ({ onClick }) => <Button size="icon-lg" variant="ghost" aria-label="Como usar a Agenda diária" title="Como usar" onClick={onClick}><CircleHelp /></Button>;
 
@@ -133,7 +137,7 @@ function VistaExperimentais({ db, appUser, modalities, units, listenersActive, a
 function VistaDeTurmas({ db, appUser, modalities = [], professores = [], contratos, planos, onTentar, a, dia, onDia }) {
   const {
     agora, hoje, f, setF, segunda, grades, fixos, erro, lendo, temHorarios, tituloRef, foraDe, todas, dias, naSemanaDeHoje, linhaAgora, podeIr, irPara, semGrade, comGrade, nomeMod, doFiltro,
-    opcoesGrade, opcoesProf, ocupadas, vagas, infoDaAula, aulasParaCancelar, aberta, abrir, fechar,
+    opcoesGrade, opcoesProf, ocupadas, vagas, infoDaAula, aulasParaCancelar, aberta, abrir, fechar, meuProf, soMinhas, trocarTurmas,
   } = a;
   const [cancelarDia, setCancelarDia] = useState(null);
   const comQuadro = !erro && !lendo && !semGrade;
@@ -164,18 +168,19 @@ function VistaDeTurmas({ db, appUser, modalities = [], professores = [], contrat
             itens={doFiltro} dias={ids} datas={dias} dia={dia} agora={linhaAgora} vazio="Nenhuma aula neste dia." noDia={(d) => menuDoDia(d, 'ml-auto')}
             bloco={(t) => {
               const i = infoDaAula(t);
+              const dela = meuProf && t.professorId === meuProf;
               const presenca = i.texto === 'A conferir' || i.texto === 'Confirmada';
               return (
                 <BlocoDaAula
                   assunto={assuntoDaModalidade(t.modalidadeId, modalities)} titulo={nomeMod(t.modalidadeId)} direita={i.estado === 'cheia' ? 'Lotada' : i.curto} fracao={presenca ? 0 : i.fracao} rotulo={i.rotulo}
-                  baixo={presenca ? i.texto : i.fila ? `${i.fila} na fila` : primeiroNome(t.professorName)} corDoBaixo={i.texto === 'A conferir' ? 'font-medium text-atencao-texto' : null}
-                  aceso={aberta?.chave === t.chave} apagado={i.estado === 'passou' && i.texto !== 'A conferir'} cancelada={i.estado === 'cancelada'} data-tutorial={blocoDoTutorial(i)} onClick={() => abrir(t.chave)}
+                  baixo={presenca ? i.texto : i.fila ? `${i.fila} na fila` : dela ? 'Sua turma' : primeiroNome(t.professorName)} corDoBaixo={i.texto === 'A conferir' ? 'font-medium text-atencao-texto' : null}
+                  aceso={aberta?.chave === t.chave} apagado={(i.estado === 'passou' && i.texto !== 'A conferir') || Boolean(meuProf && !dela)} cancelada={i.estado === 'cancelada'} data-tutorial={blocoDoTutorial(i)} onClick={() => abrir(t.chave)}
                 />
               );
             }}
           />
         </section>
-        {doFiltro.length === 0 && <p className="py-10 text-center text-[15px] text-muted-foreground @max-3xl:hidden">Nenhuma aula nesta semana.</p>}
+        {doFiltro.length === 0 && <p className="py-10 text-center text-[15px] text-muted-foreground @max-3xl:hidden">{soMinhas ? 'Nenhuma turma sua nesta semana.' : 'Nenhuma aula nesta semana.'}</p>}
       </>
     );
   }
@@ -189,10 +194,11 @@ function VistaDeTurmas({ db, appUser, modalities = [], professores = [], contrat
     >
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 empty:hidden">
         {temHorarios && <Vista vista={null} onTrocar={(v) => setF({ vista: v, aula: null, mod: null, grade: null, prof: null })} />}
-        <div className="flex flex-wrap gap-2 empty:hidden">
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+          {meuProf && <Troca rotulo="De quem são as turmas" valor={soMinhas} opcoes={[[true, 'Minhas turmas'], [false, 'Todas']]} onTrocar={(minhas) => trocarTurmas(!minhas)} />}
           {(comGrade.length > 1 || f.mod) && <Escolha rotulo="Modalidade" valor={f.mod || null} onValor={(v) => setF({ mod: v, grade: gradeServe(v) ? f.grade : null })} itens={[{ id: null, name: 'Todas as modalidades', curto: 'Modalidade' }, ...comGrade]} />}
           {(opcoesGrade.length > 1 || f.grade) && <Escolha rotulo="Grade" valor={f.grade || null} onValor={(v) => setF({ grade: v })} itens={[{ id: null, name: 'Todas as grades', curto: 'Grade' }, ...opcoesGrade]} />}
-          {(opcoesProf.length > 1 || f.prof) && <Escolha rotulo="Professor" valor={f.prof || null} onValor={(v) => setF({ prof: v })} itens={[{ id: null, name: 'Todos os professores', curto: 'Professor' }, ...opcoesProf.map((p) => ({ id: p.id, name: professorNameById(professores, p.id) }))]} />}
+          {!soMinhas && (opcoesProf.length > 1 || f.prof) && <Escolha rotulo="Professor" valor={f.prof || null} onValor={(v) => setF({ prof: v })} itens={[{ id: null, name: 'Todos os professores', curto: 'Professor' }, ...opcoesProf.map((p) => ({ id: p.id, name: professorNameById(professores, p.id) }))]} />}
         </div>
       </div>
       {corpo}
