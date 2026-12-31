@@ -7,7 +7,7 @@ import { isContactInteraction } from '../src/lib/crm/contact.js';
 import { resultadoTexto } from '../src/lib/faltosos/metaProfessor.js';
 import { motivoTexto } from '../src/lib/motivos.js';
 import {
-  AREAS, canalValido, chamarHoje, chaveDoPedido, chaveDoVencimento, contatoDoVencimento, motivoValido, passouDoPrazo,
+  AREAS, canalValido, chamarHoje, chaveDoPedido, chaveDoVencimento, contatoDoVencimento, motivoDeNaoRenovar, motivoValido, passouDoPrazo,
   pedidoDe, prazoDaConversa, resultadoDaArea, semanaDoTime, situacaoDoPedido, temContratoValendo, vencimentoDe,
 } from '../src/lib/coordenacao.js';
 import { normalizeExpiredWindowDays } from '../src/lib/expiredGoal.js';
@@ -38,8 +38,18 @@ export function lerContatoDaCoordenacao(corpo) {
   if (!idValido(leadId) || !AREAS.includes(area) || typeof chave !== 'string' || !chave || chave.length > 300) return { problema: 'pedido' };
   if (!canalValido(canal)) return { problema: 'canal' };
   if (!resultadoDaArea(area, curto(resultado))) return { problema: 'resultado' };
-  return { leadId, area, chave, canal, resultado, observacao: texto(corpo.observacao), pedirAoGestor: texto(corpo.pedirAoGestor, 300) };
+  // O motivo de quem não quer renovar vem da Gestão; o Coach não o manda. Na
+  // conversa de quem quer cancelar vale o do pedido.
+  const { motivo = null } = corpo;
+  if (motivo !== null && (area === 'cancelamento' || !motivoDeNaoRenovar(motivo))) return { problema: 'motivo' };
+  return { leadId, area, chave, canal, resultado, motivo, observacao: texto(corpo.observacao), pedirAoGestor: texto(corpo.pedirAoGestor, 300) };
 }
+// Só o que a conta da equipe usa das tarefas dos professores: sem telefone,
+// presença nem contrato, que não aparecem nessa tela.
+export const turmaDaCoordenacao = ({ itens, feitos }) => ({
+  itens: itens.map(({ leadId, nome, professorId, grupo, desde }) => ({ leadId, nome, professorId, grupo, desde: iso(desde) ?? (typeof desde === 'string' ? desde : null) })),
+  feitos: feitos.map(({ leadId, nome, professorId, grupo, em, resultado }) => ({ leadId, nome, professorId, grupo, em, voltou: resultado === 'Já voltou' })),
+});
 export function lerMarcar(corpo) {
   if (!idValido(corpo?.leadId)) return { problema: 'pedido' };
   if (!motivoValido(corpo.motivo)) return { problema: 'motivo' };

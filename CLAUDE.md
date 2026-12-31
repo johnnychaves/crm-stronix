@@ -89,7 +89,7 @@ Spec `docs/superpowers/specs/2026-12-01-perfis-de-acesso-design.md`.
 - **Quatro perfis fixos** (Johnny, 31/12/2026; desenho: https://claude.ai/artifact/LRkHAtsUxWzHpWfvyqM3iX): Gestor, Consultor, Coordenador e Professor não se excluem, e cada um dita a Meta diária de quem está nele. O Gestor mora no código, e os outros três são os `PERFIS_FABRICA`.
   - **A Meta é o campo `meta`** do perfil e da cópia (`METAS`: `consultor`, `professor`, `coordenador`, `nenhuma`). Sem o campo, vale a do perfil fixo ou a que se tira do Atende leads e do Coach (`metaDoPerfil`), então nada precisou migrar. Quem segue qual é o `metaDe(user)`, nunca o papel.
   - O perfil que atende leads segue sempre a do Consultor, senão os leads dele ficariam sem cobrança. No que não atende, a academia escolhe entre Professor, Coordenador e nenhuma (`metasDoPerfil`). Nos fixos a Meta não muda.
-  - A Meta do coordenador ainda não existe aqui: a tela diz que ela fica no STRONIX Coach (`SemMetaAqui`, no `MetaDiariaRoute`). O que cada Meta cobra, em texto, é o `SOBRE_A_META` (`perfisTela.js`): Meta nova muda ali e na rota.
+  - A do coordenador e a do gestor estão em "Meta da coordenação e do gestor na Gestão". O `SemMetaAqui` (`MetaDiariaRoute`) é só para quem não segue Meta. O que cada Meta cobra, em texto, é o `SOBRE_A_META` (`perfisTela.js`): Meta nova muda ali e na rota.
   - O item Meta diária do menu aparece para quem segue uma Meta ou tem `meta.verOutros`.
 - `alcanceDe(user, area)` diz `'tudo'` ou `'meu'`; `donoFiltro(appUser, area)` dá o filtro de "Só os dele". O valor de uma permissão nunca muda depois de publicado.
 - Decisão que um perfil pode dar a outra pessoa pergunta ao `can`, nunca ao `isGestor`. `gestorSweep.test.js` guarda o que continua só do Gestor (Configurações, Perfil da academia, Plano, configuração inicial, avisos da academia, rótulos), com o motivo.
@@ -328,6 +328,17 @@ A tela dos alunos faltosos da carteira do professor, no desenho "Foco agora" do 
 - **Leitura:** `useFaltososDoProfessor` assina por `professorId` e lê os leads por id em lotes de 30, relendo o lead quando o estado muda; `serverTimestamps: 'estimate'`.
 - O sino do gestor tem "Querem cancelar" (`useQuerCancelar`, últimos 30 dias, lido na abertura).
 - Limite conhecido: a importação grava cada estado inteiro, sem merge; um contato registrado no meio pode se perder no estado (a interação fica).
+
+## Meta da coordenação e do gestor na Gestão
+
+Aprovada pelo Johnny em 31/12/2026: a Meta do professor e a do coordenador ficam só na Gestão. Desenho: https://claude.ai/artifact/LRkHAtsUxWzHpWfvyqM3iX. As do Coach (`coach-coordenacao*`) seguem até a etapa que as tira de lá; as regras e o estado no lead são os mesmos.
+
+- **Quem abre** (`MetaDiariaRoute`, só com o Stronix 2.0): quem segue a Meta do Coordenador (`metaDe`) e o gestor. O gestor alterna Academia e Meus leads, e o coordenador que dá aula, Academia e Minha turma (`ver=minha`). O link com `cat` abre os leads do gestor. O grupo aberto é o `foco` (`GRUPOS_DA_COORDENACAO`).
+- **A tela** é a `MetaDaCoordenacao.jsx` (`src/views/meta/`), com as janelas em `JanelasDaCoordenacao.jsx`, a leitura e as gravações no `useMetaDaCoordenacao` e as contas em `src/lib/metaCoordenacao.js`, puro. Coordenador: Querem cancelar, Renovações, Vencidos e Equipe. O gestor tem antes o "Precisa de você" (conversa que passou do prazo, pedido da coordenação, professor com muita tarefa parada e faltoso sem professor) e os quatro números da academia.
+- **Não é ao vivo:** lê na abertura, a cada gravação e quando a memória de 5 minutos vence. Quem acabou de ser gravado sai da fila mesmo se a releitura falhar.
+- **Servidor** (`handleMetaDaCoordenacao`, em `api/_coordenacao.js`, pelo ID token e sem função nova): `meta-coordenacao`, `meta-coordenacao-contato` e `meta-coordenacao-decidir` (só o gestor). O perfil é relido na hora, e a gravação é a mesma do Coach, com a `chave` (409 relê a lista e mantém a janela).
+- **As avaliações físicas** ainda são só do Coach.
+- Testes: `metaCoordenacao`, `metaDaCoordenacao.behavior`, `metaDiariaRoute.behavior` e `api/__tests__/coordenacao`.
 
 ## Frequência na ficha
 

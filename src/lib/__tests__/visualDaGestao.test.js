@@ -46,7 +46,7 @@ const PARTES_DAS_TELAS = [
   ...['filtros', 'pecas'].map((nome) => `views/lista/${nome}.jsx`),
   'views/leads/PartesDeLeads.jsx', 'views/leads/ExportarCompromissos.jsx',
   ...['AgendaGestao', 'Experimentais', 'GavetaDaAula', 'GavetaDaGrade', 'GavetaDoHorario', 'GradeGestao', 'OcupacaoGestao', 'PresencaNaGaveta'].map((nome) => `views/agenda/gestao/${nome}.jsx`),
-  ...['AgoraDaMeta', 'JanelasDaMeta', 'LadoDaMeta', 'MetaDoProfessorGestao', 'MetaGestao', 'RemarcarDaMeta'].map((nome) => `views/meta/${nome}.jsx`),
+  ...['AgoraDaMeta', 'JanelasDaCoordenacao', 'JanelasDaMeta', 'LadoDaMeta', 'MetaDaCoordenacao', 'MetaDoProfessorGestao', 'MetaGestao', 'RemarcarDaMeta'].map((nome) => `views/meta/${nome}.jsx`),
   ...['FiltrosDeClientes', 'PartesDeClientes'].map((nome) => `views/clientes/${nome}.jsx`),
   ...['BarraDosRelatorios', 'ListaDoRelatorio', 'Relatorio', 'useLiberarBloqueio'].map((nome) => `views/relatorios/gestao/${nome}.jsx`),
   ...['AgendarDaFicha', 'MudarFaseDaFicha', 'BloqueioDaFicha', 'CadastroEmGaveta', 'CalendarioDaFicha', 'ContratosDaFicha', 'DiaEHora', 'FinanceiroDaFicha', 'FrequenciaDaFicha', 'HistoricoDaFicha', 'FotoDaFicha', 'IndicacaoDaFicha', 'IndicacoesDaFicha', 'JanelaDaFicha', 'JanelasDaPessoa', 'RegistroDaFicha', 'LinhaDaFicha', 'PartesDaFicha', 'RegistrarDaFicha', 'SobreDaFicha', 'TopoDaFicha'].map((nome) => `views/ficha/${nome}.jsx`),

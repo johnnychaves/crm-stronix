@@ -1,7 +1,7 @@
 // Decide qual Meta diária aparece: a do consultor (DailyGoalView), a do
-// professor logado, ou a de um professor escolhido pelo gestor no seletor. Na
-// STRONIX Gestão, a do consultor sai no visual novo (views/meta), com as mesmas
-// regras; a do professor só existe lá, porque o papel depende do módulo.
+// professor, a da coordenação e do gestor (MetaDaCoordenacao), ou a de uma pessoa
+// escolhida no seletor. Na STRONIX Gestão, a do consultor sai no visual novo
+// (views/meta), com as mesmas regras; as outras só existem lá.
 import { useMemo } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useScreenParams } from '../hooks/useScreenParams.js';
@@ -19,17 +19,18 @@ import { DailyGoalView } from './DailyGoalView.jsx';
 import { SeletorDeMeta } from '../components/dailygoal/professor/SeletorDeMeta.jsx';
 import { ehGestao } from '../lib/produto.js';
 import { Escolha } from './lista/filtros.jsx';
+import { Segmento } from './ficha/CamposDaJanela.jsx';
+import { MetaDaCoordenacao } from './meta/MetaDaCoordenacao.jsx';
 import { MetaDoProfessorGestao } from './meta/MetaDoProfessorGestao.jsx';
 import { MetaGestao } from './meta/MetaGestao.jsx';
 import { TelaDaMeta } from './meta/PartesDaMeta.jsx';
 
-// Quem não segue uma Meta que exista aqui: a da coordenação ainda mora no
-// STRONIX Coach (etapa 2 do plano de 31/12/2026), e o perfil da academia pode
-// não seguir nenhuma. Chega aqui também quem só pode ver a dos outros.
-function SemMetaAqui({ meta, seletor }) {
+// O perfil da academia pode não seguir nenhuma Meta. Chega aqui também quem só
+// pode ver a dos outros.
+function SemMetaAqui({ seletor }) {
   return (
     <TelaDaMeta
-      frase={meta === 'coordenador' ? 'Por enquanto, a Meta da coordenação fica no STRONIX Coach.' : 'O seu perfil de acesso não segue uma Meta diária.'}
+      frase="O seu perfil de acesso não segue uma Meta diária."
       seletor={seletor}
     >
       {seletor && <p className="mt-6 text-[16px] text-muted-foreground">Para acompanhar a equipe, escolha uma pessoa no alto da tela.</p>}
@@ -110,20 +111,23 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
     () => ({ podeVerProf, professoresAtivos: ativos, podeVerConsultor: gestor, consultoresAtivos: consultores }),
     [podeVerProf, ativos, gestor, consultores],
   );
-  const [{ prof, consultor }, setParams] = useScreenParams('dailyGoal', ctx);
+  const [{ prof, consultor, ver, cat, foco }, setParams] = useScreenParams('dailyGoal', ctx);
 
-  // O professor sem aula ligada cai no aviso da própria tela.
   const meta = metaDe(appUser);
-  if (soDaAula(appUser) || meta === 'professor') {
-    const meu = typeof appUser?.professorId === 'string' && appUser.professorId.trim() ? appUser.professorId : null;
-    return <MetaDoProfessor key={meu || 'sem'} db={db} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} />;
-  }
-  const semMeta = meta === 'coordenador' || meta === 'nenhuma';
-  const profsNoSeletor = podeVerProf ? ativos : [];
   const gestao = ehGestao(appUser?.tenantModules);
+  // O coordenador e o gestor veem a academia (Johnny, 31/12/2026), e trocam para
+  // a turma ou os leads deles.
+  const daAcademia = gestao && (meta === 'coordenador' || meta === 'gestor');
+  const meu = typeof appUser?.professorId === 'string' && appUser.professorId.trim() ? appUser.professorId : null;
+  const minhaTurma = (seletor = null) => <MetaDoProfessor key={meu || 'sem'} db={db} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} seletor={seletor} />;
+  // O professor sem aula ligada cai no aviso da própria tela.
+  if (!daAcademia && (soDaAula(appUser) || meta === 'professor')) return minhaTurma();
+  const semMeta = !daAcademia && (meta === 'coordenador' || meta === 'nenhuma');
+  const profsNoSeletor = podeVerProf ? ativos : [];
   const Consultor = gestao ? MetaGestao : DailyGoalView;
   const valor = prof ? `p:${prof}` : consultor ? `c:${consultor}` : '';
-  const escolher = (e) => setParams({ prof: e?.tipo === 'professor' ? e.id : null, consultor: e?.tipo === 'consultor' ? e.id : null });
+  // Voltar para a própria Meta abre a academia: o filtro da Meta de vendas sai junto.
+  const escolher = (e) => setParams({ prof: e?.tipo === 'professor' ? e.id : null, consultor: e?.tipo === 'consultor' ? e.id : null, ...(daAcademia && { ver: null, ...(!e && { cat: null }) }) });
   const escolha = !(profsNoSeletor.length > 0 || consultores.length > 0) ? null : gestao ? (
     <Escolha
       rotulo="Ver a Meta de" padrao="" valor={valor}
@@ -142,6 +146,31 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
   // O seletor fica no mesmo lugar nas duas Metas: dentro do cabeçalho, à
   // direita. Na do consultor, antes da faixa do topo, ele ficava coberto.
   const vendo = consultor ? (usersList || []).find((u) => u?.id === consultor) || null : null;
-  if (semMeta && !vendo) return <SemMetaAqui meta={meta} seletor={escolha} />;
-  return <Consultor key={vendo?.id || 'eu'} {...dailyGoalProps} seletor={escolha} vendo={vendo} paramsCtx={ctx} />;
+  if (semMeta && !vendo) return <SemMetaAqui seletor={escolha} />;
+  let seletor = escolha;
+  if (daAcademia && !vendo) {
+    const doGestor = meta === 'gestor';
+    // O link com filtro da Meta de vendas abre os leads dele.
+    const minha = ver === 'minha' ? doGestor || Boolean(meu) : doGestor && cat !== 'all';
+    if (doGestor || meu) {
+      seletor = (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-[250px]">
+            <Segmento nome="Ver" valor={minha ? 'minha' : 'academia'} onMudar={(v) => setParams({ ver: v === 'minha' ? 'minha' : null, cat: null, foco: null })} itens={[['academia', 'Academia'], ['minha', doGestor ? 'Meus leads' : 'Minha turma']]} />
+          </div>
+          {escolha}
+        </div>
+      );
+    }
+    if (!minha) {
+      return (
+        <MetaDaCoordenacao
+          chave={`${appUser?.tenantId || ''}:${appUser?.authUid || appUser?.id || ''}`} gestor={doGestor} foco={foco} onFoco={(id) => setParams({ foco: id })} seletor={seletor}
+          listenersActive={listenersActive} professoresAtivos={profsNoSeletor} onVerProfessor={(id) => setParams({ prof: id, foco: null })}
+        />
+      );
+    }
+    if (!doGestor) return minhaTurma(seletor);
+  }
+  return <Consultor key={vendo?.id || 'eu'} {...dailyGoalProps} seletor={seletor} vendo={vendo} paramsCtx={ctx} />;
 }

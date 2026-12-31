@@ -24,7 +24,7 @@ export function TelaDaMeta({ frase, seletor, aviso = null, children }) {
               <h1 className="text-[clamp(28px,3vw,36px)] leading-[1.1] font-bold tracking-[-.025em]">Meta diária</h1>
               <p className="mt-1.5 text-[15px] text-muted-foreground"><span className="inline-block first-letter:uppercase">{frase}</span></p>
             </div>
-            {seletor && <div className="shrink-0 pt-1">{seletor}</div>}
+            {seletor && <div className="min-w-0 pt-1">{seletor}</div>}
           </header>
           {aviso}
           {children}
@@ -74,7 +74,7 @@ export const Frase = ({ partes }) => partes.map((p, i) => (typeof p === 'string'
   : <b key={i} className={cn('font-semibold tabular-nums', p.u ? 'text-grave-texto' : 'text-foreground')}>{p.b}</b>));
 
 // Cada informação na sua coluna, com o nome em cima. `nota` é a última anotação.
-export function Fatos({ itens, nota }) {
+export function Fatos({ itens, nota, nomeDaNota = 'Sua última anotação' }) {
   if (!itens.length && !nota) return null;
   return (
     <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2.5">
@@ -86,7 +86,7 @@ export function Fatos({ itens, nota }) {
       ))}
       {nota && (
         <div className="min-w-0 flex-1 basis-[240px] max-sm:basis-full">
-          <dt className="text-[13px] leading-[18px] text-muted-foreground">Sua última anotação</dt>
+          <dt className="text-[13px] leading-[18px] text-muted-foreground">{nomeDaNota}</dt>
           <dd className="line-clamp-2 text-[14px] leading-5" title={nota}>{nota}</dd>
         </div>
       )}
@@ -110,7 +110,7 @@ export function Conversar({ onWhatsapp, onStronizap, teclas = false, principal =
 }
 const MOSTRA = 7;
 
-// `itens` são { id, nome, foto, nota, extra, etiqueta: { texto, assunto } }.
+// `itens` são { id, nome, foto ou icone, nota, extra, etiqueta: { texto, assunto } }.
 // `regras` é como a ordem é definida, e `onOrdem` volta à ordem sugerida.
 export function Depois({ itens, onEscolher, regras = null, onOrdem = null, voltouId = null }) {
   const [todos, setTodos] = useState(false);
@@ -136,7 +136,9 @@ export function Depois({ itens, onEscolher, regras = null, onOrdem = null, volto
           {lista.map((t) => (
             <li key={t.id} className={cn('rounded-2xl', t.id === voltouId && 'meta-voltou')}>
               <button type="button" onClick={(e) => { e.currentTarget.closest('[data-rolagem]')?.scrollTo?.({ top: 0, behavior: 'smooth' }); onEscolher(t.id); }} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none hover:bg-muted focus-visible:anel-foco focus-visible:ring-inset">
-                <Rosto nome={t.nome} foto={t.foto} />
+                {t.icone
+                  ? <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground"><t.icone className="size-[18px]" /></span>
+                  : <Rosto nome={t.nome} foto={t.foto} />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] leading-5 font-semibold"><span className="sr-only">Fazer agora: </span>{t.nome}</span>
                   <span className="block truncate text-[14px] leading-5 text-muted-foreground">{t.nota}</span>

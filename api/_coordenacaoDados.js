@@ -33,16 +33,19 @@ async function lerCoorte(tenantId, leads, geral, hojeDia, agora) {
   });
 }
 
-export async function lerCoordenacao(tenantId, { semana, hojeDia, agora, comResumo }) {
-  const [ls, es, cfg, linhas] = await Promise.all([
+// `comTurma` traz junto a configuração dos faltosos: com os mesmos alunos e
+// estados se faz a conta das tarefas dos professores, sem ler a base duas vezes.
+export async function lerCoordenacao(tenantId, { semana, hojeDia, agora, comResumo, comTurma = false }) {
+  const [ls, es, cfg, linhas, faltosos] = await Promise.all([
     col(tenantId, PATHS.LEADS).where('lifecycleBucket', '==', 'cliente').select(...CAMPOS).get(),
     col(tenantId, PATHS.FALTOSOS).get(),
     col(tenantId, 'stronix_config').doc('general').get(),
     lerTime(tenantId, semana),
+    comTurma ? col(tenantId, 'stronix_config').doc('faltosos').get() : null,
   ]);
   const leads = docs(ls).filter((l) => !ehTeste(l));
   const geral = cfg.exists ? cfg.data() : null;
-  return { leads, estados: docs(es), geral, linhas, coorte: comResumo ? await lerCoorte(tenantId, leads, geral, hojeDia, agora) : null };
+  return { leads, estados: docs(es), geral, linhas, config: faltosos?.exists ? faltosos.data() : null, coorte: comResumo ? await lerCoorte(tenantId, leads, geral, hojeDia, agora) : null };
 }
 
 export const lerInteracoesDoAluno = async (tenantId, leadId, limite) => docs(await col(tenantId, PATHS.INTERACOES).where('leadId', '==', leadId).orderBy('createdAt', 'desc').limit(limite).get());
@@ -71,7 +74,8 @@ const situacaoDe = (lead, pedido, hojeDia, agora) => situacaoDoPedido(pedido, {
 // O contato da renovação, do vencido ou da conversa de quem quer cancelar, numa
 // transação que relê o aluno: a linha na ficha, o estado e o recado do
 // consultor entram juntos, ou nada. { ok, voltaEm, consultor } ou { erro }.
-export function gravarContatoDaCoordenacao(tenantId, c, pessoa, { hojeDia, agora }) {
+// `via` diz de onde veio: 'coach' ou, pela Gestão, null.
+export function gravarContatoDaCoordenacao(tenantId, c, pessoa, { hojeDia, agora, via = 'coach' }) {
   return adminDb.runTransaction(async (tx) => {
     const a = await abrir(tx, tenantId, c.leadId);
     if (!a) return { erro: 'sumiu' };
@@ -80,7 +84,7 @@ export function gravarContatoDaCoordenacao(tenantId, c, pessoa, { hojeDia, agora
     const r = resultadoDaArea(c.area, c.resultado);
     const dados = { ...c, quem, agora: servidor(), hojeDia };
     let patch;
-    let motivo = null;
+    let motivo = c.motivo ?? null;
     let voltaEm;
     if (c.area === 'cancelamento') {
       const pedido = pedidoDe(lead, a.estado);
@@ -99,7 +103,7 @@ export function gravarContatoDaCoordenacao(tenantId, c, pessoa, { hojeDia, agora
     const recado = r.consultor ? tarefaNoLead(lead, { tipo: 'Mensagem', nota: notaDoConsultor(r, quem, hojeDia), agora }) : null;
     tx.update(a.leadRef, { ...patch, ...(recado || {}) });
     tx.set(col(tenantId, PATHS.INTERACOES).doc(), interacaoDe({
-      lead, pessoa, hojeDia, area: c.area, canal: c.canal, resultado: c.resultado, resultadoTexto: r.label, observacao: c.observacao, motivo, texto: textoDaCoordenacao(c),
+      lead, pessoa, hojeDia, area: c.area, canal: c.canal, resultado: c.resultado, resultadoTexto: r.label, observacao: c.observacao, motivo, via, texto: textoDaCoordenacao(c),
     }));
     return { ok: true, voltaEm: voltaEm ?? null, consultor: r.consultor ? lead.consultantName || null : null };
   });
@@ -122,7 +126,7 @@ export function marcarPedido(tenantId, { leadId, motivo, observacao }, pessoa, {
   });
 }
 
-export function gravarDecisao(tenantId, { leadId, chave, decisao, resposta }, pessoa, { hojeDia, agora }) {
+export function gravarDecisao(tenantId, { leadId, chave, decisao, resposta }, pessoa, { hojeDia, agora, via = 'coach' }) {
   return adminDb.runTransaction(async (tx) => {
     const a = await abrir(tx, tenantId, leadId);
     const pedido = a && pedidoDe(a.lead, a.estado);
@@ -135,7 +139,7 @@ export function gravarDecisao(tenantId, { leadId, chave, decisao, resposta }, pe
       ? tarefaNoLead(a.lead, { tipo: 'Mensagem', nota: notaDoConsultor(resultadoDaArea('cancelamento', 'encerrar'), quem, hojeDia), agora }) : null;
     tx.update(a.leadRef, { pedidoCancelar: novo, ...(recado || {}) });
     tx.set(col(tenantId, PATHS.INTERACOES).doc(), interacaoDe({
-      lead: a.lead, pessoa, hojeDia, area: 'cancelamento', resultado: `gestor_${decisao}`, resultadoTexto: DECISOES[decisao], observacao: resposta, motivo: pedido.motivo,
+      lead: a.lead, pessoa, hojeDia, area: 'cancelamento', resultado: `gestor_${decisao}`, resultadoTexto: DECISOES[decisao], observacao: resposta, motivo: pedido.motivo, via,
       texto: textoDaDecisao({ decisao, resposta }),
     }));
     return { ok: true };

@@ -32,7 +32,7 @@ describe('tabela de parâmetros', () => {
     expect(SCREEN_PARAM_NAMES.leads).toEqual(['funil', 'fase', 'resp', 'origem', 'ordem']);
     expect(SCREEN_PARAM_NAMES.aulas).toEqual(['dia', 'de', 'ate', 'resp', 'prof']);
     expect(SCREEN_PARAM_NAMES.visitas).toEqual(['dia', 'de', 'ate', 'resp']);
-    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
+    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor', 'ver', 'foco']);
     expect(SCREEN_PARAM_NAMES.financeiro).toEqual(['resp', 'periodo', 'de', 'ate', 'dia', 'mes', 'vence', 'cat', 'sit', 'notas', 'fit']);
     const proibidos = ['invite', 't', 'ref'];
     for (const nomes of Object.values(SCREEN_PARAM_NAMES)) {
@@ -55,7 +55,7 @@ describe('tabela de parâmetros', () => {
   it('endereço limpo devolve o padrão de cada tela', () => {
     expect(ler('dashOperacional', '', dash)).toEqual({ monthKey: HOJE, compareOn: true, compareKey: null, person: 'all' });
     expect(ler('clientes', '', { users, situacoes, podeResp: true, respPadrao: [] })).toEqual({ status: [], resp: [], risco: [] });
-    expect(ler('dailyGoal', '', {})).toEqual({ cat: 'all', prof: null , consultor: null });
+    expect(ler('dailyGoal', '', {})).toEqual({ cat: 'all', prof: null, consultor: null, ver: null, foco: null });
   });
 
   it('o padrão nunca é escrito no endereço', () => {
@@ -353,7 +353,7 @@ describe('ida e volta de tudo', () => {
   });
 
   it('nome que a tela não conhece é ignorado, e some na próxima montagem', () => {
-    expect(ler('dailyGoal', '?cat=vencido&mes=2026-08&invite=x', {})).toEqual({ cat: 'vencido', prof: null , consultor: null });
+    expect(ler('dailyGoal', '?cat=vencido&mes=2026-08&invite=x', {})).toEqual({ cat: 'vencido', prof: null, consultor: null, ver: null, foco: null });
     expect(volta('dailyGoal', '?cat=vencido&mes=2026-08&invite=x', {})).toBe('?cat=vencido');
   });
 });
@@ -551,8 +551,10 @@ describe('contrato do contexto de Todos os leads e da Meta', () => {
   });
 
   it('a Meta guarda só a categoria no endereço, e parâmetro desconhecido cai no padrão', () => {
-    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor']);
-    expect(ler('dailyGoal', '?visao=equipe&dia=14', {})).toEqual({ cat: 'all', prof: null , consultor: null });
+    expect(SCREEN_PARAM_NAMES.dailyGoal).toEqual(['cat', 'prof', 'consultor', 'ver', 'foco']);
+    expect(ler('dailyGoal', '?ver=minha&foco=renovar', {})).toMatchObject({ ver: 'minha', foco: 'renovar' });
+    expect(ler('dailyGoal', '?ver=todos&foco=outro', {})).toMatchObject({ ver: null, foco: null });
+    expect(ler('dailyGoal', '?visao=equipe&dia=14', {})).toEqual({ cat: 'all', prof: null, consultor: null, ver: null, foco: null });
   });
 });
 
@@ -749,7 +751,7 @@ describe('categoria da Meta (Foco em)', () => {
   });
 
   it('o ?meta=nova da fase de testes não é mais lido e some ao escrever', () => {
-    expect(ler('dailyGoal', '?meta=nova&cat=atrasado', {})).toEqual({ cat: 'atrasado', prof: null , consultor: null });
+    expect(ler('dailyGoal', '?meta=nova&cat=atrasado', {})).toEqual({ cat: 'atrasado', prof: null, consultor: null, ver: null, foco: null });
     expect(volta('dailyGoal', '?meta=nova&cat=atrasado', {})).toBe('?cat=atrasado');
     expect(volta('dailyGoal', '?meta=nova', {})).toBe('');
   });

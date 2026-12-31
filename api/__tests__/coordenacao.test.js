@@ -15,7 +15,7 @@ vi.mock('../_perfis.js', () => ({ podeNoServidor: async () => ({ pode: false, ge
 vi.mock('../_rateLimit.js', () => ({ checkRateLimit: async () => ({ ok: true }) }));
 
 const { handleCoach } = await import('../_coach.js');
-const { handleCancelamento } = await import('../_coordenacao.js');
+const { handleCancelamento, handleMetaDaCoordenacao } = await import('../_coordenacao.js');
 const { generateCoachKey } = await import('../_coachKey.js');
 
 const DATA = 'artifacts/acad/public/data';
@@ -260,5 +260,59 @@ describe('gestor', () => {
     ]);
     expect(registros[0]).toEqual({ id: 'equipe', em: '2026-12-22T13:30:00.000Z', tipo: 'WhatsApp', por: 'Caio Consultor', texto: 'Conversou com o aluno pelo WhatsApp.' });
     expect(JSON.stringify(registros)).not.toMatch(/R\$|sem dinheiro/);
+  });
+});
+
+describe('na Meta diária da Gestão', () => {
+  const RENATA_AQUI = { id: 'm-r', name: 'Renata', role: 'consultant', acesso: { permissoes: [], atende: false, meta: 'coordenador', coach: 'coordenacao' } };
+  const GESTOR = { id: 'm-g', name: 'Johnny', role: 'admin' };
+  const daqui = async (membro, action, corpo = {}) => {
+    ctx.membro = membro;
+    const { saida, res } = resposta();
+    await handleMetaDaCoordenacao({ method: 'POST', headers: {}, body: { action, ...corpo } }, res);
+    return saida;
+  };
+
+  it('abre para o coordenador e o gestor, e para mais ninguém', async () => {
+    expect((await daqui(RENATA_AQUI, 'meta-coordenacao')).corpo).toMatchObject({ resumo: null, itens: [{ nome: 'Bia Lima', area: 'renovacao' }] });
+    expect((await daqui(GESTOR, 'meta-coordenacao')).corpo.resumo).toMatchObject({ comContrato: 1 });
+    expect((await daqui({ id: 'm-c', name: 'Caio', role: 'consultant' }, 'meta-coordenacao')).status).toBe(403);
+    expect((await daqui({ id: 'm-a', name: 'Ana', role: 'professor', professorId: 'prof-a' }, 'meta-coordenacao')).status).toBe(403);
+    expect((await daqui(null, 'meta-coordenacao')).status).toBe(403);
+    ctx.auth = null;
+    expect((await daqui(GESTOR, 'meta-coordenacao')).status).toBe(401);
+  });
+
+  it('traz as tarefas dos professores sem telefone nem presença', async () => {
+    ctx.banco.semear(LEAD('l9'), cliente({ name: 'Leo', currentContractEndsAt: dia('2027-10-10') }));
+    ctx.banco.semear(`${DATA}/stronix_faltosos/l9`, {
+      status: 'faltando', professorId: 'prof-a', inicioFalta: '2026-12-10', ultimaPresenca: '2026-12-09',
+      tarefa: { status: 'pendente', marco: 7, inicioFalta: '2026-12-10', criadaEm: '2026-12-17' },
+    });
+    const { turma } = (await daqui(RENATA_AQUI, 'meta-coordenacao')).corpo;
+    expect(turma).toEqual({ itens: [{ leadId: 'l9', nome: 'Leo', professorId: 'prof-a', grupo: 'falta', desde: '2026-12-17' }], feitos: [] });
+  });
+
+  it('registra o contato no nome de quem está logado, com o motivo de quem não quer renovar', async () => {
+    const [item] = (await daqui(RENATA_AQUI, 'meta-coordenacao')).corpo.itens;
+    const pedido = { leadId: 'l1', area: 'renovacao', chave: item.chave, canal: 'ligacao', resultado: 'nao_quer' };
+    expect((await daqui(RENATA_AQUI, 'meta-coordenacao-contato', { ...pedido, motivo: 'inventado' })).corpo.message).toBe('Escolha o motivo.');
+    expect((await daqui(RENATA_AQUI, 'meta-coordenacao-contato', { ...pedido, motivo: 'financeiro' })).status).toBe(200);
+    expect(interacoes()).toMatchObject([{ via: null, actorAuthUid: 'u-c', motivo: 'financeiro', resultado: 'nao_quer', timeSemana: '2026-12-21' }]);
+    expect(interacoes()[0].text).toMatch(/^Renovação, Ligação: não quer renovar\. Motivo: /);
+    expect((await daqui(RENATA_AQUI, 'meta-coordenacao-contato', { ...pedido, motivo: 'financeiro' })).status).toBe(409);
+  });
+
+  it('só o gestor decide', async () => {
+    await marcar();
+    const [item] = (await daqui(RENATA_AQUI, 'meta-coordenacao')).corpo.itens;
+    await daqui(RENATA_AQUI, 'meta-coordenacao-contato', { leadId: 'l1', area: 'cancelamento', chave: item.chave, canal: 'whatsapp', resultado: 'pensando', pedirAoGestor: 'Posso dar um mês?' });
+    const [depois] = (await daqui(GESTOR, 'meta-coordenacao')).corpo.itens;
+    expect(depois.situacao).toBe('gestor');
+    const decidir = { leadId: 'l1', chave: depois.chave, decisao: 'sim', resposta: 'Pode.' };
+    expect((await daqui(RENATA_AQUI, 'meta-coordenacao-decidir', decidir)).corpo.error).toBe('so_gestor');
+    expect((await daqui(GESTOR, 'meta-coordenacao-decidir', decidir)).status).toBe(200);
+    expect(lead().pedidoCancelar.gestor.resposta).toMatchObject({ decisao: 'sim' });
+    expect(interacoes().at(-1).via).toBe(null);
   });
 });
