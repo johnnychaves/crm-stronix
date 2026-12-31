@@ -137,8 +137,8 @@ function EmptyFallback() {
 }
 
 // Proteção de uma peça que pode sumir sem aviso quando quebra: o título, a
-// busca, o sino e o menu da conta no cabeçalho, e os pop-ups que abrem
-// sozinhos (novidades e tour). O erro vai para o Sentry e o resto segue igual.
+// busca, o sino e o menu da conta no cabeçalho. O erro vai para o Sentry e o
+// resto segue igual.
 export function SilentErrorBoundary({ children }) {
   return (
     <Sentry.ErrorBoundary fallback={EmptyFallback}>
