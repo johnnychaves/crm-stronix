@@ -440,7 +440,7 @@ const ciclo = param('ciclo',
 // Equipe & acessos (Configurações → Equipe). Ausente é Ativos e todas as
 // funções, vínculos e acessos. A busca pelo nome nunca vai para o endereço.
 // Os grupos da Meta do Coordenador e do Gestor (views/meta/MetaDaCoordenacao).
-const GRUPOS_DA_COORDENACAO = ['voce', 'cancelar', 'renovar', 'vencidos', 'equipe'];
+const GRUPOS_DA_COORDENACAO = ['voce', 'cancelar', 'renovar', 'vencidos', 'avaliacoes', 'equipe'];
 const umDe = (campo, valores) => param(campo, (raw) => (valores.includes(raw) ? raw : null), (v) => (valores.includes(v) ? v : null));
 const idDaCategoria = (v) => (typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v) ? v : null);
 const situacaoEquipe = param('situacao', (raw) => (raw === 'desligados' ? 'desligados' : 'ativos'), (v) => (v === 'desligados' ? 'desligados' : null));

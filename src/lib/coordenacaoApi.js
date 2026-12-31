@@ -2,7 +2,7 @@
 // com a frase que a pessoa lê.
 import { auth } from './firebase.js';
 
-async function pedir(action, dados = {}, naFalha = 'Não deu para gravar agora. Tente de novo.') {
+export async function pedir(action, dados = {}, naFalha = 'Não deu para gravar agora. Tente de novo.') {
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw new Error('Entre de novo na Gestão.');
   let r;
