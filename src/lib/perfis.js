@@ -5,6 +5,7 @@
 // (perfisImports.test.js).
 import {
   ROLES, roleOf, AREAS, CATALOGO_IDS, PERFIS_FABRICA, COACH_PAPEIS, permissoesDe, alcanceDe, atendeLeads,
+  metasDoPerfil, metaDoPerfil, metaDe,
 } from './acesso.js';
 
 export const PERFIS_PATH = 'stronix_perfis';
@@ -20,9 +21,9 @@ export const PERFIL_MESSAGES = Object.freeze({
   soGestor: 'Só o gestor mexe nos perfis de acesso.',
   naoExiste: 'Esse perfil não existe mais. Atualize a tela.',
   invalido: 'Perfil inválido.',
-  tipoFabrica: 'O Atende leads não muda nos perfis Consultor e Professor.',
+  tipoFabrica: 'O Atende leads não muda nos perfis fixos.',
   tipoComGente: (n) => `Esse perfil tem ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Passe todas para outro perfil antes de mudar o Atende leads.`,
-  apagarFabrica: 'Os perfis Consultor e Professor não se apagam. Dá para voltar ao padrão.',
+  apagarFabrica: 'Os perfis fixos não podem ser excluídos. Dá para voltar ao padrão.',
   apagarComGente: (n) => `Esse perfil tem ${n} ${n === 1 ? 'pessoa' : 'pessoas'}. Passe todas para outro perfil antes de apagar.`,
   gestorFixo: 'O perfil Gestor não se dá por aqui. O gestor entra por convite.',
   gestorNaoMuda: 'O perfil do gestor não muda por aqui.',
@@ -54,8 +55,15 @@ export function papelNoPerfil(perfil, { roleAtual = null, daAula = null } = {}) 
 
 // O pedido de perfil-salvar como as contas leem. A aba aberta antes da tela
 // nova manda o `tipo` no lugar do Atende leads e não manda o `coach`: vale o
-// tipo, e o papel no Coach fica o que o perfil já tinha.
+// tipo, e o papel no Coach fica o que o perfil já tinha. A que é de antes da
+// Meta diária do perfil não manda a `meta`: fica a que ele tinha.
 export function entradaDoPerfil(entrada, anterior = null) {
+  const lida = semTipoAntigo(entrada, anterior);
+  if (!lida || lida.meta !== undefined || typeof lida.atende !== 'boolean') return lida;
+  const meta = metasDoPerfil(lida.atende).includes(anterior?.meta) ? anterior.meta : metaDoPerfil(lida, lida.atende);
+  return { ...lida, meta };
+}
+function semTipoAntigo(entrada, anterior) {
   const legado = typeof entrada?.atende !== 'boolean' && (entrada?.tipo === 'vende' || entrada?.tipo === 'aula');
   if (!legado) return entrada;
   const atende = entrada.tipo !== 'aula';
@@ -90,14 +98,16 @@ const permissoesLimpas = (lista) => CATALOGO_IDS.filter((p) => Array.isArray(lis
 export function perfilDe(id, dados) {
   const fab = PERFIS_FABRICA[id] || null;
   if (!dados) {
-    return fab ? { id, nome: fab.nome, atende: fab.atende, coach: fab.coach, permissoes: [...fab.permissoes], alcance: {}, fabrica: true, versao: 0, salvo: false } : null;
+    return fab ? { id, nome: fab.nome, atende: fab.atende, coach: fab.coach, meta: fab.meta, permissoes: [...fab.permissoes], alcance: {}, fabrica: true, versao: 0, salvo: false } : null;
   }
   const atende = fab ? fab.atende : atendeDoDoc(dados);
+  const coach = coachDoDoc(dados, atende);
   return {
     id,
     nome: String(dados.nome || fab?.nome || ''),
     atende,
-    coach: coachDoDoc(dados, atende),
+    coach,
+    meta: fab ? fab.meta : metaDoPerfil({ meta: dados.meta, coach }, atende),
     permissoes: permissoesLimpas(dados.permissoes),
     alcance: alcanceLimpo(dados.alcance),
     fabrica: !!fab,
@@ -108,18 +118,20 @@ export function perfilDe(id, dados) {
 
 // O que vai para stronix_users.acesso.
 // `atende` é o Atende leads da pessoa (atendeLeads, em acesso.js) e `coach`, o
-// papel dela no STRONIX Coach (papelNoCoach, em api/_coachEquipe.js).
+// papel dela no STRONIX Coach (papelNoCoach, em api/_coachEquipe.js). `meta` é
+// a Meta diária que ela segue (metaDe, em acesso.js).
 export const copiaDoPerfil = (perfil) => ({
   perfilId: perfil.id,
   permissoes: [...perfil.permissoes],
   alcance: { ...perfil.alcance },
   atende: perfil.atende !== false,
   coach: COACH_PAPEIS.includes(perfil.coach) ? perfil.coach : 'off',
+  meta: metaDoPerfil(perfil, perfil.atende !== false),
   versao: perfil.versao,
 });
 
 const chaveDaCopia = (c) => (c
-  ? JSON.stringify([c.perfilId ?? null, [...(c.permissoes || [])].sort(), Object.entries(c.alcance || {}).sort(), typeof c.atende === 'boolean' ? c.atende : null, c.coach ?? null, c.versao ?? null])
+  ? JSON.stringify([c.perfilId ?? null, [...(c.permissoes || [])].sort(), Object.entries(c.alcance || {}).sort(), typeof c.atende === 'boolean' ? c.atende : null, c.coach ?? null, c.meta ?? null, c.versao ?? null])
   : null);
 export const copiaIgual = (a, b) => chaveDaCopia(a) === chaveDaCopia(b);
 
@@ -127,10 +139,12 @@ export const copiaIgual = (a, b) => chaveDaCopia(a) === chaveDaCopia(b);
 export function perfilParaGravar(entrada, { id, anterior }) {
   const fab = PERFIS_FABRICA[id] || null;
   const atende = fab ? fab.atende : entrada?.atende !== false;
+  const coach = COACH_PAPEIS.includes(entrada?.coach) ? entrada.coach : atende ? 'off' : 'professor';
   return {
     nome: String(entrada?.nome || '').trim(),
     atende,
-    coach: COACH_PAPEIS.includes(entrada?.coach) ? entrada.coach : atende ? 'off' : 'professor',
+    coach,
+    meta: fab ? fab.meta : metaDoPerfil({ meta: entrada?.meta, coach }, atende),
     // O tipo antigo vai junto para a aba aberta antes da atualização ler certo.
     tipo: atende ? 'vende' : 'aula',
     permissoes: permissoesLimpas(entrada?.permissoes),
@@ -144,7 +158,7 @@ export function perfilParaGravar(entrada, { id, anterior }) {
 // que decide se a sessão dela é encerrada. `copia` null quer dizer sem cópia.
 export function mudaParaAPessoa(user, copia) {
   const depois = { ...user, acesso: copia ?? undefined };
-  const efeito = (u) => JSON.stringify([[...permissoesDe(u)].sort(), AREAS_COM_ALCANCE.map((k) => alcanceDe(u, k)), atendeLeads(u)]);
+  const efeito = (u) => JSON.stringify([[...permissoesDe(u)].sort(), AREAS_COM_ALCANCE.map((k) => alcanceDe(u, k)), atendeLeads(u), metaDe(u)]);
   return efeito(user) !== efeito(depois);
 }
 
@@ -157,12 +171,12 @@ export const nomesUsadosPor = (perfis, exceptoId) => [
 // O selo Novo do item do trilho (isNewFeatureOn).
 export const PERFIS_NOVO_ATE = '2027-01-01';
 
-// Os perfis da academia na ordem da tela: Consultor e Professor primeiro (o de
-// fábrica quando não foi salvo), depois os outros em ordem de nome. `salvos` é
+// Os perfis da academia na ordem da tela: os fixos primeiro (o de fábrica
+// quando não foi salvo), depois os outros em ordem de nome. `salvos` é
 // [{ id, data }], o que o servidor e a tela leem de stronix_perfis.
 export function listaDePerfis(salvos) {
   const porId = new Map((salvos || []).map((s) => [s.id, s.data]));
-  const fab = ['consultor', 'professor'].map((id) => perfilDe(id, porId.get(id) ?? null));
+  const fab = Object.keys(PERFIS_FABRICA).map((id) => perfilDe(id, porId.get(id) ?? null));
   const outros = [...porId.keys()].filter((id) => !PERFIS_FABRICA[id])
     .map((id) => perfilDe(id, porId.get(id)))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -206,16 +220,17 @@ export const rascunhoDe = (perfil) => ({
   nome: perfil.nome,
   atende: perfil.atende,
   coach: perfil.coach,
+  meta: perfil.meta,
   permissoes: [...perfil.permissoes],
   alcance: { ...perfil.alcance },
 });
 export const perfilDoRascunho = (r) => ({
-  id: r.id, nome: r.nome, atende: r.atende, coach: r.coach, permissoes: permissoesLimpas(r.permissoes), alcance: alcanceLimpo(r.alcance),
+  id: r.id, nome: r.nome, atende: r.atende, coach: r.coach, meta: r.meta, permissoes: permissoesLimpas(r.permissoes), alcance: alcanceLimpo(r.alcance),
 });
 export function mudouORascunho(r, perfil) {
   const a = perfilDoRascunho(r);
   const b = perfilDoRascunho(rascunhoDe(perfil));
-  const chave = (x) => JSON.stringify([x.nome.trim(), x.atende, x.coach, x.permissoes, x.alcance]);
+  const chave = (x) => JSON.stringify([x.nome.trim(), x.atende, x.coach, x.meta, x.permissoes, x.alcance]);
   return chave(a) !== chave(b);
 }
 

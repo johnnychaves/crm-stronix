@@ -4,25 +4,58 @@
 // perfil e a barra de salvar, que diz quais áreas mudaram. Quem grava é o
 // servidor (perfisApi.js); o editor só guarda o rascunho.
 import { useState } from 'react';
-import { Copy, RotateCcw, Trash2 } from 'lucide-react';
+import { ClipboardList, Copy, RotateCcw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { PERFIS_FABRICA, daAula, problemaDoPerfil } from '../../../lib/acesso.js';
+import { PERFIS_FABRICA, daAula, metasDoPerfil, problemaDoPerfil } from '../../../lib/acesso.js';
 import { rascunhoDe, perfilDoRascunho, mudouORascunho, nomesUsadosPor } from '../../../lib/perfis.js';
 import {
-  MODELOS_DE_PERFIL, SOBRE_A_AREA, areaDoMapa, areasMudadas, fraseDoPerfil, menuDoPerfil, pessoasTexto,
+  MODELOS_DE_PERFIL, NOMES_DAS_METAS, SOBRE_A_AREA, SOBRE_A_META, areaDoMapa, areasMudadas, comMetaPossivel, fraseDoPerfil,
+  menuDoPerfil, pessoasTexto,
 } from '../../../lib/perfisTela.js';
-import { salvarPerfil, apagarPerfil, atribuirPerfil } from '../../../lib/perfisApi.js';
+import { salvarPerfil, atribuirPerfil } from '../../../lib/perfisApi.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
 import { useAbrir } from '../../../hooks/useAbrir.js';
 import { Button } from '../../../components/gestao/button.jsx';
 import { Bloco, Escolha, Gaveta, Linha, MenuDaLinha, Pilulas } from '../../configuracoes/pecas.jsx';
 import { useConfirmar } from '../../configuracoes/confirmar.jsx';
 import { FOCO, TITULO } from '../../configuracoes/estilos.js';
+import { Fixo } from './Fixo.jsx';
 import { DetalheDaArea, ListaDasAreas } from './MapaDoPerfil.jsx';
 
-const BRANCO = { id: 'branco', nome: 'Em branco', atende: false, coach: 'off', permissoes: [], alcance: {} };
+const BRANCO = { id: 'branco', nome: 'Em branco', atende: false, coach: 'off', meta: 'nenhuma', permissoes: [], alcance: {} };
 
-export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDuplicar }) {
+// O que aparece todo dia para quem está no perfil. No fixo é só leitura; no da
+// academia, quem não atende leads segue a Meta que o gestor escolher.
+function MetaDoPerfil({ fixo, rascunho, mudar }) {
+  const { itens, nota } = SOBRE_A_META[rascunho.meta];
+  const nome = rascunho.nome.trim() || 'quem está neste perfil';
+  const opcoes = metasDoPerfil(rascunho.atende !== false);
+  let ajuda = 'O que aparece todo dia para quem está neste perfil. Não se desliga por aqui.';
+  if (!fixo) {
+    ajuda = opcoes.length === 1
+      ? 'Quem atende leads segue sempre a do Consultor.'
+      : 'Sem nenhuma, a pessoa não vê o menu Meta diária. Quem dá aula continua com a da turma dele.';
+  }
+  return (
+    <Bloco nome="Meta diária" ajuda={ajuda}>
+      {opcoes.length > 1 && !fixo && (
+        <Pilulas rotulo={`Meta diária de ${nome}`} itens={opcoes.map((id) => ({ id, nome: NOMES_DAS_METAS[id] }))} valor={rascunho.meta} mudar={mudar} />
+      )}
+      {itens.length > 0 && (
+        <ul aria-label="O que tem na Meta diária">
+          {itens.map((t) => (
+            <li key={t} className="flex min-h-12 items-center gap-3 border-b border-border text-[16px] last:border-b-0">
+              <ClipboardList className="size-[18px] shrink-0 text-assunto-texto" aria-hidden="true" />{t}
+            </li>
+          ))}
+        </ul>
+      )}
+      {nota && <p className="mt-1 pb-3 text-[14px] text-muted-foreground">{nota}</p>}
+    </Bloco>
+  );
+}
+
+export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDuplicar, onApagar }) {
   const toast = useToast();
   const [rascunho, setRascunho] = useState(() => rascunhoDe(perfil));
   const area = useAbrir();
@@ -31,6 +64,8 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
   const [modelo, setModelo] = useState('branco');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
+  // O erro do Apagar aparece no alto: a barra de salvar só existe com mudança.
+  const [erroDoTopo, setErroDoTopo] = useState('');
   const novo = rascunho.id === null;
   const mudou = novo || mudouORascunho(rascunho, perfil);
   const problema = problemaDoPerfil(perfilDoRascunho(rascunho), { nomesUsados: nomesUsadosPor(perfis, rascunho.id), comModulo: true });
@@ -38,14 +73,14 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
   const mudadas = novo ? [] : areasMudadas(rascunho, salvo);
   const cmp = (perfis || []).find((p) => p.id === cmpId && p.id !== rascunho.id) || null;
   let atendeTravado = null;
-  if (perfil.fabrica) atendeTravado = 'Nos perfis Consultor e Professor, isso não muda.';
+  if (perfil.fabrica) atendeTravado = 'Nos perfis fixos, isso não muda.';
   else if (!novo && pessoas.length > 0) atendeTravado = 'Passe as pessoas para outro perfil antes de mudar isso.';
-  const editar = (r) => { setRascunho(r); setErro(''); };
+  const editar = (r) => { setRascunho(comMetaPossivel(r)); setErro(''); };
 
   const comecarDe = (id) => {
     setModelo(id);
     const base = MODELOS_DE_PERFIL.find((m) => m.id === id) || BRANCO;
-    editar({ ...rascunho, atende: base.atende, coach: base.coach, permissoes: [...base.permissoes], alcance: { ...base.alcance } });
+    editar({ ...rascunho, atende: base.atende, coach: base.coach, meta: base.meta, permissoes: [...base.permissoes], alcance: { ...base.alcance } });
   };
 
   const salvar = async () => {
@@ -55,17 +90,13 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
     const r = await salvarPerfil(perfilDoRascunho(rascunho));
     setSalvando(false);
     if (r.erro) { setErro(r.erro); return; }
-    toast.success(r.sessoesEncerradas > 0 ? `Perfil salvo. ${pessoasTexto(r.sessoesEncerradas)} vão precisar entrar de novo.` : 'Perfil salvo.');
+    toast.success(r.sessoesEncerradas > 0 ? `Perfil salvo. ${pessoasTexto(r.sessoesEncerradas)} ${r.sessoesEncerradas === 1 ? 'vai' : 'vão'} precisar entrar de novo.` : 'Perfil salvo.');
     onSalvo(r.perfilId);
   };
 
   const apagar = async () => {
-    if (pessoas.length > 0 || novo) return;
-    if (!await confirmar({ titulo: `Apagar o perfil ${perfil.nome}?`, frase: 'Ninguém está nele. Não dá para desfazer.', botao: 'Apagar', grave: true })) return;
-    const r = await apagarPerfil(perfil.id);
-    if (r.erro) { setErro(r.erro); return; }
-    toast.success('Perfil apagado.');
-    onSair();
+    const r = await onApagar(perfil);
+    if (r?.erro) setErroDoTopo(r.erro);
   };
 
   const trocar = async (pessoa, perfilId, allowExtra = false) => {
@@ -94,6 +125,7 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
   else {
     rodape = (
       <>
+        {rascunho.meta !== salvo.meta && <span className="font-semibold">A Meta diária mudou. </span>}
         {mudadas.length > 0 && (
           <>
             <span className="font-semibold">{mudadas.length === 1 ? '1 área mudou' : `${mudadas.length} áreas mudaram`}:</span>{' '}
@@ -101,15 +133,15 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
           </>
         )}
         <span className="text-muted-foreground">
-          {pessoas.length > 0 ? `Vale para ${pessoasTexto(pessoas.length)}, que vão precisar entrar de novo.` : 'Ninguém está neste perfil ainda.'}
+          {pessoas.length > 0 ? `Vale para ${pessoasTexto(pessoas.length)}, que ${pessoas.length === 1 ? 'vai' : 'vão'} precisar entrar de novo.` : 'Ninguém está neste perfil ainda.'}
         </span>
       </>
     );
   }
 
-  const sobre = novo
-    ? 'Ainda não foi salvo'
-    : `${perfil.fabrica ? 'Perfil de fábrica' : 'Criado pela academia'}, ${pessoasTexto(pessoas.length)}`;
+  let sobre = 'Ainda não foi salvo.';
+  if (perfil.fabrica) sobre = `${pessoasTexto(pessoas.length)} neste perfil. Ele não pode ser excluído.`;
+  else if (!novo) sobre = `Criado pela academia, ${pessoasTexto(pessoas.length)}.`;
 
   return (
     <section aria-label={`Perfil ${perfil.nome || 'novo'}`}>
@@ -125,7 +157,10 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
             autoFocus={novo && !rascunho.nome}
             className={cn(TITULO, '-mx-2 w-[calc(100%+1rem)] rounded-2xl bg-transparent px-2 text-[34px] placeholder:text-muted-foreground/60 hover:bg-muted max-sm:text-[28px]', FOCO)}
           />
-          <p className="mt-1 text-[16px] text-muted-foreground">{sobre}. {fraseDoPerfil(rascunho)}.</p>
+          <p className="mt-1 text-[16px] text-muted-foreground">
+            {perfil.fabrica && <Fixo className="mr-2 align-middle" />}{sobre} {fraseDoPerfil(rascunho)}.
+          </p>
+          {erroDoTopo && <p role="alert" className="mt-2 text-[15px] text-grave-texto">{erroDoTopo}</p>}
         </div>
         {!novo && (
           <MenuDaLinha
@@ -144,6 +179,8 @@ export function PerfilEditor({ perfil, pessoas, perfis, onSalvo, onSair, onDupli
           <Pilulas rotulo="Começar de" itens={[BRANCO, ...MODELOS_DE_PERFIL]} valor={modelo} mudar={comecarDe} />
         </Bloco>
       )}
+
+      <MetaDoPerfil fixo={perfil.fabrica} rascunho={rascunho} mudar={(meta) => editar({ ...rascunho, meta })} />
 
       <Bloco
         nome="O que pode ver e fazer"

@@ -89,10 +89,11 @@ async function digitar(input, valor) {
 describe('Perfis de acesso', () => {
   it('a página é a lista, com o Gestor fixo, e cada linha abre o perfil no endereço', async () => {
     await montar();
-    const itens = [...document.body.querySelectorAll('[aria-label="Perfis da academia"] li')].map((li) => li.textContent);
-    expect(itens.find((t) => t.startsWith('Consultor'))).toContain('atende leads2 pessoas');
-    expect(itens.find((t) => t.startsWith('Estagiário'))).toContain('atende leads');
-    expect(itens.find((t) => t.startsWith('Professor'))).not.toContain('atende leads');
+    const itens = (lista) => [...document.body.querySelectorAll(`[aria-label="${lista}"] > li`)].map((li) => li.textContent);
+    expect(itens('Perfis fixos').map((t) => t.split(' Fixo')[0])).toEqual(['Gestor', 'Consultor', 'Coordenador', 'Professor']);
+    expect(itens('Perfis fixos')[1]).toContain('Meta de vendas: leads, visitas, aulas, renovações e vencidos2 pessoas');
+    expect(itens('Perfis da academia')).toHaveLength(1);
+    expect(itens('Perfis da academia')[0]).toContain('atende leads. Segue a Meta do Consultor');
     expect(botao('Estagiário').getAttribute('href')).toBe('/acad/configuracoes/perfis-de-acesso?perfil=estag');
     await clicar(botao('Gestor'));
     expect(corpo()).toContain('O Gestor sempre pode tudo');
@@ -110,7 +111,7 @@ describe('Perfis de acesso', () => {
   it('o perfil diz o que abre, e cada área mostra o estado em texto', async () => {
     await montar('?perfil=consultor');
     expect(document.body.querySelector('h1').textContent).toBe('Consultor');
-    expect(corpo()).toContain('Perfil de fábrica, 2 pessoas.');
+    expect(corpo()).toContain('2 pessoas neste perfil. Ele não pode ser excluído.');
     const itens = document.body.querySelector('[aria-label="Itens do menu"]').textContent;
     expect(itens).toContain('Pipeline e Leads');
     expect(itens).toContain('Clientes');
@@ -154,7 +155,7 @@ describe('Perfis de acesso', () => {
     await montar('?perfil=consultor');
     await clicar(area('Pipeline e leads'));
     expect(chave('Atende leads').disabled).toBe(true);
-    expect(corpo()).toContain('Nos perfis Consultor e Professor, isso não muda.');
+    expect(corpo()).toContain('Nos perfis fixos, isso não muda.');
     await act(async () => { root.unmount(); });
     document.body.innerHTML = '';
     await montar('?perfil=estag');
@@ -165,6 +166,35 @@ describe('Perfis de acesso', () => {
     expect(status()).toContain('1 área mudou: Pipeline e leads.');
     await clicar(botao('Salvar'));
     expect(salvarPerfil).toHaveBeenCalledWith(expect.objectContaining({ id: 'estag', atende: false, coach: 'off' }));
+  });
+
+  it('o fixo mostra a Meta diária sem deixar desligar; no da academia, quem não atende leads escolhe', async () => {
+    const pilulas = () => [...document.body.querySelectorAll('[aria-label^="Meta diária de"] button')];
+    await montar('?perfil=coordenador');
+    expect(document.body.querySelector('[aria-label="O que tem na Meta diária"]').textContent).toContain('Querem cancelar');
+    expect(pilulas()).toEqual([]);
+    await act(async () => { root.unmount(); });
+    document.body.innerHTML = '';
+    await montar('?perfil=estag');
+    expect(corpo()).toContain('Quem atende leads segue sempre a do Consultor.');
+    await clicar(area('Pipeline e leads'));
+    await clicar(chave('Atende leads'));
+    await pronto();
+    expect(document.body.querySelector('[aria-label="Itens do menu"]').textContent).not.toContain('Meta diária');
+    await clicar(pilulas().find((b) => b.textContent === 'Professor'));
+    expect(status()).toContain('A Meta diária mudou.');
+    expect(document.body.querySelector('[aria-label="Itens do menu"]').textContent).toContain('Meta diária');
+    await clicar(botao('Salvar'));
+    expect(salvarPerfil).toHaveBeenCalledWith(expect.objectContaining({ id: 'estag', atende: false, meta: 'professor' }));
+  });
+
+  it('a lista apaga o perfil da academia sem ninguém; os fixos não têm menu', async () => {
+    await montar();
+    expect([...document.body.querySelectorAll('[aria-label^="Opções de"]')].map((b) => b.getAttribute('aria-label'))).toEqual(['Opções de Estagiário']);
+    await menu('Estagiário');
+    await clicar(itensDoMenu()[0]);
+    await confirmar('Apagar');
+    expect(apagarPerfil).toHaveBeenCalledWith('estag');
   });
 
   it('o papel no STRONIX Coach se escolhe na área dele e vai no salvar', async () => {
@@ -259,14 +289,14 @@ describe('Perfis de acesso', () => {
     await clicar(botao('Salvar'));
     expect(salvarPerfil).not.toHaveBeenCalled();
 
-    await clicar(botao('Coordenação'));
+    await clicar(botao('Coordenador'));
     expect(area('STRONIX Coach').textContent).toContain('Coordenação');
     expect(area('Agenda').textContent).toContain('5 de 5');
     await digitar(nomeDoPerfil(), 'Coordenação técnica');
     expect(status()).toBe('Ninguém está neste perfil ainda.');
     salvarPerfil.mockResolvedValueOnce({ ok: true, perfilId: 'coord', sessoesEncerradas: 0 });
     await clicar(botao('Salvar'));
-    expect(salvarPerfil).toHaveBeenCalledWith(expect.objectContaining({ id: null, nome: 'Coordenação técnica', atende: false, coach: 'coordenacao' }));
+    expect(salvarPerfil).toHaveBeenCalledWith(expect.objectContaining({ id: null, nome: 'Coordenação técnica', atende: false, coach: 'coordenacao', meta: 'coordenador' }));
     // A leitura ainda não trouxe o perfil: a página espera, sem dizer que sumiu.
     expect(corpo()).toContain('Abrindo o perfil…');
   });
@@ -281,6 +311,6 @@ describe('Perfis de acesso', () => {
 
   it('os nomes cobrem o catálogo inteiro', () => {
     expect(CATALOGO_IDS.filter((p) => !NOMES_DAS_PERMISSOES[p])).toEqual([]);
-    expect(listaDePerfis([]).map((p) => p.id)).toEqual(['consultor', 'professor']);
+    expect(listaDePerfis([]).map((p) => p.id)).toEqual(['consultor', 'coordenador', 'professor']);
   });
 });

@@ -136,4 +136,29 @@ describe('MetaDiariaRoute', () => {
     expect(q('consultor').dataset.vendo).toBe('c1');
     expect(document.querySelector('select').value).toBe('c:c1');
   });
+  // Quem o perfil diz qual Meta segue (31/12/2026). A da coordenação ainda mora no Coach.
+  describe('pelo perfil', () => {
+    const comPerfil = (acesso) => ({ id: 'k', role: 'consultant', name: 'Carla', tenantModules: modulos, acesso: { atende: false, ...acesso } });
+    const coordenador = comPerfil({ perfilId: 'coordenador', meta: 'coordenador', permissoes: ['meta.verOutros'] });
+    it('coordenador: diz onde fica a Meta dele e deixa escolher uma pessoa', async () => {
+      await montar(coordenador);
+      expect(q('consultor')).toBeNull();
+      expect(document.body.textContent).toContain('Por enquanto, a Meta da coordenação fica no STRONIX Coach.');
+      expect(document.querySelector('select option').textContent).toBe('Escolha uma pessoa');
+    });
+    it('coordenador olhando um consultor: a Meta dele, só para olhar', async () => {
+      await montar(coordenador, '?consultor=c1');
+      expect(q('consultor').dataset.vendo).toBe('c1');
+    });
+    it('perfil sem Meta, sem poder ver a dos outros: só o aviso', async () => {
+      await montar(comPerfil({ perfilId: 'recepcao', meta: 'nenhuma', permissoes: [] }));
+      expect(document.body.textContent).toContain('O seu perfil de acesso não segue uma Meta diária.');
+      expect(document.querySelector('select')).toBeNull();
+      expect(q('consultor')).toBeNull();
+    });
+    it('perfil que segue a Meta do professor, sem professor ligado: a tela da turma', async () => {
+      await montar(comPerfil({ perfilId: 'x', meta: 'professor', permissoes: [] }));
+      expect(q('prof').dataset.gestor).toBe('false');
+    });
+  });
 });

@@ -37,9 +37,11 @@ describe('o resumo do perfil', () => {
   it('o menu segue o que o perfil abre, e marca a tela que só vê', () => {
     const nomes = (r) => menuDoPerfil(r).map((i) => (i.soVe ? `${i.nome} (só vê)` : i.nome));
     expect(nomes(professor)).toEqual(['Início', 'Meta diária', 'Clientes (só vê)', 'Agenda (só vê)']);
-    const coord = MODELOS_DE_PERFIL.find((m) => m.id === 'coordenacao');
+    const coord = MODELOS_DE_PERFIL.find((m) => m.id === 'coordenador');
     expect(nomes(coord)).toEqual(expect.arrayContaining(['Visão geral', 'Agenda', 'Grade de horários', 'Ocupação', 'Rotinas', 'Carreira', 'Configurações']));
-    expect(nomes({ permissoes: [] })).toEqual(['Início', 'Meta diária']);
+    expect(nomes({ meta: 'consultor', permissoes: [] })).toEqual(['Início', 'Meta diária']);
+    expect(nomes({ meta: 'nenhuma', permissoes: [] })).toEqual(['Início']);
+    expect(nomes({ meta: 'nenhuma', permissoes: [A.META_VER_OUTROS] })).toEqual(['Início', 'Meta diária']);
   });
 });
 
@@ -69,7 +71,7 @@ describe('os modelos do "Começar de"', () => {
       expect(problemaDoPerfil({ ...m, nome: `Novo ${m.nome}` }, { nomesUsados: [], comModulo: true })).toBe('');
       expect(m.permissoes.every((p) => CATALOGO_IDS.includes(p))).toBe(true);
     }
-    expect(MODELOS_DE_PERFIL.map((m) => m.id)).toEqual(['consultor', 'professor', 'coordenacao', 'recepcao']);
+    expect(MODELOS_DE_PERFIL.map((m) => m.id)).toEqual(['consultor', 'coordenador', 'professor', 'recepcao']);
   });
 
   it('a Recepção não cadastra lead (o lead nasce com quem cadastra) e não atende', () => {

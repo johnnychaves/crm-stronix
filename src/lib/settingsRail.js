@@ -91,7 +91,7 @@ export const SETTINGS_RAIL_GROUPS_2 = Object.freeze([
     assunto: 'roxo',
     items: [
       { id: 'team', label: 'Pessoas', frase: 'Cadastro e acesso de cada um', busca: 'equipe acessos login senha convite professor consultor', perm: P.CFG_EQUIPE },
-      { id: 'perfis', label: 'Perfis de acesso', frase: 'O que cada função vê e pode fazer', busca: 'permissões consultor professor recepção coordenação', novoAte: '2027-01-01', perm: null },
+      { id: 'perfis', label: 'Perfis de acesso', frase: 'O que cada pessoa vê, faz e recebe na Meta diária', busca: 'permissões gestor consultor professor recepção coordenação coordenador', novoAte: '2027-01-01', perm: null },
       { id: 'carreira', label: 'Plano de carreira', frase: 'Níveis e metas para crescer', busca: 'trilhas júnior pleno sênior estagiário', perm: P.CARREIRA_EQUIPE },
       { id: 'rotinas', label: 'Rotinas', frase: 'Tarefas do dia de cada consultor', busca: 'modelo tarefas', screen: 'rotinas', perm: P.ROTINAS_MONTAR },
       { id: 'transfer', label: 'Transferir carteira', frase: 'Passar leads ou alunos para outra pessoa', busca: 'migrar trocar consultor professor', perm: null },
