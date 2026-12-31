@@ -151,19 +151,19 @@ export function diferencaDaArea(area, r, cmp) {
   };
 }
 
-// A Meta diária de cada perfil: a frase da lista e o que aparece nela hoje. A do
-// Coordenador ainda mora no STRONIX Coach, e a do Professor não tem aqui os
-// treinos nem as mensagens dos alunos (etapas 2 e 3 do plano de 31/12/2026).
+// A Meta diária de cada perfil: a frase da lista e o que aparece nela hoje. As
+// avaliações, os treinos e as mensagens dos alunos ainda moram no STRONIX Coach
+// (etapa 3 do plano de 31/12/2026).
 export const SOBRE_A_META = Object.freeze({
-  gestor: { frase: 'Meta dos leads dele, e vê a de cada pessoa', itens: [] },
+  gestor: { frase: 'Meta do gestor: o que precisa dele, a academia e os leads dele', itens: [] },
   consultor: {
     frase: 'Meta de vendas: leads, visitas, aulas, renovações e vencidos',
     itens: ['Visitas e aulas de hoje', 'Leads novos', 'Contatos de hoje e atrasados', 'Renovações', 'Contratos vencidos'],
   },
   coordenador: {
-    frase: 'Meta da coordenação, por enquanto no STRONIX Coach',
-    itens: ['Querem cancelar', 'Renovações, até 60 dias antes', 'Contratos vencidos', 'Avaliações físicas', 'Equipe'],
-    nota: 'Por enquanto, essa Meta aparece no STRONIX Coach.',
+    frase: 'Meta da coordenação: quem quer cancelar, renovações, vencidos e equipe',
+    itens: ['Querem cancelar', 'Renovações, até 60 dias antes', 'Contratos vencidos', 'Equipe'],
+    nota: 'As avaliações físicas, por enquanto, ficam no STRONIX Coach.',
   },
   professor: {
     frase: 'Meta da turma: faltosos, em risco e aulas experimentais do dia',

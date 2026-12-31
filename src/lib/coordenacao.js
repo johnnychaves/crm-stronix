@@ -183,6 +183,7 @@ export const chaveDoPedido = (p) => ['cancelamento', ms(p.abertoEm), ms(p.ultimo
 
 export const canalValido = (canal) => CANAIS.some((c) => c.id === canal);
 export const motivoValido = (motivo) => typeof motivo === 'string' && motivoServe('cancelar', motivo);
+export const motivoDeNaoRenovar = (motivo) => typeof motivo === 'string' && motivoServe('renovar', motivo);
 
 const ultimoDe = ({ canal, resultado, observacao, quem, agora, hojeDia }) => ({
   canal, resultado, observacao: texto(observacao, 500), dia: hojeDia, em: agora, porId: quem?.id ?? null, porNome: quem?.name ?? null,
@@ -236,7 +237,7 @@ export function textoDaCoordenacao({ area, canal, resultado, observacao, motivo 
   const cabeca = canal
     ? `${NOME_DA_AREA[area]}, ${canalTexto(canal)}: ${resultadoDaArea(area, resultado)?.label.toLowerCase() ?? ''}.`
     : `${NOME_DA_AREA[area]}${motivo ? `: ${motivoTexto(motivo).toLowerCase()}` : ''}.`;
-  return [cabeca, obs, pedir && `Pedido ao gestor: ${pedir}`].filter(Boolean).join(' ');
+  return [cabeca, canal && motivo && `Motivo: ${motivoTexto(motivo).toLowerCase()}.`, obs, pedir && `Pedido ao gestor: ${pedir}`].filter(Boolean).join(' ');
 }
 export const textoDaDecisao = ({ decisao, resposta }) => `Quer cancelar, resposta do gestor: ${DECISOES[decisao].toLowerCase()}.${texto(resposta, 300) ? ` ${texto(resposta, 300)}` : ''}`;
 
