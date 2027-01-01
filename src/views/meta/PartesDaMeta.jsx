@@ -18,19 +18,17 @@ export const BOTAO = 'max-sm:h-11 max-sm:flex-1';
 
 export function TelaDaMeta({ frase, seletor, aviso = null, children }) {
   return (
-    <div className="gestao relative -m-4 flex h-[calc(100%+2rem)] flex-col bg-background text-foreground animate-fade-in md:-m-8 md:h-[calc(100%+4rem)]">
-      <div data-rolagem className="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-10 md:px-10 md:pt-7">
-        <div className="mx-auto max-w-[1160px]">
-          <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-            <div className="min-w-0">
-              <h1 className="text-[clamp(28px,3vw,36px)] leading-[1.1] font-bold tracking-[-.025em]">Meta diária</h1>
-              <p className="mt-1.5 text-[15px] text-muted-foreground"><span className="inline-block first-letter:uppercase">{frase}</span></p>
-            </div>
-            {seletor && <div className="min-w-0 pt-1">{seletor}</div>}
-          </header>
-          {aviso}
-          {children}
-        </div>
+    <div className="gestao relative -m-4 min-h-[calc(100%+2rem)] bg-background px-5 pt-5 pb-10 text-foreground animate-fade-in md:-m-8 md:min-h-[calc(100%+4rem)] md:px-10 md:pt-7">
+      <div className="mx-auto max-w-[1160px]">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <h1 className="text-[clamp(28px,3vw,36px)] leading-[1.1] font-bold tracking-[-.025em]">Meta diária</h1>
+            <p className="mt-1.5 text-[15px] text-muted-foreground"><span className="inline-block first-letter:uppercase">{frase}</span></p>
+          </div>
+          {seletor && <div className="min-w-0 pt-1">{seletor}</div>}
+        </header>
+        {aviso}
+        {children}
       </div>
     </div>
   );

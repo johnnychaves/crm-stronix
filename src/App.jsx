@@ -2302,7 +2302,7 @@ useEffect(() => {
           </div>
         )}
 
-        <div ref={contentScrollRef} onScroll={onContentScroll} className={`flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-8 relative custom-scrollbar ${telaNova ? 'gestao bg-background' : ''}`}>
+        <div ref={contentScrollRef} data-rolagem onScroll={onContentScroll} className={`flex-1 overflow-x-hidden overflow-y-auto p-4 md:p-8 relative custom-scrollbar ${telaNova ? 'gestao bg-background' : ''}`}>
           {/* Envolve só o conteúdo, não o shell: view que quebra não leva
               junto a barra lateral nem o cabeçalho. A key é a tela mostrada:
               trocar de tela limpa a tela de erro, sem precisar do "Tentar de novo". */}

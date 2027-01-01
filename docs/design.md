@@ -40,6 +40,7 @@ Escolhido pelo Johnny em 27/12/2026, vale só para a Gestão. O Stronilead conti
 - **Chave ligada** é verde (`tranquilo`), com a bolinha branca, em toda tela.
 - **Botão que ainda não pode gravar** usa `aria-disabled` e diz o que falta. A peça já o desenha apagado; o clique quem segura é a tela.
 - **Para usar numa tela:** `gestao` e `bg-background` na raiz, e o arquivo na lista `TELAS_DO_VISUAL_NOVO` do `visualDaGestao.test.js`, que também confere contraste, letra e cor solta nas peças.
+- **Quem rola a página é o App**, no canto da janela. A raiz da tela usa `min-h-[calc(100%+2rem)]`, nunca altura fixa com rolador próprio: no monitor largo a barra ficaria no meio, no fim do limite de 1600 px. O cabeçalho que gruda usa `-top-4 md:-top-8`. A exceção é o Pipeline, que rola por coluna.
 - **As telas atuais** mudam todas de uma vez, no PR 553 (Johnny, 27/12/2026), cada uma com o desenho aprovado antes. Prontos: Pipeline (`src/views/pipeline/`), Clientes (`src/views/clientes/`), Relatórios (`src/views/relatorios/gestao/`), Leads, Aulas e Visitas (`src/views/leads/`), Meta diária (`src/views/meta/`), Agenda, Grade e Ocupação (`src/views/agenda/gestao/`), Início (`src/views/inicio/`), Visão geral (`src/views/dashboard/gestao/`), Configurações (`src/views/configuracoes/`) e o menu com o topo (`src/components/layout/MenuDaGestao.jsx` e `cascaDaGestao.js`). Trocar só as cores não basta: a maior parte das telas tem cor e caixa escritas à mão.
 
 ## Componentes
