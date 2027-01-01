@@ -354,6 +354,18 @@ describe('quem usa as peças', () => {
     expect(abrem).toEqual([]);
   });
 
+  // Johnny, 01/01/2027: "ao invés dele ficar no canto, ele está quase no centro
+  // da tela". A tela com rolador próprio fica dentro do limite de 1600 px do
+  // App, e no monitor largo a barra para no fim desse limite. Quem rola a
+  // página é o App. O Pipeline tem altura fixa porque rola por coluna.
+  it('nenhuma tela tem rolador próprio: a barra de rolagem fica no canto da janela', () => {
+    const comRolador = TELAS_DO_VISUAL_NOVO.filter((tela) => tela !== 'views/pipeline/PipelineGestao.jsx')
+      .filter((tela) => /(?<!min-)h-\[calc\(100%\+[24]rem\)\]/.test(readFileSync(join(SRC, tela), 'utf8')));
+    expect(comRolador).toEqual([]);
+    // A fila da Meta sobe a página por este atributo.
+    expect(readFileSync(join(SRC, 'App.jsx'), 'utf8')).toMatch(/ref=\{contentScrollRef\} data-rolagem /);
+  });
+
   it('só as telas da lista importam, e cada uma leva a classe', () => {
     const usam = arquivos(SRC)
       .filter((c) => !c.startsWith(PECAS) && /components\/gestao\//.test(readFileSync(c, 'utf8')))

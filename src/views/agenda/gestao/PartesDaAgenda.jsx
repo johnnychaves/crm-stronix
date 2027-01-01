@@ -17,18 +17,16 @@ const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 6
 // `ladoAberto` abre lugar para a gaveta em tela larga: o quadro fica inteiro à vista.
 export function TelaDaAgenda({ titulo, frase, tituloRef, ao, ladoAberto = false, children }) {
   return (
-    <div className="gestao relative -m-4 flex h-[calc(100%+2rem)] flex-col bg-background text-foreground animate-fade-in md:-m-8 md:h-[calc(100%+4rem)]">
-      <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-10 md:px-10 md:pt-7', ladoAberto && '2xl:pr-[472px]')}>
-        <div className="@container mx-auto max-w-[1160px]">
-          <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-            <div className="min-w-0">
-              <h1 ref={tituloRef} tabIndex={-1} className="text-[clamp(28px,3vw,36px)] leading-[1.1] font-bold tracking-[-.025em] outline-none">{titulo}</h1>
-              {frase && <p className="mt-1.5 text-[15px] text-muted-foreground">{frase}</p>}
-            </div>
-            {ao && <div className="flex shrink-0 flex-wrap items-center gap-1 pt-1">{ao}</div>}
-          </header>
-          {children}
-        </div>
+    <div className={cn('gestao relative -m-4 min-h-[calc(100%+2rem)] bg-background px-5 pt-5 pb-10 text-foreground animate-fade-in md:-m-8 md:min-h-[calc(100%+4rem)] md:px-10 md:pt-7', ladoAberto && '2xl:pr-[472px]')}>
+      <div className="@container mx-auto max-w-[1160px]">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <h1 ref={tituloRef} tabIndex={-1} className="text-[clamp(28px,3vw,36px)] leading-[1.1] font-bold tracking-[-.025em] outline-none">{titulo}</h1>
+            {frase && <p className="mt-1.5 text-[15px] text-muted-foreground">{frase}</p>}
+          </div>
+          {ao && <div className="flex shrink-0 flex-wrap items-center gap-1 pt-1">{ao}</div>}
+        </header>
+        {children}
       </div>
     </div>
   );
@@ -62,7 +60,7 @@ const COLUNAS = (n) => ({ gridTemplateColumns: `52px repeat(${n}, minmax(0,1fr))
 
 export function CabecaDaSemana({ dias, datas, hoje, noDia }) {
   return (
-    <div className="sticky -top-7 z-20 grid gap-x-1.5 border-b bg-page py-2.5" style={COLUNAS(dias.length)}>
+    <div className="sticky -top-4 md:-top-8 z-20 grid gap-x-1.5 border-b bg-page py-2.5" style={COLUNAS(dias.length)}>
       <span />
       {dias.map((id) => {
         const eHoje = hoje === id;

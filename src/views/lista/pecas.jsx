@@ -6,7 +6,7 @@ import { contactLabel, contactOf } from '../../lib/guardian.js';
 import { getKanbanInitials } from '../../lib/kanban.js';
 
 export const CLASSE_DA_LINHA = '-mx-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-2xl px-3 py-2.5 text-[14px] outline-none hover:bg-muted focus-visible:ring-inset focus-visible:anel-foco xl:gap-x-5';
-export const CLASSE_DO_CABECALHO = 'sticky -top-7 z-10 mt-6 grid h-10 items-center gap-x-4 border-b bg-page text-[13px] text-muted-foreground @max-4xl:hidden xl:gap-x-5';
+export const CLASSE_DO_CABECALHO = 'sticky -top-4 md:-top-8 z-10 mt-6 grid h-10 items-center gap-x-4 border-b bg-page text-[13px] text-muted-foreground @max-4xl:hidden xl:gap-x-5';
 
 export function Rosto({ nome, foto, className }) {
   return (
