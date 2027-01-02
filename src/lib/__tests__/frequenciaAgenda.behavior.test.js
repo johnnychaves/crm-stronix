@@ -13,7 +13,7 @@ import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
 import { hrefFor } from '../routes.js';
 import { chaveDaAula } from '../agenda/semana.js';
 
-const fs = vi.hoisted(() => ({ grades: [], fixos: [], aulas: [], ativos: [] }));
+const fs = vi.hoisted(() => ({ grades: [], fixos: [], aulas: [], ativos: [], titulos: null }));
 const escritas = vi.hoisted(() => ({ porFixo: vi.fn(), tirarFixo: vi.fn(), cancelarReserva: vi.fn(), gravadas: vi.fn(), doAluno: vi.fn() }));
 vi.mock('firebase/firestore', async (original) => {
   const real = await original();
@@ -34,7 +34,7 @@ vi.mock('../../hooks/useReferrals.js', () => ({ useReferrals: () => ({ count: 0,
 vi.mock('../../hooks/useLeadFreepasses.js', () => ({ useLeadFreepasses: () => [] }));
 vi.mock('../../hooks/useLeadAulas.js', () => ({ useLeadAulas: () => [] }));
 vi.mock('../../hooks/useLeadTimeline.js', () => ({ useLeadTimeline: () => [] }));
-vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: null, erro: false }) }));
+vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: fs.titulos, erro: false }) }));
 vi.mock('../../hooks/useGrades.js', () => ({ useGrades: ({ active }) => { fs.ativos.push(active); return { grades: fs.grades, erro: null }; } }));
 vi.mock('../../hooks/useFixos.js', () => ({ useFixos: () => ({ fixos: fs.fixos, erro: null }) }));
 vi.mock('../../hooks/useAulasDoAluno.js', () => ({ useAulasDoAluno: () => ({ aulas: fs.aulas, erro: null }) }));
@@ -44,6 +44,15 @@ vi.mock('../agenda/agendaWrites.js', () => ({
 vi.mock('../agenda/aulasGravadas.js', () => ({ aulasGravadasDoHorario: escritas.gravadas, aulasDoAluno: (...a) => escritas.doAluno(...a), aulasGravadasDaSemana: async () => fs.aulas }));
 
 const { LeadProfileView } = await import('../../views/LeadProfileView.jsx');
+const { FichaGestao } = await import('../../views/ficha/FichaGestao.jsx');
+
+// A aba tem dois desenhos, com as mesmas regras (useFrequenciaDaFicha): cada
+// bloco roda na ficha do Stronilead e na da STRONIX Gestão.
+let Ficha = LeadProfileView;
+const nasDuas = (titulo, testes) => describe.each([['Stronilead', LeadProfileView], ['STRONIX Gestão', FichaGestao]])(`%s: ${titulo}`, (_, Componente) => {
+  beforeEach(() => { Ficha = Componente; });
+  testes();
+});
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
@@ -95,7 +104,7 @@ async function montar({ lead = ALUNO, tab = 'frequencia', appUser = CONSULTOR, c
       h(ToastContext.Provider, { value: toast },
         h(LeadProfileContext.Provider, { value: profile },
           h(GeneralConfigContext.Provider, { value: config },
-            h(LeadProfileView, {
+            h(Ficha, {
               lead, tab, onTab: () => {}, onBack: () => {}, appUser,
               statuses: [], tags: [], lossReasons: [], usersList: [appUser], db: {}, funnels: [],
             }))))));
@@ -157,7 +166,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe('quando a agenda aparece na Frequência', () => {
+nasDuas('quando a agenda aparece na Frequência', () => {
   it('lead não tem a aba, e o link /aulas abre a Linha do tempo', async () => {
     await montar({ lead: LEAD, tab: 'aulas' });
     expect(abaFrequencia()).toBeUndefined();
@@ -190,7 +199,7 @@ describe('quando a agenda aparece na Frequência', () => {
   });
 });
 
-describe('o calendário e o plano do aluno', () => {
+nasDuas('o calendário e o plano do aluno', () => {
   it('mostra a regra, os fixos, a semana e as aulas nos dias', async () => {
     await montar();
     expect(abaAtiva()).toBe('frequencia');
@@ -245,7 +254,7 @@ describe('o calendário e o plano do aluno', () => {
   });
 });
 
-describe('pôr horário fixo pelo quadro de vagas', () => {
+nasDuas('pôr horário fixo pelo quadro de vagas', () => {
   it('o quadro troca o calendário, e o Voltar devolve', async () => {
     await montar();
     await clicar(botao('+ Pôr horário fixo'));
@@ -408,7 +417,7 @@ describe('pôr horário fixo pelo quadro de vagas', () => {
   });
 });
 
-describe('tirar e cancelar', () => {
+nasDuas('tirar e cancelar', () => {
   it('tirar pede confirmação e chama o tirarFixo', async () => {
     await montar();
     await clicar(botao('Tirar'));
@@ -499,7 +508,7 @@ describe('tirar e cancelar', () => {
   });
 });
 
-describe('contrato trancado, vencido e reposição', () => {
+nasDuas('contrato trancado, vencido e reposição', () => {
   it('só com o contrato trancado não oferece o Pôr, e o Tirar continua', async () => {
     await montar({ config: { ...CONFIG, contratos: [{ ...CONTRATO, status: 'trancado' }] } });
     expect(plano().textContent).toContain('Contrato trancado. O horário fixo volta a ser possível quando ele for reativado.');
@@ -624,5 +633,64 @@ describe('contrato trancado, vencido e reposição', () => {
     expect(botao('+ Pôr horário fixo')).toBeUndefined();
     await abrirDia('2026-12-03');
     expect(document.querySelector(`[data-cancelar="${QUI}"]`)).toBeNull();
+  });
+});
+
+describe('a ficha de quem está bloqueado por inadimplência', () => {
+  const config = { ...CONFIG, financeiro: { pronta: true, bloqueio: { ligado: true, dias: 5, recepcao: true, app: true, equipe: true } } };
+  const faixa = () => document.querySelector('[data-slot="bloqueio-banner"]');
+  beforeEach(() => {
+    Ficha = LeadProfileView;
+    fs.titulos = [{ id: 't1', leadId: 'l1', status: 'aberto', vencimento: '2026-11-20', valorCentavos: 100, ordem: 0 }];
+  });
+  afterEach(() => { fs.titulos = null; });
+
+  it('mostra a faixa, o Liberar, e não deixa pôr horário fixo', async () => {
+    await montar({ config });
+    expect(faixa().textContent).toContain('Bloqueado por inadimplência.');
+    expect(faixa().textContent).toContain('Parcela vencida em 20/11');
+    expect(faixa().textContent).toContain('aparece bloqueado na recepção, não marca aula pelo app e a equipe também não marca');
+    expect(botao('Bloqueado')).toBeDefined();
+    expect(botao('+ Pôr horário fixo')).toBeUndefined();
+    await clicar(botao('Liberar por alguns dias'));
+    expect(document.querySelector('[role="dialog"]').textContent).toContain('Por quanto tempo');
+  });
+
+  it('liberado, a faixa diz até quando e por quê, e o horário fixo volta', async () => {
+    await montar({ config, lead: { ...ALUNO, bloqueioLiberado: { ate: '2027-01-05', motivo: 'Paga na sexta' } } });
+    expect(faixa().textContent).toContain('Liberado até 05/01.');
+    expect(faixa().textContent).toContain('Motivo: Paga na sexta');
+    expect(botao('Bloquear de novo')).toBeDefined();
+    expect(botao('+ Pôr horário fixo')).toBeDefined();
+  });
+
+  it('com o bloqueio desligado, a ficha é a de antes', async () => {
+    await montar();
+    expect(faixa()).toBeNull();
+    expect(botao('Parcela vencida')).toBeDefined();
+    expect(botao('+ Pôr horário fixo')).toBeDefined();
+  });
+
+  // Na Gestão não há faixa: o motivo e os botões abrem na situação, ao lado do nome.
+  it('na Gestão, o motivo abre em Bloqueado, e a equipe não põe horário fixo', async () => {
+    Ficha = FichaGestao;
+    await montar({ config });
+    expect(faixa()).toBeNull();
+    expect(botao('+ Pôr horário fixo')).toBeUndefined();
+    expect(plano().textContent).toContain('Não dá para pôr horário fixo.');
+    await clicar(botao('Bloqueado'));
+    expect(balao().textContent).toContain('Parcela vencida em 20/11');
+    expect(balao().textContent).toContain('não marca aula pelo app e a equipe também não marca');
+    await clicar(botao('Liberar por alguns dias'));
+    expect(document.body.textContent).toContain('Por quanto tempo');
+  });
+
+  it('na Gestão, o liberado volta a pôr horário fixo, e a situação diz até quando', async () => {
+    Ficha = FichaGestao;
+    await montar({ config, lead: { ...ALUNO, bloqueioLiberado: { ate: '2027-01-05', motivo: 'Paga na sexta' } } });
+    expect(botao('+ Pôr horário fixo')).toBeDefined();
+    await clicar(botao('Ativo'));
+    expect(balao().textContent).toContain('Liberado até 05/01. Motivo: Paga na sexta');
+    expect(botao('Bloquear de novo')).toBeDefined();
   });
 });

@@ -55,6 +55,7 @@ describe('saveContextField', () => {
     expect(patch).toEqual({
       consultantId: 'u2', consultantName: 'Bruno Lima', consultantAuthUid: 'auth-2',
       consultantChangedAt: 'TS', consultantChangedByName: 'Carla Gestora', consultantChangedByAuthUid: 'auth-9',
+      consultantChangedLote: null,
     });
   });
 

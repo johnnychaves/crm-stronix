@@ -172,9 +172,21 @@ export const FREEPASS_PATH = 'stronix_freepass';
 // Títulos do Financeiro do cliente (spec 2026-11-29-financeiro-do-cliente),
 // só com o Stronix 2.0. Um documento por título, gravado no lote da venda.
 export const TITULOS_PATH = 'stronix_titulos';
+// As contas a pagar da academia (só na Gestão): uma por documento, e uma por
+// parcela na parcelada.
+export const CONTAS_PAGAR_PATH = 'stronix_contas_pagar';
+// As contas que se repetem todo mês, para quem a academia paga e, em
+// stronix_config, as categorias que ela criou, renomeou ou desligou.
+export const PAGAR_RECORRENTES_PATH = 'stronix_pagar_recorrentes';
+export const FORNECEDORES_PATH = 'stronix_fornecedores';
+export const CONFIG_CONTAS_PAGAR_ID = 'contasPagar';
 // Os comprovantes do recebimento (Financeiro C, PR 2; spec
 // 2026-12-01-financeiro-c, Parte 2): a cópia que não muda de cada Receber.
 export const COMPROVANTES_PATH = 'stronix_comprovantes';
+// As notas fiscais de serviço (spec 2026-12-16-nota-fiscal-design): uma por
+// recebimento, ou uma por repasse do cartão de crédito, com o id
+// {comprovanteId}_{parte}. Só o servidor grava; o navegador só lê.
+export const NOTAS_PATH = 'stronix_notas';
 // Registro geral da ficha (Stronix 2.0): uma linha por mudança importante, com
 // quem, quando e o antes e o depois. Só se cria, no lote da mudança; ninguém
 // edita nem apaga (src/lib/registro.js).
@@ -182,6 +194,40 @@ export const REGISTRO_PATH = 'stronix_registro';
 // Metas da academia (spec 2026-11-29-comissao-no-contrato-e-metas), só com o
 // Stronix 2.0. Um documento por mês, com o id AAAA-MM.
 export const METAS_PATH = 'stronix_metas';
+// Modelos de contrato para o aluno assinar (proposta aprovada pelo Johnny em
+// 14/12/2026), só com o Stronix 2.0. O modelo guarda o rascunho; cada versão
+// publicada vira um documento que não muda mais ({modeloId}_{versao}).
+export const CONTRATO_MODELOS_PATH = 'stronix_contrato_modelos';
+export const CONTRATO_MODELO_VERSOES_PATH = 'stronix_contrato_modelo_versoes';
+// O contrato mandado para assinar (etapa 2): um documento por envio, gravado
+// só pelo servidor (api/_assinatura.js); o navegador só lê.
+export const ASSINATURAS_PATH = 'stronix_assinaturas';
+// Mensagens automáticas aos alunos (proposta de 16/12/2026), só com o Stronix
+// 2.0. Uma automação por documento, gravada inteira por quem tem
+// mensagens.montar, sempre desligada até o envio existir. Os ajustes da
+// academia (horário, dias, limite por aluno) moram em
+// stronix_mensagens_config/ajustes.
+export const MENSAGENS_AUTOMACOES_PATH = 'stronix_mensagens_automacoes';
+export const MENSAGENS_CONFIG_PATH = 'stronix_mensagens_config';
+export const MENSAGENS_AJUSTES_ID = 'ajustes';
+export const MENSAGENS_FILA_PATH = 'stronix_mensagens_fila';
+export const MENSAGENS_SAIDAS_PATH = 'stronix_mensagens_saidas';
+// As réguas de follow-up dos leads (id fixo: faltou, veio, cadastro) e a
+// configuração delas (um documento só, "leads": preços e passes).
+export const MENSAGENS_REGUAS_PATH = 'stronix_mensagens_reguas';
+export const MENSAGENS_REGUAS_CONFIG_PATH = 'stronix_mensagens_reguas_config';
+export const MENSAGENS_REGUAS_CONFIG_ID = 'leads';
+// O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
+// 18/12/2026), só com o Stronix 2.0. As postagens e as respostas da academia
+// o navegador de quem tem feed.postar grava; as curtidas, os comentários dos
+// alunos e os contadores só o servidor grava (a ponte do app).
+export const FEED_POSTAGENS_PATH = 'stronix_feed_postagens';
+export const FEED_COMENTARIOS_PATH = 'stronix_feed_comentarios';
+export const FEED_CURTIDAS_PATH = 'stronix_feed_curtidas';
+// A configuração do Feed (um documento só, "pedidos": o WhatsApp que recebe os
+// pedidos dos produtos).
+export const FEED_CONFIG_PATH = 'stronix_feed_config';
+export const FEED_PEDIDOS_ID = 'pedidos';
 // Grades de horários da agenda (spec 2026-12-03-agendas), só com o Stronix 2.0.
 // Um documento por grade.
 export const GRADES_PATH = 'stronix_grades';

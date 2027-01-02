@@ -9,7 +9,7 @@ import { commitOpsInChunks } from '../funnels.js';
 import { leadsWhere } from '../settingsLeads.js';
 import { isValidLeadId } from '../routes.js';
 import { fichaNova } from './cadastro.js';
-import { MOV, nomeLimpo, novaMovimentacao } from './ficha.js';
+import { MOV, ehTratamento, nomeLimpo, novaMovimentacao } from './ficha.js';
 
 const docDe = (db, caminho, id) => doc(db, 'artifacts', appId, 'public', 'data', caminho, id);
 
@@ -79,6 +79,7 @@ export async function criarPessoa(db, form, autor, agora, ordem) {
     const p = doc(collection(db, 'artifacts', appId, 'public', 'data', PROFESSORS_PATH));
     lote.set(p, {
       nome: nomeLimpo(form.nome), modalidadeIds: [...form.modalidadeIds], ativo: true,
+      ...(ehTratamento(form.tratamento) ? { tratamento: form.tratamento } : {}),
       order: ordem, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
     professorId = p.id;

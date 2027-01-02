@@ -17,7 +17,7 @@ const LEAD = {
 const IDENTIDADE_PATCH = [
   'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'birthMonthDay', 'sexo', 'email',
   'nameLower', 'nameTokens', 'whatsappDigits', 'whatsappDigitsRev', 'cpfDigits', 'zapMatchKey',
-  'isMinor', 'guardian', 'guardianPhoneDigits', 'guardianPhoneDigitsRev', 'guardianZapMatchKey',
+  'isMinor', 'guardian', 'guardianPhoneDigits', 'guardianPhoneDigitsRev', 'guardianZapMatchKey', 'guardianCpf',
 ];
 
 describe('CADASTRO_SECTIONS', () => {
@@ -39,7 +39,7 @@ describe('readSectionForm', () => {
     const f = readSectionForm(LEAD, 'identidade', HOJE);
     expect(Object.keys(f)).toEqual([
       'name', 'whatsapp', 'cpf', 'rg', 'birthDate', 'sexo', 'email',
-      'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId',
+      'isMinor', 'minorAtOpen', 'adultSince', 'guardianName', 'guardianPhone', 'guardianRelation', 'guardianLeadId', 'guardianCpf',
     ]);
     expect(f.cpf).toBe('034.567.890-12');
     expect(f.birthDate).toBe('1994-03-12');
@@ -106,6 +106,19 @@ describe('buildSectionPatch', () => {
     expect(patch.guardianZapMatchKey).toBe('1155554444');
   });
 
+  // Code review de 15/12/2026: o CPF do responsável não tinha campo na ficha.
+  it('o CPF do responsável entra com o menor e sai quando a chave desliga', () => {
+    const menor = {
+      id: 'l2', name: 'Pedro Costa', whatsapp: '', isMinor: true, birthDate: new Date(2016, 0, 10, 12),
+      guardian: { name: 'Ana Costa', phone: '(11) 9 5555-4444', relationship: 'Mãe' }, guardianCpf: '111.444.777-35',
+    };
+    const f = readSectionForm(menor, 'identidade', HOJE);
+    expect(f.guardianCpf).toBe('111.444.777-35');
+    expect(buildSectionPatch('identidade', { ...f, guardianCpf: '529.982.247-25' }, menor, HOJE).guardianCpf).toBe('529.982.247-25');
+    const desligado = { ...f, isMinor: false, whatsapp: '(11) 9 8888-7777' };
+    expect(buildSectionPatch('identidade', desligado, menor, HOJE).guardianCpf).toBeNull();
+  });
+
   it('quem fez 18 anos sem WhatsApp próprio não tem o responsável tocado', () => {
     const adulto = {
       id: 'l3', name: 'Pedro Costa', whatsapp: '', isMinor: true, birthDate: new Date(2008, 2, 12, 12),
@@ -128,6 +141,12 @@ describe('sectionIssue', () => {
     const f = readSectionForm(LEAD, 'identidade', HOJE);
     expect(sectionIssue('identidade', { ...f, name: '  ' }, HOJE)).toBe('Informe o nome.');
     expect(sectionIssue('identidade', f, HOJE)).toBeNull();
+  });
+
+  it('CPF do responsável errado não passa; vazio passa', () => {
+    const f = { ...readSectionForm(LEAD, 'identidade', HOJE), isMinor: true, guardianName: 'Ana Costa', guardianPhone: '(11) 9 5555-4444', guardianRelationship: 'Mãe' };
+    expect(sectionIssue('identidade', { ...f, guardianCpf: '111.111.111-11' }, HOJE)).toBe('Confira o CPF do responsável.');
+    expect(sectionIssue('identidade', { ...f, guardianCpf: '' }, HOJE)).not.toBe('Confira o CPF do responsável.');
   });
 
   it('menor sem responsável não passa, e as outras seções nunca barram', () => {

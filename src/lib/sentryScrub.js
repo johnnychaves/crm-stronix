@@ -17,6 +17,9 @@ const PATTERNS = [
   // Chave da catraca: ctk_ + 48 hex (api/_catracaKey.js). Mesmo raciocínio da
   // chave do Zap: prefixo próprio, alfabeto de 16 símbolos e antes do CPF.
   [/\bctk_[0-9a-f]{48}\b/g, '[chave]'],
+  // Chave de cada computador do STRONIX Catraca: cta_ + 16 hex + _ + 48 hex
+  // (api/_catracaAparelhoKey.js), no mesmo cabeçalho x-catraca-key.
+  [/\bcta_[0-9a-f]{16}_[0-9a-f]{48}\b/g, '[chave]'],
   // Chave do STRONIX Coach: sck_ + 48 hex (api/_coachKey.js). Vai no header
   // x-coach-key e no corpo do aviso de ligar enviado ao Coach.
   [/\bsck_[0-9a-f]{48}\b/g, '[chave]'],
@@ -30,6 +33,16 @@ const PATTERNS = [
   // padrão de documento: 11 dígitos seguidos dentro da chave não podem virar
   // [documento] e deixar o resto dela em claro.
   [/\bre_[A-Za-z0-9_]{16,}/g, '[chave]'],
+  // Chaves da Stripe do STRONIX Pay (api/_stripePay.js): a secreta (sk_test_,
+  // sk_live_), a restrita (rk_) e o segredo de webhook (whsec_). Moram só na
+  // Vercel (PAY_STRIPE_SECRET_KEY); o sk_ cobre também a chave do Pagar.me, o
+  // primeiro gateway. Segunda camada, como a do Resend, antes do padrão de
+  // documento.
+  [/\b(?:sk|rk)_[A-Za-z0-9_]{16,}/g, '[chave]'],
+  [/\bwhsec_[A-Za-z0-9]{16,}/g, '[chave]'],
+  // Chave do Asaas ($aact_ mais letras, números, dois-pontos e o $aach_ do
+  // meio): a da cobrança do SaaS (ASAAS_API_KEY) e a do segundo gateway do Pay.
+  [/\$aact_[A-Za-z0-9_+/=:$-]{16,}/g, '[chave]'],
   [/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, '[cpf]'],
   // A parte antes do @ vai até 64 caracteres, o máximo que o padrão de e-mail
   // aceita (RFC 5321). Sem o limite, num texto longo sem espaço cada começo de
@@ -133,6 +146,8 @@ const MODEL_PATH_RE = /(\/rotinas\/modelos\/)[^/?#\s"'<>]+/gi;
 const PROF_PATH_RE = /((?<!\/configuracoes)\/(?:carreira\/(?:professor|consultor)|professores\/perfil)\/)[^/?#\s"'<>]+/gi;
 // E o id da trilha do plano de carreira (/configuracoes/carreira/<id>).
 const TRILHA_PATH_RE = /(\/configuracoes\/carreira\/)[^/?#\s"'<>]+/gi;
+// E o id do modelo de contrato (/configuracoes/modelos-de-contrato/<id>).
+const MODELO_CONTRATO_PATH_RE = /(\/configuracoes\/modelos-de-contrato\/)[^/?#\s"'<>]+/gi;
 
 // Id da ficha da equipe (/configuracoes/equipe/<id>): é o id do login ou do
 // professor, e não vai para o Sentry.
@@ -140,6 +155,14 @@ const EQUIPE_PATH_RE = /(\/configuracoes\/equipe\/)[^/?#\s"'<>]+/gi;
 // Id do comprovante do recebimento (/c/<academia>/<id>, Financeiro C, PR 2):
 // é a chave do link público, que mostra o nome do aluno e o valor pago.
 const COMPROVANTE_PATH_RE = /(\/c\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
+// Id do contrato para assinar (/assinar/<academia>/<id>, modelos de contrato,
+// etapa 2): é a chave do link público.
+const ASSINAR_PATH_RE = /(\/assinar\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
+// O id do link do cartão (/cartao/<academia>/<id>) também é o segredo dele.
+const CARTAO_PATH_RE = /(\/cartao\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
+// O token do "Não quero mais receber" (/sair/<academia>/<token>, mensagens
+// automáticas): leva o id do aluno.
+const SAIR_PATH_RE = /(\/sair\/[^/?#\s"'<>]+\/)[^/?#\s"'<>]+/gi;
 
 export function scrubLeadPath(text) {
   if (typeof text !== 'string' || !text) return text;
@@ -148,8 +171,12 @@ export function scrubLeadPath(text) {
     .replace(MODEL_PATH_RE, '$1:modelId')
     .replace(PROF_PATH_RE, '$1:pessoaId')
     .replace(TRILHA_PATH_RE, '$1:trilhaId')
+    .replace(MODELO_CONTRATO_PATH_RE, '$1:modeloId')
     .replace(EQUIPE_PATH_RE, '$1:pessoaId')
-    .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId');
+    .replace(COMPROVANTE_PATH_RE, '$1:comprovanteId')
+    .replace(ASSINAR_PATH_RE, '$1:assinaturaId')
+    .replace(CARTAO_PATH_RE, '$1:cartaoId')
+    .replace(SAIR_PATH_RE, '$1:token');
 }
 
 // Rede final: troca o id da ficha e o do modelo de rotina em qualquer texto do

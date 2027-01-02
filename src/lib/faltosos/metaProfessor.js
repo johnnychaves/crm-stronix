@@ -17,7 +17,34 @@ export const RESULTADOS = Object.freeze([
   { id: 'quer_cancelar', label: 'Quer cancelar', desc: 'O gestor recebe o aviso no sino.', tone: 'no' },
 ]);
 
-export const resultadoTexto = (id) => RESULTADOS.find((r) => r.id === id)?.label || '';
+// Os resultados do contato registrado no STRONIX Coach (22/12/2026, decisões do
+// Johnny). O faltoso é para trazer de volta; o em risco, para entender o que
+// mudou. `volta`: em quantos dias o aluno volta para a lista se continuar
+// faltando ou em risco (planoDiario.js); `pedeDia`: volta no dia seguinte ao
+// combinado; `causa` e `motivo`: o que é obrigatório em cada um.
+export const RESULTADOS_DO_COACH = Object.freeze({
+  falta: Object.freeze([
+    { id: 'marcou_volta', label: 'Marcou a volta', pedeDia: true },
+    { id: 'marcou_avaliacao', label: 'Marcou avaliação', pedeDia: true },
+    { id: 'quer_treino_novo', label: 'Quer treino novo', volta: 7 },
+    { id: 'respondeu', label: 'Respondeu', volta: 7 },
+    { id: 'nao_respondeu', label: 'Não respondeu', volta: 3 },
+    { id: 'quer_cancelar', label: 'Quer cancelar', pedeMotivo: true },
+  ]),
+  risco: Object.freeze([
+    { id: 'ajustar_treino', label: 'Ajustar o treino', volta: 14, pedeCausa: true },
+    { id: 'manter_treino', label: 'Manter o treino', volta: 14, pedeCausa: true },
+    { id: 'nao_respondeu', label: 'Não respondeu', volta: 3 },
+    { id: 'quer_cancelar', label: 'Quer cancelar', pedeMotivo: true },
+  ]),
+});
+// Quando houve conversa, o contato pergunta o motivo da lista única
+// (motivos.js): por que parou de vir ou, no "Quer cancelar", por que quer sair.
+export const momentoDoContato = (resultado) => (!resultado || resultado === 'nao_respondeu'
+  ? null : resultado === 'quer_cancelar' ? 'cancelar' : 'falta');
+
+const TODOS_OS_RESULTADOS = [...RESULTADOS, ...RESULTADOS_DO_COACH.falta, ...RESULTADOS_DO_COACH.risco];
+export const resultadoTexto = (id) => TODOS_OS_RESULTADOS.find((r) => r.id === id)?.label || '';
 export const canalTexto = (id) => CANAIS.find((c) => c.id === id)?.label || '';
 
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : null);

@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const META = readFileSync(fileURLToPath(new URL('../../views/DailyGoalView.jsx', import.meta.url)), 'utf8');
+const META = readFileSync(fileURLToPath(new URL('../../hooks/useMetaDiaria.js', import.meta.url)), 'utf8');
 const corpoDe = (nome) => {
   const inicio = META.indexOf(`const ${nome} = async`);
   expect(inicio, nome).toBeGreaterThan(-1);
@@ -15,7 +15,7 @@ const corpoDe = (nome) => {
 describe('a Meta segue o freepass', () => {
   it('o módulo decide', () => {
     expect(META).toContain('const freepassOn = hasModule(appUser?.tenantModules, MODULES.FALTOSOS);');
-    expect(META).toContain('freepassOn={freepassOn}');
+    expect(readFileSync(fileURLToPath(new URL('../../views/DailyGoalView.jsx', import.meta.url)), 'utf8')).toContain('freepassOn={freepassOn}');
   });
 
   it('o Remarcar decide antes do registro, grava o freepassId nele e grava o registro e o freepass no mesmo lote', () => {

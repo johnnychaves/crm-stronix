@@ -19,18 +19,15 @@ vi.mock('firebase/firestore', async (original) => ({
   doc: vi.fn((_db, ...p) => ({ path: p.join('/') })),
   getDoc: vi.fn(async () => ({ id: 'l2', exists: () => true, data: () => { const { id: _id, ...resto } = pedro; return resto; } })),
 }));
-vi.mock('../../components/profile/ReferrerPicker.jsx', async () => {
-  const { createElement } = await import('react');
-  return { ReferrerPicker: ({ onSelect }) => createElement('button', { type: 'button', onClick: () => onSelect(pedro) }, 'Escolher Pedro') };
-});
-const { commitContractPatch } = await import('../contractsWrites.js');
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+vi.mock('../../hooks/useLeadSearch.js', () => ({ useLeadSearch: ({ query }) => ({ candidates: query ? [pedro] : [], loading: false }) }));
 const { gravarTransferencia } = await import('../transferenciaWrites.js');
 const { ContractOutcomeModal } = await import('../../modals/ContractOutcomeModal.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
-const gestor = { id: 'g1', name: 'Johnny', authUid: 'auth-9', role: 'admin' };
+const gestor = { id: 'g1', name: 'Johnny', authUid: 'auth-9', role: 'admin', tenantModules: ['faltosos'] };
 const contrato = (extra) => ({
   id: 'k1', leadId: 'l1', planId: 'p1', planName: 'Musculação Anual', value: 2278.8, durationMonths: 12, status: 'ativo',
   startsAt: D(2026, 4, 26), endsAt: D(2027, 4, 26), createdAt: D(2026, 4, 25), ...extra,
@@ -60,28 +57,35 @@ afterEach(async () => {
 
 const texto = () => document.body.textContent;
 const botao = (rotulo) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === rotulo);
-const radio = (rotulo) => [...document.querySelectorAll('[role="radio"]')].find((b) => b.textContent.trim() === rotulo);
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const digitar = async (input, valor) => {
   const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set;
   await act(async () => { set.call(input, valor); input.dispatchEvent(new Event('input', { bubbles: true })); });
 };
 
+const escolherPedro = async () => {
+  await digitar(document.querySelector('[role="combobox"]'), 'Pedro');
+  await act(async () => { document.querySelector('[role="option"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); });
+};
+const campo = (rotulo) => [...document.querySelectorAll('label')].find((l) => l.textContent.startsWith(rotulo)).querySelector('input');
+const travado = (rotulo) => botao(rotulo).getAttribute('aria-disabled') === 'true';
+
 describe('Transferir contrato', () => {
-  it('escolhe quem recebe, mostra o contrato novo e grava com o motivo', async () => {
+  it('escolhe quem recebe, mostra o que muda para os dois e grava com o motivo', async () => {
     await montar({ titulos: [titulo('a', '2026-12-10')] });
-    expect(texto()).toContain('Mariana Couto · Musculação Anual · restam 143 dias, até 26/04/2027');
-    expect(botao('Transferir 143 dias').disabled).toBe(true);
-    await clicar(botao('Escolher Pedro'));
-    expect(texto()).toContain('Contrato de Pedro');
-    expect(texto()).toContain('04/12/2026 a 26/04/2027, 143 dias');
-    expect(texto()).toContain('1 parcela em aberto');
-    expect(texto()).toContain('O contrato de Mariana termina hoje, 04/12/2026, como Transferido.');
-    expect(botao('Transferir 143 dias').disabled).toBe(true);
+    expect(texto()).toContain('Mariana tem 143 dias de Musculação Anual, até 26/04/2027');
+    expect(travado('Passar 143 dias')).toBe(true);
+    await escolherPedro();
+    expect(texto()).toContain('Lead · Agendado');
+    expect(texto()).toContain('Pedro treina de 04/12/2026 a 26/04/2027, no mesmo plano e sem valor.');
+    expect(texto()).toContain('Mariana fica sem este contrato a partir de hoje, e as aulas marcadas liberam a vaga.');
+    expect(texto()).toContain('A parcela em aberto');
+    expect(texto()).toMatch(/R\$\s189,90, a próxima em 10\/12\/2026/);
+    expect(travado('Passar 143 dias')).toBe(true);
+    expect(texto()).toContain('Escreva o motivo da transferência.');
     await digitar(document.getElementById('tr-motivo'), 'Mudou de cidade.');
-    await clicar(radio('Passam para Pedro'));
-    expect(texto()).toContain('A parcela em aberto passa para Pedro, com as mesmas datas.');
-    await clicar(botao('Transferir 143 dias'));
+    await clicar(botao('Pedro paga'));
+    await clicar(botao('Passar 143 dias'));
     const args = gravarTransferencia.mock.calls[0][0];
     expect(args).toMatchObject({ modo: 'todos', parcelas: 'passam', motivo: 'Mudou de cidade.' });
     expect(args.destinoLead).toMatchObject({ id: 'l2', name: 'Pedro Alves' });
@@ -91,25 +95,27 @@ describe('Transferir contrato', () => {
 
   it('só uma parte: diz com quanto cada um fica', async () => {
     await montar();
-    await clicar(botao('Escolher Pedro'));
-    await clicar(radio('Só uma parte'));
-    await digitar(document.getElementById('tr-dias'), '60');
+    await escolherPedro();
+    await clicar(botao('Só uma parte'));
+    expect(travado('Passar os dias')).toBe(true);
+    await digitar(campo('Dias que passam'), '60');
     expect(texto()).toContain('Mariana fica com 83 dias, até 25/02/2027');
-    expect(texto()).toContain('04/12/2026 a 02/02/2027, 60 dias');
+    expect(texto()).toContain('Pedro treina de 04/12/2026 a 02/02/2027');
     await digitar(document.getElementById('tr-motivo'), 'Dividiu com o irmão.');
-    await clicar(botao('Transferir 60 dias'));
+    await clicar(botao('Passar 60 dias'));
     expect(gravarTransferencia.mock.calls[0][0]).toMatchObject({ modo: 'parte', plano: { dias: 60 } });
   });
 
-  it('a taxa vira cobrança de quem paga', async () => {
+  it('a taxa entra em reais e vira cobrança de quem paga', async () => {
     await montar();
-    await clicar(botao('Escolher Pedro'));
-    await clicar(document.getElementById('tr-taxa'));
-    await digitar(document.querySelector('[aria-label="Valor da taxa"]'), '5000');
-    await clicar(botao('Pedro'));
-    expect(texto()).toMatch(/A taxa de R\$\s50,00 vira uma cobrança avulsa de Pedro\./);
+    await escolherPedro();
+    await clicar(document.querySelector('[role="switch"]'));
+    expect(texto()).toContain('Informe o valor da taxa.');
+    await digitar(campo('Valor da taxa'), '5000');
+    expect(campo('Valor da taxa').value).toBe('50,00');
+    await clicar(botao('Pedro paga'));
     await digitar(document.getElementById('tr-motivo'), 'x');
-    await clicar(botao('Transferir 143 dias'));
+    await clicar(botao('Passar 143 dias'));
     expect(gravarTransferencia.mock.calls[0][0].taxa).toEqual({ ligada: true, centavos: 5000, quem: 'destino' });
   });
 
@@ -118,29 +124,18 @@ describe('Transferir contrato', () => {
     expect(texto()).toContain('Mariana tem parcela vencida. Para transferir, o contrato precisa estar em dia.');
     expect(texto()).toContain('venceu em 10/11/2026');
     expect(botao('Receber parcela')).toBeTruthy();
-    expect(botao('Transferir').disabled).toBe(true);
-  });
-});
-
-describe('Dar dias', () => {
-  it('escolhe os dias e o motivo, e grava com o registro', async () => {
-    await montar({ action: 'darDias' });
-    expect(texto()).toContain('O término vai de 26/04/2027 para 11/05/2027.');
-    expect(botao('Dar 15 dias').disabled).toBe(true);
-    await clicar(botao('30 dias'));
-    await clicar(botao('Cortesia'));
-    expect(texto()).toContain('O término vai de 26/04/2027 para 26/05/2027. As parcelas não mudam.');
-    await clicar(botao('Dar 30 dias'));
-    const args = commitContractPatch.mock.calls[0][0];
-    expect(args.contractPatch).toMatchObject({ endsAt: D(2027, 5, 26), diasAjustados: 30 });
-    expect(args.registro).toMatchObject({ acao: 'darDias', motivo: 'Cortesia' });
+    expect(document.querySelector('[role="combobox"]')).toBeNull();
   });
 
-  it('aceita outro número de dias', async () => {
-    await montar({ action: 'darDias' });
-    await digitar(document.querySelector('[aria-label="Outro número de dias"]'), '45');
-    await clicar(botao('Compensação'));
-    await clicar(botao('Dar 45 dias'));
-    expect(commitContractPatch.mock.calls[0][0].contractPatch.diasAjustados).toBe(45);
+  it('o Esc na busca limpa o que foi digitado e não fecha a janela; o X troca a pessoa', async () => {
+    await montar();
+    const busca = () => document.querySelector('[role="combobox"]');
+    await digitar(busca(), 'Pedro');
+    await act(async () => { busca().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    expect(busca().value).toBe('');
+    await escolherPedro();
+    await clicar(document.querySelector('[aria-label="Trocar a pessoa"]'));
+    expect(busca()).toBeTruthy();
+    expect(document.activeElement).toBe(busca());
   });
 });

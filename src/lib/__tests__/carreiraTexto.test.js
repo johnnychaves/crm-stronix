@@ -5,7 +5,7 @@ import { NUMEROS } from '../carreira/numeros.js';
 import { trilhasDe } from '../carreira/trilhas.js';
 import { com, novaTrilha } from '../carreira/rascunho.js';
 import {
-  lerNumero, NUMERO_UI, numerosContamTexto, numeroParaTexto, paraQuemTexto, periodoTexto, pessoasTexto, quandoTexto, unidadeDe,
+  lerNumero, NUMERO_UI, numeroParaTexto, paraQuemTexto, periodoTexto, pessoasTexto, quandoTexto, unidadeDe,
 } from '../../views/settings/carreira/carreiraTexto.js';
 
 const [PROFESSOR, ESTAGIARIO, CONSULTOR] = trilhasDe(null);
@@ -27,16 +27,14 @@ describe('textos da trilha', () => {
     expect(periodoTexto(com(ESTAGIARIO, { mes: 1 }))).toBe('Os números contam de 1º de julho a 31 de dezembro e de 1º de janeiro a 30 de junho.');
   });
 
-  it('pessoas e números', () => {
+  it('pessoas', () => {
     expect([0, 1, 7].map(pessoasTexto)).toEqual(['ninguém', '1 pessoa', '7 pessoas']);
-    expect([0, 1, 4].map(numerosContamTexto)).toEqual(['Nenhum número conta', '1 número conta', '4 números contam']);
   });
 });
 
 describe('números da grade', () => {
-  it('todo número da lista tem ícone, legenda e regra', () => {
+  it('todo número da lista tem legenda e regra', () => {
     for (const id of Object.keys(NUMEROS)) {
-      expect(NUMERO_UI[id]?.icone, id).toBeTruthy();
       expect(typeof NUMERO_UI[id].legenda({}), id).toBe('string');
       expect(NUMERO_UI[id].regra, id).toBeTruthy();
     }

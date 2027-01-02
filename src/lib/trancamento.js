@@ -14,6 +14,7 @@ import { getSafeDateOrNull, toDateInputValue } from './dates.js';
 import { buildContractPause, buildContractResume, CONTRACT_STATUS } from './contracts.js';
 import { regraDoContrato, trancamentoDisponivel } from './contratosRegras.js';
 import { buildSchedulePatch } from './schedulePatch.js';
+import { RELOGIO_DA_TELA, comProximo } from './proximoDoTrancado.js';
 
 // O dia de um instante gravado no contrato (início, fim, trancamento). O
 // navegador grava essas datas à meia-noite do relógio dele (fromDateInputValue),
@@ -235,7 +236,7 @@ const acimaFrase = (motivo) => (semPonto(motivo) ? ` Acima do limite de trancame
 // calculam cada um do seu jeito.
 export function montarTrancamento({
   contrato, lead, plano, trancaDia, quando, motivo, obs = '', adiar = false, parcelas = [],
-  role = 'current', motivoAcima = '', por = null,
+  role = 'current', motivoAcima = '', por = null, proximo = null, agora = new Date(),
 }) {
   const planName = contrato?.planName || lead?.currentPlanName || null;
   const ids = adiar ? (parcelas || []).map((t) => t.id) : [];
@@ -246,9 +247,10 @@ export function montarTrancamento({
   const nota = String(obs || '').trim() || null;
   const acima = plano.acimaDias > 0 || plano.acimaVezes ? acimaFrase(motivoAcima) : '';
   const cauda = `${voltaFrase(plano)}${obsFrase(nota)}${adiadasFrase(ids.length, diasAdiados)}${acima}`;
+  const comO = (built) => comProximo(built, { contrato, proximo, lead, fimPrevistoDia: plano.fimNovoDia, agora });
 
   if (plano.marcado) {
-    return {
+    return comO({
       marcado: true,
       contractPatch: {
         trancaMarcadaDia: trancaDia,
@@ -261,10 +263,10 @@ export function montarTrancamento({
       leadPatch: contato,
       titulosAdiados,
       interactionText: `Trancamento marcado para ${ddmmaaaa(trancaDia)}${planName ? ` — Plano ${planName}` : ''}${motivo ? ` — ${motivo}` : ''}.${cauda}`,
-    };
+    });
   }
   const built = buildContractPause({ planName, pausedAt: quando, reason: motivo, role, contract: contrato });
-  return {
+  return comO({
     marcado: false,
     contractPatch: {
       ...built.contractPatch, voltaDia: plano.voltaDia, voltaTipo: plano.voltaTipo,
@@ -273,50 +275,52 @@ export function montarTrancamento({
     leadPatch: { ...built.leadPatch, ...contato },
     titulosAdiados,
     interactionText: `${built.interactionText}${cauda}`,
-  };
+  });
 }
 
 // O trancamento marcado que começa no dia (a volta automática do servidor).
-export function iniciarMarcado({ contrato, lead, quando, role = 'current' }) {
+export function iniciarMarcado({ contrato, lead, quando, role = 'current', proximo = null, agora = new Date(), relogio = RELOGIO_DA_TELA }) {
   const m = contrato?.trancaMarcada || {};
   const planName = contrato?.planName || lead?.currentPlanName || null;
   const built = buildContractPause({ planName, pausedAt: quando, reason: m.motivo || null, role, contract: contrato });
-  return {
+  const fim = relogio.dia(contrato?.endsAt);
+  const dias = diaValido(m.voltaDia) ? diasEntre(contrato.trancaMarcadaDia, m.voltaDia) : null;
+  return comProximo({
     contractPatch: {
       ...built.contractPatch, voltaDia: m.voltaDia || null, voltaTipo: m.voltaTipo || null,
       pauseNote: m.obs || null, adiamento: contrato?.adiamento || null, ...LIMPA_MARCADO,
     },
     leadPatch: built.leadPatch,
     interactionText: `${built.interactionText}${voltaFrase(m)} Trancamento marcado antes, começou na data.`,
-  };
+  }, { contrato, proximo, lead, fimPrevistoDia: fim && dias != null ? somarDias(fim, dias) : null, agora, relogio });
 }
 
 // Reativar (na tela ou sozinho na volta). As parcelas adiadas andam a
 // diferença entre os dias parados e os adiados. `ajustarParcelas` falso deixa
 // as parcelas como estão (quem reativa sem a permissão de trocar vencimento).
-export function montarReativacao({ contrato, lead, quando, role = 'current', titulos = [], automatico = false, ajustarParcelas = true, agora = new Date() }) {
+export function montarReativacao({ contrato, lead, quando, role = 'current', titulos = [], automatico = false, ajustarParcelas = true, agora = new Date(), proximo = null, relogio = RELOGIO_DA_TELA }) {
   const built = buildContractResume({ contract: contrato, resumedAt: quando, role });
   const titulosAdiados = ajustarParcelas ? ajusteDoAdiamento(contrato?.adiamento, titulos, built.pausedDays) : [];
   const contato = automatico ? {} : contatoLimpo(lead, agora);
   const parcelas = titulosAdiados.length
     ? ` ${plural(titulosAdiados.length, 'parcela adiada ajustada', 'parcelas adiadas ajustadas')} aos dias trancados.` : '';
-  return {
+  return comProximo({
     pausedDays: built.pausedDays,
     newEndsAt: built.newEndsAt,
     contractPatch: { ...built.contractPatch, ...LIMPA_PAUSA },
     leadPatch: { ...built.leadPatch, ...contato },
     titulosAdiados,
     interactionText: `${built.interactionText}${automatico ? ' Voltou sozinho na data marcada.' : ''}${parcelas}`,
-  };
+  }, { contrato, proximo, lead, fimPrevistoDia: relogio.dia(built.newEndsAt), acabou: true, agora, relogio });
 }
 
 // Desfazer (só o gestor): o contrato volta como se não tivesse trancado. Os
 // dias e a vez não contam, o fim não anda e as parcelas adiadas voltam.
-export function montarDesfazer({ contrato, lead, motivo, role = 'current', titulos = [], agora = new Date() }) {
+export function montarDesfazer({ contrato, lead, motivo, role = 'current', titulos = [], agora = new Date(), proximo = null }) {
   const planName = contrato?.planName || lead?.currentPlanName || null;
   const titulosAdiados = ajusteDoAdiamento(contrato?.adiamento, titulos, 0);
   const desde = diaDoInstante(contrato?.pausedAt);
-  return {
+  return comProximo({
     contractPatch: { status: CONTRACT_STATUS.ATIVO, pausedAt: null, pauseReason: null, ...LIMPA_PAUSA },
     leadPatch: {
       ...(role === 'inUse'
@@ -326,12 +330,12 @@ export function montarDesfazer({ contrato, lead, motivo, role = 'current', titul
     },
     titulosAdiados,
     interactionText: `Trancamento desfeito${planName ? ` — Plano ${planName}` : ''}. O trancamento de ${ddmmaaaa(desde)} não conta: a vigência e o limite ficam como antes.${titulosAdiados.length ? ` ${plural(titulosAdiados.length, 'parcela voltou', 'parcelas voltaram')} à data de antes.` : ''} Motivo: ${semPonto(motivo)}.`,
-  };
+  }, { contrato, proximo, lead, fimPrevistoDia: fimDia(contrato), desfazer: true, acabou: true, agora });
 }
 
 // Mudar a volta de um contrato trancado. As parcelas adiadas acompanham a data
 // nova; o contato da volta também.
-export function montarVoltaMudada({ contrato, lead, plano, titulos = [], ajustarParcelas = true, motivoAcima = '' }) {
+export function montarVoltaMudada({ contrato, lead, plano, titulos = [], ajustarParcelas = true, motivoAcima = '', proximo = null, agora = new Date() }) {
   const planName = contrato?.planName || lead?.currentPlanName || null;
   const ad = contrato?.adiamento;
   const diasNovos = plano.dias != null ? plano.dias : 0;
@@ -339,7 +343,7 @@ export function montarVoltaMudada({ contrato, lead, plano, titulos = [], ajustar
   const antes = contrato?.voltaDia ? ddmmaaaa(contrato.voltaDia) : 'sem data';
   const depois = plano.voltaDia ? ddmmaaaa(plano.voltaDia) : 'sem data';
   const acima = plano.acimaDias > 0 ? acimaFrase(motivoAcima) : '';
-  return {
+  return comProximo({
     contractPatch: {
       voltaDia: plano.voltaDia, voltaTipo: plano.voltaTipo,
       ...(ad && ajustarParcelas ? { adiamento: { ...ad, dias: diasNovos } } : {}),
@@ -348,19 +352,19 @@ export function montarVoltaMudada({ contrato, lead, plano, titulos = [], ajustar
       : ehContatoDaVolta(lead) ? contatoMovido(lead, plano.voltaDia) : contatoDaVolta(lead, plano.voltaDia),
     titulosAdiados,
     interactionText: `Volta do trancamento mudada de ${antes} para ${depois}${planName ? ` — Plano ${planName}` : ''}.${titulosAdiados.length ? ` ${plural(titulosAdiados.length, 'parcela adiada acompanhou', 'parcelas adiadas acompanharam')} a data nova.` : ''}${acima}`,
-  };
+  }, { contrato, proximo, lead, fimPrevistoDia: plano.fimNovoDia, agora });
 }
 
 // Desmarcar o trancamento que ainda não começou: as parcelas adiadas voltam.
-export function montarDesmarcar({ contrato, lead, titulos = [], agora = new Date() }) {
+export function montarDesmarcar({ contrato, lead, titulos = [], agora = new Date(), proximo = null }) {
   const planName = contrato?.planName || lead?.currentPlanName || null;
   const titulosAdiados = ajusteDoAdiamento(contrato?.adiamento, titulos, 0);
-  return {
+  return comProximo({
     contractPatch: { ...LIMPA_MARCADO, adiamento: null },
     leadPatch: contatoLimpo(lead, agora),
     titulosAdiados,
     interactionText: `Trancamento marcado para ${ddmmaaaa(contrato?.trancaMarcadaDia)} desmarcado${planName ? ` — Plano ${planName}` : ''}.${titulosAdiados.length ? ` ${plural(titulosAdiados.length, 'parcela voltou', 'parcelas voltaram')} à data de antes.` : ''}`,
-  };
+  }, { contrato, proximo, lead, fimPrevistoDia: fimDia(contrato), desfazer: true, acabou: true, agora });
 }
 
 // --- O card ------------------------------------------------------------------

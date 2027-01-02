@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({ porMes: {} }));
 vi.mock('../metas/metasWrites.js', () => ({ salvarMeta: vi.fn(async () => {}), copiarMesAnterior: vi.fn(async () => {}) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: [{ id: 'meta', nome: 'Meta' }], carregado: true, erro: false }) }));
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: null, regras: [], erro: false }) }));
+vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({
   useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.porMes[mes] ?? []) : null, erro: false }),
@@ -40,14 +41,14 @@ const usersList = [
 const fat = { id: 'm1', tipo: 'faturamento', alvo: 6000000, divisao: [{ userId: 'a', alvo: 3000000 }, { userId: 'b', alvo: 3000000 }] };
 
 let root = null;
-async function montar(busca = '') {
+async function montar(busca = '', props = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [`/acad/configuracoes/metas${busca}`] },
       h(ToastContext.Provider, { value: toast },
-        h(MetasSection, { db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin' }, planos, usersList, agora: AGORA }))));
+        h(MetasSection, { db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin' }, planos, usersList, agora: AGORA, ...props }))));
   });
 }
 afterEach(async () => {
@@ -59,7 +60,7 @@ afterEach(async () => {
 });
 
 const corpo = () => document.body.textContent;
-const dialogo = () => document.body.querySelector('[role="dialog"]');
+const dialogo = () => document.body.querySelector('[data-slot="dialog-content"]');
 const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => b.textContent.trim() === texto) || null;
 const clicar = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); }); };
 const radio = (texto) => [...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.includes(texto));
@@ -68,12 +69,26 @@ const setValor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'va
 const digitar = async (input, texto) => { await act(async () => { setValor.call(input, texto); input.dispatchEvent(new Event('input', { bubbles: true })); }); };
 
 describe('Metas da academia', () => {
+  // Bug do code review de 26/12/2026: antes de os contratos chegarem, a meta
+  // aparecia com zero feito.
+  it('sem os contratos, a tela carrega ou avisa, e não mostra a meta zerada', async () => {
+    m.porMes['2026-10'] = [fat];
+    await montar('?mes=2026-10', { contratosEstado: 'carregando' });
+    expect(corpo()).toContain('Carregando as metas…');
+    await act(async () => { root.unmount(); });
+    await montar('?mes=2026-10', { contratosEstado: 'erro' });
+    expect(corpo()).toContain('Não deu para ler');
+    expect(corpo()).not.toContain('Carregando as metas…');
+  });
+
   it('o mês do endereço, as setas e a lista do mês', async () => {
     m.porMes['2026-10'] = [fat];
     await montar('?mes=2026-10');
     expect(corpo()).toContain('Outubro de 2026');
     expect(corpo()).toContain('Faturamento');
     expect(corpo()).toContain('R$ 60.000,00');
+    expect(corpo()).not.toContain('Por consultor');
+    await clicar([...document.querySelectorAll('li button')].find((b) => b.textContent.includes('Faturamento')));
     expect(corpo()).toContain('Por consultor');
     expect(corpo()).toContain('Ana');
     expect(corpo()).toContain('Bruno');
@@ -141,8 +156,8 @@ describe('Metas da academia', () => {
 
   it('o Editar abre os passos preenchidos, e a meta repetida é recusada na Nova meta', async () => {
     m.porMes['2026-11'] = [fat];
-    await montar();
-    await clicar(botao('Editar meta Faturamento'));
+    await montar(`?meta=${fat.id}`);
+    await clicar(botao('Editar meta'));
     expect(radio('Faturamento').getAttribute('aria-checked')).toBe('true');
     await clicar(botao('Continuar', dialogo()));
     expect(dialogo().querySelector('input[inputmode="decimal"]').value).toBe('60000,00');

@@ -35,7 +35,8 @@ const CAIXA = {
   status: 'flex items-start gap-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 px-3.5 py-2.5 text-[12.5px] text-emerald-700 dark:text-emerald-300',
 };
 
-const classesDe = (el) => [...el.classList].sort();
+// As `gestao:` só valem na moldura da STRONIX: aqui se confere a caixa das outras academias.
+const classesDe = (el) => [...el.classList].filter((c) => !c.startsWith('gestao:')).sort();
 const classes = (...trechos) => trechos.join(' ').split(' ').sort();
 
 describe.each([

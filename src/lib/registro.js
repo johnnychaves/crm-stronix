@@ -11,6 +11,9 @@ import { fmtBRL } from './format.js';
 import { getSafeDateOrNull } from './dates.js';
 
 export const CATEGORIAS_REGISTRO = Object.freeze(['contrato', 'financeiro', 'responsaveis']);
+// O que só o servidor grava (a liberação à mão do STRONIX Catraca): fica fora da
+// lista da regra do Firestore, que é a do navegador.
+export const CATEGORIAS_DO_SERVIDOR = Object.freeze(['acesso']);
 
 // As chaves do documento, todas sempre presentes (null quando não há). A regra
 // do Firestore confere a mesma lista.
@@ -41,11 +44,16 @@ export const TIPOS_REGISTRO = Object.freeze({
   trancamento_desmarcado: { categoria: 'contrato', titulo: 'Trancamento desmarcado' },
   trancamento_desfeito: { categoria: 'contrato', titulo: 'Trancamento desfeito' },
   volta_mudada: { categoria: 'contrato', titulo: 'Volta do trancamento mudada' },
+  proximo_movido: { categoria: 'contrato', titulo: 'Próximo contrato movido pelo trancamento' },
   contrato_transferido: { categoria: 'contrato', titulo: 'Contrato transferido' },
   contrato_recebido: { categoria: 'contrato', titulo: 'Contrato recebido por transferência' },
-  dias_dados: { categoria: 'contrato', titulo: 'Dias de bônus' },
+  renovacao_automatica: { categoria: 'contrato', titulo: 'Renovação automática mudada' },
+  aviso_previo: { categoria: 'contrato', titulo: 'Encerramento programado' },
+  aviso_previo_desfeito: { categoria: 'contrato', titulo: 'Encerramento desfeito' },
+  dias_dados: { categoria: 'contrato', titulo: 'Validade mudada' },
   parcela_recebida: { categoria: 'financeiro', titulo: 'Parcela recebida' },
   recebimento_desfeito: { categoria: 'financeiro', titulo: 'Recebimento desfeito' },
+  pagamento_devolvido: { categoria: 'financeiro', titulo: 'Pagamento devolvido ao aluno' },
   parcela_cancelada: { categoria: 'financeiro', titulo: 'Parcela cancelada' },
   vencimento_trocado: { categoria: 'financeiro', titulo: 'Vencimento da parcela trocado' },
   parcelas_renegociadas: { categoria: 'financeiro', titulo: 'Parcelas renegociadas' },
@@ -54,13 +62,19 @@ export const TIPOS_REGISTRO = Object.freeze({
   parcelas_canceladas_contrato: { categoria: 'financeiro', titulo: 'Parcelas canceladas com o contrato' },
   parcelas_adiadas: { categoria: 'financeiro', titulo: 'Vencimentos mudados pelo trancamento' },
   cartao_completado: { categoria: 'financeiro', titulo: 'Autorização e NSU do cartão' },
+  nota_cancelada: { categoria: 'financeiro', titulo: 'Cancelamento da nota fiscal' },
+  nota_dispensada: { categoria: 'financeiro', titulo: 'Nota fiscal que não vai sair' },
+  bloqueio_liberado: { categoria: 'financeiro', titulo: 'Bloqueio por inadimplência liberado' },
+  bloqueio_voltou: { categoria: 'financeiro', titulo: 'Bloqueio por inadimplência de volta' },
+  catraca_liberada: { categoria: 'acesso', titulo: 'Catraca liberada à mão' },
+  comunidade_nome: { categoria: 'acesso', titulo: 'Nome e foto na Comunidade do app' },
 });
 
 // O que é do trancamento. O Stronilead (sem o Stronix 2.0) não tranca
 // contrato: essas linhas não são gravadas nem mostradas ali (Johnny, 11/12/2026).
 export const TIPOS_DO_TRANCAMENTO = Object.freeze([
   'contrato_trancado', 'contrato_reativado', 'trancamento_marcado', 'trancamento_desmarcado',
-  'trancamento_desfeito', 'volta_mudada', 'parcelas_adiadas',
+  'trancamento_desfeito', 'volta_mudada', 'parcelas_adiadas', 'proximo_movido',
 ]);
 export const ehDoTrancamento = (tipo) => TIPOS_DO_TRANCAMENTO.includes(tipo);
 
@@ -176,6 +190,7 @@ export const ACOES_DE_CONTRATO = Object.freeze({
   desfazerTrancamento: 'trancamento_desfeito',
   mudarVolta: 'volta_mudada',
   darDias: 'dias_dados',
+  moverProximo: 'proximo_movido',
 });
 
 // A linha de um desfecho de contrato: as mudanças do contrato e as do contrato

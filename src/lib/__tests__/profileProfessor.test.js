@@ -122,12 +122,12 @@ describe('ficha do professor: cabeçalho', () => {
     expect(ficha({ lead: cliente(start), tab: 'timeline', appUser: PROFESSOR, contratos: [start] })).not.toContain('Idade não informada');
   });
 
-  it('no cliente, o professor só chama: Conversar e Ligar', () => {
+  it('no cliente, o professor só chama, pelo Conversar', () => {
     const html = ficha({ lead: cliente(start), tab: 'timeline', appUser: PROFESSOR, contratos: [start] });
     BOTOES.forEach((b) => expect(html).not.toContain(b));
     expect(html).not.toContain('aria-label="Indicações');
     expect(html).toContain('Conversar');
-    expect(html).toContain('>Ligar<');
+    expect(html).not.toContain('>Ligar<');
   });
 
   // O lead em Perda tem o "Reativar lead" à vista, no lugar da Venda, e o menu
@@ -160,7 +160,7 @@ describe('ficha do professor: cabeçalho', () => {
     const prof = ficha({ lead: LEAD, tab: 'timeline', appUser: PROFESSOR });
     expect(prof).not.toContain('Marcar venda');
     expect(prof).not.toContain('aria-label="Mais ações"');
-    expect(prof).toContain('>Ligar<');
+    expect(prof).not.toContain('>Ligar<');
   });
 
   it('num lead do funil Indicações, o professor não vincula o indicador', () => {
@@ -171,8 +171,7 @@ describe('ficha do professor: cabeçalho', () => {
 
 describe('ficha do professor: Contratos só para leitura', () => {
   it('contrato em uso com o próximo marcado: o professor vê os dois, sem botão', () => {
-    const BOTOES = ['>Trancar<', '>Cancelar<', 'Ativar agora', '>Corrigir<', '>Cancelar renovação<'];
-    // O Trancar é só do Stronix 2.0 (Johnny, 11/12/2026).
+    const BOTOES = ['Ativar agora', 'aria-label="Mais ações do contrato"', 'aria-label="Mais ações do próximo contrato"'];
     const gestor = ficha({ lead: cliente(flow), tab: 'contratos', appUser: { ...GESTOR, tenantModules: ['faltosos'] }, contratos: [start, flow] });
     BOTOES.forEach((b) => expect(gestor).toContain(b));
     const prof = ficha({ lead: cliente(flow), tab: 'contratos', appUser: PROFESSOR, contratos: [start, flow] });
@@ -180,7 +179,7 @@ describe('ficha do professor: Contratos só para leitura', () => {
     expect(prof).toContain('>Start<');
     expect(prof).toContain('>Flow<');
     expect(prof).toContain('>Próximo<');
-    expect(prof).toContain('>Histórico<');
+    expect(prof).toContain('>Contratos anteriores<');
   });
 
   it('sem próximo, vencido ou sem contrato: nada de Renovar, Nova matrícula nem Matricular', () => {

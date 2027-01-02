@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { estadoTexto, metaTexto, pedacoTexto, proximaTexto, valorTexto } from '../../views/professores/criterios.js';
-import { PlacarDaCarreira } from '../../views/professores/PlacarDaCarreira.jsx';
+import { DetalheDoNumero } from '../../views/professores/PlacarDaCarreira.jsx';
+
+// O quadro mostra só o número; a conta e a régua ficam na gaveta de cada um.
+const Detalhes = ({ placar, detalhes }) => placar.itens.map((item) => h(DetalheDoNumero, { key: item.id, item, nivel: placar.nivel, proximo: placar.proximo, detalhes }));
 import { AderenciaTab } from '../../views/professores/AderenciaTab.jsx';
-import { trilhasDe } from '../carreira/trilhas.js';
-import { periodoDe } from '../carreira/periodo.js';
 
 describe('textos do placar', () => {
   it('o valor de cada número', () => {
@@ -47,10 +48,7 @@ describe('o rótulo de cada pedaço da aderência', () => {
 });
 
 describe('a régua do NPS sem meta', () => {
-  const trilha = trilhasDe(null).find((t) => t.id === 'professor');
-  const periodo = periodoDe(trilha, new Date(2027, 1, 10));
-  const desenhar = (valor) => renderToStaticMarkup(h(PlacarDaCarreira, {
-    titulo: 'x', trilha, periodo, agora: new Date(2027, 1, 10), onChave: () => {},
+  const desenhar = (valor) => renderToStaticMarkup(h(Detalhes, {
     placar: { nivel: { id: 'junior', nome: 'Júnior' }, proximo: null, itens: [{ id: 'nps', nome: 'Nota dos alunos', valor, meta: null, metaProxima: null, academia: null, estado: valor == null ? 'sem' : 'semMeta' }] },
     detalhes: { nps: { itens: [{}], promotores: 100, pesquisas: 1 } },
   }));
@@ -91,7 +89,7 @@ describe('as semanas da aba Aderência', () => {
     barra: 2, meta: 50, faixaMax: 70, semestral: true, leadsById: new Map(), professorLogado: false, primeiroNome: 'Ana',
   }));
   it('agrupa pelos pedaços do período, e dezembro fica à parte, fora da conta', () => {
-    const titulos = [...html.matchAll(/<b class="text-\[14\.5px\]">([^<]*)<\/b>/g)].map((m) => m[1]);
+    const titulos = [...html.matchAll(/<h4[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1]);
     expect(titulos).toEqual(['julho a novembro de 2027', 'junho de 2027', 'Fora da conta, dezembro']);
   });
 });
@@ -115,11 +113,8 @@ describe('textos dos números do consultor', () => {
 });
 
 describe('o placar do consultor', () => {
-  const trilha = trilhasDe(null).find((t) => t.id === 'consultor');
-  const periodo = periodoDe(trilha, new Date(2027, 1, 10));
   const item = (id, nome, valor, meta = null, academia = null) => ({ id, nome, valor, meta, metaProxima: null, academia, estado: meta == null ? 'semMeta' : valor >= meta ? 'ok' : 'baixo' });
-  const html = renderToStaticMarkup(h(PlacarDaCarreira, {
-    titulo: 'x', trilha, periodo, agora: new Date(2027, 1, 10), onChave: () => {},
+  const html = renderToStaticMarkup(h(Detalhes, {
     placar: { nivel: { id: 'junior', nome: 'Júnior' }, proximo: null, itens: [
       item('consultorConversao', 'Conversão em matrícula', 45, null, 40),
       item('vendas', 'Vendas', 14200, 12000),
@@ -127,6 +122,7 @@ describe('o placar do consultor', () => {
       item('metaDiaria', 'Meta diária batida', 81, 75),
     ] },
     detalhes: {
+      desde: new Date(2026, 5, 22),
       vendasEm: 'reais',
       vendas: { quantidade: 68, total: 170400 },
       consultorConversao: { consultor: { leads: 40, matriculas: 18, taxa: 45 }, academia: { taxa: 40 }, incompleto: false },
@@ -143,5 +139,30 @@ describe('o placar do consultor', () => {
     expect(html).toContain('172 de 213 dias de meta');
     expect(html).toContain('Meta R$ 12 mil por mês');
     expect(html).not.toContain('NaN');
+  });
+
+  it('diz de quando a conta parte no período de antes do sistema', () => {
+    expect(html.match(/Conta desde 22\/06\/2026, a primeira venda no sistema\./g)).toHaveLength(2);
+  });
+});
+
+describe('a renovação no placar do professor', () => {
+  const html = (renovacao) => renderToStaticMarkup(h(Detalhes, {
+    placar: { nivel: null, proximo: null, itens: [{ id: 'renovacao', nome: 'Renovação da carteira', valor: renovacao.taxa, meta: null, metaProxima: null, academia: null, estado: 'semMeta' }] },
+    detalhes: { renovacao },
+  }));
+
+  it('diz quem está na tolerância e os contratos de alunos sem professor', () => {
+    const r = html({ taxa: 95, renovados: 19, venceram: 20, pendentes: 2, semProfessor: 75 });
+    expect(r).toContain('19 de 20 contratos renovaram');
+    expect(r).toContain('2 ainda estão na tolerância e não entram na conta.');
+    expect(r).toContain('75 contratos que venceram são de alunos sem professor no cadastro e não contam para ninguém.');
+  });
+
+  it('só com gente na tolerância, não diz que nenhum contrato venceu', () => {
+    const r = html({ taxa: null, renovados: 0, venceram: 0, pendentes: 1, semProfessor: 0 });
+    expect(r).toContain('Nenhum contrato decidido ainda');
+    expect(r).toContain('1 ainda está na tolerância e não entra na conta.');
+    expect(html({ taxa: null, renovados: 0, venceram: 0, pendentes: 0, semProfessor: 0 })).toContain('Nenhum contrato venceu');
   });
 });

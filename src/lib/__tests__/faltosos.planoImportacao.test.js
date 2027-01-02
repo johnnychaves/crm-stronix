@@ -637,6 +637,12 @@ describe('o Presenças', () => {
     ]);
   });
 
+  it('a importação não apaga as passagens do dia guardadas pela catraca', () => {
+    const mundo = { ...depoisDaPrimeira, presencas: { 'ana_2026-10': { leadId: 'ana', mes: '2026-10', dias: { '2026-10-02': { hora: '06:40', horas: ['06:40', '17:55'], origens: ['catraca'], modalidades: [] } } } } };
+    const plano = planejar(mundo, { presencas: arquivoP([linhaP('Ana Teste', '2026-10-02', '18:30', 'Agenda', 'Pilates')]), agora: AGORA1 });
+    expect(plano.presencasPorDoc[0].doc.dias['2026-10-02']).toEqual({ hora: '06:40', horas: ['06:40', '17:55'], origens: ['agenda', 'catraca'], modalidades: ['Pilates'] });
+  });
+
   it('o mês já guardado igual não é gravado de novo', () => {
     const mundo = { ...depoisDaPrimeira, presencas: { 'ana_2026-10': { leadId: 'ana', mes: '2026-10', dias: { '2026-10-02': { hora: '07:10', origens: ['catraca'], modalidades: [] } } } } };
     const plano = planejar(mundo, { presencas: arquivoP([linhaP('Ana Teste', '2026-10-02', '07:10')]), agora: AGORA1 });

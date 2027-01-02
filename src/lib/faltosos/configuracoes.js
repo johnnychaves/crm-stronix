@@ -1,4 +1,4 @@
-// As contas do bloco Faltosos de Configurações → Metas & ritmo (spec
+// As contas da página Faltas e risco das Configurações (spec
 // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md,
 // "Configurações"): os marcos de falta, a janela do urgente e a troca do
 // professor ligado a cada nome da Next Fit. A leitura do documento
@@ -52,6 +52,12 @@ export function removerMarco(marcos, n) {
   return { marcos: restantes };
 }
 
+// Troca um marco por outro número, na mesma gravação. Vale o que vale para o
+// marco novo, sem contar o que sai.
+export function trocarMarco(marcos, antigo, valor) {
+  return adicionarMarco((Array.isArray(marcos) ? marcos : []).filter((m) => m !== antigo), valor);
+}
+
 // Janela do urgente: inteiro de 1 a 365 dias.
 export function validarJanelaUrgente(valor) {
   const n = numeroDoCampo(valor);
@@ -100,11 +106,11 @@ export function opcoesDeProfessor(professores, atualId = null) {
 // 2026-12-01-risco-de-abandono, seção 1). Os mesmos do normalizarRisco, que
 // confere de novo a ordem dos pares.
 const LIMITES_DO_RISCO = Object.freeze({
-  quedaAlto: [10, 100], quedaMedio: [10, 100], baseMinima: [1, 20], diasNovo: [14, 180], novoAlto: [0, 10], novoMedio: [0, 10],
+  vinhaSemana: [1, 7], caiuSemana: [0, 6], diasNovo: [14, 180], novoAlto: [0, 10], novoMedio: [0, 10],
 });
 const ORDEM_DO_RISCO = Object.freeze({
-  quedaAlto: (r) => `A queda do risco alto precisa ser maior que a do médio (${r.quedaMedio}%).`,
-  quedaMedio: (r) => `A queda do risco médio precisa ser menor que a do alto (${r.quedaAlto}%).`,
+  vinhaSemana: (r) => `Precisa ser mais que o que caiu (${r.caiuSemana} por semana).`,
+  caiuSemana: (r) => `Precisa ser menos que o que vinha (${r.vinhaSemana} por semana).`,
   novoAlto: (r) => `O risco alto do aluno novo precisa ter menos vezes que o médio (${r.novoMedio}).`,
   novoMedio: (r) => `O risco médio do aluno novo precisa ter mais vezes que o alto (${r.novoAlto}).`,
 });

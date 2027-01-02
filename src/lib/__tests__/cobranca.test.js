@@ -268,10 +268,10 @@ describe('nova cobrança', () => {
   it('o que falta, na ordem', () => {
     expect(problemaNovaCobranca({ ...ok, leadId: null })).toBe('Escolha o cliente.');
     expect(problemaNovaCobranca({ ...ok, contratoId: undefined })).toBe('Escolha de qual contrato é a cobrança.');
-    expect(problemaNovaCobranca({ ...ok, descricao: ' ' })).toBe('Escreva a descrição.');
+    expect(problemaNovaCobranca({ ...ok, descricao: ' ' })).toBe('Diga do que é a cobrança.');
     expect(problemaNovaCobranca({ ...ok, descricao: 'x'.repeat(81) })).toBe('A descrição vai até 80 caracteres.');
-    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: '', rotulo: '' })).toBe('Escreva o rótulo.');
-    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: '', rotulo: 'x'.repeat(41) })).toBe('O rótulo vai até 40 caracteres.');
+    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: '', rotulo: '' })).toBe('Diga do que é a cobrança.');
+    expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: '', rotulo: 'x'.repeat(41) })).toBe('Num contrato, o nome da cobrança vai até 40 letras.');
     expect(problemaNovaCobranca({ ...ok, contratoId: 'k1', descricao: 'x'.repeat(81), rotulo: 'Diferença' })).toBe('A descrição vai até 80 caracteres.');
     expect(problemaNovaCobranca({ ...ok, valorCentavos: null })).toBe('Informe o valor.');
     expect(problemaNovaCobranca({ ...ok, valorCentavos: 0 })).toBe('Informe o valor.');

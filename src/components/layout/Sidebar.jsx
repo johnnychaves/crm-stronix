@@ -1,6 +1,11 @@
+import { useContext } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AppLink } from '../nav/AppLink.jsx';
+import { CascaDaGestao } from './cascaDaGestao.js';
+import { GrupoDaGestao, ItemDaGestao, SubItemDaGestao } from './MenuDaGestao.jsx';
+
+// Na STRONIX Gestão cada peça daqui é desenhada pelo MenuDaGestao.jsx.
 
 // Elementos "só expandido" da sidebar: no desktop o trilho recolhido os
 // esconde; hover (ou foco de teclado via :has(:focus-visible)) revela.
@@ -32,7 +37,9 @@ const SIDEBAR_NOVO_REVEAL = [
 // em vez de trocar de tela (Suporte). Link e botão têm a mesma aparência.
 // `novo` é o balão "Novo" de uma tela nova (o RotinasNovo, por exemplo), já
 // decidido pela data: quem chama passa null depois do último dia.
-function SidebarItem({ icon, label, active, badge, href, onNavigate, onClick, novo }) {
+function SidebarItem(props) {
+  const { icon, label, active, badge, href, onNavigate, onClick, novo } = props;
+  if (useContext(CascaDaGestao)) return <ItemDaGestao {...props} />;
   const className = cn(
     'group relative w-full h-11 pl-3.5 pr-3 rounded-xl flex items-center gap-3 text-[13.5px] font-medium transition-all',
     active
@@ -101,7 +108,9 @@ function SidebarItem({ icon, label, active, badge, href, onNavigate, onClick, no
 // Item-pai recolhível: abre um "slide para baixo" com os sub-itens.
 // No trilho recolhido o slide fica fechado mesmo com open=true e
 // reabre animado quando a sidebar expande no hover.
-function SidebarGroup({ icon, label, active, open, onToggle, children }) {
+function SidebarGroup(props) {
+  const { icon, label, active, open, onToggle, children } = props;
+  if (useContext(CascaDaGestao)) return <GrupoDaGestao {...props} />;
   return (
     <div>
       <button
@@ -128,8 +137,11 @@ function SidebarGroup({ icon, label, active, open, onToggle, children }) {
 }
 
 // Sub-item de um grupo do menu. Mesma regra do SidebarItem: com `href` é
-// link, sem `href` é botão, e os dois têm a mesma aparência.
-function SidebarSubItem({ label, active, href, onNavigate, onClick }) {
+// link, sem `href` é botão, e os dois têm a mesma aparência. `badge` é o número
+// do que pede alguém, e `badgeTexto`, o que ele quer dizer para o leitor de tela.
+function SidebarSubItem(props) {
+  const { label, active, badge, badgeTexto, href, onNavigate, onClick } = props;
+  if (useContext(CascaDaGestao)) return <SubItemDaGestao {...props} />;
   const className = cn(
     'group w-full flex items-center gap-2.5 pl-3 pr-2.5 h-9 rounded-lg text-[13px] font-medium transition-all',
     active
@@ -140,6 +152,14 @@ function SidebarSubItem({ label, active, href, onNavigate, onClick }) {
     <>
       <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', active ? 'bg-white' : 'bg-gray-300 group-hover:bg-brand-500 dark:bg-neutral-600')} />
       <span className="tracking-tight truncate">{label}</span>
+      {badge > 0 && (
+        <span className={cn(
+          'ml-auto text-[10.5px] font-bold px-1.5 h-[18px] rounded-md min-w-[18px] grid place-items-center tabular-nums shrink-0',
+          active ? 'bg-white/20 text-white' : 'bg-accent-500/12 text-accent-600 dark:bg-accent-500/15 dark:text-accent-400'
+        )}>
+          <span>{badge}{badgeTexto && <span className="sr-only"> {badgeTexto}</span>}</span>
+        </span>
+      )}
     </>
   );
   if (href) {

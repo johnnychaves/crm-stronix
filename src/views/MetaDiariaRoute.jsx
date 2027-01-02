@@ -1,25 +1,47 @@
 // Decide qual Meta diária aparece: a do consultor (DailyGoalView), a do
-// professor logado, ou a de um professor escolhido pelo gestor no seletor.
+// professor, a da coordenação e do gestor (MetaDaCoordenacao), ou a de uma pessoa
+// escolhida no seletor. Na STRONIX Gestão, a do consultor sai no visual novo
+// (views/meta), com as mesmas regras; as outras só existem lá.
 import { useMemo } from 'react';
 import { useToast } from '../contexts/ToastContext.jsx';
 import { useScreenParams } from '../hooks/useScreenParams.js';
 import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { useMinuteClock, useFrozenWhileIdle } from '../hooks/useMinuteClock.js';
 import { useFaltososDoProfessor } from '../hooks/useFaltososDoProfessor.js';
+import { useMetaDosTreinos } from '../hooks/useMetaDosTreinos.js';
 import { useAulasDeHojeDoProfessor } from '../hooks/useAulasDeHojeDoProfessor.js';
 import { registrarContatoDeFalta, marcarJaVoltou } from '../lib/faltosos/contatoDeFaltaWrites.js';
 import { TAREFA_MUDOU } from '../lib/faltosos/contatoDeFalta.js';
 import { configDasTelas } from '../lib/faltosos/configFaltosos.js';
-import { ACTIONS, can, isMetaParticipant, soDaAula } from '../lib/acesso.js';
+import { ACTIONS, can, isMetaParticipant, metaDe, soDaAula } from '../lib/acesso.js';
 import { hasModule, MODULES } from '../lib/modules.js';
 import { firstName } from '../lib/guardian.js';
 import { DailyGoalView } from './DailyGoalView.jsx';
-import { ProfessorMetaScreen } from '../components/dailygoal/professor/ProfessorMetaScreen.jsx';
 import { SeletorDeMeta } from '../components/dailygoal/professor/SeletorDeMeta.jsx';
+import { ehGestao } from '../lib/produto.js';
+import { Escolha } from './lista/filtros.jsx';
+import { Segmento } from './ficha/CamposDaJanela.jsx';
+import { MetaDaCoordenacao } from './meta/MetaDaCoordenacao.jsx';
+import { MetaDoProfessorGestao } from './meta/MetaDoProfessorGestao.jsx';
+import { MetaGestao } from './meta/MetaGestao.jsx';
+import { TelaDaMeta } from './meta/PartesDaMeta.jsx';
 
-const saudacaoDe = (d) => (d.getHours() < 12 ? 'Bom dia' : d.getHours() < 18 ? 'Boa tarde' : 'Boa noite');
+// O perfil da academia pode não seguir nenhuma Meta. Chega aqui também quem só
+// pode ver a dos outros.
+function SemMetaAqui({ seletor }) {
+  return (
+    <TelaDaMeta
+      frase="O seu perfil de acesso não segue uma Meta diária."
+      seletor={seletor}
+    >
+      {seletor && <p className="mt-6 text-[16px] text-muted-foreground">Para acompanhar a equipe, escolha uma pessoa no alto da tela.</p>}
+    </TelaDaMeta>
+  );
+}
 
-function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, listenersActive, seletor = null }) {
+const chaveDe = (appUser) => `${appUser?.tenantId || ''}:${appUser?.authUid || appUser?.id || ''}`;
+
+function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, listenersActive, academia = '', seletor = null }) {
   const toast = useToast();
   const { faltosos } = useGeneralConfig();
   const config = configDasTelas(faltosos);
@@ -27,6 +49,18 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
   const now = useFrozenWhileIdle(liveNow, listenersActive);
   const { estados, leadsById, carregando, erro, erroLeads } = useFaltososDoProfessor({ db, professorId, listenersActive });
   const aulas = useAulasDeHojeDoProfessor({ db, professorId, now, listenersActive });
+  // Sem professor ligado nada é pedido: a lista viria da academia inteira.
+  const doCoach = useMetaDosTreinos({ db, quem: chaveDe(appUser), professorId, listenersActive: listenersActive && Boolean(professorId) });
+  const gravarNoCoach = async (tarefa, tipo, corpo) => {
+    try {
+      await doCoach.gravar(tarefa, tipo, corpo);
+    } catch (e) {
+      // A resposta escrita mostra o erro na própria janela.
+      if (!corpo.resposta) { toast.error(e.message); if (e.mudou) doCoach.atualizar(); }
+      throw e;
+    }
+    toast.success(corpo.resposta ? 'Resposta enviada.' : tipo === 'combinado' ? 'Marcado como feito.' : 'Marcado como visto.');
+  };
   // O erro sobe para o diálogo, que diz "Não deu para registrar".
   // Sem o lead lido, a interação gravaria quem registrou como dono do lead.
   const onRegistrar = async (estado, r) => {
@@ -44,10 +78,9 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
     }
   };
   return (
-      <ProfessorMetaScreen
+      <MetaDoProfessorGestao
         now={now}
         live={listenersActive}
-        saudacao={saudacaoDe(now)}
         nomeVisto={nomeVisto}
         gestorVendo={gestorVendo}
         professorLigado={Boolean(professorId)}
@@ -64,12 +97,13 @@ function MetaDoProfessor({ db, appUser, professorId, nomeVisto, gestorVendo, lis
         onRegistrar={onRegistrar}
         onJaVoltou={onJaVoltou}
         zapOn={Boolean(appUser?.tenantZap)}
+        treinos={professorId ? { ...doCoach, gravar: gravarNoCoach, eu: firstName(appUser?.name), academia } : null}
         seletor={seletor}
       />
   );
 }
 
-export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }) {
+export function MetaDiariaRoute({ db, appUser, listenersActive, academia = '', dailyGoalProps }) {
   const { professores = [] } = useGeneralConfig();
   const gestor = can(appUser, ACTIONS.META_VER_OUTROS); // quem vê a Meta de outra pessoa
   const podeVerProf = hasModule(appUser?.tenantModules, MODULES.FALTOSOS) && gestor;
@@ -93,29 +127,66 @@ export function MetaDiariaRoute({ db, appUser, listenersActive, dailyGoalProps }
     () => ({ podeVerProf, professoresAtivos: ativos, podeVerConsultor: gestor, consultoresAtivos: consultores }),
     [podeVerProf, ativos, gestor, consultores],
   );
-  const [{ prof, consultor }, setParams] = useScreenParams('dailyGoal', ctx);
+  const [{ prof, consultor, ver, cat, foco }, setParams] = useScreenParams('dailyGoal', ctx);
 
-  if (soDaAula(appUser)) {
-    const meu = typeof appUser?.professorId === 'string' && appUser.professorId.trim() ? appUser.professorId : null;
-    return <MetaDoProfessor key={meu || 'sem'} db={db} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} />;
-  }
+  const meta = metaDe(appUser);
+  const gestao = ehGestao(appUser?.tenantModules);
+  // O coordenador e o gestor veem a academia (Johnny, 31/12/2026), e trocam para
+  // a turma ou os leads deles.
+  const daAcademia = gestao && (meta === 'coordenador' || meta === 'gestor');
+  const meu = typeof appUser?.professorId === 'string' && appUser.professorId.trim() ? appUser.professorId : null;
+  const minhaTurma = (seletor = null) => <MetaDoProfessor key={meu || 'sem'} db={db} academia={academia} appUser={appUser} professorId={meu} nomeVisto={firstName(appUser?.name) || 'professor'} gestorVendo={false} listenersActive={listenersActive} seletor={seletor} />;
+  // O professor sem aula ligada cai no aviso da própria tela.
+  if (!daAcademia && (soDaAula(appUser) || meta === 'professor')) return minhaTurma();
+  const semMeta = !daAcademia && (meta === 'coordenador' || meta === 'nenhuma');
   const profsNoSeletor = podeVerProf ? ativos : [];
-  const escolha = profsNoSeletor.length > 0 || consultores.length > 0
-    ? (
-      <SeletorDeMeta
-        professores={profsNoSeletor}
-        consultores={consultores}
-        valor={prof ? `p:${prof}` : consultor ? `c:${consultor}` : ''}
-        onEscolher={(e) => setParams({ prof: e?.tipo === 'professor' ? e.id : null, consultor: e?.tipo === 'consultor' ? e.id : null })}
-      />
-    )
-    : null;
+  const Consultor = gestao ? MetaGestao : DailyGoalView;
+  const valor = prof ? `p:${prof}` : consultor ? `c:${consultor}` : '';
+  // Voltar para a própria Meta abre a academia: o filtro da Meta de vendas sai junto.
+  const escolher = (e) => setParams({ prof: e?.tipo === 'professor' ? e.id : null, consultor: e?.tipo === 'consultor' ? e.id : null, ...(daAcademia && { ver: null, ...(!e && { cat: null }) }) });
+  const escolha = !(profsNoSeletor.length > 0 || consultores.length > 0) ? null : gestao ? (
+    <Escolha
+      rotulo="Ver a Meta de" padrao="" valor={valor}
+      onValor={(id) => escolher(id ? { tipo: id[0] === 'p' ? 'professor' : 'consultor', id: id.slice(2) } : null)}
+      itens={[
+        { id: '', name: semMeta ? 'Escolha uma pessoa' : 'Minha meta' },
+        ...consultores.map((c) => ({ id: `c:${c.id}`, name: c.nome, nota: 'Consultor' })),
+        ...profsNoSeletor.map((p) => ({ id: `p:${p.id}`, name: p.nome, nota: 'Professor' })),
+      ]}
+    />
+  ) : <SeletorDeMeta professores={profsNoSeletor} consultores={consultores} valor={valor} onEscolher={escolher} />;
   if (prof) {
     const nome = ativos.find((p) => p.id === prof)?.nome || '';
-    return <MetaDoProfessor key={prof} db={db} appUser={appUser} professorId={prof} nomeVisto={firstName(nome) || nome} gestorVendo listenersActive={listenersActive} seletor={escolha} />;
+    return <MetaDoProfessor key={prof} db={db} academia={academia} appUser={appUser} professorId={prof} nomeVisto={firstName(nome) || nome} gestorVendo listenersActive={listenersActive} seletor={escolha} />;
   }
   // O seletor fica no mesmo lugar nas duas Metas: dentro do cabeçalho, à
   // direita. Na do consultor, antes da faixa do topo, ele ficava coberto.
   const vendo = consultor ? (usersList || []).find((u) => u?.id === consultor) || null : null;
-  return <DailyGoalView key={vendo?.id || 'eu'} {...dailyGoalProps} seletor={escolha} vendo={vendo} paramsCtx={ctx} />;
+  if (semMeta && !vendo) return <SemMetaAqui seletor={escolha} />;
+  let seletor = escolha;
+  if (daAcademia && !vendo) {
+    const doGestor = meta === 'gestor';
+    // O link com filtro da Meta de vendas abre os leads dele.
+    const minha = ver === 'minha' ? doGestor || Boolean(meu) : doGestor && cat !== 'all';
+    if (doGestor || meu) {
+      seletor = (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-[250px]">
+            <Segmento nome="Ver" valor={minha ? 'minha' : 'academia'} onMudar={(v) => setParams({ ver: v === 'minha' ? 'minha' : null, cat: null, foco: null })} itens={[['academia', 'Academia'], ['minha', doGestor ? 'Meus leads' : 'Minha turma']]} />
+          </div>
+          {escolha}
+        </div>
+      );
+    }
+    if (!minha) {
+      return (
+        <MetaDaCoordenacao
+          chave={chaveDe(appUser)} db={db} eu={firstName(appUser?.name)} academia={academia} gestor={doGestor} foco={foco} onFoco={(id) => setParams({ foco: id })} seletor={seletor}
+          listenersActive={listenersActive} professoresAtivos={profsNoSeletor} onVerProfessor={(id) => setParams({ prof: id, foco: null })}
+        />
+      );
+    }
+    if (!doGestor) return minhaTurma(seletor);
+  }
+  return <Consultor key={vendo?.id || 'eu'} {...dailyGoalProps} seletor={seletor} vendo={vendo} paramsCtx={ctx} />;
 }

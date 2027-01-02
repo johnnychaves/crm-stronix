@@ -89,7 +89,7 @@ export function FreepassLaunchModal({ open, onOpenChange, firstName, types, moda
         </DialogHeader>
 
         {groups.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">Nenhum freepass cadastrado. O gestor cadastra em Configurações → Contratos.</p>
+          <p className="text-[13px] text-muted-foreground">Nenhum freepass cadastrado. O gestor cadastra em Configurações → Planos.</p>
         ) : (
           <RadioGroup value={typeId} onValueChange={setTypeId} aria-label="Freepass" className="flex flex-col gap-3">
             {groups.map(({ m, list }) => (

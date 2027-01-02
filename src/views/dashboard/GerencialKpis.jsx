@@ -8,13 +8,13 @@
 // que o viewModel monta.
 import { cn } from '../../lib/utils.js';
 import { fmtNum } from '../../lib/format.js';
-import { HELP } from '../../lib/gerencial/texts.js';
+import { CASH_WARNING, HELP } from '../../lib/gerencial/texts.js';
 import { DashHelpTip } from './DashPrimitives.jsx';
 import { ItemDelta } from './ItemDelta.jsx';
 import { SalesCurve } from './SalesCurve.jsx';
 import { fmtMoney, fmtMoneyShort } from './dashTokens.js';
 
-export const CASH_WARNING = 'Valor de contrato vendido, não caixa recebido';
+export { CASH_WARNING };
 
 const plural = (n, one, many) => `${fmtNum(n)} ${n === 1 ? one : many}`;
 const LABEL = 'text-[13px] font-medium text-muted-foreground';

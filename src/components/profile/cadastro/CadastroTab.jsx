@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { zapMatchKey } from '../../../../api/_zapPhone.js';
 import { LOCKED_HINT, capFirst, headlineOf, isComplete, missingOf, readSectionForm, sectionIssue, shortcutFieldOf } from '../../../lib/cadastroSections.js';
 import { computeCompleteness, readClientRegistration } from '../../../lib/clientRegistration.js';
 import { firstName } from '../../../lib/guardian.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import { findDuplicateLeadRemote } from '../../../hooks/useDuplicateLead.js';
+import { whatsappDeOutroLead } from '../../../hooks/useCadastro.js';
 import { CadastroSection } from './CadastroSection.jsx';
 import { SectionForm } from './CadastroForms.jsx';
 import { CompletenessRing } from './CompletenessRing.jsx';
@@ -109,16 +108,11 @@ export function CadastroTab({ lead, db, request = null, onSave }) {
     let after = { id, field: null };
     let saved = false;
     try {
-      if (id === 'identidade' && zapMatchKey(form.whatsapp) !== zapMatchKey(lead.whatsapp)) {
-        // Conferência fresca: o aviso do campo tem debounce, e o número pode ter
-        // virado de outro lead com a seção aberta.
-        const dup = await findDuplicateLeadRemote({ db, phoneDigits: String(form.whatsapp || '').replace(/\D/g, ''), excludeId: lead.id });
-        if (dup) {
-          const ownerLabel = dup.consultantName ? ` (consultor: ${dup.consultantName})` : '';
-          toast.warning(`Esse WhatsApp já é de outro lead: ${dup.name}${ownerLabel}.`);
-          after = { id, field: 'whatsapp' };
-          return;
-        }
+      const aviso = id === 'identidade' ? await whatsappDeOutroLead({ db, lead, whatsapp: form.whatsapp }) : null;
+      if (aviso) {
+        toast.warning(aviso);
+        after = { id, field: 'whatsapp' };
+        return;
       }
       saved = (await onSave(id, form)) !== false;
     } catch (e) {

@@ -150,13 +150,13 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: 'O cabeçalho' },
       { t: 'p', text: 'Ao lado do nome aparecem a idade e, para aluno, há quanto tempo ele está na academia, contando da primeira matrícula. Passe o mouse para ver a data. Se a data de nascimento não estiver no cadastro, clique em "Idade não informada" para preencher.' },
       { t: 'p', text: 'Embaixo do nome, uma faixa responde quatro perguntas de uma vez: qual o próximo passo, em que etapa o lead está (ou, para aluno, quanto falta do contrato), qual o contato e quem é a equipe, o consultor e o professor. Clicar no próximo passo leva até ele na Linha do tempo.' },
-      { t: 'p', text: 'Ao lado do nome ficam o WhatsApp, o Ligar, o Marcar venda (no lead) e, para aluno, o botão Indicações, com quantas pessoas ele já indicou. Marcar perda e excluir ficam no botão de três pontinhos, Mais ações. Ao rolar a ficha, uma barra fina com o nome, o WhatsApp e o Ligar fica presa no alto.' },
+      { t: 'p', text: 'Ao lado do nome ficam o Conversar, o Mais ações, o Marcar venda (no lead) e, para aluno, o botão Indicações, com quantas pessoas ele já indicou. Em Mais ações ficam o cartão do plano com recorrência, o Registro geral, marcar perda e excluir. Ao rolar a ficha, uma barra fina com o nome e o Conversar fica presa no alto.' },
 
       { t: 'h', text: 'As abas' },
       { t: 'demo', name: 'ficha', caption: 'A aba Indicações aparece só para alunos.' },
       { t: 'steps', items: [
         'Linha do tempo: no alto, o Contexto comercial, com dor, modalidade, origem, consultor, professor, etiquetas e observação. Clique em um campo para trocar o valor ali mesmo. Logo abaixo fica o campo para registrar o que aconteceu e, no topo do registro, o que vem a seguir. O registro mostra tudo que aconteceu, em ordem, com filtros por conversas, agendamentos, anotações e marcos, e um interruptor para mostrar também os eventos de sistema.',
-        'Cadastro: os dados da pessoa em quatro partes, Identidade, Endereço, Contato de emergência e Dados pessoais. No alto aparece quanto do cadastro está preenchido, e cada dado que falta é um atalho que abre a parte certa com o cursor no campo. Cada parte se edita no lugar e salva só o que é dela. A aba aparece só para quem pode editar o cadastro.',
+        'Cadastro: os dados da pessoa em quatro partes, Identidade, Endereço, Contato de emergência e Dados pessoais. No alto aparece quanto do cadastro está preenchido, e cada dado que falta é um atalho que abre a parte certa com o cursor no campo. Cada parte se edita no lugar e salva só o que é dela. Na STRONIX Gestão há também a Rotina de treino, com o melhor horário e os dias por semana, e o aviso do que a academia marcou como obrigatório e ainda falta. A aba aparece só para quem pode editar o cadastro.',
         'Contratos: plano vigente, histórico completo e as ações de renovar, trancar, cancelar ou corrigir.',
         'Indicações: só para alunos. Mostra o link dele, quem ele trouxe e quantos viraram alunos.',
       ] },
@@ -190,7 +190,7 @@ export const WIKI_ARTICLES = [
         'Renovação: clientes que entraram na janela dos marcos configurados.',
         'Vencidos: cliente cujo contrato venceu e que segue na lista todo dia, enquanto o prazo configurado durar.',
       ] },
-      { t: 'p', text: 'Quem usa o Stronizap ligado ao Stronilead vê também "Respondeu, aguardando você": o lead escreveu no WhatsApp da academia e ninguém respondeu ainda. Ele aparece na fila depois dos atrasados, com o tempo de espera e o começo da mensagem, e sai sozinho quando alguém responde a conversa no Stronizap ou depois de 3 dias sem resposta. Não conta na meta do dia. Depois de 30 minutos de espera entre 8h e 21h, um aviso laranja aparece no topo. Sem o Stronizap, a lista é a de sempre.' },
+      { t: 'p', text: 'Quem usa o Stronizap vê também "Respondeu, aguardando você": o lead escreveu no WhatsApp da academia e ninguém respondeu ainda. Ele aparece na fila depois dos atrasados, com o tempo de espera e o começo da mensagem, e sai sozinho quando alguém responde a conversa no Stronizap ou depois de 3 dias sem resposta. Não conta na meta do dia. Depois de 30 minutos de espera entre 8h e 21h, um aviso laranja aparece no topo. Sem o Stronizap, a lista é a de sempre.' },
 
       { t: 'h', text: 'Concluindo uma tarefa' },
       { t: 'demo', name: 'meta', caption: 'Concluída, a tarefa sai da lista.' },
@@ -355,7 +355,7 @@ export const WIKI_ARTICLES = [
 
       { t: 'h', text: 'Quando o prazo acaba' },
       { t: 'p', text: 'Passado o prazo, o cliente sai da Meta Diária. Daí para frente a conversa é outra: não é mais renovar um contrato recente, é reativar um ex-aluno, trabalho de campanha e lista.' },
-      { t: 'tip', text: 'O prazo fica em Configurações, Metas & ritmo, no painel Funil de vencidos. O padrão é 15 dias e vai de 0 a 90. Com 0, o cliente é cobrado só no dia em que o contrato vence.' },
+      { t: 'tip', text: 'O prazo fica em Configurações: na STRONIX Gestão, em Renovação; no Stronilead, em Metas & ritmo, no painel Funil de vencidos. O padrão é 15 dias e vai de 0 a 90. Com 0, o cliente é cobrado só no dia em que o contrato vence.' },
       { t: 'warn', text: 'Os marcos de renovação valem só até o vencimento. Se você quer falar com o cliente antes de ele vencer, mexa lá, não aqui.' },
     ],
   },
@@ -367,7 +367,7 @@ export const WIKI_ARTICLES = [
     title: 'Indicações de ponta a ponta',
     summary: 'Registrar quem indicou, acompanhar o convite e saber quantos viraram alunos.',
     blocks: [
-      { t: 'p', text: 'Indicação é o canal mais barato que uma academia tem. O Stronilead liga cada indicado ao aluno que o trouxe, para você saber quem são seus melhores divulgadores e o que aconteceu com cada convite.' },
+      { t: 'p', text: 'Indicação é o canal mais barato que uma academia tem. O sistema liga cada indicado ao aluno que o trouxe, para você saber quem são seus melhores divulgadores e o que aconteceu com cada convite.' },
 
       { t: 'h', text: '1. Registrando a indicação' },
       { t: 'demo', name: 'indicacao-origem', caption: 'Escolher a origem Indicação abre a busca do aluno que indicou.' },
@@ -397,10 +397,8 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: '4. Corrigindo e vinculando depois' },
       { t: 'steps', items: [
         'Vínculo errado: na ficha do indicado, clique no lápis ao lado de Indicado por e troque ou remova.',
-        'Lead antigo sem vínculo: use a ferramenta Indicações sem dono, em Configurações, Pessoas.',
         'Lead que já está no sistema: mova para o funil Indicações pelo Mudar fase, e ele vai pedir o indicador.',
       ] },
-      { t: 'demo', name: 'backfill', caption: 'A fila de indicações antigas sem dono.' },
       { t: 'tip', text: 'Só aluno matriculado pode ser indicador. Se um lead ainda não fechado indicou alguém, registre a origem como Indicação e faça o vínculo quando ele virar aluno.' },
     ],
   },
@@ -416,7 +414,7 @@ export const WIKI_ARTICLES = [
       { t: 'demo', name: 'indicacao-link', caption: 'Copiar ou mandar direto no WhatsApp do aluno.' },
       { t: 'steps', items: [
         'Abra a ficha do aluno.',
-        'Clique em Indicações, no cabeçalho, ao lado do Ligar.',
+        'Clique em Indicações, no cabeçalho, ao lado do Mais ações.',
         'Escolha Copiar link de indicação, para mandar do seu jeito, ou Enviar link pelo WhatsApp, que abre o WhatsApp dele já com a mensagem pronta.',
       ] },
 
@@ -459,9 +457,7 @@ export const WIKI_ARTICLES = [
       { t: 'h', text: 'Ferramentas que resolvem bagunça' },
       { t: 'steps', items: [
         'Transferir carteira (só o gestor): passa a carteira de um consultor ou professor para outra pessoa, inteira, por porcentagem ou pelo turno que o aluno costuma vir, com Desfazer por 24 horas.',
-        'Indicações sem dono: mostra os leads que vieram por indicação e ficaram sem vínculo, para você dizer quem indicou cada um.',
       ] },
-      { t: 'demo', name: 'backfill', caption: 'Cada linha tem a busca do aluno que indicou.' },
 
       { t: 'h', text: 'Mexer no catálogo depois' },
       { t: 'tip', text: 'Catálogo renomeado atualiza sozinho todas as fichas que usavam o nome antigo. Você não perde histórico ao ajustar o vocabulário com o tempo.' },

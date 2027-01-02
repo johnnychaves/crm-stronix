@@ -400,6 +400,16 @@ service cloud.firestore {
         && request.resource.data.get('nivelDesde', null) == resource.data.get('nivelDesde', null);
     }
 
+    // A mesma trava no cadastro do professor (stronix_professores): quem dá
+    // aula e tem a carreira ou a equipe no perfil não troca a própria trilha
+    // nem o próprio nível, só o dos outros. O professor da pessoa é o
+    // professorId do cadastro dela, que só o servidor grava. Vem sempre depois
+    // de um pode(), que já conferiu que o cadastro existe.
+    function professorDeOutro(appId, professorId) {
+      return isAdmin(appId)
+        || userDoc(appId).data.get('professorId', null) != professorId;
+    }
+
     // stronix_users: NÃO usa tenantActive — o login precisa ler/vincular o doc do
     // próprio usuário mesmo para conseguir mostrar a tela de bloqueio. O self-update
     // já é travado (role/tenantId imutáveis) contra escalada de privilégio, e
@@ -491,12 +501,24 @@ service cloud.firestore {
 
     match /artifacts/{appId}/public/data/stronix_professores/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
-      allow write: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
+      allow create: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId);
+      // Ninguém troca a própria trilha nem o próprio nível, menos o gestor. O
+      // delete entra na conta porque apagar e criar de novo seria o atalho.
+      allow update: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId)
+        && (professorDeOutro(appId, id) || carreiraKept());
+      allow delete: if pode(appId, ['cfg.equipe']) && inTenant(appId) && tenantActive(appId)
+        && professorDeOutro(appId, id);
       // Quem tem a carreira da equipe (PR 4b) troca trilha, nível, foto e link
       // do NPS de um professor que já existe. Criar e apagar seguem do gestor.
       allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId)
+        && (professorDeOutro(appId, id) || carreiraKept())
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['trilhaId', 'nivel', 'nivelDesde', 'photoUrl', 'photoPath', 'photoUpdatedAt', 'npsCode', 'npsCodeEm']);
+      // Abrir a pesquisa gera o link de quem ainda não tem: quem cuida das
+      // pesquisas grava só o link.
+      allow update: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['npsCode', 'npsCodeEm']);
     }
 
     // Ficha da equipe (spec 2026-11-26-cadastro-da-equipe): CPF, RG,
@@ -661,6 +683,384 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Modelos de contrato para o aluno assinar (proposta aprovada pelo Johnny em
+    // 14/12/2026), só com o Stronix 2.0. O modelo guarda o rascunho e o número
+    // da última versão publicada (src/lib/contratoModelos/modelosWrites.js).
+    // Publicar grava a versão num documento à parte ({modeloId}_{versao}), na
+    // mesma transação que sobe o número, e a versão nunca muda nem se apaga:
+    // quem assinou fica com o texto que assinou. Quem grava tem cfg.contratos.
+    // Quem lê é da academia com o módulo (a venda, na etapa 2, lê o modelo do
+    // plano). Só se apaga o modelo que nunca foi publicado.
+    // contratoModelosRules.test.js compara as chaves com as gravações.
+    function modeloDeContratoOk(appId, d) {
+      return d.tenantId == appId
+        && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 120
+        && d.blocos is list && d.blocos.size() <= 1500
+        && d.versao is int && d.versao >= 0
+        && d.alterado is bool && d.arquivado is bool
+        && d.origem in ['branco', 'word', 'pdf', 'texto', 'copia']
+        && d.atualizadoEm == request.time;
+    }
+    match /artifacts/{appId}/public/data/stronix_contrato_modelos/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'blocos', 'versao', 'alterado', 'origem', 'arquivado', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm', 'publicadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'blocos', 'versao', 'alterado', 'origem', 'arquivado', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm', 'publicadoEm'])
+        && modeloDeContratoOk(appId, request.resource.data)
+        && request.resource.data.versao == 0
+        && request.resource.data.publicadoEm == null
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'blocos', 'versao', 'alterado', 'origem', 'arquivado', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm', 'publicadoEm'])
+        && modeloDeContratoOk(appId, request.resource.data)
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.criadoPorId == resource.data.criadoPorId
+        && request.resource.data.origem == resource.data.origem
+        && ((request.resource.data.versao == resource.data.versao
+              && request.resource.data.publicadoEm == resource.data.publicadoEm)
+          || (request.resource.data.versao == resource.data.versao + 1
+              && request.resource.data.publicadoEm == request.time
+              && existsAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contrato_modelo_versoes/$(id + '_' + string(request.resource.data.versao)))));
+      allow delete: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && resource.data.versao == 0;
+    }
+    match /artifacts/{appId}/public/data/stronix_contrato_modelo_versoes/{vid} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['cfg.contratos']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'modeloId', 'versao', 'nome', 'blocos', 'publicadoPorId', 'publicadoPorNome', 'publicadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'modeloId', 'versao', 'nome', 'blocos', 'publicadoPorId', 'publicadoPorNome', 'publicadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.modeloId is string
+        && request.resource.data.versao is int && request.resource.data.versao > 0
+        && vid == request.resource.data.modeloId + '_' + string(request.resource.data.versao)
+        && request.resource.data.nome is string && request.resource.data.nome.size() > 0 && request.resource.data.nome.size() <= 120
+        && request.resource.data.blocos is list && request.resource.data.blocos.size() > 0 && request.resource.data.blocos.size() <= 1500
+        && request.resource.data.publicadoEm == request.time
+        && getAfter(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_contrato_modelos/$(request.resource.data.modeloId)).data.versao == request.resource.data.versao;
+      allow update, delete: if false;
+    }
+
+    // O contrato mandado para assinar (modelos de contrato, etapa 2): um
+    // documento por envio, com o texto congelado e, depois, a assinatura. Só o
+    // servidor grava (api/_assinatura.js manda, api/_assinaturaPublica.js
+    // assina, pelo SDK de administrador). Lê quem é da academia com o módulo,
+    // menos o professor, como as parcelas: a ficha mostra o registro e o
+    // Clientes bloqueados lista quem não assinou.
+    match /artifacts/{appId}/public/data/stronix_assinaturas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && !professorDeFabrica(appId);
+      allow write: if false;
+    }
+
+    // As notas fiscais de serviço (spec 2026-12-16-nota-fiscal-design): uma
+    // por recebimento, ou uma por repasse do cartão de crédito. Só o servidor
+    // grava (a emissão e a conferência com o emissor passam pela api/, com o
+    // SDK de administrador); lê quem lê os comprovantes, com o mesmo "Só os
+    // dele" do Financeiro.
+    match /artifacts/{appId}/public/data/stronix_notas/{id} {
+      allow read: if inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && mexeNoFinanceiro(appId)
+        && (alcanceTudo(appId, 'financeiro') || resource == null || resource.data.get('donoAuthUid', null) == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Mensagens automáticas aos alunos (proposta de 16/12/2026), só com o
+    // Stronix 2.0. Uma automação por documento, gravada inteira por quem tem
+    // mensagens.montar (src/lib/mensagens/mensagensWrites.js), com exatamente
+    // as chaves que o mensagensRules.test.js compara. Nasce desligada (a tela
+    // grava ligada false) e quem tem mensagens.montar liga e desliga (parte 2,
+    // o envio de hora em hora do api/_mensagens.js). Os canais são
+    // independentes, sem um tentar depois do outro.
+    match /artifacts/{appId}/public/data/stronix_mensagens_automacoes/{id} {
+      function automacaoOk(d) {
+        return d.tenantId == appId
+          && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
+          && d.gatilho in ['parcela_vencimento', 'parcela_recebida', 'contrato_venda', 'contrato_fim', 'trancamento_volta', 'dias_sem_vir', 'experimental_depois', 'aniversario', 'tempo_de_casa']
+          && d.tipo in ['servico', 'relacionamento']
+          && d.quando is map && d.quando.keys().hasOnly(['referencia', 'dias', 'hora'])
+          && d.quando.referencia in ['antes', 'no_dia', 'depois', 'fato']
+          && d.quando.dias is list && d.quando.dias.size() <= 3
+          && (d.quando.hora == null || (d.quando.hora is string && d.quando.hora.matches('([01][0-9]|2[0-3]):[0-5][0-9]')))
+          && d.publico is map && d.publico.keys().hasOnly(['soDeContrato', 'venda'])
+          && d.canais is list && d.canais.size() > 0 && d.canais.size() <= 3
+          && d.canais.hasOnly(['app', 'zap', 'email'])
+          && d.textos is map && d.textos.keys().hasOnly(['app', 'zap', 'email', 'assunto'])
+          && d.textos.app is string && d.textos.app.size() <= 240
+          && d.textos.zap is string && d.textos.zap.size() <= 1500
+          && d.textos.email is string && d.textos.email.size() <= 4000
+          && d.textos.assunto is string && d.textos.assunto.size() <= 120
+          && d.ligada is bool
+          && (d.modeloId == null || (d.modeloId is string && d.modeloId.size() <= 40))
+          && d.atualizadoEm == request.time;
+      }
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'gatilho', 'tipo', 'quando', 'publico', 'canais', 'textos', 'ligada', 'modeloId', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'gatilho', 'tipo', 'quando', 'publico', 'canais', 'textos', 'ligada', 'modeloId', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && automacaoOk(request.resource.data)
+        && request.resource.data.ligada == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'gatilho', 'tipo', 'quando', 'publico', 'canais', 'textos', 'ligada', 'modeloId', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && automacaoOk(request.resource.data)
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.criadoPorId == resource.data.criadoPorId;
+      allow delete: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+    }
+
+    // Os ajustes das mensagens automáticas (um documento só, "ajustes"): o
+    // horário e os dias em que pode sair mensagem, o limite por aluno no dia e
+    // a marca de que a academia já passou pela primeira tela.
+    match /artifacts/{appId}/public/data/stronix_mensagens_config/{id} {
+      allow read: if id == 'ajustes' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if id == 'ajustes' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'horaInicio', 'horaFim', 'dias', 'maxPorAluno', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'horaInicio', 'horaFim', 'dias', 'maxPorAluno', 'comecou', 'atualizadoPorId', 'atualizadoEm'])
+        // O WhatsApp das automações (parte 3): opcional, os dois juntos, id do canal do Stronizap e nome curto.
+        && (request.resource.data.get('zapCanalId', null) == null
+          ? request.resource.data.get('zapCanalNome', null) == null
+          : request.resource.data.zapCanalId is string
+            && request.resource.data.zapCanalId.matches('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+            && request.resource.data.zapCanalNome is string && request.resource.data.zapCanalNome.size() <= 60)
+        && request.resource.data.tenantId == appId
+        && request.resource.data.horaInicio is string && request.resource.data.horaInicio.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+        && request.resource.data.horaFim is string && request.resource.data.horaFim.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+        && request.resource.data.horaInicio < request.resource.data.horaFim
+        && request.resource.data.dias is list && request.resource.data.dias.size() > 0 && request.resource.data.dias.size() <= 7
+        && request.resource.data.dias.hasOnly([0, 1, 2, 3, 4, 5, 6])
+        && request.resource.data.maxPorAluno is int && request.resource.data.maxPorAluno >= 1 && request.resource.data.maxPorAluno <= 5
+        && request.resource.data.comecou is bool
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // As réguas de follow-up dos leads (proposta aprovada pelo Johnny em
+    // 21/12/2026), só com o Stronix 2.0. Três réguas com id fixo, gravadas
+    // inteiras por quem tem mensagens.montar
+    // (src/lib/mensagens/reguasWrites.js), com exatamente as chaves que o
+    // mensagensReguasRules.test.js compara. As etapas são uma lista que a
+    // regra não lê item a item: tipo, quando, texto e validade são conferidos
+    // pelo problemaDaRegua antes de gravar. A régua nasce desligada; ligar e
+    // desligar é o ligarRegua, e a partir daí o cron manda mensagem (parte 2).
+    // Ninguém apaga: a régua que não serve fica desligada. Onde cada lead está
+    // na régua (stronix_mensagens_reguas_leads) só o servidor lê e grava, e
+    // por isso não tem regra aqui.
+    match /artifacts/{appId}/public/data/stronix_mensagens_reguas/{id} {
+      function reguaOk(d) {
+        return d.tenantId == appId
+          && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
+          && d.ligada is bool
+          && d.entrada is map && d.entrada.keys().hasOnly(['aula', 'visita', 'funis'])
+          && d.entrada.aula is bool && d.entrada.visita is bool
+          && d.entrada.funis is list && d.entrada.funis.size() <= 30
+          && d.etapas is list && d.etapas.size() > 0 && d.etapas.size() <= 8
+          && d.paradas is map && d.paradas.keys().hasOnly(['pausaEquipe', 'fimSemResposta'])
+          && d.paradas.pausaEquipe is bool
+          && d.paradas.fimSemResposta in ['deixar', 'perda']
+          && d.atualizadoEm == request.time;
+      }
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if id in ['faltou', 'veio', 'cadastro']
+        && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && reguaOk(request.resource.data)
+        && request.resource.data.ligada == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'ligada', 'entrada', 'etapas', 'paradas', 'criadoPorId', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && reguaOk(request.resource.data)
+        && request.resource.data.criadoEm == resource.data.criadoEm
+        && request.resource.data.criadoPorId == resource.data.criadoPorId;
+      allow delete: if false;
+    }
+
+    // A configuração das réguas (um documento só, "leads"): o preço "a
+    // partir de" por modalidade (id da modalidade → centavos), quantos passes
+    // livres as réguas dão por semana, o que fazer quando acabam, o freepass
+    // que a régua oferece em cada modalidade (id da modalidade → id do
+    // freepass; sem a modalidade, vale o padrão dela), o WhatsApp do Stronizap
+    // por onde as réguas saem (os dois null: o número da conversa do lead) e a
+    // marca de que a academia já passou pela primeira vez.
+    match /artifacts/{appId}/public/data/stronix_mensagens_reguas_config/{id} {
+      allow read: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if id == 'leads' && pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'precos', 'passes', 'passesSemana', 'passeEsgotado', 'comecou', 'zapCanalId', 'zapCanalNome', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.precos is map && request.resource.data.precos.size() <= 60
+        && request.resource.data.passes is map && request.resource.data.passes.size() <= 60
+        && (request.resource.data.zapCanalId == null
+          ? request.resource.data.zapCanalNome == null
+          : request.resource.data.zapCanalId is string
+            && request.resource.data.zapCanalId.matches('[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+            && request.resource.data.zapCanalNome is string && request.resource.data.zapCanalNome.size() <= 60)
+        && request.resource.data.passesSemana is int && request.resource.data.passesSemana >= 1 && request.resource.data.passesSemana <= 100
+        && request.resource.data.passeEsgotado in ['pular', 'esperar']
+        && request.resource.data.comecou is bool
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // O Feed da academia no app do aluno (proposta aprovada pelo Johnny em
+    // 18/12/2026), só com o Stronix 2.0. Quem tem feed.postar grava as
+    // postagens pelo navegador (src/lib/feed/feedWrites.js), com exatamente as
+    // chaves que o feedRules.test.js compara. O `produto` é opcional, para a
+    // aba aberta com a versão antiga continuar gravando. Os contadores (curtidas,
+    // comentariosTotal, vistas, avisadaEm) só o servidor grava, pela ponte do
+    // app: o navegador não toca neles. A data de publicar só muda enquanto a
+    // postagem não saiu, e agendar vai até 90 dias à frente.
+    match /artifacts/{appId}/public/data/stronix_feed_postagens/{id} {
+      function midiaOk(m) {
+        return m is map && m.keys().hasOnly(['tipo', 'fotos', 'video']) && m.keys().hasAll(['tipo', 'fotos', 'video'])
+          && m.tipo in ['nenhuma', 'fotos', 'video']
+          && m.fotos is list && m.fotos.size() <= 10
+          && (m.tipo != 'fotos' || m.fotos.size() > 0)
+          && (m.tipo == 'fotos' || m.fotos.size() == 0)
+          && (m.tipo != 'video' || (m.video is map
+            && m.video.keys().hasOnly(['fonte', 'id', 'url', 'vertical'])
+            && m.video.fonte in ['youtube', 'vimeo', 'instagram']
+            && m.video.url is string && m.video.url.size() <= 300
+            && m.video.url.matches('https://(www[.])?(youtube[.]com|vimeo[.]com|instagram[.]com)/.*')))
+          && (m.tipo == 'video' || m.video == null);
+      }
+      // O Produto (24/12/2026): null na postagem comum. O preço é em centavos, e
+      // o link de compra só existe no botão Comprar.
+      function produtoOk(p, m) {
+        return p == null || (p is map
+          && p.keys().hasOnly(['nome', 'precoCentavos', 'botao', 'link']) && p.keys().hasAll(['nome', 'precoCentavos', 'botao', 'link'])
+          && p.nome is string && p.nome.size() > 0 && p.nome.size() <= 80
+          && (p.precoCentavos == null || (p.precoCentavos is int && p.precoCentavos > 0 && p.precoCentavos <= 100000000))
+          && p.botao in ['whatsapp', 'link']
+          && (p.botao == 'whatsapp'
+            ? p.link == null
+            : p.link is string && p.link.size() <= 500 && p.link.matches('https://[^ ]+'))
+          && m.tipo == 'fotos');
+      }
+      function postagemOk(d) {
+        return d.tenantId == appId
+          && d.texto is string && d.texto.size() <= 2000
+          && midiaOk(d.midia)
+          && produtoOk(d.get('produto', null), d.midia)
+          && (d.texto.size() > 0 || d.midia.tipo != 'nenhuma')
+          && d.modalidades is list && d.modalidades.size() <= 20
+          && d.comentarios is bool && d.fixada is bool && d.avisar is bool
+          && d.publicarEm is timestamp
+          && d.publicarEm < request.time + duration.value(91, 'd');
+      }
+      allow read: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'texto', 'midia', 'produto', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'texto', 'midia', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'criadoPorId', 'criadoPorNome', 'criadoEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && postagemOk(request.resource.data)
+        && request.resource.data.publicarEm >= request.time
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.atualizadoEm == request.time;
+      allow update: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texto', 'midia', 'produto', 'modalidades', 'comentarios', 'fixada', 'avisar', 'publicarEm', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && postagemOk(request.resource.data)
+        && (!('atualizadoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.atualizadoEm == request.time)
+        && (!('publicarEm' in request.resource.data.diff(resource.data).affectedKeys())
+          || (resource.data.publicarEm > request.time && request.resource.data.publicarEm >= request.time));
+      allow delete: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+    }
+
+    // O WhatsApp que recebe os pedidos dos produtos do Feed (24/12/2026): um só
+    // por academia, em DDD e número. Quem posta no Feed escolhe, e o endereço
+    // do pedido quem monta é a ponte do app.
+    match /artifacts/{appId}/public/data/stronix_feed_config/{id} {
+      allow read: if id == 'pedidos' && pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create, update: if id == 'pedidos' && pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'whatsapp', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'whatsapp', 'atualizadoPorId', 'atualizadoPorNome', 'atualizadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('[1-9][1-9][0-9]{8,9}')
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // Os comentários do Feed. O do aluno só o servidor cria (a ponte do app),
+    // e a Gestão oculta ou mostra de novo, sem apagar. A academia responde ou
+    // comenta pelo navegador e apaga só o que é dela. O comentário de postagem
+    // apagada pode sair também, na limpeza do apagar.
+    match /artifacts/{appId}/public/data/stronix_feed_comentarios/{id} {
+      allow read: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow create: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.keys().hasOnly(['tenantId', 'postId', 'texto', 'autor', 'respondeA', 'oculto', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'postId', 'texto', 'autor', 'respondeA', 'oculto', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && request.resource.data.postId is string
+        && exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_feed_postagens/$(request.resource.data.postId))
+        && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 500
+        && request.resource.data.autor is map && request.resource.data.autor.keys().hasOnly(['tipo', 'id', 'nome'])
+        && request.resource.data.autor.tipo == 'academia'
+        && (request.resource.data.respondeA == null || (request.resource.data.respondeA is map && request.resource.data.respondeA.keys().hasOnly(['id', 'nome'])))
+        && request.resource.data.oculto == false
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['oculto', 'ocultoPorId', 'ocultoPorNome', 'ocultoEm', 'respondido'])
+        && request.resource.data.oculto is bool
+        && (!('respondido' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.respondido == true)
+        && (!('ocultoEm' in request.resource.data.diff(resource.data).affectedKeys()) || request.resource.data.ocultoEm == null || request.resource.data.ocultoEm == request.time);
+      allow delete: if pode(appId, ['feed.postar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos')
+        && (resource.data.autor.tipo == 'academia'
+          || !exists(/databases/$(database)/documents/artifacts/$(appId)/public/data/stronix_feed_postagens/$(resource.data.postId)));
+    }
+
+    // As curtidas do Feed ({postagem}_{aluno}): só o servidor lê e grava.
+    match /artifacts/{appId}/public/data/stronix_feed_curtidas/{id} {
+      allow read, write: if false;
+    }
+
+    // Quem já viu cada postagem ({postagem}_{aluno}), pela ponte do app: só o servidor.
+    match /artifacts/{appId}/public/data/stronix_feed_vistas/{id} {
+      allow read, write: if false;
+    }
+
+    // A fila das mensagens automáticas (parte 2): um item por aluno,
+    // automação, fato e canal, com o que saiu e o motivo do que não saiu. Só
+    // o servidor grava (api/_mensagens.js, pelo SDK de administrador); quem
+    // monta as mensagens lê, na aba Enviadas.
+    match /artifacts/{appId}/public/data/stronix_mensagens_fila/{id} {
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow write: if false;
+    }
+
+    // Quem pediu para não receber mensagem de relacionamento, por canal (o
+    // SAIR do WhatsApp e o link do e-mail). Só o servidor grava.
+    match /artifacts/{appId}/public/data/stronix_mensagens_saidas/{leadId} {
+      allow read: if pode(appId, ['mensagens.montar']) && inTenant(appId) && tenantActive(appId)
+        && hasModule(appId, 'faltosos');
+      allow write: if false;
+    }
+
     match /artifacts/{appId}/public/data/stronix_metas/{mes} {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
@@ -674,6 +1074,237 @@ service cloud.firestore {
         && mes.matches('[0-9]{4}-(0[1-9]|1[0-2])')
         && request.resource.data.metas is list
         && request.resource.data.metas.size() <= 30
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // As contas a pagar da academia (26/12/2026, Financeiro › Contas a pagar),
+    // gravadas pelo src/lib/contasPagar/contasWrites.js com as chaves que o
+    // contasPagarRules.test.js compara. Cada passo tem a permissão dele, todas só
+    // do gestor de fábrica: ver, lançar e editar, pagar, e cancelar ou desfazer o
+    // pagamento. A conta nasce em aberto e só muda por esses caminhos; ninguém
+    // apaga. A que nasce de um modelo de todo mês tem o id do modelo e do mês, para
+    // nunca nascer duas vezes, e é a única que pode ter valor estimado. A que vem
+    // do fechamento das comissões tem o id do mês, da pessoa e da volta. Os
+    // anexos nascem vazios: o arquivo sobe com a conta já lançada, um por vez.
+    match /artifacts/{appId}/public/data/stronix_contas_pagar/{contaId} {
+      function daAcademia() {
+        return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      }
+      function texto(v, max) {
+        return v is string && v.size() > 0 && v.size() <= max;
+      }
+      function textoOuNada(v, max) {
+        return v == null || texto(v, max);
+      }
+      function dia(v) {
+        return v is string && v.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+      }
+      function mudou() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      function camposOk(d) {
+        return texto(d.descricao, 80)
+          && textoOuNada(d.fornecedorNome, 80)
+          && textoOuNada(d.fornecedorId, 40)
+          && texto(d.categoriaId, 40)
+          && d.valorCentavos is int && d.valorCentavos > 0 && d.valorCentavos <= 100000000
+          && dia(d.vencimento)
+          && d.competencia is string && d.competencia.matches('[0-9]{4}-(0[1-9]|1[0-2])')
+          && textoOuNada(d.codigoBarras, 60)
+          && textoOuNada(d.pix, 140)
+          && textoOuNada(d.obs, 500);
+      }
+      function parcelaOk(d) {
+        return d.parcela == null
+          ? d.grupoId == null
+          : (d.parcela.keys().hasOnly(['n', 'de']) && d.parcela.keys().hasAll(['n', 'de'])
+            && d.parcela.n is int && d.parcela.de is int
+            && d.parcela.n >= 1 && d.parcela.n <= d.parcela.de && d.parcela.de >= 2 && d.parcela.de <= 60
+            && texto(d.grupoId, 40));
+      }
+      // O valor pago é o da conta mais os juros, menos o desconto.
+      function pagamentoOk(p) {
+        return p.keys().hasOnly(['valorCentavos', 'jurosCentavos', 'descontoCentavos', 'forma', 'data', 'porId', 'porNome', 'registradoEm'])
+          && p.keys().hasAll(['valorCentavos', 'jurosCentavos', 'descontoCentavos', 'forma', 'data', 'porId', 'porNome', 'registradoEm'])
+          && p.valorCentavos is int && p.valorCentavos > 0 && p.valorCentavos <= 100000000
+          && p.jurosCentavos is int && p.jurosCentavos >= 0
+          && p.descontoCentavos is int && p.descontoCentavos >= 0
+          && p.valorCentavos == request.resource.data.valorCentavos + p.jurosCentavos - p.descontoCentavos
+          && p.forma in ['Pix', 'Boleto', 'Transferência', 'Débito automático', 'Cartão', 'Dinheiro do caixa']
+          && dia(p.data)
+          && p.registradoEm == request.time;
+      }
+      function contaEditada() {
+        return pode(appId, ['pagar.lancar'])
+          && resource.data.status == 'aberto'
+          && mudou().hasOnly(['descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'valorEstimado', 'atualizadoEm', 'atualizadoPorId'])
+          && camposOk(request.resource.data)
+          && (request.resource.data.valorEstimado == false || request.resource.data.valorEstimado == resource.data.valorEstimado)
+          && request.resource.data.atualizadoEm == request.time;
+      }
+      function contaPaga() {
+        return pode(appId, ['pagar.pagar'])
+          && resource.data.status == 'aberto'
+          && request.resource.data.status == 'pago'
+          && mudou().hasOnly(['status', 'pagamento', 'valorCentavos', 'valorEstimado'])
+          && valorAoPagar(request.resource.data)
+          && pagamentoOk(request.resource.data.pagamento);
+      }
+      // Na conta de valor estimado, o que foi pago vira o valor dela. Nas
+      // outras, pagar não mexe no valor.
+      function valorAoPagar(d) {
+        return resource.data.valorEstimado == true
+          ? d.valorEstimado == false && d.pagamento.jurosCentavos == 0 && d.pagamento.descontoCentavos == 0
+          : d.valorEstimado == resource.data.valorEstimado && d.valorCentavos == resource.data.valorCentavos;
+      }
+      function origemOk(d) {
+        return d.origem == 'manual'
+          ? d.recorrenciaId == null && d.valorEstimado == false
+          : d.origem == 'comissao'
+            ? d.recorrenciaId == null && d.valorEstimado == false && d.parcela == null
+              && contaId.matches('com-' + d.competencia + '-.+-[0-9]+')
+            : (d.origem == 'recorrencia' && texto(d.recorrenciaId, 40) && d.valorEstimado is bool && d.parcela == null
+              && contaId == 'rec-' + d.recorrenciaId + '-' + d.vencimento[0:7]);
+      }
+      // O pagamento desfeito vai inteiro para o fim de `estornos`, com o motivo.
+      function pagamentoDesfeito() {
+        return pode(appId, ['pagar.cancelar'])
+          && resource.data.status == 'pago'
+          && request.resource.data.status == 'aberto'
+          && mudou().hasOnly(['status', 'pagamento', 'estornos'])
+          && !('pagamento' in request.resource.data)
+          && request.resource.data.estornos is list
+          && request.resource.data.estornos.size() == resource.data.get('estornos', []).size() + 1
+          && request.resource.data.estornos.hasAll(resource.data.get('estornos', []))
+          && estornoOk(request.resource.data.estornos[request.resource.data.estornos.size() - 1]);
+      }
+      function estornoOk(e) {
+        return e.keys().hasOnly(['motivo', 'porId', 'porNome', 'em', 'pagamento'])
+          && e.keys().hasAll(['motivo', 'porId', 'porNome', 'em', 'pagamento'])
+          && texto(e.motivo, 200)
+          && e.em is string
+          && e.pagamento == resource.data.pagamento;
+      }
+      function contaCancelada() {
+        return pode(appId, ['pagar.cancelar'])
+          && resource.data.status == 'aberto'
+          && request.resource.data.status == 'cancelado'
+          && mudou().hasOnly(['status', 'cancelamento'])
+          && request.resource.data.cancelamento.keys().hasOnly(['motivo', 'porId', 'porNome', 'em'])
+          && request.resource.data.cancelamento.keys().hasAll(['motivo', 'porId', 'porNome', 'em'])
+          && texto(request.resource.data.cancelamento.motivo, 200)
+          && request.resource.data.cancelamento.em == request.time;
+      }
+      // Um arquivo a mais ou um a menos, e mais nada na conta. O caminho fica
+      // sempre dentro da pasta da própria conta no Storage.
+      function anexosOk(antes, agora) {
+        return pode(appId, ['pagar.lancar', 'pagar.pagar'])
+          && resource.data.status != 'cancelado'
+          && agora is list && agora.size() <= 10
+          && (agora.size() > antes.size()
+            ? (agora.size() == antes.size() + 1 && agora.hasAll(antes) && anexoOk(agora[agora.size() - 1]))
+            : (agora.size() == antes.size() - 1 && antes.hasAll(agora)));
+      }
+      function anexoOk(a) {
+        return a.keys().hasOnly(['id', 'tipo', 'nome', 'path', 'contentType', 'tamanho', 'porId', 'porNome', 'em'])
+          && a.keys().hasAll(['id', 'tipo', 'nome', 'path', 'contentType', 'tamanho', 'porId', 'porNome', 'em'])
+          && a.tipo in ['boleto', 'nota', 'comprovante']
+          && texto(a.nome, 120)
+          && a.path.matches('tenants/' + appId + '/pagar/' + contaId + '/[a-f0-9-]{36}[.](pdf|jpg|png)')
+          && a.contentType in ['application/pdf', 'image/jpeg', 'image/png']
+          && a.tamanho is int && a.tamanho > 0 && a.tamanho <= 10485760
+          && a.em is string;
+      }
+      allow read: if pode(appId, ['pagar.ver']) && daAcademia();
+      allow create: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.keys().hasOnly(['tenantId', 'descricao', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'fornecedorId', 'valorEstimado', 'status', 'parcela', 'grupoId', 'recorrenciaId', 'anexos', 'origem', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'descricao', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'vencimento', 'competencia', 'codigoBarras', 'pix', 'obs', 'fornecedorId', 'valorEstimado', 'status', 'parcela', 'grupoId', 'recorrenciaId', 'anexos', 'origem', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && camposOk(request.resource.data)
+        && parcelaOk(request.resource.data)
+        && request.resource.data.status == 'aberto'
+        && origemOk(request.resource.data)
+        && request.resource.data.anexos is list && request.resource.data.anexos.size() == 0
+        && request.resource.data.criadoEm == request.time;
+      // A situação diz qual caminho conferir: conferir os quatro passaria do
+      // limite de contas que o Firestore aceita numa regra.
+      allow update: if daAcademia()
+        && (request.resource.data.status == resource.data.status
+          ? (mudou().hasOnly(['anexos'])
+            ? anexosOk(resource.data.anexos, request.resource.data.anexos)
+            : contaEditada())
+          : (contaPaga() || pagamentoDesfeito() || contaCancelada()));
+      allow delete: if false;
+    }
+
+    // As contas que se repetem todo mês. Quem lança conta cria, muda e desliga;
+    // o primeiro mês não muda, e ninguém apaga, porque as contas já lançadas
+    // apontam para o modelo.
+    match /artifacts/{appId}/public/data/stronix_pagar_recorrentes/{modeloId} {
+      function daAcademia() {
+        return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      }
+      function texto(v, max) {
+        return v is string && v.size() > 0 && v.size() <= max;
+      }
+      function mes(v) {
+        return v is string && v.matches('[0-9]{4}-(0[1-9]|1[0-2])');
+      }
+      function modeloOk(d) {
+        return texto(d.descricao, 80)
+          && (d.fornecedorId == null || texto(d.fornecedorId, 40))
+          && (d.fornecedorNome == null || texto(d.fornecedorNome, 80))
+          && texto(d.categoriaId, 40)
+          && d.valorCentavos is int && d.valorCentavos > 0 && d.valorCentavos <= 100000000
+          && d.estimado is bool && d.ativo is bool
+          && d.dia is int && d.dia >= 1 && d.dia <= 31
+          && mes(d.inicio) && mes(d.geradoAte)
+          && (d.fim == null || (mes(d.fim) && d.fim >= d.inicio))
+          && (d.pix == null || texto(d.pix, 140))
+          && (d.obs == null || texto(d.obs, 500));
+      }
+      allow read: if pode(appId, ['pagar.ver']) && daAcademia();
+      allow create: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.keys().hasOnly(['tenantId', 'descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'estimado', 'dia', 'inicio', 'fim', 'pix', 'obs', 'ativo', 'geradoAte', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'estimado', 'dia', 'inicio', 'fim', 'pix', 'obs', 'ativo', 'geradoAte', 'criadoPorId', 'criadoPorNome', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && modeloOk(request.resource.data)
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['descricao', 'fornecedorId', 'fornecedorNome', 'categoriaId', 'valorCentavos', 'estimado', 'dia', 'fim', 'pix', 'obs', 'ativo', 'geradoAte', 'atualizadoEm', 'atualizadoPorId'])
+        && modeloOk(request.resource.data)
+        && request.resource.data.atualizadoEm == request.time;
+      allow delete: if false;
+    }
+
+    // Para quem a academia paga. Nasce na gaveta da conta ou nos Cadastros, e só
+    // se desliga: as contas antigas continuam dizendo o nome.
+    match /artifacts/{appId}/public/data/stronix_fornecedores/{fornecedorId} {
+      function daAcademia() {
+        return inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      }
+      function textoOuNada(v, max) {
+        return v == null || (v is string && v.size() > 0 && v.size() <= max);
+      }
+      function fornecedorOk(d) {
+        return d.nome != null && textoOuNada(d.nome, 80)
+          && textoOuNada(d.documento, 20)
+          && textoOuNada(d.contato, 80)
+          && textoOuNada(d.pix, 140)
+          && textoOuNada(d.categoriaId, 40)
+          && d.ativo is bool;
+      }
+      allow read: if pode(appId, ['pagar.ver']) && daAcademia();
+      allow create: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.keys().hasOnly(['tenantId', 'nome', 'documento', 'contato', 'pix', 'categoriaId', 'ativo', 'criadoPorId', 'criadoEm'])
+        && request.resource.data.keys().hasAll(['tenantId', 'nome', 'documento', 'contato', 'pix', 'categoriaId', 'ativo', 'criadoPorId', 'criadoEm'])
+        && request.resource.data.tenantId == appId
+        && fornecedorOk(request.resource.data)
+        && request.resource.data.criadoEm == request.time;
+      allow update: if pode(appId, ['pagar.lancar']) && daAcademia()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'documento', 'contato', 'pix', 'categoriaId', 'ativo', 'atualizadoEm', 'atualizadoPorId'])
+        && fornecedorOk(request.resource.data)
         && request.resource.data.atualizadoEm == request.time;
       allow delete: if false;
     }
@@ -798,8 +1429,13 @@ service cloud.firestore {
         || (id == 'general' && pode(appId, ['cfg.contratos', 'cfg.crm', 'cfg.diaadia']))
         || (id == 'metas' && pode(appId, ['cfg.metas']))
         || (id == 'financeiro' && pode(appId, ['cfg.contratos']))
+        || (id == 'contasPagar' && pode(appId, ['pagar.categorias']))
         || (id == 'carreira' && pode(appId, ['carreira.equipe']))
-        || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']));
+        || (id == 'faltosos' && pode(appId, ['cfg.diaadia', 'faltosos.importar']))
+        // O Clube de recompensas: quem cuida dele muda os pontos, o Pix e os
+        // prazos, mas ligar e desligar é só do gestor (o isAdmin, acima).
+        || (id == 'clube' && resource != null && request.resource != null && pode(appId, ['clube.montar'])
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ligada', 'desde', 'desligadaEm']));
     }
 
     // Config geral da academia (doc único "general"). O id "comissoes" tem
@@ -815,17 +1451,23 @@ service cloud.firestore {
     // conta, o que fazer com a venda cancelada depois do fechamento, quem bate
     // mais de um nível da mesma meta (niveisMeta, spec 2026-11-29-niveis-de-
     // meta) e a marca da migração da "Comissão por venda" dos contratos. Gravada
-    // com merge, um campo por vez (src/lib/comissoes/comissoesWrites.js). Quem
-    // lê é da academia com o módulo, menos o professor. Ninguém apaga.
+    // com merge, um campo por vez (src/lib/comissoes/comissoesWrites.js). O
+    // `quando` só muda junto do `quandoAntes`, que diz até que dia valeu a
+    // escolha de antes: a aba aberta com a versão antiga é recusada. Quem lê é
+    // da academia com o módulo, menos o professor. Ninguém apaga.
     match /artifacts/{appId}/public/data/stronix_config/comissoes {
       allow read: if inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
         && (atende(appId) || pode(appId, ['cfg.metas', 'tela.gerencial']));
       allow create, update: if pode(appId, ['cfg.metas']) && inTenant(appId) && tenantActive(appId)
         && hasModule(appId, 'faltosos')
-        && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'atualizadoPorId', 'atualizadoEm'])
+        && request.resource.data.keys().hasOnly(['tenantId', 'quando', 'canceladaDepois', 'niveisMeta', 'migrado', 'quandoAntes', 'atualizadoPorId', 'atualizadoEm'])
         && request.resource.data.tenantId == appId
         && request.resource.data.get('quando', 'venda') in ['venda', 'recebimento']
+        && request.resource.data.get('quandoAntes', []) is list
+        && request.resource.data.get('quandoAntes', []).size() <= 60
+        && (request.resource.data.get('quando', 'venda') == (resource == null ? 'venda' : resource.data.get('quando', 'venda'))
+          || request.resource.data.get('quandoAntes', []) != (resource == null ? [] : resource.data.get('quandoAntes', [])))
         && request.resource.data.get('canceladaDepois', 'descontar') in ['descontar', 'manter']
         && request.resource.data.get('niveisMeta', 'alto') in ['alto', 'soma']
         && request.resource.data.get('migrado', false) is bool
@@ -889,16 +1531,30 @@ service cloud.firestore {
     // comum passa a pagar o get() do cadastro que o isAdmin no fim evitava: uma
     // leitura a mais por gravação de contrato, que é rara (matrícula,
     // renovação, desfecho).
+    //
+    // O resumo da assinatura (`assinatura`: enviado, assinado em, versão,
+    // trava da catraca) é só do servidor (api/_assinatura.js e
+    // api/_assinaturaPublica.js, pelo SDK de administrador): o navegador não
+    // cria contrato com ele nem o muda, senão daria para pôr "Assinado em" num
+    // contrato que ninguém assinou ou apagar o selo (code review de 15/12/2026).
+    // A cobrança no cartão (`recorrencia`: cartão, tentativas, bloqueio, aviso
+    // prévio) também é só do servidor (api/_payRecorrencia.js), e a regra que a
+    // venda copia do plano (`recorrenciaRegra`) não muda depois.
     match /artifacts/{appId}/public/data/stronix_contratos/{id} {
       allow read: if inTenant(appId) && tenantActive(appId);
       allow create: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar'])
+        && !('assinatura' in request.resource.data)
+        && !('recorrencia' in request.resource.data)
         && !professorDeFabrica(appId);
       allow update: if inTenant(appId) && tenantActive(appId)
         && podePadrao(appId, ['contrato.editar', 'contrato.corrigir', 'contrato.trancar', 'contrato.cancelar'])
         && (request.resource.data.get('consultantAuthUid', null)
               == resource.data.get('consultantAuthUid', null)
             || pode(appId, ['contrato.responsavel']))
+        && request.resource.data.get('assinatura', null) == resource.data.get('assinatura', null)
+        && request.resource.data.get('recorrencia', null) == resource.data.get('recorrencia', null)
+        && request.resource.data.get('recorrenciaRegra', null) == resource.data.get('recorrenciaRegra', null)
         && !professorDeFabrica(appId);
       allow delete: if false;
     }
@@ -1548,7 +2204,8 @@ service cloud.firestore {
     // docs/superpowers/specs/2026-11-24-perfil-do-professor-design.md e plano
     // docs/superpowers/plans/2026-11-25-perfil-do-professor-04-pesquisas.md).
     // As três coleções só existem com o módulo da STRONIX (Stronix 2.0, chave
-    // faltosos). A pesquisa: lê quem é da academia, grava só o gestor. O
+    // faltosos). A pesquisa: lê quem é da academia, grava quem cuida das
+    // pesquisas (pesquisas.montar, do gestor e de quem ele liberar). O
     // rascunho só nasce rascunho. Depois de aberta, as perguntas e as turmas
     // não mudam, porque a resposta guarda o id das perguntas e a nota vale com
     // metade da turma, e a única troca de situação é para encerrada (não
@@ -1556,9 +2213,9 @@ service cloud.firestore {
     // src/lib/__tests__/npsRules.test.js lê estes blocos.
     match /artifacts/{appId}/public/data/stronix_nps_pesquisas/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
-      allow create: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow create: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && request.resource.data.situacao == 'rascunho';
-      allow update: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow update: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && (resource.data.situacao == 'rascunho'
           || (request.resource.data.situacao == 'encerrada'
             && request.resource.data.perguntas == resource.data.perguntas
@@ -1566,25 +2223,71 @@ service cloud.firestore {
             && request.resource.data.inicio == resource.data.inicio
             && request.resource.data.fim == resource.data.fim
             && request.resource.data.ciclo == resource.data.ciclo));
-      allow delete: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+      allow delete: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
         && resource.data.situacao == 'rascunho';
     }
 
-    // A resposta de cada aluno, com o nome, as notas e o comentário. Só o
-    // gestor lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
+    // A resposta de cada aluno, com o nome, as notas e o comentário. Só
+    // quem cuida das pesquisas lê. Quem grava é o servidor (api/tenant-resolve.js, PR 5), pelo
     // Admin SDK, que passa por cima destas regras.
     match /artifacts/{appId}/public/data/stronix_nps_respostas/{id} {
-      allow read: if pode(appId, ['carreira.equipe']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+      allow read: if pode(appId, ['pesquisas.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
       allow write: if false;
     }
 
     // Os totais de cada professor numa pesquisa, somados pelo servidor na
-    // transação da resposta. O gestor lê todos; o professor lê só os dele, e
+    // transação da resposta. Quem cuida das pesquisas ou da carreira lê todos; o professor lê só os dele, e
     // por isso a tela dele consulta com where('professorId', '==', ...).
     match /artifacts/{appId}/public/data/stronix_nps_totais/{id} {
       allow read: if inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
-        && (pode(appId, ['carreira.equipe'])
+        && (pode(appId, ['carreira.equipe', 'pesquisas.montar'])
           || (daAula(appId) && resource.data.professorId == userDoc(appId).data.get('professorId', null)));
+      allow write: if false;
+    }
+
+    // Clube de recompensas (Johnny, 23/12/2026; proposta
+    // https://claude.ai/artifact/NtGJa3x7g4CacoyNtZnaWA). Só com o módulo da
+    // STRONIX. Os prêmios: lê quem entrega ou cuida do clube, grava quem cuida
+    // (clube.montar). O documento guarda só o que mudou no prêmio pronto, então
+    // cada campo é conferido quando existe. Ninguém apaga: tirar do clube é a
+    // marca `excluido`, e o código já trocado continua valendo. O
+    // src/lib/__tests__/clubeRules.test.js lê estes blocos.
+    function veClube(appId) {
+      return podePadrao(appId, ['clube.entregar', 'clube.montar']) && !professorDeFabrica(appId)
+        && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos');
+    }
+
+    function premioDoClubeOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nome', 'sub', 'pontos', 'estoque', 'desenho', 'retirar', 'ativo', 'excluido', 'atualizadoPorId', 'atualizadoEm'])
+        && d.get('nome', 'x') is string && d.get('nome', 'x').size() >= 1 && d.get('nome', 'x').size() <= 40
+        && d.get('sub', '') is string && d.get('sub', '').size() <= 60
+        && d.get('retirar', '') is string && d.get('retirar', '').size() <= 120
+        && d.get('desenho', '') is string && d.get('desenho', '').size() <= 20
+        && d.get('pontos', 1) is int && d.get('pontos', 1) >= 1 && d.get('pontos', 1) <= 100000
+        && (d.get('estoque', null) == null || (d.estoque is int && d.estoque >= 0 && d.estoque <= 9999))
+        && d.get('ativo', true) is bool
+        && d.get('excluido', false) is bool
+        && d.atualizadoEm == request.time;
+    }
+
+    match /artifacts/{appId}/public/data/stronix_clube_premios/{id} {
+      allow read: if veClube(appId);
+      allow create, update: if pode(appId, ['clube.montar']) && inTenant(appId) && tenantActive(appId) && hasModule(appId, 'faltosos')
+        && premioDoClubeOk();
+      allow delete: if false;
+    }
+
+    // Os códigos trocados e o Pix das indicações: a tela lê, e só o servidor
+    // grava (api/_clubeDados.js), pelo Admin SDK. Os pontos de cada aluno
+    // (stronix_clube_pontos) e a soma deles (stronix_clube_estado) não têm
+    // regra de propósito: o navegador não lê nem grava.
+    match /artifacts/{appId}/public/data/stronix_clube_resgates/{id} {
+      allow read: if veClube(appId);
+      allow write: if false;
+    }
+    match /artifacts/{appId}/public/data/stronix_clube_pix/{id} {
+      allow read: if veClube(appId);
       allow write: if false;
     }
 

@@ -4,7 +4,7 @@
 // nome fica fora dele.
 import { act, createElement as h, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router';
+import { MemoryRouter, useLocation, useNavigationType } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,7 +34,6 @@ vi.mock('../../hooks/useNpsDados.js', () => ({
   useNpsRespostas: () => ({ carregando: false, erro: null, respostas: [] }),
 }));
 
-const { hrefFor } = await import('../routes.js');
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
 const { ProfessoresView } = await import('../../views/professores/ProfessoresView.jsx');
 
@@ -50,15 +49,11 @@ const nav = { location: null, type: null };
 function Screen() {
   const location = useLocation();
   const type = useNavigationType();
-  const navigate = useNavigate();
   useEffect(() => {
     nav.location = location;
     nav.type = type;
   });
-  const tab = location.pathname.endsWith('/carreira/pesquisas') ? 'pesquisas' : 'lista';
-  // O mesmo que o goToSub do App faz com a tela já aberta.
-  const onTab = (subId) => navigate(hrefFor('acad', 'professores', { sub: subId }), { replace: true, state: location.state });
-  return h(ProfessoresView, { db: {}, appUser: { id: 'g1', role: 'admin' }, tenantId: 'acad', tab, onTab, usersList: s.users, funnels: [], listenersActive: true });
+  return h(ProfessoresView, { db: {}, tenantId: 'acad', usersList: s.users, funnels: [], listenersActive: true });
 }
 
 let container;
@@ -101,6 +96,12 @@ const click = async (el) => {
   expect(el).toBeTruthy();
   await act(async () => { el.click(); });
 };
+// O menu do Radix abre pelo teclado no jsdom.
+const abrirMenu = async (el) => {
+  expect(el).toBeTruthy();
+  await act(async () => { el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+};
+const opcaoDoMenu = (comeco) => [...document.body.querySelectorAll('[role="menuitemradio"]')].find((el) => el.textContent.startsWith(comeco));
 const linhas = () => [...document.body.querySelectorAll('li a')];
 
 describe('a lista Carreira', () => {
@@ -109,7 +110,7 @@ describe('a lista Carreira', () => {
     const nomes = linhas().map((a) => a.querySelector('b').textContent);
     expect(nomes).toEqual(['Ana Lima', 'Bruno Carvalho', 'Carla Dias']);
     expect(document.body.textContent).not.toContain('Zeca Inativo');
-    expect(document.body.querySelector('[role="tab"]').textContent).toBe('Pessoas3');
+    expect(linhas()).toHaveLength(3);
   });
 
   it('cada linha leva ao perfil do professor', async () => {
@@ -137,9 +138,8 @@ describe('a lista Carreira', () => {
 
   it('a pílula Trilha filtra e grava no endereço', async () => {
     await render('/acad/carreira');
-    const pilula = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Trilha'));
-    await click(pilula);
-    const opcao = [...document.body.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.includes('Estagiário'));
+    await abrirMenu(button('Trilha'));
+    const opcao = opcaoDoMenu('Estagiário');
     await click(opcao);
     expect(nav.location.search).toBe('?trilha=estagiario');
     expect(nav.type).toBe('REPLACE');
@@ -161,14 +161,14 @@ describe('a lista Carreira', () => {
   it('com uma trilha escolhida, trocar o período troca o endereço, com replace', async () => {
     await render('/acad/carreira?trilha=professor');
     expect(document.body.textContent).toContain('dez/2026 a nov/2027');
-    expect(button('Próximo período').disabled).toBe(true);
+    expect(button('Próximo período').getAttribute('aria-disabled')).toBe('true');
     await click(button('Período anterior'));
     expect(nav.location.search).toBe('?trilha=professor&ciclo=2026');
     expect(nav.type).toBe('REPLACE');
     expect(document.body.textContent).toContain('dez/2025 a nov/2026');
     expect(s.args.inicioMs).toBe(new Date(2025, 11, 1).getTime());
     // O período de 2026 é o primeiro: não há anterior.
-    expect(button('Período anterior').disabled).toBe(true);
+    expect(button('Período anterior').getAttribute('aria-disabled')).toBe('true');
     await click(button('Próximo período'));
     expect(nav.location.search).toBe('?trilha=professor');
   });
@@ -188,7 +188,8 @@ describe('a lista Carreira', () => {
 describe('as metas', () => {
   it('moram nas Configurações: o link leva ao Plano de carreira', async () => {
     await render('/acad/carreira');
-    expect([...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(['Pessoas3', 'Pesquisas']);
+    // As pesquisas dos alunos têm menu próprio desde 22/12/2026.
+    expect(document.body.querySelectorAll('[role="tab"]')).toHaveLength(0);
     const link = [...document.body.querySelectorAll('a')].find((a) => a.textContent === 'Configurar trilhas');
     expect(link.getAttribute('href')).toBe('/acad/configuracoes/carreira');
   });
@@ -209,15 +210,14 @@ describe('os consultores na lista (PR 4)', () => {
     expect(ana.getAttribute('href')).toBe('/acad/carreira/consultor/ana');
     expect(ana.textContent).toContain('Consultor');
     expect(document.body.textContent).not.toContain('Gestora Gomes');
-    expect(document.body.querySelector('[role="tab"]').textContent).toBe('Pessoas4');
+    expect(linhas()).toHaveLength(4);
   });
 
   it('a pílula Trilha tem a Consultor, e escolher ela deixa só a consultora', async () => {
     comConsultora();
     await render('/acad/carreira');
-    const pilula = [...document.body.querySelectorAll('button')].find((b) => b.textContent.includes('Trilha'));
-    await click(pilula);
-    const opcao = [...document.body.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.startsWith('Consultor'));
+    await abrirMenu(button('Trilha'));
+    const opcao = opcaoDoMenu('Consultor');
     expect(opcao.textContent).toContain('1');
     await click(opcao);
     expect(nav.location.search).toBe('?trilha=consultor');
@@ -238,6 +238,6 @@ describe('quem está fora do plano de carreira', () => {
     await render('/acad/carreira');
     expect(document.body.textContent).not.toContain('Diego Fora');
     expect(document.body.textContent).not.toContain('Fiama Fora');
-    expect(document.body.querySelector('[role="tab"]').textContent).toBe('Pessoas3');
+    expect(linhas()).toHaveLength(3);
   });
 });

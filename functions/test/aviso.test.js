@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CAMPOS_DO_COACH, coachLigado, deveTentarDeNovo, iguais, mudouParaOCoach } from '../aviso.js';
+import { CAMPOS_DO_COACH, coachLigado, deveTentarDeNovo, iguais, mudouAAgenda, mudouParaOCoach } from '../aviso.js';
 
 // Um carimbo como o do firebase-admin (Timestamp): seconds, nanoseconds e toMillis.
 const carimbo = (ms) => ({ seconds: Math.floor(ms / 1000), nanoseconds: (ms % 1000) * 1e6, toMillis: () => ms });
@@ -64,6 +64,21 @@ describe('iguais', () => {
     expect(iguais({ a: 1 }, { a: 1, b: undefined })).toBe(false);
     expect(iguais([1, 2], [2, 1])).toBe(false);
     expect(iguais(null, undefined)).toBe(false);
+  });
+});
+
+describe('mudouAAgenda: a aula, o fixo, a grade ou a experimental que mudou', () => {
+  const aula = { dia: '2026-12-28', reservas: [{ leadId: 'ana', status: 'marcada' }], atualizadoEm: carimbo(1), atualizadoPorId: 'u1' };
+
+  it('criar, apagar e mudar uma reserva avisam', () => {
+    expect(mudouAAgenda(null, aula)).toBe(true);
+    expect(mudouAAgenda(aula, null)).toBe(true);
+    expect(mudouAAgenda(aula, { ...aula, reservas: [{ leadId: 'ana', status: 'cancelada' }] })).toBe(true);
+  });
+
+  it('regravar igual, só com o carimbo novo, não avisa', () => {
+    expect(mudouAAgenda(aula, { ...aula, atualizadoEm: carimbo(9), atualizadoPorId: 'u2' })).toBe(false);
+    expect(mudouAAgenda(null, null)).toBe(false);
   });
 });
 

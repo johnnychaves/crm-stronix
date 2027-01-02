@@ -14,26 +14,16 @@
 //   needFunnel, hasBase, funnelName, monthName, since, academyMedian
 import { cn } from '../../lib/utils.js';
 import { fmtNum } from '../../lib/format.js';
+import { bottleneckSentence, dicaDaEtapa, STUCK_HELP } from '../../lib/crm/faixas.js';
 import { fmtDuration, plural } from '../../lib/crm/format.js';
 import { stageBottleneck, stuckOf } from '../../lib/crm/bottleneck.js';
 import { Band } from './Band.jsx';
 import { ChartMark } from './ChartMark.jsx';
 import { DashedNote } from './CrmParts.jsx';
 
-export const STUCK_HELP = 'Para cada etapa, os leads que entraram nela neste mês: os que avançaram para a próxima, os que foram perdidos e os que ainda estão lá, parados. O gargalo é a etapa em que menos leads avançam. "Agora" é quantos leads estão nela neste momento, de qualquer mês.';
-
 const HEAD = 'text-[12px] text-muted-foreground';
 const GRID = 'grid grid-cols-[minmax(110px,128px)_minmax(120px,1fr)_70px_64px_64px_78px_60px] items-center gap-3';
 const STUCK_FILL = 'bg-[repeating-linear-gradient(135deg,#FBBF24_0_5px,#FDE68A_5px_10px)] dark:bg-[repeating-linear-gradient(135deg,#B45309_0_5px,#78350F_5px_10px)]';
-// O que o gargalo diz depois do nome da etapa, numa string só.
-function bottleneckSentence(bn, nowIn) {
-  const parts = [`Só ${bn.advancePct}% dos leads avançam daqui, ${plural(bn.lost, 'foi perdido', 'foram perdidos')} e ${plural(bn.stuck, 'segue parado', 'seguem parados')}.`];
-  if (bn.medianMin != null && nowIn != null) parts.push(`Os leads ficam em média ${fmtDuration(bn.medianMin)} nessa etapa e hoje há ${fmtNum(nowIn)} deles lá dentro.`);
-  else if (bn.medianMin != null) parts.push(`Os leads ficam em média ${fmtDuration(bn.medianMin)} nessa etapa.`);
-  else if (nowIn != null) parts.push(`Hoje há ${fmtNum(nowIn)} deles lá dentro.`);
-  return parts.join(' ');
-}
-
 const pctOf = (v, t) => (t > 0 ? Math.round((v / t) * 100) : 0);
 
 function Cell({ big, small, tone }) {
@@ -48,7 +38,7 @@ function Cell({ big, small, tone }) {
 function StageRow({ r, maxEntered, isBottleneck, now }) {
   const stuck = stuckOf(r);
   const advPct = pctOf(r.advanced, r.entered);
-  const tip = `${r.name}: ${plural(r.entered, 'entrou', 'entraram')}, ${plural(r.advanced, 'avançou', 'avançaram')}, ${plural(r.lost, 'se perdeu', 'se perderam')}, ${plural(stuck, 'segue parado', 'seguem parados')} na etapa.`;
+  const tip = dicaDaEtapa(r, stuck);
   const seg = (
     <ChartMark
       tip={tip}

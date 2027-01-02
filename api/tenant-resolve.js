@@ -17,6 +17,9 @@ import {
 import { isPasswordResetAction, handlePasswordReset, rateKeyIp, isJsonBody } from './_passwordResetRoute.js';
 import { isNpsAction, handleNps } from './_npsPublico.js';
 import { isComprovanteAction, handleComprovante } from './_comprovantePublico.js';
+import { isAssinaturaAction, handleAssinaturaPublica } from './_assinaturaPublica.js';
+import { isCartaoAction, handleCartaoPublico } from './_payRecorrencia.js';
+import { isMensagensSairAction, handleMensagensSair } from './_mensagensSair.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { hasModule, MODULES } from '../src/lib/modules.js';
 import { produtoDe } from '../src/lib/produto.js';
@@ -47,6 +50,14 @@ import { parseIdentifyInput, matchStudent, isEligibleStudent, cpfRateKey } from 
 //
 // PESQUISA DE NPS DOS ALUNOS (perfil do professor, PR 5): nps-info, nps-check e
 // nps-answer, para a página /avaliar/<academia>/<código>. Tudo em _npsPublico.js.
+//
+// CONTRATO PARA ASSINAR (modelos de contrato, etapa 2): assinatura-info,
+// assinatura-abrir e assinatura-assinar, para a página /assinar/<academia>/<id>.
+// Tudo em _assinaturaPublica.js.
+// CARTÃO DO PLANO RECORRENTE (STRONIX Pay): cartao-info e cartao-comecar, para a
+// página /cartao/<academia>/<id>. Tudo em _payRecorrencia.js.
+// MENSAGENS AUTOMÁTICAS: mensagens-sair-info e mensagens-sair, para a página
+// /sair/<academia>/<token> do e-mail de relacionamento. Tudo em _mensagensSair.js.
 //
 // COMPROVANTE DO RECEBIMENTO (Financeiro C, PR 2): comprovante-info, para a
 // página /c/<academia>/<id>. Tudo em _comprovantePublico.js.
@@ -90,6 +101,12 @@ export default withSentry(async function handler(req, res) {
     if (isNpsAction(req.body?.action)) return handleNps(req, res);
     // A página pública do comprovante do recebimento (/c), pelo mesmo motivo.
     if (isComprovanteAction(req.body?.action)) return handleComprovante(req, res);
+    // A página pública de assinatura do contrato (/assinar), pelo mesmo motivo.
+    if (isAssinaturaAction(req.body?.action)) return handleAssinaturaPublica(req, res);
+    // A página do cartão do plano recorrente (/cartao).
+    if (isCartaoAction(req.body?.action)) return handleCartaoPublico(req, res);
+    // O "Não quero mais receber" do e-mail das mensagens automáticas (/sair).
+    if (isMensagensSairAction(req.body?.action)) return handleMensagensSair(req, res);
     return handleReferral(req, res);
   }
   if (req.method !== 'GET') {
@@ -197,7 +214,16 @@ async function referralInfo(req, res) {
     if (loaded.error) return res.status(loaded.error[0]).json({ error: loaded.error[1] });
     const { slug, tenant } = loaded;
 
-    const referrer = await loadReferrer(slug, req.body?.ref);
+    // refInvalido só quando a leitura disse que o indicador não existe mais ou não é
+    // cliente. A falha de leitura não acusa o convite: a página abre sem o nome.
+    let referrer = null;
+    let refInvalido = false;
+    try {
+      referrer = await loadReferrer(slug, req.body?.ref, { strict: true });
+      refInvalido = Boolean(req.body?.ref) && !referrer;
+    } catch (err) {
+      console.error('referral-info: indicador', err?.code || 'erro');
+    }
 
     let modalities = [];
     try {
@@ -221,6 +247,7 @@ async function referralInfo(req, res) {
       logoDarkUrl: tenant.settings?.logoFundoEscuroUrl || tenant.settings?.logoUrl || null,
       accentColor: normalizeAccent(tenant.settings?.accentColor),
       referrerFirstName: referrer ? firstNameOf(referrer.name) : null,
+      refInvalido,
       // Ligado, a página sem ref abre o passo a passo do link universal.
       universal: hasModule(tenant, MODULES.INDICACAO_UNIVERSAL),
       modalities

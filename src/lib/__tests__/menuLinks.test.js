@@ -64,6 +64,13 @@ describe('SidebarSubItem', () => {
     expect(button.startsWith('<button type="button"')).toBe(true);
     expect(rootClass(link)).toBe(rootClass(button));
   });
+
+  it('o número do que pede alguém tem o texto para o leitor de tela, e zero não aparece', () => {
+    const com = render(createElement(SidebarSubItem, { label: 'STRONIX Pay', href: '/acad/financeiro/links', badge: 3, badgeTexto: 'pedem atenção' }));
+    expect(com).toMatch(/3<span class="sr-only"> (<!-- -->)?pedem atenção<\/span>/);
+    const sem = render(createElement(SidebarSubItem, { label: 'STRONIX Pay', href: '/acad/financeiro/links', badge: 0, badgeTexto: 'pedem atenção' }));
+    expect(sem).not.toContain('pedem atenção');
+  });
 });
 
 describe('PaymentDueBanner', () => {

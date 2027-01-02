@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A trava do desfecho no gravador da ficha, e não só no botão: um item sem
-// canOutcome (a visita de dias atrás) nunca grava, mesmo que o pedido chegue.
+// canOutcome (a visita de amanhã) nunca grava, mesmo que o pedido chegue.
 // O UpNextList falso manda o desfecho de qualquer item, para testar o gravador.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
@@ -61,13 +61,13 @@ afterEach(async () => {
 });
 
 describe('a trava do desfecho no gravador da ficha', () => {
-  it('visita de anteontem sem desfecho não grava, mesmo que o pedido chegue', async () => {
+  it('visita de amanhã não grava, mesmo que o pedido chegue', async () => {
     const hoje = new Date();
-    const anteontem = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 2, 19);
+    const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1, 19);
     await montar({
       id: 'l1', name: 'Lucas Prado', whatsapp: '11988887777', status: 'Novo', createdAt: new Date(2026, 0, 1),
       tags: [], consultantId: 'u2', consultantName: 'Ana Consultora',
-      appointmentType: 'visita', appointmentScheduledFor: anteontem, nextFollowUp: anteontem, nextFollowUpType: 'Visita',
+      appointmentType: 'visita', appointmentScheduledFor: amanha, nextFollowUp: amanha, nextFollowUpType: 'Visita',
     });
     const forcar = [...document.querySelectorAll('button')].find((b) => b.textContent === 'forçar appointment');
     expect(forcar).toBeTruthy();

@@ -1,12 +1,16 @@
 import { Building2, Calendar, Check, Shield, TrendingUp, Zap } from 'lucide-react';
 import { SurgeMark, StronileadWordmark } from '../../components/brand/SurgeMark.jsx';
+import { telaDaStronix } from '../../lib/marca.js';
+import { EntradaStronix } from './EntradaStronix.jsx';
 
 // Moldura das telas de entrada (login e "Esqueci a senha"): o painel azul da
-// esquerda, a marca no celular e o rodapé. O formulário entra como children.
+// esquerda, a marca no celular e o rodapé. O formulário entra como children. Na
+// STRONIX a moldura é outra (EntradaStronix).
 // A paleta é a do login (gray, neutral e brand, com o dark: escrito à mão), não
 // a dos tokens semânticos, para as telas de entrada continuarem iguais ao login
 // de antes.
-function AuthLayout({ children }) {
+function AuthLayout({ academia, children }) {
+  if (telaDaStronix(academia)) return <EntradaStronix>{children}</EntradaStronix>;
   return (
     <div className="min-h-screen grid lg:grid-cols-2 bg-paper-50 dark:bg-ink-950 text-gray-900 dark:text-white">
       {/* ===== Painel de marca (esquerda) ===== */}
@@ -102,10 +106,10 @@ function AuthLayout({ children }) {
   );
 }
 
-// A etiqueta com o nome da academia, no topo do formulário.
+// A etiqueta com o nome da academia, no topo do formulário. Na STRONIX o logo já diz.
 function AuthTenantChip({ name }) {
   return (
-    <div className="mb-3 inline-flex items-center gap-1.5 rounded-lg bg-brand-50 dark:bg-white/[0.06] ring-1 ring-brand-100 dark:ring-white/[0.08] px-2.5 py-1 text-[12px] font-semibold text-brand-700 dark:text-brand-300">
+    <div className="mb-3 inline-flex gestao:hidden items-center gap-1.5 rounded-lg bg-brand-50 dark:bg-white/[0.06] ring-1 ring-brand-100 dark:ring-white/[0.08] px-2.5 py-1 text-[12px] font-semibold text-brand-700 dark:text-brand-300">
       <Building2 className="size-3.5" /> {name}
     </div>
   );

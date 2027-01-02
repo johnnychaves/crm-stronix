@@ -513,7 +513,7 @@ describe('perfil de acesso no cadastro e no convite', () => {
   it('create com perfil grava a cópia', async () => {
     const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA, role: 'consultant', perfilId: 'estag' });
     expect(res.statusCode).toBe(200);
-    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, atende: true, coach: 'off', versao: 2 });
+    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'estag', permissoes: ['tela.leads'], alcance: { leads: 'meu' }, atende: true, coach: 'off', meta: 'consultor', versao: 2 });
   });
 
   it('consultor num perfil que não atende leads entra sem atender', async () => {
@@ -538,7 +538,7 @@ describe('perfil de acesso no cadastro e no convite', () => {
   it('ninguém entra sem perfil: create sem perfil e sem o Consultor salvo grava o de fábrica', async () => {
     const { PERFIS_FABRICA } = await import('../../src/lib/acesso.js');
     const res = await chamar(adminUsers, { action: 'create', name: 'Lia', email: 'lia@academia.com', password: SENHA });
-    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'consultor', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {}, atende: true, coach: 'off', versao: 0 });
+    expect(cadastro(res.body.authUid).acesso).toEqual({ perfilId: 'consultor', permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {}, atende: true, coach: 'off', meta: 'consultor', versao: 0 });
   });
 
   it('ninguém entra sem perfil: convite sem perfil grava o padrão do papel no aceite', async () => {

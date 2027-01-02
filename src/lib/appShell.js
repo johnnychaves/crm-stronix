@@ -44,6 +44,9 @@ export function screenState(shown, locationState, appUser) {
     resolvedTab: activeTab === HOME_SCREEN ? 'dashOperacional' : activeTab,
     superTab: shown?.superTab ?? 'overview',
     sub: def?.subs ? (shown.sub ?? def.subPadrao) : null,
+    // A tela aberta sem sub-tela no endereço. As Configurações da Gestão abrem
+    // a entrada nesse endereço, e não a seção padrão.
+    semSub: Boolean(def?.subs) && shown.sub == null,
     modelId: shown?.screen === 'rotinas' ? (shown.modelId ?? null) : null,
     profId: shown?.screen === 'professorPerfil' || shown?.screen === 'consultorPerfil' ? (shown.profId ?? null) : null,
     pessoaId: shown?.screen === 'settings' ? (shown.pessoaId ?? null) : null,
@@ -51,6 +54,8 @@ export function screenState(shown, locationState, appUser) {
     // A trilha aberta do plano de carreira e a aba dela (Configurações).
     trilhaId: shown?.screen === 'settings' ? (shown.trilhaId ?? null) : null,
     trilhaAba: shown?.screen === 'settings' && shown.trilhaId ? (shown.trilhaAba ?? 'metas') : null,
+    // O modelo de contrato aberto (Configurações → Modelos de contrato).
+    modeloContratoId: shown?.screen === 'settings' ? (shown.modeloContratoId ?? null) : null,
   };
 }
 

@@ -7,13 +7,17 @@
 // Desde a Parte B, recebe os sinais da conversa (conversation-signal): o lead
 // escreveu, a equipe enviou.
 // Desde o resumo diário, devolve os números do dia ao Stronizap (daily-summary,
-// só leitura): o Stronizap manda o texto pelo WhatsApp.
+// só leitura): o Stronizap manda o texto pelo WhatsApp. Desde o dashboard com
+// gráficos, devolve também a parte do Stronilead no dashboard do Stronizap
+// (dashboard-summary, só leitura).
 //
 // As ações catraca-* (api/_catraca.js) vivem no mesmo endpoint, para não gastar
 // uma função da Vercel: o programa da catraca manda as passagens, o vínculo e o
 // sinal de vida, com a chave ctk_ no cabeçalho x-catraca-key.
 // As ações tv-* (api/_tv.js) também vivem aqui: a STRONIX TV pede os acessos da
 // catraca e os aniversariantes, com a chave tvk_ no cabeçalho x-tv-key.
+// As ações assinatura-* (api/_assinatura.js) mandam o contrato para assinar
+// (Gestão): a prévia e o envio do link, pela equipe logada.
 // As ações loja-* (api/_loja.js) são da Loja do Stronilead: a equipe logada
 // testa, abre, liga e desliga o Stronizap, e a chave vai de servidor para servidor.
 //
@@ -27,12 +31,14 @@
 // O POST tem dois donos. `generate` e `revoke` são do admin da academia, logado
 // no CRM, e autenticam por verifyRequest (ID token). `match`, `lead-options`,
 // `create-lead`, `schedule-options`, `schedule`, `appointment-status` e
-// `conversation-signal` e `daily-summary` são do próprio Stronizap e autenticam pela chave, igual
+// `conversation-signal`, `daily-summary` e `dashboard-summary` são do próprio Stronizap e autenticam pela chave, igual
 // ao GET. O desvio fica no começo de handlePost, e os dois caminhos nunca se
 // misturam.
 import { adminDb, admin, verifyRequest } from './_firebaseAdmin.js';
 import { withSentry } from './_sentry.js';
 import { podeNoServidor } from './_perfis.js';
+import { handleCancelamento, handleMetaDaCoordenacao } from './_coordenacao.js';
+import { handleMetaDosTreinos } from './_metaDosTreinos.js';
 import { ACTIONS } from '../src/lib/acesso.js';
 import { checkRateLimit } from './_rateLimit.js';
 import { generateZapKey, verifyZapKey } from './_zapAuth.js';
@@ -40,6 +46,9 @@ import { handleCatraca } from './_catraca.js';
 import { handleCoach } from './_coach.js';
 import { handleTv } from './_tv.js';
 import { handleLoja } from './_loja.js';
+import { handleAssinatura } from './_assinatura.js';
+import { handlePay, handlePayAviso } from './_pay.js';
+import { handlePayDiario } from './_payRecorrencia.js';
 import { handleFaltososDiario } from './_faltososDiario.js';
 import { zapMatchKey } from './_zapPhone.js';
 import { fillZapMatchKeys } from './_zapMatchKeyFill.js';
@@ -64,9 +73,21 @@ import {
   horariosDaPonte, temHorarios, listasDasGrades, janelaDosHorarios, horarioDoPedido, horarioCheio, idsDasVagas, janelaDoDia, vagaDoPedido
 } from './_zapHorarios.js';
 import { lerPedido, resumoDaAcademia } from './_zapDailySummary.js';
+import { lerPedidoDoPainel, painelDaAcademia, PAINEL_LIMIT } from './_zapPainel.js';
+import { ZAP_VIA } from '../src/lib/leads.js';
 import { contactOf } from '../src/lib/guardian.js';
 import { MODULES, hasModule } from '../src/lib/modules.js';
 import { normalizeFreepassTypes } from '../src/lib/visitante.js';
+import { handleMensagensHora, handleMensagensTeste } from './_mensagens.js';
+import { ehDaEquipe, handleAulaDaEquipe } from './_aulaDaEquipe.js';
+import { handleAulaPresenca } from './_aulaPresenca.js';
+import { handleMensagensZap } from './_mensagensZap.js';
+import { handleClube, handleClubeDiario } from './_clube.js';
+import { handleComunidade } from './_comunidade.js';
+import { handleFit } from './_coachFit.js';
+import { handleComunidadeFoto } from './_comunidadeFoto.js';
+import { handleNotaAviso, handleNotaFiscal, handleNotasHora } from './_notaFiscal.js';
+import { handleMensagensReguas } from './_mensagensReguasLeads.js';
 
 const LEADS_PATH = 'stronix_leads';
 // Config geral da academia (mesmo doc que PaceSection.jsx grava em
@@ -203,10 +224,26 @@ async function cardFor(tenantId, matchKey, { strictWards = false } = {}) {
 }
 
 export default withSentry(async function handler(req, res) {
+  // O aviso do Asaas (STRONIX Pay) vem sem `action` no corpo: é decidido
+  // pela query, antes do caminho do login.
+  if (req.method === 'POST' && req.query?.acao === 'pay-aviso') return handlePayAviso(req, res);
+  // O aviso do emissor das notas fiscais (segredo próprio, api/_notaFiscal.js). O
+  // corpo é o do emissor, sem `action`, por isso o desvio é pela query.
+  if (req.method === 'POST' && req.query?.acao === 'nota-aviso') return handleNotaAviso(req, res);
   if (req.method === 'POST') return handlePost(req, res);
   // A tarefa agendada da Vercel (vercel.json, crons): a conta diária dos
   // faltosos pela catraca, com o CRON_SECRET, antes do caminho do cartão.
   if (req.method === 'GET' && req.query?.acao === 'faltosos-diario') return handleFaltososDiario(req, res);
+  // E as mensagens automáticas aos alunos, de hora em hora (api/_mensagens.js).
+  if (req.method === 'GET' && req.query?.acao === 'mensagens-hora') return handleMensagensHora(req, res);
+  // E as notas fiscais de serviço, também de hora em hora (api/_notaFiscal.js).
+  if (req.method === 'GET' && req.query?.acao === 'notas-hora') return handleNotasHora(req, res);
+  // E os pontos do Clube de recompensas, uma vez por dia (api/_clube.js).
+  if (req.method === 'GET' && req.query?.acao === 'pay-diario') return handlePayDiario(req, res);
+  if (req.method === 'GET' && req.query?.acao === 'clube-diario') return handleClubeDiario(req, res);
+
+  // A foto do cadastro na Comunidade do app do aluno (api/_comunidadeFoto.js).
+  if (req.method === 'GET' && req.query?.acao === 'comunidade-foto') return handleComunidadeFoto(req, res);
 
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido' });
@@ -258,7 +295,7 @@ export default withSentry(async function handler(req, res) {
 // abaixo.
 async function handlePost(req, res) {
   // match, lead-options, create-lead, schedule-options, schedule,
-  // appointment-status, conversation-signal e daily-summary são do próprio Stronizap e
+  // appointment-status, conversation-signal, daily-summary e dashboard-summary são do próprio Stronizap e
   // autenticam pela chave do Zap. generate e revoke são do admin logado e seguem exigindo ID token.
   // Ação desconhecida cai no caminho do login e é recusada lá.
   const action = req.body?.action;
@@ -274,6 +311,41 @@ async function handlePost(req, res) {
   // As ações loja-* são da Loja do Stronilead (equipe logada, pelo ID token):
   // criar a conta no Stronizap e entrar sem senha. Quem as atende é o api/_loja.js.
   if (typeof action === 'string' && action.startsWith('loja-')) return handleLoja(req, res);
+  // As ações assinatura-* são do contrato para assinar da Gestão (equipe logada,
+  // pelo ID token): a prévia do Lançar contrato e o envio do link. Quem as
+  // atende é o api/_assinatura.js.
+  if (typeof action === 'string' && action.startsWith('assinatura-')) return handleAssinatura(req, res);
+  // STRONIX Pay (link de pagamento da parcela pelo Asaas): ID token da equipe.
+  if (typeof action === 'string' && action.startsWith('pay-')) return handlePay(req, res);
+  // As ações nota-* são da nota fiscal de serviço (equipe logada, pelo ID
+  // token). Quem as atende é o api/_notaFiscal.js.
+  if (typeof action === 'string' && action.startsWith('nota-')) return handleNotaFiscal(req, res);
+  // As ações clube-* são do Clube de recompensas (equipe logada, pelo ID token).
+  // Quem as atende é o api/_clube.js.
+  if (typeof action === 'string' && action.startsWith('clube-')) return handleClube(req, res);
+  // As comunidade-* são da Comunidade do app do aluno (equipe logada, pelo ID token).
+  if (typeof action === 'string' && action.startsWith('comunidade-')) return handleComunidade(req, res);
+  // Quem assina o STRONIX Fit, perguntado ao Coach (gestor logado, pelo ID token).
+  if (action === 'fit-situacao') return handleFit(req, res);
+  // Marcar, cancelar, reagendar e o recado da experimental pela Agenda (equipe
+  // logada, pelo ID token). Quem as atende é o api/_aulaDaEquipe.js.
+  if (ehDaEquipe(action)) return handleAulaDaEquipe(req, res);
+  // As outras aula-* são da confirmação de presença pela Agenda (equipe logada,
+  // pelo ID token). Quem as atende é o api/_aulaPresenca.js.
+  if (typeof action === 'string' && action.startsWith('aula-')) return handleAulaPresenca(req, res);
+  // O "Quer cancelar" da ficha (equipe logada, pelo ID token), no api/_coordenacao.js.
+  if (action === 'cancelamento-marcar') return handleCancelamento(req, res);
+  // A Meta do Coordenador e a do Gestor (equipe logada, pelo ID token), no mesmo arquivo.
+  if (typeof action === 'string' && action.startsWith('meta-coordenacao')) return handleMetaDaCoordenacao(req, res);
+  if (typeof action === 'string' && action.startsWith('meta-treinos')) return handleMetaDosTreinos(req, res);
+  // "Mandar um teste para mim" das mensagens automáticas (equipe logada, pelo ID token).
+  if (action === 'mensagens-teste') return handleMensagensTeste(req, res);
+  // O WhatsApp das mensagens automáticas (equipe logada, pelo ID token): os
+  // números do Stronizap, ligar um novo e o QR. Quem atende é o api/_mensagensZap.js.
+  if (typeof action === 'string' && action.startsWith('mensagens-zap-')) return handleMensagensZap(req, res);
+  // A aba Leads das réguas (equipe logada, pelo ID token): os números de 30
+  // dias, quem está na régua agora e o Tirar. Quem atende é o api/_mensagensReguasLeads.js.
+  if (typeof action === 'string' && action.startsWith('mensagens-reguas-')) return handleMensagensReguas(req, res);
   if (action === 'match') return handleMatch(req, res);
   if (action === 'lead-options') return handleLeadOptions(req, res);
   if (action === 'create-lead') return handleCreateLead(req, res);
@@ -282,6 +354,7 @@ async function handlePost(req, res) {
   if (action === 'appointment-status') return handleAppointmentStatus(req, res);
   if (action === 'conversation-signal') return handleConversationSignal(req, res);
   if (action === 'daily-summary') return handleDailySummary(req, res);
+  if (action === 'dashboard-summary') return handleDashboardSummary(req, res);
 
   try {
     const auth = await verifyRequest(req);
@@ -616,6 +689,32 @@ async function handleDailySummary(req, res) {
     return res.status(200).json(corpo);
   } catch (e) {
     throw scrubbedError('daily-summary', e);
+  }
+}
+
+// A parte do Stronilead no dashboard do Stronizap (api/_zapPainel.js). Só lê,
+// e só devolve contagens, as metas e, por e-mail da equipe, quanto cada pessoa
+// agendou e vendeu. Lê a base toda: o Stronizap guarda a resposta por um tempo.
+async function handleDashboardSummary(req, res) {
+  try {
+    const aberta = await openByKey(req);
+    if (aberta.refusal) return responder(res, aberta.refusal);
+    const pedido = lerPedidoDoPainel(req.body);
+    if (!pedido) return res.status(400).json({ error: 'Pedido do dashboard inválido.' });
+    const limit = await checkRateLimit(`zap-painel:${aberta.tenantId}`, PAINEL_LIMIT);
+    if (!limit.ok) return responder(res, refusal(429, 'limite', 'Muitos pedidos do dashboard. Tente de novo em alguns minutos.'));
+    const ler = async (nome) => docsOf(await academyCollection(aberta.tenantId, nome).get());
+    const lerDoc = async (nome, id) => {
+      const snap = await academyCollection(aberta.tenantId, nome).doc(id).get();
+      return snap.exists ? snap.data() : null;
+    };
+    // Índice automático de um campo; o período é filtrado na conta.
+    const lerInteracoesDoStronizap = async () =>
+      docsOf(await academyCollection(aberta.tenantId, INTERACTIONS_PATH).where('via', '==', ZAP_VIA).get());
+    const corpo = await painelDaAcademia({ tenantId: aberta.tenantId, tenant: aberta.tenant, pedido, ler, lerDoc, lerInteracoesDoStronizap });
+    return res.status(200).json(corpo);
+  } catch (e) {
+    throw scrubbedError('dashboard-summary', e);
   }
 }
 

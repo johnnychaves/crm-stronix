@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
+import { useContext, useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { Search, X, UserPlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { searchPeople, onlyDigits } from '../../lib/globalSearch.js';
@@ -6,10 +6,13 @@ import { isClientLead } from '../../lib/leads.js';
 import { contactLabel, contactOf } from '../../lib/guardian.js';
 import { useLeadSearch } from '../../hooks/useLeadSearch.js';
 import { deriveLeadState, getTone } from '../../lib/leadState.js';
+import { AnelDaSituacao, SituacaoDaPessoa } from '../gestao/situacao.jsx';
 import { useLeadProfile } from '../../contexts/LeadProfileContext.jsx';
 import { LeadLink } from '../nav/AppLink.jsx';
 import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
 import { StateRingAvatar } from '../ui/StateRingAvatar.jsx';
+import { getKanbanInitials } from '../../lib/kanban.js';
+import { BOTAO_DO_TOPO, CascaDaGestao } from './cascaDaGestao.js';
 
 // Telefone BR: (11) 9 8888-7766 ou (11) 3333-4444.
 const fmtPhone = (raw) => {
@@ -29,23 +32,31 @@ const fmtCpf = (raw) => {
 
 // Nome com o trecho encontrado destacado (matchRange aponta para o nome original).
 function HighlightedName({ name, range }) {
+  const gestao = useContext(CascaDaGestao);
   if (!range) return name;
   const [s, e] = range;
   return (
     <>
       {name.slice(0, s)}
-      <mark className="bg-brand-100 dark:bg-brand-500/30 text-inherit rounded-[3px] font-semibold">{name.slice(s, e)}</mark>
+      <mark className={gestao ? 'bg-transparent font-semibold text-inherit' : 'bg-brand-100 dark:bg-brand-500/30 text-inherit rounded-[3px] font-semibold'}>{name.slice(s, e)}</mark>
       {name.slice(e)}
     </>
   );
 }
 
-// Uma linha do resultado. O conteúdo é um link de verdade, então Ctrl+clique e
-// botão do meio abrem a ficha em outra aba e a lista continua aberta com o
-// texto digitado, para dar para abrir várias. O mousedown só segura o foco no
-// campo: quem escolhe é o clique do link. Antes a escolha acontecia no
-// mousedown, e a lista sumia antes de o clique chegar.
-export function SearchResultRow({ row, active, onHover, onNavigate }) {
+// O rosto na Gestão: a foto ou as iniciais, com o anel na cor da situação.
+function Rosto({ lead, estado }) {
+  return (
+    <AnelDaSituacao estado={estado} className="m-0.5">
+      <span className="grid size-8 place-items-center overflow-hidden rounded-full bg-secondary text-[13px] font-medium text-muted-foreground">
+        {lead.photoUrl ? <img src={lead.photoUrl} alt="" className="size-full object-cover" /> : getKanbanInitials(lead.name)}
+      </span>
+    </AnelDaSituacao>
+  );
+}
+
+function LinhaDaPessoa({ row, active, onNavigate }) {
+  const gestao = useContext(CascaDaGestao);
   const lead = row.lead;
   const contato = contactOf(lead);
   // Achou pelo telefone: mostra o número do PRÓPRIO lead, mesmo sendo menor
@@ -60,29 +71,42 @@ export function SearchResultRow({ row, active, onHover, onNavigate }) {
         ? `resp.: ${contactLabel(contato)}`
         : (fmtPhone(lead.whatsapp) || row.state.hint);
   return (
+    <LeadLink
+      leadId={lead.id}
+      tabIndex={-1}
+      onNavigate={onNavigate}
+      className={cn('flex items-center gap-3 px-2.5 py-2 rounded-xl cursor-pointer', active && (gestao ? 'bg-muted dark:bg-foreground/10' : 'bg-slate-100 dark:bg-white/[0.05]'))}
+    >
+      {gestao ? <Rosto lead={lead} estado={row.state} /> : <StateRingAvatar name={lead.name} toneName={row.state.tone} splitHex={row.splitHex} size={30} photoUrl={lead.photoUrl} />}
+      <div className="min-w-0 flex-1">
+        <div className={cn('truncate', gestao ? 'text-[14px] text-foreground' : 'text-[13px] text-gray-900 dark:text-white')}>
+          <HighlightedName name={lead.name || 'Sem nome'} range={row.matchRange} />
+        </div>
+        <div className={cn('truncate', gestao ? 'text-[13px] text-muted-foreground tabular-nums' : 'text-[11.5px] text-slate-400')}>{sub}</div>
+      </div>
+      {gestao ? <SituacaoDaPessoa estado={row.state} /> : (
+        <span className={cn('text-[10.5px] font-semibold px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap', row.tone.soft, row.tone.text, row.tone.darkSoft, row.tone.darkText)}>
+          {row.state.label}
+        </span>
+      )}
+    </LeadLink>
+  );
+}
+
+// Uma linha do resultado. O conteúdo é um link de verdade, então Ctrl+clique e
+// botão do meio abrem a ficha em outra aba e a lista continua aberta com o
+// texto digitado, para dar para abrir várias. O mousedown só segura o foco no
+// campo: quem escolhe é o clique do link. Antes a escolha acontecia no
+// mousedown, e a lista sumia antes de o clique chegar.
+export function SearchResultRow({ row, active, onHover, onNavigate }) {
+  return (
     <li
       role="option"
       aria-selected={active}
       onMouseEnter={onHover}
       onMouseDown={(e) => { if (e.button === 0) e.preventDefault(); }}
     >
-      <LeadLink
-        leadId={lead.id}
-        tabIndex={-1}
-        onNavigate={onNavigate}
-        className={cn('flex items-center gap-3 px-2.5 py-2 rounded-xl cursor-pointer', active && 'bg-slate-100 dark:bg-white/[0.05]')}
-      >
-        <StateRingAvatar name={lead.name} toneName={row.state.tone} splitHex={row.splitHex} size={30} photoUrl={lead.photoUrl} />
-        <div className="min-w-0 flex-1">
-          <div className="text-[13px] text-gray-900 dark:text-white truncate">
-            <HighlightedName name={lead.name || 'Sem nome'} range={row.matchRange} />
-          </div>
-          <div className="text-[11.5px] text-slate-400 truncate">{sub}</div>
-        </div>
-        <span className={cn('text-[10.5px] font-semibold px-2 py-0.5 rounded-lg shrink-0 whitespace-nowrap', row.tone.soft, row.tone.text, row.tone.darkSoft, row.tone.darkText)}>
-          {row.state.label}
-        </span>
-      </LeadLink>
+      <LinhaDaPessoa row={row} active={active} onNavigate={onNavigate} />
     </li>
   );
 }
@@ -92,6 +116,7 @@ export function SearchResultRow({ row, active, onHover, onNavigate }) {
 // lupa que expande uma barra sobre o header. Com clientsOnly (quem não tem
 // ACTIONS.TELA_LEADS, hoje o professor, decidido no App), acha só cliente.
 export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
+  const gestao = useContext(CascaDaGestao);
   const { openProfile } = useLeadProfile();
   const { contractThresholdDays } = useGeneralConfig();
 
@@ -193,11 +218,11 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
     else if (e.key === 'Escape') { setQuery(''); setOpen(false); setMobileOpen(false); }
   };
 
-  const inputCls = 'w-full h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200 dark:border-white/[0.08] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-[13px] pl-9 pr-16 placeholder:text-slate-400 transition';
+  const inputCls = gestao ? 'h-9 pointer-coarse:h-11 w-full rounded-full border border-transparent bg-muted pr-10 pl-10 text-[14px] text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:anel-foco motion-reduce:transition-none max-sm:text-[16px]' : 'w-full h-9 rounded-xl bg-slate-100 dark:bg-white/[0.05] border border-slate-200 dark:border-white/[0.08] focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-[13px] pl-9 pr-16 placeholder:text-slate-400 transition';
 
   const renderInput = (ref, isMobile) => (
     <div className="relative w-full">
-      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <Search className={cn('w-4 h-4 absolute top-1/2 -translate-y-1/2 pointer-events-none', gestao ? 'left-3.5 text-muted-foreground' : 'left-3 text-slate-400')} />
       <input
         ref={ref}
         type="text"
@@ -214,31 +239,35 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
       />
       {isMobile ? (
         <button onClick={() => { setMobileOpen(false); setQuery(''); }} aria-label="Fechar busca"
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white">
+          className={cn('absolute top-1/2 -translate-y-1/2', gestao ? 'right-0 grid size-9 place-items-center rounded-full pointer-coarse:size-11 text-muted-foreground outline-none hover:text-foreground focus-visible:anel-foco' : 'right-2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-white')}>
           <X className="w-4 h-4" />
         </button>
-      ) : (
+      ) : !gestao && (
         <kbd className="hidden md:flex items-center absolute right-2.5 top-1/2 -translate-y-1/2 text-[10.5px] text-slate-400 border border-slate-200 dark:border-white/[0.1] rounded px-1.5 py-0.5">⌘K</kbd>
       )}
     </div>
   );
 
   const dropdown = showDropdown && (
-    <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 rounded-2xl bg-white dark:bg-neutral-900 border border-slate-200 dark:border-white/[0.08] shadow-[0_16px_40px_-12px_rgba(2,6,23,0.35)] overflow-hidden">
-      <div className="px-3.5 py-2 text-[11px] text-slate-400 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
+    <div className={cn('absolute left-0 top-[calc(100%+8px)] z-50 overflow-hidden', gestao
+      ? 'w-full rounded-3xl bg-popover shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10 sm:w-[max(100%,420px)]'
+      : 'right-0 rounded-2xl bg-white dark:bg-neutral-900 border border-slate-200 dark:border-white/[0.08] shadow-[0_16px_40px_-12px_rgba(2,6,23,0.35)]')}>
+      <div className={cn('flex items-center justify-between gap-2', gestao ? 'px-4 pt-3 pb-1 text-[13px] text-muted-foreground' : 'px-3.5 py-2 text-[11px] text-slate-400 border-b border-slate-100 dark:border-white/[0.06]')}>
         <span>Nome, sobrenome, CPF ou telefone</span>
         {rows.length > 0 && <span className="tabular-nums shrink-0">{rows.length} de {total}</span>}
       </div>
       {searchLoading && rows.length === 0 ? (
         <div className="px-3.5 py-6 text-center">
-          <p className="text-[13px] text-slate-500 dark:text-neutral-400">Buscando…</p>
+          <p className={gestao ? 'text-[14px] text-muted-foreground' : 'text-[13px] text-slate-500 dark:text-neutral-400'}>Buscando…</p>
         </div>
       ) : rows.length === 0 ? (
         <div className="px-3.5 py-6 text-center">
-          <p className="text-[13px] text-slate-500 dark:text-neutral-400">{clientsOnly ? 'Nenhum cliente encontrado' : 'Nenhum lead ou cliente encontrado'}</p>
+          <p className={gestao ? 'text-[14px] text-muted-foreground' : 'text-[13px] text-slate-500 dark:text-neutral-400'}>{clientsOnly ? 'Nenhum cliente encontrado' : 'Nenhum lead ou cliente encontrado'}</p>
           {onAddLead && (
             <button onClick={() => { onAddLead(); setQuery(''); setOpen(false); setMobileOpen(false); }}
-              className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-600 dark:text-brand-400 hover:opacity-80">
+              className={gestao
+                ? 'mt-3 inline-flex h-9 pointer-coarse:h-11 items-center gap-1.5 rounded-2xl bg-secondary px-4 text-[14px] font-medium text-secondary-foreground outline-none hover:opacity-80 focus-visible:anel-foco'
+                : 'mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-600 dark:text-brand-400 hover:opacity-80'}>
               <UserPlus className="w-3.5 h-3.5" /> Cadastrar novo lead
             </button>
           )}
@@ -260,12 +289,12 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
   );
 
   return (
-    <div ref={wrapRef} className="flex-none sm:flex-1 min-w-0">
+    <div ref={wrapRef} className={cn('flex-none min-w-0', gestao ? 'max-sm:ml-auto sm:shrink sm:basis-[clamp(18rem,100%-36rem,28rem)]' : 'sm:flex-1')}>
       {/* Mobile: só a lupa no header */}
       <button
         onClick={() => { setMobileOpen(true); setOpen(true); setTimeout(() => mobInputRef.current?.focus(), 0); }}
         aria-label={`Buscar ${alvo}`}
-        className="sm:hidden p-2 rounded-xl text-slate-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition"
+        className={cn('sm:hidden', gestao ? BOTAO_DO_TOPO : 'p-2 rounded-xl text-slate-500 dark:text-neutral-400 hover:bg-gray-100 dark:hover:bg-neutral-800 transition')}
       >
         <Search className="w-5 h-5" />
       </button>
@@ -278,7 +307,7 @@ export function GlobalSearch({ onAddLead, db, clientsOnly = false }) {
 
       {/* Mobile: barra expandida sobre o header */}
       {mobileOpen && (
-        <div className="sm:hidden fixed inset-x-0 top-0 h-16 px-4 z-50 flex items-center bg-white dark:bg-neutral-900 border-b border-slate-200 dark:border-neutral-800">
+        <div className={cn('sm:hidden fixed inset-x-0 top-0 h-16 px-4 z-50 flex items-center', gestao ? 'bg-background' : 'bg-white dark:bg-neutral-900 border-b border-slate-200 dark:border-neutral-800')}>
           <div className="relative w-full">
             {renderInput(mobInputRef, true)}
             {dropdown}

@@ -3,7 +3,7 @@
 // mapa das áreas em grupos, o estado de cada uma, o resumo do topo, o que
 // mudou desde o último salvar, a comparação com outro perfil e os pontos de
 // partida do perfil novo. Puro: só importa acesso.js e perfis.js.
-import { ACTIONS, AREAS, PERFIS_FABRICA } from './acesso.js';
+import { ACTIONS, AREAS, PERFIS_FABRICA, metasDoPerfil } from './acesso.js';
 import { nivelDaArea } from './perfis.js';
 
 // O STRONIX Coach entra no mapa como uma área a mais, mas não tem permissão do
@@ -11,9 +11,9 @@ import { nivelDaArea } from './perfis.js';
 export const AREA_COACH = 'coach';
 
 export const GRUPOS_DE_AREAS = Object.freeze([
-  ['Vendas e dinheiro', ['visao', 'leads', 'contratos', 'financeiro', 'relatorios']],
+  ['Vendas e dinheiro', ['visao', 'leads', 'contratos', 'financeiro', 'pagar', 'relatorios']],
   ['Alunos e aulas', ['clientes', 'agenda', AREA_COACH]],
-  ['Equipe e academia', ['meta', 'carreira', 'config']],
+  ['Equipe e academia', ['meta', 'carreira', 'mensagens', 'feed', 'pesquisas', 'clube', 'config']],
 ]);
 
 // O que a área cobre, em uma frase, e o nome que ela tem no menu.
@@ -23,10 +23,15 @@ export const SOBRE_A_AREA = Object.freeze({
   clientes: ['A lista de Clientes e a ficha de cada um.', 'Clientes'],
   contratos: ['Vender, renovar, trancar, cancelar e lançar freepass, na ficha do cliente.', 'Contratos'],
   financeiro: ['A tela Financeiro e a aba Financeiro da ficha.', 'Financeiro'],
+  pagar: ['As contas da academia: lançar, pagar e cancelar. Fica dentro da tela Financeiro, então a pessoa também precisa dela.', 'Contas a pagar'],
   meta: ['Ver a Meta diária de outra pessoa e montar as rotinas da equipe.', 'Rotinas'],
   relatorios: ['Os relatórios de leads.', 'Relatórios'],
   carreira: ['O plano de carreira, o perfil de cada pessoa da equipe e a importação dos faltosos.', 'Carreira'],
   agenda: ['Agenda diária, Grade de horários e Ocupação.', 'Agenda'],
+  mensagens: ['As mensagens automáticas aos alunos, por app, WhatsApp e e-mail.', 'Automações'],
+  feed: ['As postagens no Feed do app do aluno e os comentários dos alunos.', 'Feed'],
+  pesquisas: ['As pesquisas com os alunos: a nota da academia, a de cada professor e os comentários, com o nome de quem escreveu. O menu só aparece com as Pesquisas ligadas na Loja.', 'Pesquisas'],
+  clube: ['O Clube de recompensas do app do aluno: entregar os prêmios na recepção e montar os prêmios e as regras. O menu só aparece com o Clube ligado na Loja.', 'Clube'],
   config: ['As seções de Configurações, uma por uma.', 'Configurações'],
   [AREA_COACH]: ['O papel da pessoa no STRONIX Coach, o sistema de treino.', 'STRONIX Coach'],
 });
@@ -73,7 +78,8 @@ export function seloDaArea(area, r) {
 // tela que abre sem os botões de ação.
 export function menuDoPerfil(r) {
   const tem = (p) => r.permissoes.includes(p);
-  const itens = [['Início', false], ['Meta diária', false]];
+  const itens = [['Início', false]];
+  if (r.meta !== 'nenhuma' || tem(ACTIONS.META_VER_OUTROS)) itens.push(['Meta diária', false]);
   const comTela = ['visao', 'leads', 'clientes', 'financeiro', 'relatorios'];
   for (const id of comTela) {
     const area = porId[id];
@@ -85,6 +91,8 @@ export function menuDoPerfil(r) {
   if (tem(ACTIONS.TELA_OCUPACAO)) itens.push(['Ocupação', false]);
   if (tem(ACTIONS.ROTINAS_MONTAR)) itens.push(['Rotinas', false]);
   if (tem(ACTIONS.CARREIRA_EQUIPE)) itens.push(['Carreira', false]);
+  if (tem(ACTIONS.MENSAGENS_MONTAR)) itens.push(['Automações', false]);
+  if (tem(ACTIONS.FEED_POSTAR)) itens.push(['Feed', false]);
   if (porId.config.acoes.some(tem) || tem(ACTIONS.CARREIRA_EQUIPE) || tem(ACTIONS.FALTOSOS_IMPORTAR)) itens.push(['Configurações', false]);
   return itens.map(([nome, soVe]) => ({ nome, soVe }));
 }
@@ -100,6 +108,19 @@ export function resumoDoPerfil(r) {
     coach: nomeDoCoach(r.coach),
   };
 }
+
+export const pessoasTexto = (n) => (n === 1 ? '1 pessoa' : `${n} pessoas`);
+
+// O perfil em uma linha, na lista e embaixo do nome.
+export function fraseDoPerfil(r) {
+  const { ligadas, total, atende, coach } = resumoDoPerfil(r);
+  const areas = ligadas === 0 ? 'Nenhuma área ligada' : `${ligadas} de ${total} áreas`;
+  return [areas, atende && 'atende leads', r.coach && r.coach !== 'off' && `${coach} no Coach`].filter(Boolean).join(', ');
+}
+
+// O perfil pedido no endereço, ainda sem conferir se existe: a casca das
+// Configurações precisa saber que há um aberto antes de os perfis chegarem.
+export const PERFIL_NOVO = 'novo';
 
 const idsDaArea = (area) => [...area.telas, ...area.acoes];
 
@@ -130,36 +151,48 @@ export function diferencaDaArea(area, r, cmp) {
   };
 }
 
-// Pontos de partida do perfil novo ("Começar de"). Coordenação e Recepção são
-// sugestões: o perfil nasce com o nome que o gestor der e fica todo editável.
+// A Meta diária de cada perfil: a frase da lista e o que aparece nela hoje. As
+// avaliações, os treinos e as mensagens dos alunos ainda moram no STRONIX Coach
+// (etapa 3 do plano de 31/12/2026).
+export const SOBRE_A_META = Object.freeze({
+  gestor: { frase: 'Meta do gestor: o que precisa dele, a academia e os leads dele', itens: [] },
+  consultor: {
+    frase: 'Meta de vendas: leads, visitas, aulas, renovações e vencidos',
+    itens: ['Visitas e aulas de hoje', 'Leads novos', 'Contatos de hoje e atrasados', 'Renovações', 'Contratos vencidos'],
+  },
+  coordenador: {
+    frase: 'Meta da coordenação: quem quer cancelar, renovações, vencidos e equipe',
+    itens: ['Querem cancelar', 'Renovações, até 60 dias antes', 'Contratos vencidos', 'Equipe'],
+    nota: 'As avaliações físicas, por enquanto, ficam no STRONIX Coach.',
+  },
+  professor: {
+    frase: 'Meta da turma: faltosos, em risco e aulas experimentais do dia',
+    itens: ['Faltosos', 'Em risco', 'Aulas experimentais do dia'],
+    nota: 'Os treinos e as mensagens dos alunos, por enquanto, ficam no STRONIX Coach.',
+  },
+  nenhuma: { frase: 'Sem Meta diária', itens: [] },
+});
+export const NOMES_DAS_METAS = Object.freeze({
+  nenhuma: 'Nenhuma', consultor: 'Consultor', coordenador: 'Coordenador', professor: 'Professor',
+});
+
+// O rascunho com a Meta que o Atende leads permite: quem atende segue a do
+// Consultor, e quem deixa de atender fica sem nenhuma até o gestor escolher.
+export function comMetaPossivel(r) {
+  const opcoes = metasDoPerfil(r.atende !== false);
+  return opcoes.includes(r.meta) ? r : { ...r, meta: opcoes[0] };
+}
+
+// Pontos de partida do perfil novo ("Começar de"): os fixos e a Recepção, que é
+// uma sugestão. O perfil nasce com o nome que o gestor der e fica todo editável.
 // A Recepção não cadastra lead, porque o lead nasce com quem cadastra como dono
 // e ela não atende leads.
-const daArea = (id) => idsDaArea(porId[id]);
 export const MODELOS_DE_PERFIL = Object.freeze([
+  ...Object.values(PERFIS_FABRICA).map(({ id, nome, atende, coach, meta, permissoes }) => ({
+    id, nome, atende, coach, meta, permissoes: [...permissoes], alcance: {},
+  })),
   {
-    id: 'consultor', nome: 'Consultor', atende: true, coach: 'off',
-    permissoes: [...PERFIS_FABRICA.consultor.permissoes], alcance: {},
-  },
-  {
-    id: 'professor', nome: 'Professor', atende: false, coach: 'professor',
-    permissoes: [...PERFIS_FABRICA.professor.permissoes], alcance: {},
-  },
-  {
-    id: 'coordenacao', nome: 'Coordenação', atende: false, coach: 'coordenacao',
-    permissoes: [
-      ACTIONS.TELA_OPERACIONAL, ACTIONS.TELA_LEADS,
-      ACTIONS.TELA_CLIENTES, ACTIONS.CADASTRO_EDITAR, ACTIONS.FICHA_REGISTRO,
-      ACTIONS.CONTRATO_TRANCAR, ACTIONS.FREEPASS_LANCAR,
-      ACTIONS.TELA_FINANCEIRO,
-      ACTIONS.META_VER_OUTROS, ACTIONS.ROTINAS_MONTAR,
-      ...daArea('agenda'),
-      ACTIONS.TELA_RELATORIOS,
-      ACTIONS.CARREIRA_EQUIPE, ACTIONS.FALTOSOS_IMPORTAR,
-    ],
-    alcance: {},
-  },
-  {
-    id: 'recepcao', nome: 'Recepção', atende: false, coach: 'off',
+    id: 'recepcao', nome: 'Recepção', atende: false, coach: 'off', meta: 'nenhuma',
     permissoes: [
       ACTIONS.TELA_LEADS,
       ACTIONS.TELA_CLIENTES, ACTIONS.CADASTRO_EDITAR,

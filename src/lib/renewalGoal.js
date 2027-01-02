@@ -68,6 +68,11 @@ export function activeRenewalCheckpoint(daysToExpiry, checkpoints) {
   return Math.min(...candidates);
 }
 
+// O contrato que o cartão do aluno renova sozinho (STRONIX Pay): ninguém liga
+// para renovar. Quem grava é o servidor (api/_payRenovacao.js), com o id do
+// contrato, então a marca deixa de valer sozinha quando o contrato muda.
+export const renovaSozinho = (lead) => Boolean(lead?.renovacaoAutomatica && lead.renovacaoAutomatica === lead.currentContractId);
+
 // Decide se o CLIENTE entra na categoria Renovação da Meta Diária hoje.
 //   1. renewalDeclined → nunca mais entra neste ciclo (reseta só numa nova
 //      matrícula/renovação — buildMatriculaWrites).
@@ -87,6 +92,7 @@ export function shouldPromptRenewal(lead, now, checkpoints) {
   if (!lead) return false;
   if (lead.renewalDeclined) return false;
   if (lead.currentContractStatus === CONTRACT_STATUS.CANCELADO) return false;
+  if (renovaSozinho(lead)) return false;
   // Contrato trancado não se renova: a vigência está congelada e volta a
   // correr na reativação.
   if (lead.currentContractStatus === CONTRACT_STATUS.TRANCADO) return false;

@@ -265,6 +265,12 @@ describe('revisão final do PR 3: o crédito que ainda não nasceu', () => {
 // Johnny, 12/12/2026: a reposição respeita o limite do contrato, com uma exceção:
 // o horário fixo cancelado dá um crédito que pode ser usado a qualquer momento.
 describe('o crédito do horário fixo', () => {
+  it('a do fixo que mudou de lugar na semana também dá, fora do teto da semana', () => {
+    const movida = { ...noPrazo('checkin'), doFixo: true };
+    expect(creditoNascido(movida)).toBe('fixo');
+    expect(creditoNascido({ ...movida, origem: 'reposicao' })).toBeNull();
+    expect(saldo({ fixos: [fixo('seg'), fixo('qua')], docs: [doc('2026-12-07', [movida])] })).toMatchObject({ total: 1, proximo: 'fixo' });
+  });
   it('nasce do fixo cancelado no prazo, com tipo próprio', () => {
     expect(creditoNascido(noPrazo('fixo'))).toBe('fixo');
     expect(creditoNascido(r('fixo', 'cancelada', { canceladaNoPrazo: false }))).toBeNull();

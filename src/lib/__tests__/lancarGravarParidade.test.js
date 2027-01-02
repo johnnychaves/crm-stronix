@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// O que a gaveta de lançamento manda ao commitMatricula tem de ser o que o ContractModal
+// O que a janela Lançar contrato manda ao commitMatricula tem de ser o que o ContractModal
 // manda, para os mesmos cenários: o mesmo valor do plano, adicionais, títulos, motivo,
 // regras do contrato, responsável e contrato anterior. Os dois são montados de verdade, com
 // o mesmo commitMatricula falso, e os argumentos se comparam.
@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import * as janela from './fixtures/passosDoLancar.js';
 import { GeneralConfigContext } from '../../contexts/GeneralConfigContext.jsx';
 
 vi.mock('../contractsWrites.js', () => ({ commitMatricula: vi.fn(async (a) => ({ titulos: (a.titulos || []).map((t, i) => ({ ...t, id: `t${i}` })) })) }));
@@ -34,7 +35,7 @@ const leadCliente = {
   currentContractStartsAt: inicio, currentContractEndsAt: fim, currentContractStatus: 'ativo', ...dono,
 };
 
-// adicional: o texto que cada tela recebe ('8' no modal, '800' na gaveta, que tem máscara).
+// adicional: o texto que cada tela recebe ('8' no modal, '800' na janela em passos, que tem máscara).
 const CENARIOS = [
   { nome: 'matrícula à vista, sem desconto', props: { lead: leadNovo, mode: 'matricula' } },
   { nome: 'matrícula com 10% e motivo', props: { lead: leadNovo, mode: 'matricula' }, desconto: { modo: 'percent', modal: '10', gaveta: '10' }, motivo: 'Campanha' },
@@ -43,7 +44,7 @@ const CENARIOS = [
   { nome: 'matrícula parcelada em 3', props: { lead: leadNovo, mode: 'matricula' }, parcelado: 3 },
   { nome: 'renovação emendada', props: { lead: leadCliente, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, contratos: [atual] },
   { nome: 'renovação sobreposta (início hoje, encurtando o atual)', props: { lead: leadCliente, mode: 'renovacao', currentContract: atual, renewedFromId: 'c1abcdef' }, contratos: [atual], inicio: 'Hoje' },
-  { nome: 'desconto no modo valor final, com adicional', props: { lead: leadNovo, mode: 'matricula' }, desconto: { modo: 'final', modal: '2000', gaveta: '200000' }, motivo: 'Retorno', adicional: { modal: '9,90', gaveta: '990' } },
+  { nome: 'desconto no modo valor final, com adicional', props: { lead: leadNovo, mode: 'matricula' }, desconto: { modo: 'final', modal: '2000', gaveta: '211880' }, motivo: 'Retorno', adicional: { modal: '9,90', gaveta: '990' } },
   { nome: 'renovação pelo caminho do Kanban e da Meta (sem currentContract nem renewedFromId)', props: { lead: leadCliente, mode: 'renovacao' }, contratos: [atual] },
   { nome: 'renovação com adicional pré-marcado do contrato anterior', props: { lead: leadCliente, mode: 'renovacao', currentContract: atualComAdicional, renewedFromId: 'c1abcdef' }, contratos: [atualComAdicional] },
 ];
@@ -93,29 +94,28 @@ async function viaModal(c) {
   return commitMatricula.mock.calls[0][0];
 }
 
+const TIPO_NA_JANELA = { percent: 'Porcentagem', reais: 'Em reais', final: 'Valor final' };
 async function viaGaveta(c) {
   await montar(LancarContratoGaveta, c);
-  await clicar(document.body.querySelector('[role="combobox"]'));
-  await clicar(document.body.querySelector('[role="option"]'));
+  await janela.escolherPlano('Flow');
   if (c.adicional) {
-    await clicar(botaoCom('Incluir Musculação'));
-    if (c.adicional.gaveta !== '990') await digitar(document.body.querySelector('input[aria-label="Valor por mês, Musculação"]'), c.adicional.gaveta);
+    await clicar(janela.chave('Incluir Musculação'));
+    if (c.adicional.gaveta !== '990') await digitar(janela.campoAdicional(), c.adicional.gaveta);
   }
-  await clicar(botao('Continuar'));
-  if (c.inicio) await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.startsWith(c.inicio)));
-  await clicar(botao('Continuar'));
+  await janela.irAte('valor');
+  if (c.inicio) await clicar(janela.inicio(c.inicio));
   if (c.desconto) {
-    await clicar(document.body.querySelector('[role="switch"][aria-label="Dar desconto"]'));
-    await clicar(botao(rotuloDoModo(c)));
-    await digitar(document.body.querySelector('[data-slot="desconto-campo"] input'), c.desconto.gaveta);
+    await clicar(janela.chave('Dar desconto'));
+    await clicar(janela.opcao('Tipo de desconto', TIPO_NA_JANELA[c.desconto.modo]));
+    await digitar(janela.campoDesconto(), c.desconto.gaveta);
   }
-  if (c.motivo) await clicar(botao(c.motivo));
-  await clicar(botao('Configurar parcelas'));
+  if (c.motivo) await clicar(janela.motivo(c.motivo));
+  await janela.irAte('pagamento');
   if (c.parcelado) {
-    await clicar([...document.body.querySelectorAll('[role="radio"]')].find((r) => r.textContent.startsWith('Parcelado')));
-    await clicar(document.body.querySelector('button[aria-label="Mais uma parcela"]'));
+    await janela.jeito('Parcelado');
+    await janela.porVezes(c.parcelado);
   }
-  await clicar(botao('Lançar e receber depois'));
+  await clicar(janela.botao('Receber depois'));
   return commitMatricula.mock.calls[0][0];
 }
 
@@ -125,7 +125,7 @@ const essencial = (a) => ({
   responsavel: a.responsavel, troca: a.troca,
 });
 
-describe('a gravação da gaveta é a do ContractModal', () => {
+describe('a gravação da janela em passos é a do ContractModal', () => {
   it.each(CENARIOS)('%s', async (c) => {
     const doModal = await viaModal(c);
     await act(async () => { root.unmount(); });

@@ -1,6 +1,6 @@
-// Configurações → Agendamento: com o módulo Stronix 2.0, quem diz quantas aulas
-// experimentais são é o freepass, e o painel de quantidades sai. Sem o módulo,
-// fica como antes.
+// Configurações → Agendamento é só do Stronilead: a academia escolhe quantas
+// aulas experimentais oferece. Na Gestão quem diz isso é o freepass, e as
+// modalidades têm página própria (ModalidadesPagina).
 import { describe, it, expect, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToString } from 'react-dom/server';
@@ -8,27 +8,21 @@ import { ToastContext } from '../../contexts/ToastContext.jsx';
 
 vi.mock('../firebase.js', () => ({
   appId: 'acad', LEADS_PATH: 'leads', CONFIG_PATH: 'stronix_config', CONFIG_GENERAL_ID: 'general',
-  MODALITIES_PATH: 'mod', UNITS_PATH: 'units', db: {},
+  MODALITIES_PATH: 'mod', UNITS_PATH: 'units', TAGS_PATH: 'tags', SOURCES_PATH: 'sources', LOSS_REASONS_PATH: 'loss', DORES_PATH: 'dores', db: {},
 }));
 const { SchedulingSection } = await import('../../views/settings/SchedulingSection.jsx');
 
 const toast = { show() {}, success() {}, error() {}, info() {}, warning() {}, dismiss() {} };
-const render = (freepassOn) => renderToString(h(ToastContext.Provider, { value: toast }, h(SchedulingSection, {
+const render = () => renderToString(h(ToastContext.Provider, { value: toast }, h(SchedulingSection, {
   db: {}, modalities: [{ id: 'm1', name: 'Pilates' }], units: [], trialClassOptions: [1, 2],
-  freepassOn, leads: [], onLeadsChanged: () => {},
+  leads: [], onLeadsChanged: () => {},
 })));
 
-describe('SchedulingSection e o freepass', () => {
-  it('sem o módulo, mostra o painel de aulas experimentais e não o de freepass', () => {
-    const html = render(false);
+describe('SchedulingSection', () => {
+  it('mostra o painel de aulas experimentais e não o de freepass', () => {
+    const html = render();
     expect(html).toContain('Aulas experimentais');
     expect(html).toContain('Novo pacote');
-    expect(html).not.toContain('Novo freepass');
-  });
-  it('com o módulo, o painel de quantidades sai e o freepass fica na tela Contratos', () => {
-    const html = render(true);
-    expect(html).not.toContain('Aulas experimentais');
-    expect(html).not.toContain('Novo pacote');
     expect(html).not.toContain('Novo freepass');
   });
 });

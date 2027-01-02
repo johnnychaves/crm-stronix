@@ -18,8 +18,11 @@ const w = vi.hoisted(() => ({
 vi.mock('../npsWrites.js', () => w);
 vi.mock('../firebase.js', () => ({ appId: 'acad', db: {}, auth: {} }));
 
+const leitura = vi.hoisted(() => ({ respostas: [] }));
+vi.mock('../../hooks/useNpsDados.js', () => ({ useNpsRespostas: () => ({ respostas: leitura.respostas, carregando: false, erro: false }) }));
+
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
-const { PesquisasTab } = await import('../../views/professores/PesquisasTab.jsx');
+const { TodasAsPesquisas } = await import('../../views/pesquisas/TodasAsPesquisas.jsx');
 const { PERGUNTA_PRINCIPAL_PADRAO } = await import('../professor/pesquisas.js');
 
 const toast = { show: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn(), dismiss: vi.fn() };
@@ -43,17 +46,61 @@ afterEach(() => {
 });
 
 const render = (props = {}) => act(() => {
-  root.render(h(ToastContext.Provider, { value: toast }, h(PesquisasTab, {
+  root.render(h(ToastContext.Provider, { value: toast }, h(TodasAsPesquisas, {
     db: {}, appUser: { id: 'g1' }, pesquisas: [ABERTA, RASCUNHO], totais: TOTAIS, professores: PROFS,
     turmasHoje: { b: 21, c: 25 }, hoje: '2027-06-14', agora: new Date(2027, 5, 14, 10), ...props,
   })));
 });
-const botao = (texto) => [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+// As janelas e as gavetas abrem no body.
+const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+const daLista = (texto) => [...container.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto));
+const janela = () => [...document.querySelectorAll('[role="dialog"]')].at(-1);
+const naJanela = (texto) => [...janela().querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const digitar = (el, valor) => act(() => {
   const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set;
   set.call(el, valor);
   el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+
+describe('a nota da academia', () => {
+  const COM = { ...ABERTA, perguntaAcademia: 'De 0 a 10, quanto você recomendaria a academia a um amigo?', semProfessor: 6 };
+  const DA_ACADEMIA = { pesquisaId: 'jun', academia: true, respostas: 25, porPergunta: { academia: { soma: 200, promotores: 15, neutros: 5, detratores: 5 } } };
+  const RESPOSTAS = [
+    { id: 'r1', leadId: 'l1', nome: 'Ana Souza', professorId: 'b', notas: { p1: 10, p2: 8 }, notaAcademia: 9, comentario: 'Gosto muito.' },
+    { id: 'r2', leadId: 'l2', nome: 'Davi Lima', professorId: null, notas: {}, notaAcademia: 4, comentario: '' },
+  ];
+
+  it('mostra o NPS, a média e os três grupos, sem somar as respostas duas vezes', async () => {
+    render({ pesquisas: [COM], totais: [...TOTAIS, DA_ACADEMIA] });
+    const destaque = container.querySelector('[aria-labelledby="pesq-destaque"]').textContent;
+    // 25 respostas no total da academia, contra 44 com professor e 6 sem.
+    expect(destaque).toContain('25 de 50 alunos já responderam');
+    await clicar(botao('Ver respostas'));
+    const academia = document.querySelector('[aria-label="A academia"]').textContent;
+    expect(academia).toContain('+40');
+    expect(academia).toContain('Média 8,00 em 25 respostas');
+    expect(academia).toContain('Recomendam, nota 9 e 1015 60%');
+    expect(academia).toContain('Não recomendam, nota 0 a 65 20%');
+  });
+
+  it('a pesquisa de antes, sem a pergunta da academia, segue sem o bloco', () => {
+    render();
+        expect(botao('Ver respostas')).toBeUndefined();
+  });
+
+  it('o histórico traz o NPS da academia e abre as respostas, com quem não tem professor', async () => {
+    leitura.respostas = RESPOSTAS;
+    render({ pesquisas: [{ ...COM, situacao: 'encerrada' }], totais: [...TOTAIS, DA_ACADEMIA] });
+    expect(container.textContent).toContain('NPS +40');
+    expect(container.textContent).toContain('25 de 50');
+    await clicar(daLista('Ver respostas'));
+    const linhas = [...document.querySelectorAll('[role="dialog"] tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent));
+    expect(linhas).toEqual([
+      ['Davi Lima', 'Sem professor', '–', '4', 'Sem comentário'],
+      ['Ana Souza', 'Bruno Carvalho', '10', '9', 'Gosto muito.'],
+    ]);
+  });
 });
 
 describe('o link de cada professor', () => {
@@ -71,8 +118,8 @@ describe('o link de cada professor', () => {
     const escrever = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: escrever }, configurable: true });
     render({ tenantId: 'acad', professores: [{ id: 'b', nome: 'Bruno Carvalho', npsCode: 'k7q2mx9pza' }, { id: 'c', nome: 'Camila Rocha' }] });
-    const copiar = [...container.querySelectorAll('button')].filter((b) => b.textContent.startsWith('Copiar link'));
-    expect(copiar.map((b) => b.textContent)).toEqual(['Copiar link de Bruno Carvalho']);
+    const copiar = [...container.querySelectorAll('button')].filter((b) => b.getAttribute('aria-label')?.startsWith('Copiar link'));
+    expect(copiar.map((b) => b.getAttribute('aria-label'))).toEqual(['Copiar link de Bruno Carvalho']);
     await clicar(copiar[0]);
     expect(escrever).toHaveBeenCalledWith(`${window.location.origin}/avaliar/acad/k7q2mx9pza`);
     expect(toast.success).toHaveBeenCalledWith('Link de Bruno copiado.');
@@ -91,7 +138,7 @@ describe('a lista das pesquisas', () => {
     render();
     const destaque = container.querySelector('[aria-labelledby="pesq-destaque"]');
     expect(destaque.textContent).toContain('De 01/06 a 20/06/2027, faltam 6 dias.');
-    expect(destaque.textContent).toContain('23de 44 alunos já responderam');
+    expect(destaque.textContent).toContain('23 de 44 alunos já responderam');
     expect(destaque.textContent).toContain('14 de 20 alunos responderam (70%)');
     expect(destaque.textContent).toContain('Já vale');
     expect(destaque.textContent).toContain('9 de 24 alunos responderam (38%)');
@@ -100,24 +147,30 @@ describe('a lista das pesquisas', () => {
 
   it('o rascunho só abre depois que a aberta encerrar, e o histórico diz as respostas', () => {
     render();
-    expect(container.textContent).toContain('Próxima: Dezembro de 2027');
     expect(botao('Abrir pesquisa').disabled).toBe(true);
-    expect(container.textContent).toContain('Só abre depois que a Junho de 2027 encerrar.');
     const linhas = [...container.querySelectorAll('[aria-label="Todas as pesquisas"] li')].map((li) => li.textContent);
-    expect(linhas[0]).toContain('ainda não abriu');
-    expect(linhas[1]).toContain('23 de 44');
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toContain('Dezembro de 2027 Rascunho');
+    expect(linhas[0]).toContain('Só abre depois que a Junho de 2027 encerrar.');
   });
 
   it('sem aberta, o destaque diz isso e o rascunho abre com confirmação', async () => {
     render({ pesquisas: [RASCUNHO], totais: [], hoje: '2027-11-28' });
     expect(container.textContent).toContain('Nenhuma pesquisa aberta');
     await clicar(botao('Abrir pesquisa'));
-    const confirma = container.querySelector('[role="alertdialog"]');
-    expect(confirma.textContent).toContain('46 alunos');
+    expect(janela().textContent).toContain('46 alunos');
     expect(document.activeElement.textContent).toBe('Voltar');
-    await clicar([...confirma.querySelectorAll('button')].find((b) => b.textContent === 'Abrir pesquisa'));
+    await clicar(naJanela('Abrir'));
     expect(w.abrirPesquisa).toHaveBeenCalledWith({}, 'dez', expect.objectContaining({ turmas: { b: 21, c: 25 } }));
     expect(toast.success).toHaveBeenCalledWith('Pesquisa aberta.');
+  });
+
+  it('abrir leva as turmas e quem está sem professor, contados na hora do clique', async () => {
+    const turmasDoMomento = vi.fn(() => ({ turmas: { b: 22 }, semProfessor: 9 }));
+    render({ pesquisas: [RASCUNHO], totais: [], hoje: '2027-11-28', turmasDoMomento });
+    await clicar(botao('Abrir pesquisa'));
+    await clicar(naJanela('Abrir'));
+    expect(w.abrirPesquisa).toHaveBeenCalledWith({}, 'dez', expect.objectContaining({ turmas: { b: 22 }, semProfessor: 9 }));
   });
 
   it('o rascunho não abre mais de uma semana antes do início, e diz quando abre', () => {
@@ -129,9 +182,8 @@ describe('a lista das pesquisas', () => {
   it('encerrar pede confirmação', async () => {
     render();
     await clicar(botao('Encerrar agora'));
-    const confirma = container.querySelector('[role="alertdialog"]');
-    expect(confirma.textContent).toContain('Os alunos param de conseguir responder agora.');
-    await clicar([...confirma.querySelectorAll('button')].find((b) => b.textContent === 'Encerrar agora'));
+    expect(janela().textContent).toContain('Os alunos param de conseguir responder agora.');
+    await clicar(naJanela('Encerrar'));
     expect(w.encerrarPesquisa).toHaveBeenCalledWith({}, 'jun');
     // A pesquisa encerrada sai do destaque: o foco vai para o título dele.
     render({ pesquisas: [RASCUNHO], totais: [] });
@@ -142,8 +194,7 @@ describe('a lista das pesquisas', () => {
   it('abrir pela Próxima leva o foco ao destaque quando a pesquisa aberta chega, mesmo depois', async () => {
     render({ pesquisas: [RASCUNHO], totais: [], hoje: '2027-11-28' });
     await clicar(botao('Abrir pesquisa'));
-    const confirma = container.querySelector('[role="alertdialog"]');
-    await clicar([...confirma.querySelectorAll('button')].find((b) => b.textContent === 'Abrir pesquisa'));
+    await clicar(naJanela('Abrir'));
     // A resposta do servidor ainda não chegou: o destaque segue sem pesquisa.
     await act(async () => { await new Promise((ok) => requestAnimationFrame(ok)); });
     expect(document.activeElement.id).not.toBe('pesq-destaque');
@@ -153,10 +204,13 @@ describe('a lista das pesquisas', () => {
     expect(document.activeElement.textContent).toContain('Dezembro de 2027');
   });
 
-  it('a Próxima é o rascunho que ainda pode abrir, e não o que já passou do fim', () => {
+  it('cada rascunho diz por que ainda não abre, e só o que pode tem o botão ligado', () => {
     const velho = { ...RASCUNHO, id: 'out', nome: 'Outubro de 2027', inicio: '2027-10-01', fim: '2027-10-20' };
     render({ pesquisas: [velho, RASCUNHO], totais: [], hoje: '2027-11-28' });
-    expect(container.textContent).toContain('Próxima: Dezembro de 2027');
+    const [novo, passado] = [...container.querySelectorAll('[aria-label="Todas as pesquisas"] li')];
+    expect(novo.querySelector('button:last-child').disabled).toBe(false);
+    expect(passado.textContent).toContain('O fim desta pesquisa já passou.');
+    expect(passado.querySelector('button:last-child').disabled).toBe(true);
   });
 
   it('o rascunho com o fim já passado não abre e diz por quê', () => {
@@ -172,21 +226,20 @@ describe('o formulário', () => {
     await clicar(botao('Nova pesquisa'));
     expect(document.activeElement.textContent).toBe('Nome e datas');
     expect(botao('Continuar').disabled).toBe(true);
-    expect(container.querySelector('[role="status"]').textContent).toBe('Dê um nome à pesquisa.');
-    digitar(container.querySelector('#pesq-nome'), 'Dezembro de 2027');
-    digitar(container.querySelector('#pesq-inicio'), '2027-12-01');
-    digitar(container.querySelector('#pesq-fim'), '2027-12-15');
-    expect(container.querySelector('#pesq-ciclo')).toBeNull();
+    expect(document.querySelector('[role="status"]').textContent).toBe('Dê um nome à pesquisa.');
+    digitar(document.querySelector('#pesq-nome'), 'Dezembro de 2027');
+    digitar(document.querySelector('#pesq-inicio'), '2027-12-01');
+    digitar(document.querySelector('#pesq-fim'), '2027-12-15');
+    expect(document.querySelector('#pesq-ciclo')).toBeNull();
     await clicar(botao('Continuar'));
-    expect(container.querySelector('textarea').value).toBe(PERGUNTA_PRINCIPAL_PADRAO);
+    expect(document.querySelector('textarea').value).toBe(PERGUNTA_PRINCIPAL_PADRAO);
     await clicar(botao('Adicionar pergunta'));
     expect(botao('Continuar').disabled).toBe(true);
-    digitar(container.querySelectorAll('textarea')[1], 'De 0 a 10, as aulas ajudam?');
+    digitar(document.querySelectorAll('textarea')[1], 'De 0 a 10, as aulas ajudam?');
     await clicar(botao('Continuar'));
-    expect(container.textContent).toContain('46 alunos da carteira dos professores, hoje');
+    expect(janela().textContent).toContain('46 alunos da carteira dos professores, hoje');
     await clicar(botao('Abrir pesquisa'));
-    const confirma = container.querySelector('[role="alertdialog"]');
-    await clicar([...confirma.querySelectorAll('button')].find((b) => b.textContent === 'Abrir pesquisa'));
+    await clicar(naJanela('Abrir'));
     expect(w.salvarRascunho).toHaveBeenCalledWith({}, null, expect.objectContaining({ nome: 'Dezembro de 2027' }), 'g1');
     expect(w.abrirPesquisa).toHaveBeenCalledWith({}, 'novo', expect.anything());
     expect(container.textContent).toContain('Nova pesquisa');
@@ -194,24 +247,23 @@ describe('o formulário', () => {
 
   it('edita o rascunho e salva, e o rascunho se exclui com confirmação', async () => {
     render();
-    await clicar(botao('Editar'));
-    expect(container.querySelector('#pesq-nome').value).toBe('Dezembro de 2027');
+    await clicar(daLista('Editar'));
+    expect(document.querySelector('#pesq-nome').value).toBe('Dezembro de 2027');
     await clicar(botao('Salvar rascunho'));
     expect(w.salvarRascunho).toHaveBeenCalledWith({}, 'dez', expect.objectContaining({ nome: 'Dezembro de 2027' }), 'g1');
     expect(document.activeElement.textContent).toBe('Nova pesquisa');
-    await clicar(botao('Editar'));
+    await clicar(daLista('Editar'));
     await clicar(botao('Excluir rascunho'));
-    const confirma = container.querySelector('[role="alertdialog"]');
-    await clicar([...confirma.querySelectorAll('button')].find((b) => b.textContent === 'Excluir rascunho'));
+    await clicar(naJanela('Excluir'));
     expect(w.excluirRascunho).toHaveBeenCalledWith({}, 'dez');
   });
 
   it('com outra aberta, o último passo não abre e diz por quê', async () => {
     render();
-    await clicar(botao('Editar'));
+    await clicar(daLista('Editar'));
     await clicar(botao('Continuar'));
     await clicar(botao('Continuar'));
     expect(botao('Abrir pesquisa').disabled).toBe(true);
-    expect(container.querySelector('[role="status"]').textContent).toContain('A pesquisa Junho de 2027 está aberta.');
+    expect(document.querySelector('[role="status"]').textContent).toContain('A pesquisa Junho de 2027 está aberta.');
   });
 });

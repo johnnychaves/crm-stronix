@@ -441,3 +441,36 @@ describe('nomeCurto', () => {
     expect(nomeCurto('')).toBeNull();
   });
 });
+
+describe('o bloqueio por inadimplência (Johnny, 24/12/2026)', () => {
+  const devendo = (over = {}) => {
+    ctx.banco.semear(A('stronix_titulos', 't1'), { leadId: 'ana', status: 'aberto', vencimento: '2026-11-25', valorCentavos: 100 });
+    ctx.banco.semear(A('stronix_config', 'financeiro'), { bloqueio: { ligado: true, dias: 5, ...over } });
+  };
+  const daQuinta = (r) => r.corpo.aulas.find((a) => a.chave === K_QUI);
+
+  it('quem deve além da folga não marca nem entra na fila, e a tela diz por quê', async () => {
+    devendo();
+    expect(JSON.stringify(daQuinta(await ver()))).toContain('bloqueado');
+    const r = await marcar('ana');
+    expect(r.status).toBe(409);
+    expect(r.corpo.message).toMatch(/parcela/i);
+    semearAula(K_QUI, QUI, '18:00', [reserva('bia', 'Beatriz'), reserva('caio', 'Caio')]);
+    expect((await fila('ana', true)).status).toBe(409);
+    expect((await marcar('dani')).corpo.message).not.toMatch(/parcela/i);
+  });
+
+  it('quem já estava marcado continua podendo cancelar', async () => {
+    devendo();
+    semearAula(K_QUI, QUI, '18:00', [reserva('ana', 'Ana')]);
+    expect((await cancelar('ana')).status).toBe(200);
+  });
+
+  it('pago, liberado ou com o bloqueio fora do app, marca normal', async () => {
+    devendo({ app: false });
+    expect((await marcar('ana')).status).toBe(200);
+    ctx.banco.semear(A('stronix_config', 'financeiro'), { bloqueio: { ligado: true, dias: 5 } });
+    ctx.banco.semear(A('stronix_titulos', 't1'), { leadId: 'ana', status: 'pago', vencimento: '2026-11-25' });
+    expect((await marcar('ana', K_QUI)).corpo.message ?? '').not.toMatch(/parcela/i);
+  });
+});

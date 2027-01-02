@@ -24,7 +24,7 @@ import { PassoGravacao } from './PassoGravacao.jsx';
 
 // ==========================================
 // IMPORTAR PLANILHAS DA NEXT FIT, só do gestor, aberta pelo bloco Faltosos de
-// Configurações → Metas & ritmo (src/views/settings/FaltososPanel.jsx). Spec:
+// Configurações → Faltas e risco (src/views/configuracoes/paginas/FaltasPagina.jsx). Spec:
 // docs/superpowers/specs/2026-10-02-professor-e-faltosos-design.md, "As
 // importações".
 //

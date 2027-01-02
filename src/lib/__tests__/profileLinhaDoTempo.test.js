@@ -117,12 +117,13 @@ describe('Linha do tempo sem a aba CRM', () => {
     expect(html).not.toContain('aria-label="Marcar desfecho');
   });
 
-  it('visita de anteontem sem desfecho só tem Remarcar, como na Agenda de hoje', () => {
+  it('visita de anteontem sem desfecho ainda aceita o desfecho, com a etiqueta que diz isso', () => {
     const anteontem = D(2026, 10, 14, 19);
     const html = ficha({ lead: { ...hoje, appointmentScheduledFor: anteontem, nextFollowUp: anteontem }, appUser: GESTOR });
     expect(html).toContain('aria-label="A seguir"');
     expect(html).toContain('>Remarcar<');
-    expect(html).not.toContain('aria-label="Marcar desfecho');
+    expect(html).toContain('aria-label="Marcar desfecho');
+    expect(html).toContain('Sem desfecho');
   });
 
   it('o professor remarca, mas não marca desfecho', () => {
@@ -177,11 +178,11 @@ describe('Linha do tempo sem a aba CRM', () => {
       expect(ficha()).toContain('Sem próximo passo');
     });
 
-    it('Conversar e Ligar ficam à vista para todos, e o professor fica sem Venda e sem Mais ações', () => {
+    it('o Conversar fica à vista para todos, e o professor fica sem Venda e sem Mais ações', () => {
       const prof = ficha({ appUser: PROFESSOR });
       expect(prof).toContain('Conversar');
       expect(prof).not.toContain('>WhatsApp<');
-      expect(prof).toContain('>Ligar<');
+      expect(prof).not.toContain('>Ligar<');
       expect(prof).not.toContain('Marcar venda');
       expect(prof).not.toContain('aria-label="Mais ações"');
     });

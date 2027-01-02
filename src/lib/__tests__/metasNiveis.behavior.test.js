@@ -16,6 +16,7 @@ vi.mock('../metas/metasWrites.js', () => ({ salvarMeta: vi.fn(async () => {}), c
 vi.mock('../metas/niveisWrites.js', () => ({ lerNiveisEmUso: vi.fn(async () => m.emUso), salvarNiveis: vi.fn(async () => {}) }));
 vi.mock('../../hooks/useNiveisDaAcademia.js', () => ({ useNiveisDaAcademia: () => ({ niveis: m.niveis, carregado: true, erro: false }) }));
 vi.mock('../../hooks/useComissoes.js', () => ({ useComissoes: () => ({ config: null, regras: [], erro: false }) }));
+vi.mock('../../hooks/useTitulosDoFit.js', () => ({ useTitulosDoFit: ({ active }) => (active ? [] : null) }));
 vi.mock('../../hooks/useTitulosPagosDoMes.js', () => ({ useTitulosPagosDoMes: () => [] }));
 vi.mock('../../hooks/useMetasDoMes.js', () => ({
   useMetasDoMes: ({ mes, active }) => ({ mes, metas: active ? (m.porMes[mes] ?? []) : null, erro: false }),
@@ -33,12 +34,12 @@ const usersList = [{ id: 'c', name: 'Carla', role: 'consultant' }, { id: 'a', na
 const TRES = [{ id: 'meta', nome: 'Meta' }, { id: 'super', nome: 'Supermeta' }, { id: 'hiper', nome: 'Hipermeta' }];
 
 let root = null;
-async function montar() {
+async function montar(busca = '') {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: ['/acad/configuracoes/metas'] },
+    root.render(h(MemoryRouter, { initialEntries: [`/acad/configuracoes/metas${busca}`] },
       h(ToastContext.Provider, { value: toast },
         h(MetasSection, { db: {}, appUser: { id: 'g1', name: 'Johnny', role: 'admin' }, planos: [], usersList, agora: AGORA }))));
   });
@@ -53,7 +54,7 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
-const dialogo = () => document.body.querySelector('[role="dialog"]');
+const dialogo = () => document.body.querySelector('[data-slot="dialog-content"]');
 const botao = (texto, dentro = document.body) => [...dentro.querySelectorAll('button')].find((b) => b.textContent.trim() === texto || b.getAttribute('aria-label') === texto) || null;
 const clicar = async (el) => { expect(el).toBeTruthy(); await act(async () => { el.click(); }); };
 const status = () => dialogo().querySelector('[role="status"]').textContent;
@@ -71,7 +72,7 @@ describe('a lista de níveis', () => {
     m.niveis = TRES;
     m.emUso = new Set(['super']);
     await montar();
-    await clicar(botao('Níveis das metas'));
+    await clicar(botao('Mudar os níveis'));
     await act(async () => {});
     expect(dialogo().textContent).toContain('Níveis das metas');
     expect(nomes()).toEqual(['Meta', 'Supermeta', 'Hipermeta']);
@@ -114,7 +115,7 @@ describe('a lista de níveis', () => {
   it('o segundo e o terceiro nível novos já vêm com o nome sugerido', async () => {
     m.niveis = [{ id: 'meta', nome: 'Meta' }];
     await montar();
-    await clicar(botao('Níveis das metas'));
+    await clicar(botao('Mudar os níveis'));
     await act(async () => {});
     await clicar(botao('Novo nível', dialogo()));
     await clicar(botao('Novo nível', dialogo()));
@@ -174,8 +175,8 @@ describe('o valor e a divisão por nível', () => {
   it('o Editar abre os níveis preenchidos, e o "Dividir igual" divide cada nível', async () => {
     m.niveis = TRES;
     m.porMes['2026-11'] = [{ id: 'm1', tipo: 'alunos', alvo: 600, divisao: [], niveis: { hiper: { alvo: 660, divisao: [] } } }];
-    await montar();
-    await clicar(botao('Editar meta Alunos ativos'));
+    await montar('?meta=m1');
+    await clicar(botao('Editar meta'));
     await clicar(botao('Continuar', dialogo()));
     expect(campoDoNivel('Meta').value).toBe('600');
     expect(campoDoNivel('Supermeta').value).toBe('');

@@ -149,6 +149,12 @@ describe('desfecho da visita pela linha do tempo', () => {
   const people = new Map(['v1', 'v2', 'v3', 'v4', 'v5', 'au'].map((id) => [id, lead(id)]));
   const of = (id) => people.get(id) || { id, unknown: true };
 
+  it('o desfecho de visita marcado noutro dia fecha o Atrasado e conta pelo outcomeCategory', () => {
+    const tarde = (id, leadId, outcomeCategory) => ({ ...G(id, leadId, 'cancelled', D(9, 5, 9), 'atrasado'), outcomeCategory });
+    const mapa = visitOutcomesByLead([tarde('t1', 'v8', 'visita_hoje'), tarde('t2', 'v9', 'aula_hoje'), tarde('t3', 'v10', undefined)]);
+    expect([...mapa.keys()]).toEqual(['v8']);
+  });
+
   it('só visita_hoje com desfecho que fecha a visita, em ordem, sem repetir e sem data inválida', () => {
     expect(outcomes.get('v1')).toEqual([{ at: D(9, 3, 19).getTime(), status: 'attended' }]);
     expect(outcomes.get('v2')).toEqual([{ at: D(9, 1).getTime(), status: 'attended' }, { at: D(9, 4, 9).getTime(), status: 'no_show' }]);

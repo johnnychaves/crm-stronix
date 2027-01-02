@@ -17,15 +17,38 @@ const semLigacao = { id: 'u7', authUid: 'uid-7', role: 'professor', tenantId: T,
 const decide = (path, user) => routeDecision(parseAppPath(path), user);
 
 describe('endereço das telas de professores', () => {
-  it('lista e pesquisas; o endereço das metas é o antigo', () => {
+  it('a lista; o endereço das metas é o antigo', () => {
     expect(parseAppPath(`/${T}/professores`)).toMatchObject({ screen: 'professores', sub: null, subUnknown: false, unknown: false });
     expect(parseAppPath(`/${T}/professores/metas`)).toMatchObject({ screen: 'professores', metasAntigas: true, subUnknown: false });
     expect('metasAntigas' in parseAppPath(`/${T}/professores`)).toBe(false);
     expect(parseAppPath(`/${T}/professores/xyz`)).toMatchObject({ screen: 'professores', subUnknown: true });
     expect(hrefFor(T, 'professores', { sub: 'metas' })).toBe(`/${T}/carreira`);
     expect(hrefFor(T, 'professores')).toBe(`/${T}/carreira`);
-    expect(parseAppPath(`/${T}/professores/pesquisas`)).toMatchObject({ screen: 'professores', sub: 'pesquisas' });
-    expect(hrefFor(T, 'professores', { sub: 'pesquisas' })).toBe(`/${T}/carreira/pesquisas`);
+  });
+
+  // As pesquisas saíram da Carreira (Johnny, 22/12/2026): os dois endereços
+  // antigos abrem a lista da tela nova.
+  it('as pesquisas têm tela própria, e os endereços antigos levam a ela', () => {
+    expect(parseAppPath(`/${T}/pesquisas`)).toMatchObject({ screen: 'pesquisas', sub: null, unknown: false });
+    expect(parseAppPath(`/${T}/pesquisas/comentarios`)).toMatchObject({ screen: 'pesquisas', sub: 'comentarios' });
+    expect(parseAppPath(`/${T}/pesquisas/xyz`)).toMatchObject({ screen: 'pesquisas', subUnknown: true });
+    expect(hrefFor(T, 'pesquisas')).toBe(`/${T}/pesquisas`);
+    expect(hrefFor(T, 'pesquisas', { sub: 'todas' })).toBe(`/${T}/pesquisas/todas`);
+    expect(screenKey(parseAppPath(`/${T}/pesquisas/comentarios`))).toBe('pesquisas');
+    for (const antigo of ['carreira', 'professores']) {
+      expect(decide(`/${T}/${antigo}/pesquisas`, gestor)).toMatchObject({ kind: 'redirect', to: `/${T}/pesquisas/todas`, notice: null });
+    }
+  });
+
+  it('as Pesquisas são do gestor e de quem ele liberar, com o módulo', () => {
+    expect(canAccess('pesquisas', gestor)).toBe(true);
+    expect(canAccess('pesquisas', gestorSemModulo)).toBe(false);
+    expect(canAccess('pesquisas', consultor)).toBe(false);
+    expect(canAccess('pesquisas', professor)).toBe(false);
+    const liberado = { ...consultor, acesso: { permissoes: ['pesquisas.montar'], atende: true } };
+    expect(canAccess('pesquisas', liberado)).toBe(true);
+    expect(canAccess('professores', liberado)).toBe(false);
+    expect(decide(`/${T}/pesquisas`, professor)).toMatchObject({ kind: 'redirect' });
   });
 
   it('perfil, com o id e a aba', () => {
@@ -61,7 +84,6 @@ describe('endereço das telas de professores', () => {
 describe('menu Carreira', () => {
   it('as telas moram em /carreira', () => {
     expect(parseAppPath(`/${T}/carreira`)).toMatchObject({ screen: 'professores', sub: null });
-    expect(parseAppPath(`/${T}/carreira/pesquisas`)).toMatchObject({ screen: 'professores', sub: 'pesquisas' });
     expect(parseAppPath(`/${T}/carreira/professor/P1/aderencia`)).toMatchObject({ screen: 'professorPerfil', profId: 'P1', sub: 'aderencia' });
     expect(screenKey(parseAppPath(`/${T}/carreira/professor/P1/nps`))).toBe('professorPerfil:P1');
   });
@@ -69,7 +91,6 @@ describe('menu Carreira', () => {
   it('os endereços antigos levam aos novos com replace e a query', () => {
     const casos = [
       [`/${T}/professores`, `/${T}/carreira`],
-      [`/${T}/professores/pesquisas`, `/${T}/carreira/pesquisas`],
       [`/${T}/professores/perfil/P1/nps`, `/${T}/carreira/professor/P1/nps`],
     ];
     casos.forEach(([de, para]) => {

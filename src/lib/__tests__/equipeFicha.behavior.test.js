@@ -142,6 +142,15 @@ describe('ficha da equipe', () => {
     expect(document.activeElement.getAttribute('role')).toBe('radio');
     expect(document.activeElement.textContent).toBe('CLT');
   });
+
+  it('o professor ou professora se escolhe no Trabalho e vai para o cadastro do professor', async () => {
+    await montar();
+    await clicar(botao('Professor ou professora'));
+    expect(document.activeElement.textContent).toBe('Professor');
+    await clicar(botao('Professora'));
+    await clicar(botao('Salvar trabalho'));
+    expect(gravacoes.profs.at(-1)).toEqual({ id: 'p-marina', campos: { modalidadeIds: ['m-func'], tratamento: 'professora' } });
+  });
   it('erro ao salvar leva o foco ao campo do erro, com aria-invalid e aria-describedby', async () => {
     await montar();
     await editar('identidade');

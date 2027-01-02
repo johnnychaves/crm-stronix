@@ -1,6 +1,14 @@
 // A ponte com o STRONIX Coach. As ações vêm todas pelo POST do api/zap.js (e as
 // coach-agenda*, da agenda do aluno pelo app, no _coachAgenda.js, e a
-// coach-aulas-do-dia, do modo turma no tablet, no _coachTurma.js):
+// coach-aulas-do-dia, do modo turma no tablet, no _coachTurma.js, e as
+// coach-feed*, do Feed da academia no app do aluno, no _coachFeed.js, e as
+// coach-financeiro*, do financeiro do aluno pelo app, no _coachFinanceiro.js (o
+// pagamento da parcela, coach-financeiro-pagar, no _coachPagar.js), e a
+// coach-mensagens-app, das mensagens automáticas pelo app, no _coachMensagens.js, a
+// coach-fit-pagamentos, dos pagamentos do STRONIX Fit, no _coachFit.js, e as
+// coach-meta*, da Meta diária do professor no Coach, no _coachMeta.js, e a
+// coach-semana, da agenda da equipe no Coach, no _coachSemana.js, e as
+// coach-semana-*, do que a equipe faz nela, no _coachAulas.js):
 // - coach-alunos: do próprio Coach, autenticada pela chave sck_ (cabeçalho
 //   x-coach-key). Devolve uma página dos alunos da academia, com a lista de
 //   campos fechada do _coachAlunos.js. Só lê.
@@ -31,7 +39,19 @@ import {
 import { EQUIPE_MENSAGENS, academiaAtiva, pessoaDoCoach, recusaDoToken } from './_coachEquipe.js';
 import { handleAgenda } from './_coachAgenda.js';
 import { PROFESSOR_MENSAGENS, lerTrocaDeProfessor, lerTrocasDeProfessor } from './_coachProfessor.js';
-import { handleTurma } from './_coachTurma.js';
+import { handleConfirmarPeloTablet, handleTurma } from './_coachTurma.js';
+import { handleSemana } from './_coachSemana.js';
+import { handleAulas } from './_coachAulas.js';
+import { handleFeed } from './_coachFeed.js';
+import { handleFinanceiro } from './_coachFinanceiro.js';
+import { handlePagarPeloApp } from './_coachPagar.js';
+import { handleMeta } from './_coachMeta.js';
+import { handleCoordenacao } from './_coordenacao.js';
+import { handleMensagensApp } from './_coachMensagens.js';
+import { handleFitPagamentos } from './_coachFit.js';
+import { handleNpsDoApp } from './_coachNps.js';
+import { handleClubeDoApp } from './_coachClube.js';
+import { handleComunidadeDoApp } from './_coachComunidade.js';
 
 const HORA = 60 * 60 * 1000;
 export const COACH_LIMITE = Object.freeze({ limit: 120, windowMs: HORA });
@@ -66,7 +86,20 @@ export async function handleCoach(req, res) {
   if (acao === 'coach-aluno-professor') return handleAlunoProfessor(req, res);
   if (acao === 'coach-alunos-professor') return handleAlunosProfessor(req, res);
   if (typeof acao === 'string' && acao.startsWith('coach-agenda')) return handleAgenda(req, res, abrirPeloCoach);
+  if (acao === 'coach-semana') return handleSemana(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-semana-')) return handleAulas(req, res, abrirPeloCoach);
   if (acao === 'coach-aulas-do-dia') return handleTurma(req, res, abrirPeloCoach);
+  if (acao === 'coach-aula-confirmar') return handleConfirmarPeloTablet(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-feed')) return handleFeed(req, res, abrirPeloCoach);
+  if (acao === 'coach-financeiro' || acao === 'coach-financeiro-contrato') return handleFinanceiro(req, res, abrirPeloCoach);
+  if (acao === 'coach-financeiro-pagar') return handlePagarPeloApp(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-nps')) return handleNpsDoApp(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-clube')) return handleClubeDoApp(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-comunidade')) return handleComunidadeDoApp(req, res, abrirPeloCoach);
+  if (acao === 'coach-mensagens-app') return handleMensagensApp(req, res, abrirPeloCoach);
+  if (acao === 'coach-fit-pagamentos') return handleFitPagamentos(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-meta')) return handleMeta(req, res, abrirPeloCoach);
+  if (typeof acao === 'string' && acao.startsWith('coach-coordenacao')) return handleCoordenacao(req, res, abrirPeloCoach);
   return res.status(400).json({ error: 'Ação inválida' });
 }
 

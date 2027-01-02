@@ -53,7 +53,7 @@ Regra de negócio fica em `src/lib/`, em módulos em geral puros (`dailyGoal.js`
 
 ## A `api/`
 
-Onze funções, de um limite de doze no plano Hobby: `admin-users`, `asaas`, `impersonate`, `invite-accept`, `invite-create`, `plans`, `provision-tenant`, `super-overview`, `tenant-resolve`, `tenant-status` e `zap`. Ação nova entra numa função existente, como o `password-reset-*` entrou no `tenant-resolve` e o cadastro e o agendamento do Stronizap entraram no `zap`. `tenant-resolve` e `zap` têm `maxDuration` de 30 s no `vercel.json`.
+Onze funções, de um limite de doze no plano Hobby: `admin-users`, `asaas`, `impersonate`, `invite-accept`, `invite-create`, `plans`, `provision-tenant`, `super-overview`, `tenant-resolve`, `tenant-status` e `zap`. Ação nova entra numa função existente, como o `password-reset-*` entrou no `tenant-resolve` e o cadastro e o agendamento do Stronizap entraram no `zap`. `tenant-resolve` e `zap` têm `maxDuration` de 30 s no `vercel.json`. As funções rodam em São Paulo (`"regions": ["gru1"]` no `vercel.json`), a mesma região do Firestore (`southamerica-east1`). Antes elas rodavam no padrão da Vercel, em Washington (`iad1`), e cada leitura do banco cruzava o continente. O plano Hobby aceita uma região só.
 
 ## Integrações
 

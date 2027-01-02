@@ -7,11 +7,14 @@ import { checkRateLimit } from './_rateLimit.js';
 import { refusal, invalidData, scrubbedError } from './_zapLead.js';
 import { CATRACA_MENSAGENS as MSG } from './_catracaMensagens.js';
 import { casarClientes, lerClientes, lerRotulos } from './_catracaVinculo.js';
-import { lerPassagens, mesclarDia, planejarVolta, linhaDaVolta, mesclarResumo } from './_catracaPresenca.js';
+import { lerPassagens } from './_catracaPresenca.js';
+import { gravarPassagensDoAluno } from './_catracaPassagens.js';
 import { hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { generateCatracaKey } from './_catracaKey.js';
 import { lerConfigDaCatraca } from '../src/lib/catracaIntegration.js';
 import { handleFotos, handleRemoverFaciais } from './_catracaFotos.js';
+import { ACOES_DO_APP, handleCatracaApp } from './_catracaRecepcao.js';
+import { lerAvisos } from '../src/lib/catracaAvisos.js';
 import { PATHS, LIMITES, abrirComoGestor, abrirPelaChave, colecaoDaAcademia, dataIso, responder, somarContagens, tenantRef } from './_catracaBase.js';
 
 const GESTOR = new Set(['catraca-generate', 'catraca-revoke', 'catraca-config', 'catraca-vincular']);
@@ -34,6 +37,7 @@ export async function handleCatraca(req, res) {
   if (acao === 'catraca-fotos') return handleFotos(req, res);
   if (acao === 'catraca-remover-fotos-faciais') return handleRemoverFaciais(req, res);
   if (GESTOR.has(acao)) return handleGestor(req, res, acao);
+  if (ACOES_DO_APP.includes(acao)) return handleCatracaApp(req, res, acao);
   return res.status(400).json({ error: 'Ação inválida' });
 }
 
@@ -43,7 +47,7 @@ async function handleStatus(req, res) {
   try {
     const acesso = await abrirPelaChave(req);
     if (acesso.refusal) return responder(res, acesso.refusal);
-    const { tenantId, catraca } = acesso;
+    const { tenantId, catraca, aparelho } = acesso;
     if (!(await dentroDoLimite(res, 'status', tenantId))) return undefined;
 
     const b = req.body || {};
@@ -57,6 +61,11 @@ async function handleStatus(req, res) {
     // Sem passagem nova, a última que já estava gravada continua valendo.
     if (ultimaPassagem) sinal.lastPassAt = ultimaPassagem;
     await tenantRef(tenantId).set({ integrations: { catraca: sinal } }, { merge: true });
+    // O computador do STRONIX Catraca também guarda o próprio sinal, para a tela
+    // de Conexões dizer qual computador está vivo.
+    if (aparelho) {
+      await colecaoDaAcademia(tenantId, PATHS.APARELHOS).doc(aparelho.id).set({ vistoEm: SERVER_TS(), versao: sinal.version }, { merge: true });
+    }
     return res.status(200).json({ ok: true, usarFotoFacial: catraca.usarFotoFacial !== false });
   } catch (e) {
     throw scrubbedError('catraca-status', e);
@@ -163,73 +172,6 @@ async function handleRotulos(req, res) {
   } catch (e) {
     throw scrubbedError('catraca-rotulos', e);
   }
-}
-
-// Grava as passagens de um aluno numa transação: o dia (ou os dias) de presença
-// e, se ele estava faltando e voltou, o estado, a tarefa e a linha da ficha.
-// Todas as leituras vêm antes de qualquer gravação.
-function gravarPassagensDoAluno({ tenantId, leadId, passagens, hoje }) {
-  const meses = [...new Set(passagens.map((p) => p.dia.slice(0, 7)))].sort();
-  const idsCliente = [...new Set(passagens.map((p) => p.idCliente))];
-  return adminDb.runTransaction(async (tx) => {
-    const leadRef = colecaoDaAcademia(tenantId, PATHS.LEADS).doc(leadId);
-    const presencaRefs = meses.map((m) => colecaoDaAcademia(tenantId, PATHS.PRESENCAS).doc(`${leadId}_${m}`));
-    const estadoRef = colecaoDaAcademia(tenantId, PATHS.FALTOSOS).doc(leadId);
-    const leadSnap = await tx.get(leadRef);
-    const presencaSnaps = [];
-    for (const ref of presencaRefs) presencaSnaps.push(await tx.get(ref));
-    const estadoSnap = await tx.get(estadoRef);
-    const vinculoRefs = idsCliente.map((id) => colecaoDaAcademia(tenantId, PATHS.VINCULOS).doc(String(id)));
-    const vinculoSnaps = [];
-    for (const ref of vinculoRefs) vinculoSnaps.push(await tx.get(ref));
-    // O aluno pode ter sido apagado depois do vínculo. Aí o cliente volta a não
-    // ter aluno, mesmo no vínculo manual, e entra na lista dos sem vínculo se o
-    // contrato vale. O `por` vira nulo, para o catraca-vinculos seguinte tratá-lo
-    // como automático (religar pelo CPF ou pelo nome, ou pedir o rótulo). Só se
-    // solta o vínculo que ainda aponta para este aluno: o que outra gravação
-    // ligou a outro aluno no meio fica como está.
-    if (!leadSnap.exists) {
-      vinculoSnaps.forEach((v, i) => {
-        if (!v.exists || v.data().leadId !== leadId) return;
-        tx.set(vinculoRefs[i], {
-          leadId: null, por: null, conflito: false, semVinculo: v.data().ativo === true, atualizadoEm: SERVER_TS(),
-        }, { merge: true });
-      });
-      return { semAluno: true };
-    }
-
-    const docs = new Map(meses.map((m, i) => [m, presencaSnaps[i].exists ? presencaSnaps[i].data() : null]));
-    const mudados = new Set();
-    const diasGravados = [];
-    // Os dias em que a catraca aparece pela primeira vez: só eles contam a pessoa.
-    const diasNovos = [];
-    for (const p of [...passagens].sort((a, b) => a.dia.localeCompare(b.dia))) {
-      const mes = p.dia.slice(0, 7);
-      const origens = docs.get(mes)?.dias?.[p.dia]?.origens;
-      if (!(Array.isArray(origens) && origens.includes('catraca'))) diasNovos.push(p.dia);
-      const { doc, mudou } = mesclarDia(docs.get(mes), { leadId, dia: p.dia, hora: p.hora });
-      docs.set(mes, doc);
-      if (mudou) {
-        mudados.add(mes);
-        diasGravados.push(p.dia);
-      }
-    }
-    meses.forEach((m, i) => { if (mudados.has(m)) tx.set(presencaRefs[i], docs.get(m), { merge: true }); });
-
-    // O resumo que a Meta diária lê no lead (última presença e os dias das
-    // últimas semanas). Só grava quando muda: dia novo ou hora mais cedo.
-    const resumo = mesclarResumo(leadSnap.data().presenca, passagens);
-    if (resumo.mudou) tx.update(leadRef, { presenca: resumo.resumo });
-
-    const volta = estadoSnap.exists ? planejarVolta({ estado: estadoSnap.data(), dias: passagens.map((p) => p.dia), hoje }) : null;
-    if (volta) {
-      const lead = { id: leadSnap.id, ...leadSnap.data() };
-      const linha = linhaDaVolta({ lead, inicioFalta: volta.inicioFalta, voltouEm: volta.voltouEm, carimbo: SERVER_TS() });
-      tx.set(estadoRef, volta.estado);
-      tx.set(colecaoDaAcademia(tenantId, PATHS.INTERACOES).doc(linha.id), linha.dados);
-    }
-    return { diasGravados, diasNovos, voltou: Boolean(volta) };
-  });
 }
 
 // As passagens que o programa leu do log. Cada pessoa vinculada ganha o dia de
@@ -346,8 +288,15 @@ async function handleGestor(req, res, acao) {
     }
 
     if (acao === 'catraca-config') {
-      const config = lerConfigDaCatraca(req.body);
-      if (!config) return responder(res, invalidData('config', MSG.config));
+      // Os avisos da tela da recepção vão junto (ou sozinhos): os quatro de uma vez.
+      const temAvisos = Boolean(req.body && 'avisos' in req.body);
+      const avisos = temAvisos ? lerAvisos(req.body.avisos) : null;
+      if (temAvisos && !avisos) return responder(res, invalidData('avisos', MSG.avisos));
+      const resto = lerConfigDaCatraca(req.body);
+      const temResto = Boolean(req.body && ('usarFotoFacial' in req.body || 'funcionamento' in req.body));
+      if (temResto && !resto) return responder(res, invalidData('config', MSG.config));
+      const config = { ...(resto || {}), ...(avisos ? { avisos } : {}) };
+      if (!Object.keys(config).length) return responder(res, invalidData('config', MSG.config));
       await ref.set({ integrations: { catraca: config } }, { merge: true });
       return res.status(200).json({ ok: true });
     }

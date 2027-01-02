@@ -5,12 +5,13 @@
 // A marca com letras vai como imagem (alt vazio), para as letras do desenho
 // não entrarem no texto da opção.
 import { useId } from 'react';
-import { ArrowLeftRight, Barcode, CreditCard, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Barcode, CreditCard, Wallet, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Ladrilho colorido de cada forma: fundo claro e ícone forte, que no escuro
 // vira fundo translúcido e ícone mais claro.
 const LADRILHO = {
+  'STRONIX Pay': 'bg-foreground text-background',
   'Cartão de crédito': 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300',
   'Cartão de débito': 'bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300',
   Dinheiro: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
@@ -45,6 +46,7 @@ function LosangoPix({ className }) {
 }
 
 const ICONE = {
+  'STRONIX Pay': Zap,
   'Cartão de crédito': CreditCard,
   'Cartão de débito': Wallet,
   Dinheiro: NotaDeDinheiro,
@@ -53,10 +55,17 @@ const ICONE = {
   Transferência: ArrowLeftRight,
 };
 
-export function FormaIcone({ forma, className }) {
+// O assunto de cada forma no visual da Gestão (as cores saem do gestao.css).
+const ASSUNTO = {
+  'STRONIX Pay': 'laranja', 'Cartão de crédito': 'azul', 'Cartão de débito': 'roxo', Pix: 'ciano', Dinheiro: 'tranquilo', Boleto: 'neutro', Transferência: 'atencao',
+};
+
+// `gestao` troca o ladrilho colorido pelo círculo da cor do assunto.
+export function FormaIcone({ forma, className, gestao = false }) {
   const Icone = ICONE[forma] || CreditCard;
+  const cor = gestao ? 'size-10 rounded-full bg-tinta-forte text-assunto-texto' : LADRILHO[forma] || LADRILHO.Boleto;
   return (
-    <span aria-hidden="true" data-slot="forma-icone" className={cn('grid size-9 shrink-0 place-items-center rounded-lg', LADRILHO[forma] || LADRILHO.Boleto, className)}>
+    <span aria-hidden="true" data-slot="forma-icone" data-assunto={gestao ? ASSUNTO[forma] || 'neutro' : undefined} className={cn('grid size-9 shrink-0 place-items-center rounded-lg', cor, className)}>
       <Icone className={forma === 'Dinheiro' ? 'size-6' : 'size-5'} strokeWidth={2} />
     </span>
   );

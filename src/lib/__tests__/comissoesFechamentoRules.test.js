@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const m = vi.hoisted(() => ({ store: new Map(), writes: [] }));
 
-vi.mock('../firebase.js', () => ({ appId: 'acad', COMISSAO_FECHAMENTOS_PATH: 'stronix_comissao_fechamentos' }));
+vi.mock('../firebase.js', () => ({ appId: 'acad', COMISSAO_FECHAMENTOS_PATH: 'stronix_comissao_fechamentos', CONTAS_PAGAR_PATH: 'stronix_contas_pagar' }));
 vi.mock('firebase/firestore', () => {
   const caminho = (first, rest) => [first?.path, ...rest].filter(Boolean).join('/');
   return {
@@ -30,8 +30,9 @@ vi.mock('firebase/firestore', () => {
     }),
     runTransaction: async (_db, fn) => {
       const pend = [];
-      await fn({
-        get: async (ref) => ({ exists: () => m.store.has(ref.path), data: () => m.store.get(ref.path) }),
+      const devolve = await fn({
+        // Como no Firestore de verdade, não se lê depois de gravar.
+        get: async (ref) => (pend.length ? Promise.reject(new Error('leitura depois da gravação')) : { exists: () => m.store.has(ref.path), data: () => m.store.get(ref.path) }),
         set: (ref, data) => { pend.push({ path: ref.path, data, tipo: 'set' }); },
         update: (ref, data) => { pend.push({ path: ref.path, data, tipo: 'update' }); },
       });
@@ -39,11 +40,12 @@ vi.mock('firebase/firestore', () => {
         m.writes.push(w);
         m.store.set(w.path, w.tipo === 'update' ? { ...m.store.get(w.path), ...w.data } : w.data);
       }
+      return devolve;
     },
   };
 });
 
-const { fecharMes, reabrirMes } = await import('../comissoes/fechamentoWrites.js');
+const { fecharMes, lancarContasDoMes, reabrirMes } = await import('../comissoes/fechamentoWrites.js');
 
 const RULES = readFileSync(fileURLToPath(new URL('../../../firestore.rules', import.meta.url)), 'utf8');
 const blocoDe = (cabeca) => {
@@ -84,7 +86,7 @@ describe('fechar o mês', () => {
     expect(Object.keys(mes).sort()).toEqual(lista(MES, 'hasOnly'));
     expect(mes).toMatchObject({ tenantId: 'acad', mes: '2026-10', status: 'fechado', regras, config: { quando: 'venda', canceladaDepois: 'descontar' }, fechadoPorId: 'g1', fechadoPorNome: 'Johnny', fechadoEm: 'SERVIDOR', reaberturas: [] });
     // Quem bate mais de um nível da mesma meta (spec 2026-11-29-niveis-de-meta) fica congelado junto.
-    expect(mes.config).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto' });
+    expect(mes.config).toEqual({ quando: 'venda', canceladaDepois: 'descontar', niveisMeta: 'alto', quandoAntes: [] });
     expect(lista(PESSOA, 'hasOnly')).toEqual(lista(PESSOA, 'hasAll'));
     const ana = m.store.get(`${BASE}/2026-10/pessoas/ana`);
     expect(Object.keys(ana).sort()).toEqual(lista(PESSOA, 'hasOnly'));
@@ -186,5 +188,70 @@ describe('as regras do Firestore', () => {
     expect(pessoa).toContain('mesDepois().fechadoEm == request.time');
     expect(pessoa).toContain("mesDepois().status == 'reaberto'");
     expect(pessoa).toContain('request.resource.data.userId == userId');
+  });
+});
+
+describe('a comissão em Contas a pagar', () => {
+  const CONTAS = 'artifacts/acad/public/data/stronix_contas_pagar';
+  const conta = (id) => m.store.get(`${CONTAS}/${id}`);
+  const contasGravadas = () => m.writes.filter((w) => w.path.startsWith(`${CONTAS}/`));
+  const com = (total, o) => fecharMes({
+    db: {}, mes: '2026-10', resultado: { pessoas: [{ ...resultado.pessoas[0], total }] }, regras, config,
+    vendedores: [usersList[0], usersList[1]], usersList, appUser, contas: { vencimento: '2026-11-05' }, ...o,
+  });
+  const pagar = (id) => m.store.set(`${CONTAS}/${id}`, { ...conta(id), status: 'pago' });
+
+  it('fechar cria uma conta por pessoa com comissão, com as chaves da regra, e quem ficou em zero não ganha', async () => {
+    const plano = await com(6000);
+    expect(plano).toMatchObject({ totalCentavos: 6000, criar: [{ id: 'com-2026-10-ana-0' }] });
+    expect(contasGravadas()).toHaveLength(1);
+    const c = conta('com-2026-10-ana-0');
+    expect(c).toMatchObject({
+      tenantId: 'acad', descricao: 'Comissão de Ana Souza', categoriaId: 'pessoal', valorCentavos: 6000, vencimento: '2026-11-05',
+      competencia: '2026-10', status: 'aberto', origem: 'comissao', recorrenciaId: null, valorEstimado: false, parcela: null, criadoEm: 'SERVIDOR', criadoPorId: 'g1',
+    });
+    const contas = blocoDe('stronix_contas_pagar/{contaId}');
+    expect(Object.keys(c).sort()).toEqual(lista(contas, 'hasOnly'));
+    expect(contas).toContain("contaId.matches('com-' + d.competencia + '-.+-[0-9]+')");
+  });
+
+  it('sem pedir as contas, o mês fecha como sempre; depois dá para lançar, uma vez só', async () => {
+    await fechar();
+    expect(contasGravadas()).toHaveLength(0);
+    expect((await lancarContasDoMes({ db: {}, mes: '2026-10', vencimento: '2026-11-05', appUser })).criar).toHaveLength(1);
+    expect((await lancarContasDoMes({ db: {}, mes: '2026-10', vencimento: '2026-11-05', appUser })).criar).toHaveLength(0);
+    expect(contasGravadas()).toHaveLength(1);
+  });
+
+  it('reabrir cancela a que está em aberto, e fechar de novo lança o valor novo inteiro', async () => {
+    await com(6000);
+    expect(await reabrirMes({ db: {}, mes: '2026-10', motivo: 'Venda errada', appUser, cancelarContas: true })).toEqual({ canceladas: 1 });
+    expect(conta('com-2026-10-ana-0')).toMatchObject({ status: 'cancelado', cancelamento: { motivo: 'Mês da comissão reaberto: Venda errada', porId: 'g1', porNome: 'Johnny', em: 'SERVIDOR' } });
+    await com(8000);
+    expect(conta('com-2026-10-ana-1')).toMatchObject({ valorCentavos: 8000, status: 'aberto' });
+  });
+
+  it('a que já foi paga fica, e fechar de novo lança só a diferença', async () => {
+    await com(6000);
+    pagar('com-2026-10-ana-0');
+    expect(await reabrirMes({ db: {}, mes: '2026-10', motivo: 'Faltou uma venda', appUser, cancelarContas: true })).toEqual({ canceladas: 0 });
+    expect(conta('com-2026-10-ana-0').status).toBe('pago');
+    await com(8000);
+    expect(conta('com-2026-10-ana-1').valorCentavos).toBe(2000);
+  });
+
+  it('quem reabre sem poder cancelar deixa a conta, e ela conta no fechamento seguinte', async () => {
+    await com(6000);
+    await reabrirMes({ db: {}, mes: '2026-10', motivo: 'Conferir', appUser });
+    expect(conta('com-2026-10-ana-0').status).toBe('aberto');
+    const plano = await com(5000);
+    expect(plano.criar).toEqual([]);
+    expect(plano.aMais).toEqual([{ userId: 'ana', nome: 'Ana Souza', centavos: 1000 }]);
+  });
+
+  it('mês aberto não lança, e vencimento ruim não fecha o mês', async () => {
+    await expect(lancarContasDoMes({ db: {}, mes: '2026-10', vencimento: '2026-11-05', appUser })).rejects.toMatchObject({ code: 'nao-fechado' });
+    await expect(com(6000, { contas: { vencimento: '2026-09-30' } })).rejects.toMatchObject({ code: 'vencimento' });
+    expect(m.writes).toHaveLength(0);
   });
 });

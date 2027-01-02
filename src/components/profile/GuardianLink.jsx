@@ -13,7 +13,7 @@ import { ReferrerPicker } from './ReferrerPicker.jsx';
 // batem aparecem numa lista, e escolher um vincula. Sem escolher, o que foi
 // digitado é o nome de quem não tem cadastro. `renderInput` é o <input> do
 // formulário de quem usa.
-export function GuardianNameField({ db, excludeId, name, onName, onPick, renderInput }) {
+export function GuardianNameField({ db, excludeId, name, onName, onPick, renderInput, renderLinha }) {
   return (
     <ReferrerPicker
       db={db}
@@ -24,7 +24,8 @@ export function GuardianNameField({ db, excludeId, name, onName, onPick, renderI
       onText={onName}
       hideEmpty
       renderInput={renderInput}
-      onSelect={(lead) => lead && onPick(guardianFieldsFrom(lead))}
+      renderLinha={renderLinha}
+      onSelect={(lead) => lead && onPick(guardianFieldsFrom(lead), lead)}
       placeholder="Nome de quem responde pelo aluno"
     />
   );

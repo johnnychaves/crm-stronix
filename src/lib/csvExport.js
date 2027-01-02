@@ -4,7 +4,7 @@
 // valor que começa com =, +, -, @, tab ou retorno de carro ganha um apóstrofo
 // na frente, senão o Excel e o Google Planilhas o executariam (CSV injection).
 // O BOM UTF-8 vai no download, para o Excel ler os acentos. Puro, menos o
-// downloadCsv, que precisa do navegador.
+// downloadCsv e o baixarArquivo, que precisam do navegador.
 
 const FORMULA_START = /^[=+\-@\t\r]/;
 const NEEDS_QUOTES = /[;"\r\n]/;
@@ -22,8 +22,9 @@ export function toCsv(rows, columns) {
   return [header, ...lines].join('\r\n');
 }
 
-export function downloadCsv(filename, csv) {
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+export const downloadCsv = (filename, csv) => baixarArquivo(filename, new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+
+export function baixarArquivo(filename, blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

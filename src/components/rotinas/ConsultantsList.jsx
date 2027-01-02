@@ -1,16 +1,11 @@
-import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useGeneralConfig } from '../../contexts/GeneralConfigContext.jsx';
-import { useToast } from '../../contexts/ToastContext.jsx';
+import { SEM_MODELO, useTrocaDeModelo } from '../../hooks/useTrocaDeModelo.js';
 import { firstName, modelOfUser } from '../../lib/rotinas.js';
 import { modelSelectDomId, personTodayText } from '../../lib/rotinasTela.js';
-import { MODEL_GONE, setPersonModel } from '../../lib/rotinasWrites.js';
 import { AppLink } from '../nav/AppLink.jsx';
 import { PersonInitials } from './PersonInitials.jsx';
-
-const NONE = 'sem-modelo';
 
 // A lista de consultores da aba Modelos (Página B do mockup
 // 2026-10-08-rotinas-intro-e-polimento.html): o rosto, o nome, o dia de hoje
@@ -21,25 +16,7 @@ const NONE = 'sem-modelo';
 // O seletor leva um id (modelSelectDomId): é para ele que a RotinasView leva o
 // foco quando o "Escolher modelo" da aba Hoje troca para esta aba.
 export function ConsultantsList({ db, appUser, people, models, loading = false, modelLink }) {
-  const toast = useToast();
-  const { metaWeekdays = [1, 2, 3, 4, 5] } = useGeneralConfig();
-  const [busy, setBusy] = useState(null);
-  const now = new Date();
-
-  const change = async (person, value) => {
-    const modelId = value === NONE ? null : value;
-    setBusy(person.id);
-    try {
-      await setPersonModel({ db, appUser, models, userId: person.id, modelId });
-      const name = firstName(person.name);
-      toast.success(modelId ? `${name} agora segue o modelo ${models.find((m) => m.id === modelId)?.name}.` : `${name} ficou sem modelo.`);
-    } catch (err) {
-      console.error('rotinas: troca de modelo falhou', err);
-      toast.error(err?.code === MODEL_GONE ? 'Esse modelo foi excluído.' : 'Não deu para trocar o modelo. Tente de novo.');
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { metaWeekdays, busy, now, change } = useTrocaDeModelo({ db, appUser, models });
 
   return (
     <section className="flex flex-col gap-3">
@@ -50,7 +27,7 @@ export function ConsultantsList({ db, appUser, people, models, loading = false, 
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         {loading && <p className="p-5 text-[13px] text-muted-foreground">Carregando os modelos de cada consultor…</p>}
         {!loading && people.length === 0 && (
-          <p className="p-5 text-[13px] text-muted-foreground">Nenhum consultor na equipe ainda. Cadastre em Configurações, em Equipe & acessos.</p>
+          <p className="p-5 text-[13px] text-muted-foreground">Nenhum consultor na equipe ainda. Cadastre em Configurações, em Equipe.</p>
         )}
         {!loading && people.map((person) => {
           const model = modelOfUser(models, person.id);
@@ -71,12 +48,12 @@ export function ConsultantsList({ db, appUser, people, models, loading = false, 
                   </p>
                 </div>
               </div>
-              <Select value={model?.id ?? NONE} onValueChange={(v) => change(person, v)} disabled={busy === person.id}>
+              <Select value={model?.id ?? SEM_MODELO} onValueChange={(v) => change(person, v)} disabled={busy === person.id}>
                 <SelectTrigger id={modelSelectDomId(person.id)} aria-label={`Modelo que ${firstName(person.name)} segue`} className="h-9 w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>Sem modelo</SelectItem>
+                  <SelectItem value={SEM_MODELO}>Sem modelo</SelectItem>
                   {models.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
                 </SelectContent>
               </Select>

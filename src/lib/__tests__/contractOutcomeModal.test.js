@@ -107,8 +107,9 @@ describe('ContractOutcomeModal: em que contrato age', () => {
 
     it('sem contrato recebido, age no último contrato do resumo', async () => {
       await montar({ lead: leadCom(start), contract: null, contratos: [], action: 'trancar' });
+      await clicar('Sem dia marcado');
       await clicar('Viagem');
-      await clicar('Confirmar trancamento');
+      await clicar('Trancar');
       const w = gravado();
       expect(w.contractId).toBe('k1');
       expect(w.leadPatch).toEqual({ currentContractStatus: 'trancado' });
@@ -196,11 +197,13 @@ describe('ContractOutcomeModal: em que contrato age', () => {
       expect(w.linkedContractPatch).toEqual({ seamless: false });
     });
 
-    it('trancar avisa que a renovação continua marcada e que os dias que sobram correm junto com ela; grava só o bloco', async () => {
+    it('trancar sem data avisa que o próximo contrato espera, e não grava nada nele na hora', async () => {
       await montar({ lead, contract: start, contratos: [start, flow], action: 'trancar' });
-      expect(texto()).toContain('Sem data, o contrato fica trancado até alguém reativar. O término anda pelos dias parados. A renovação (Plano Flow) continua marcada para 12/10/2026. Se o contrato ainda estiver trancado nesse dia, os dias que sobram dele correm junto com ela.');
+      await clicar('Sem dia marcado');
+      expect(texto()).toContain('Sem data, o contrato fica trancado até alguém reativar. O término anda pelos dias parados. O próximo contrato (Plano Flow) só começa quando este terminar: enquanto este estiver trancado, a data de início dele anda junto. As parcelas dele não mudam.');
+      await clicar('Sem dia marcado');
       await clicar('Viagem');
-      await clicar('Confirmar trancamento');
+      await clicar('Trancar');
       const w = gravado();
       expect(w.contractId).toBe('k1');
       expect(w.contractPatch).toEqual({
@@ -212,16 +215,22 @@ describe('ContractOutcomeModal: em que contrato age', () => {
       expect(w.linkedContractPatch).toBeNull();
     });
 
-    it('reativar com o fim novo passando do início da renovação avisa que os dois valem juntos; o bloco volta a ativo com o fim novo', async () => {
+    it('reativar com o fim novo passando do início do próximo leva o próximo junto; o bloco volta a ativo com o fim novo', async () => {
       const trancado = { ...start, status: 'trancado', pausedAt: D(2026, 9, 20), pauseReason: 'Viagem' };
       await montar({ lead, contract: trancado, contratos: [trancado, flow], action: 'reativar' });
-      expect(texto()).toContain('10 dias parados: o término vai de 11/10/2026 para 21/10/2026. A renovação (Plano Flow) começa em 12/10/2026 do mesmo jeito, e os dois contratos valem juntos até 21/10/2026.');
+      expect(texto()).toContain('10 dias parados: o término vai de 11/10/2026 para 21/10/2026. O próximo contrato (Plano Flow) passa a começar em 22/10/2026, em vez de 12/10/2026. As parcelas dele não mudam.');
       await clicar('Confirmar reativação');
       const w = gravado();
       expect(w.contractId).toBe('k1');
       expect(w.contractPatch).toMatchObject({ status: 'ativo', endsAt: D(2026, 10, 21), pausedDaysTotal: 10 });
-      expect(w.leadPatch).toEqual({ inUseContractId: 'k1', inUseContractStatus: 'ativo', inUseContractEndsAt: D(2026, 10, 21) });
-      expect(w.linkedContractId).toBeNull();
+      expect(w.leadPatch).toMatchObject({
+        inUseContractId: 'k1', inUseContractStatus: 'ativo', inUseContractEndsAt: D(2026, 10, 21), currentContractStartsAt: D(2026, 10, 22),
+      });
+      expect(w.linkedContractId).toBe('k2');
+      expect(w.linkedContractPatch).toMatchObject({ startsAt: D(2026, 10, 22) });
+      expect(w.linkedContractPatch).not.toHaveProperty('value');
+      expect(w.titulosAdiados).toEqual([]);
+      expect(w.registro.linkedContract.id).toBe('k2');
     });
 
     // As prévias são texto de tela: sem travessão no meio da frase (revisão
@@ -233,10 +242,31 @@ describe('ContractOutcomeModal: em que contrato age', () => {
       expect(texto()).not.toContain(' — ');
     });
 
-    it('sem nome do plano, a renovação aparece sem parênteses', async () => {
+    // Code review de 24/12/2026: a data era livre, e cada dia vira vigência.
+    it.each([
+      ['2027-09-30', 'A reativação é até hoje.'],
+      ['2026-09-19', 'O contrato está trancado desde 20/09/2026.'],
+    ])('reativar em %s é recusado sem gravar', async (dia, frase) => {
+      const trancado = { ...start, status: 'trancado', pausedAt: D(2026, 9, 20), pauseReason: 'Viagem' };
+      await montar({ lead, contract: trancado, contratos: [trancado, flow], action: 'reativar' });
+      await digitarData(dia);
+      expect(texto()).toContain(frase);
+      await clicar('Confirmar reativação');
+      expect(commitContractPatch).not.toHaveBeenCalled();
+    });
+
+    it('cancelar para um dia futuro avisa que o contrato já fica cancelado hoje', async () => {
+      await montar({ lead: leadCom(start), contract: start, contratos: [start], action: 'cancelar' });
+      expect(texto()).not.toContain('A data ainda não chegou');
+      await digitarData('2026-10-05');
+      expect(texto()).toContain('A data ainda não chegou, mas o contrato já fica como cancelado a partir de hoje.');
+    });
+
+    it('sem nome do plano, o próximo contrato aparece sem parênteses', async () => {
       const semNome = { ...flow, planName: null };
       await montar({ lead: leadCom(semNome), contract: start, contratos: [start, semNome], action: 'trancar' });
-      expect(texto()).toContain('A renovação continua marcada para 12/10/2026. Se o contrato ainda estiver trancado nesse dia, os dias que sobram dele correm junto com ela.');
+      await clicar('Sem dia marcado');
+      expect(texto()).toContain('O próximo contrato só começa quando este terminar');
       expect(texto()).not.toContain('(Plano');
     });
 

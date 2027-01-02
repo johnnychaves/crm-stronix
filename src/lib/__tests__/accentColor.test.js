@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DEFAULT_ACCENT, normalizeAccent, contrastRatio, readableOn, accentOnDark, accentVars,
+  DEFAULT_ACCENT, normalizeAccent, contrastRatio, readableOn, accentOnDark, accentVars, coresClaras, coresDaCena,
 } from '../accentColor.js';
 
 describe('normalizeAccent', () => {
@@ -57,10 +57,41 @@ describe('accentVars', () => {
   });
 });
 
+describe('coresDaCena', () => {
+  it('a cor aparece no preto, e o desenho e o texto em cima dela são legíveis', () => {
+    for (const valor of ['#FF542C', '#EA5636', '#2B59FF', '#F0BC4A', '#1B2A6B', '#000000', '#FFFFFF', '#808080', null]) {
+      const { cor, sobre, texto } = coresDaCena(valor);
+      expect(contrastRatio(cor, '#000000'), cor).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(cor, sobre), cor).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(cor, texto), cor).toBeGreaterThanOrEqual(4.3);
+    }
+  });
+
+  it('a cor que já aparece no preto não muda', () => {
+    expect(coresDaCena('#FF542C')).toEqual({ cor: '#FF542C', sobre: '#FFFFFF', texto: '#0E0E0D' });
+    expect(coresDaCena(null).cor).toBe(DEFAULT_ACCENT);
+  });
+});
+
 // A api/ lê este arquivo direto: ele não pode importar nada.
 describe('accentColor.js não importa nada', () => {
   it('nenhuma linha de import', () => {
     const fonte = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../accentColor.js'), 'utf8');
     expect(fonte).not.toMatch(/^\s*import\s/m);
+  });
+});
+
+describe('o botão das páginas claras por link', () => {
+  it.each([['#EA5636'], ['#2B59FF'], ['#0B1B3A'], ['#FFD400'], ['#7FD796'], ['#808080'], [null]])('%s: o texto se lê no botão e no link, no claro e no escuro', (cor) => {
+    const v = coresClaras(cor);
+    expect(contrastRatio(v['--ur-bot'], v['--ur-bot-ink'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(v['--ur-bot-e'], v['--ur-bot-ink-e'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(v['--ur-bot-e'], '#000000')).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(v['--ur-link'], '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(v['--ur-link-e'], '#1C1C1E')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('sem cor cadastrada, vale o laranja da STRONIX Gestão', () => {
+    expect(coresClaras('')['--ur-bot']).toBe('#CF480F');
   });
 });

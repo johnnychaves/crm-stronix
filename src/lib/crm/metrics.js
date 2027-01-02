@@ -182,7 +182,7 @@ function computeMetrics(ctx, cache, { monthKey, userId, funnelId, cutEnd }) {
   const limit = Math.min(asOf.getTime(), monthRange(addMonthsToKey(monthKey, 1)).end.getTime());
   const nextSrc = ctx.months?.[addMonthsToKey(monthKey, 1)];
   const contactOk = asOf.getTime() <= monthEnd.getTime() || Boolean(nextSrc && !nextSrc.failed);
-  const losses = lossesOf(fresh(src.lost), { start, end, inScope: scope.inScope });
+  const losses = lossesOf(fresh(src.lost), { start, end, inScope: scope.inScope, nomeDoMotivo: ctx.nomeDoMotivo });
   // A entrada pelo cadastro e a mediana desde o cadastro valem para quem foi
   // cadastrado depois do início do registro das trocas e dentro dos meses
   // carregados que chegam ao mês corrente (loadedRunStart).

@@ -90,6 +90,6 @@ describe('Suas metas do mês', () => {
   it('a Meta diária só o monta com o Stronix 2.0 e na Meta da própria pessoa', () => {
     const fonte = readFileSync('src/views/DailyGoalView.jsx', 'utf8');
     expect(fonte).toMatch(/\{freepassOn && !soOlhar && <SuasMetasCard /);
-    expect(fonte).toMatch(/const freepassOn = hasModule\(appUser\?\.tenantModules, MODULES\.FALTOSOS\)/);
+    expect(readFileSync('src/hooks/useMetaDiaria.js', 'utf8')).toMatch(/const freepassOn = hasModule\(appUser\?\.tenantModules, MODULES\.FALTOSOS\)/);
   });
 });

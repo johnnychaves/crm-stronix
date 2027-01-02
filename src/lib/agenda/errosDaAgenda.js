@@ -19,13 +19,22 @@ export const FRASES_DA_AGENDA = Object.freeze({
   TEM_VAGA: 'Abriu uma vaga nesta aula. Marque o aluno direto.',
   FILA_CHEIA: 'A fila desta aula está cheia.',
   FILA_FECHADA: 'A fila desta aula já fechou.',
+  AULA_NAO_COMECOU: 'A presença se confirma depois que a aula começa.',
+  AULA_ANTIGA: 'Esta aula já passou do prazo para confirmar a presença, que é de 7 dias.',
+  JA_CONFIRMADA: 'Esta aula já foi confirmada. Para corrigir depois do dia, fale com a recepção ou com o gestor.',
+  AULA_VAZIA: 'Não tem aluno nesta aula para confirmar.',
+  LISTA_MUDOU: 'A lista de alunos mudou enquanto a tela estava aberta. Confira de novo.',
   MOTIVO_VAZIO: 'Escreva o motivo.',
 });
 
+// A recusa que veio do servidor (aulaDaEquipeApi.js) já traz a frase pronta.
+export const DO_SERVIDOR = 'SERVIDOR';
+
 // true quando o erro é um dos esperados (sem console.error).
-export const erroConhecido = (err) => Boolean(FRASES_DA_AGENDA[err?.code]) || err?.code === 'AULA_LOTADA';
+export const erroConhecido = (err) => err?.code === DO_SERVIDOR || Boolean(FRASES_DA_AGENDA[err?.code]) || err?.code === 'AULA_LOTADA';
 
 export function fraseDoErro(err) {
+  if (err?.code === DO_SERVIDOR) return err.message;
   if (err?.code === 'AULA_LOTADA') return `A aula de ${ddmm(err.dia)} já está lotada. Comece o horário fixo em ${ddmm(err.proximoDia)}.`;
   return FRASES_DA_AGENDA[err?.code] ?? 'Não deu para gravar. Tente de novo.';
 }

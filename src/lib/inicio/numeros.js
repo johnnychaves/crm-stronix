@@ -14,6 +14,8 @@ import { soldContracts } from '../gerencial/sales.js';
 import { SALE_TYPES, saleTypeOf } from '../gerencial/scope.js';
 import { vigentesMaisRecentesAt } from '../metas/medir.js';
 import { carteiraAt } from '../professor/carteira.js';
+import { hojeEmBrasilia } from '../financeiro/titulos.js';
+import { entradasDoFit } from '../financeiro/fit.js';
 
 export const MESES_DA_SERIE = 6;
 
@@ -91,4 +93,20 @@ function porVendas(contratos, agora, userId, campo, extra) {
 }
 
 export const novosClientes = (contratos, agora, { userId = null } = {}) => porVendas(contratos, agora, userId, 'novos', (atual) => ({ retornos: atual.retornos }));
-export const faturamento = (contratos, agora) => porVendas(contratos, agora, null, 'valor', () => ({}));
+// O faturamento da academia é o vendido mais as mensalidades pagas do STRONIX Fit
+// (`fit`, do useTitulosDoFit), que não são de nenhum consultor.
+export function faturamento(contratos, agora, fit = []) {
+  const vendido = porVendas(contratos, agora, null, 'valor', () => ({}));
+  const entradas = entradasDoFit(fit);
+  if (!entradas.length) return vendido;
+  const somaDe = (key, ate = '') => entradas.reduce((s, e) => (e.data.startsWith(key) && (!ate || e.data <= ate) ? s + e.centavos : s), 0) / 100;
+  const hoje = hojeEmBrasilia(agora);
+  const serie = vendido.serie.map(({ key, valor }) => ({ key, valor: valor + somaDe(key) }));
+  const doMes = somaDe(hoje.slice(0, 7));
+  return {
+    ...vendido,
+    valor: vendido.valor + doMes,
+    serie,
+    variacao: vendido.variacao + doMes - somaDe(vendido.mesAnterior, `${vendido.mesAnterior}-${hoje.slice(8)}`),
+  };
+}

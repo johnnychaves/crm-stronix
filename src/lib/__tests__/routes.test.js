@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { UNSAFE_createBrowserHistory } from 'react-router';
 import {
   HOME_SCREEN, SCREENS, SUPER_TABS, FIRST_LEVEL_SEGMENTS,
-  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, screenKey, routeTemplate, documentTitle,
+  isValidLeadId, parseAppPath, hrefFor, canGoBackInApp, canAccess, routeDecision, screenKey, routeTemplate, documentTitle,
 } from '../routes.js';
 
 const T = 'academia-alpha';
@@ -19,6 +19,7 @@ const TELAS = [
   'dashboard', 'dashOperacional', 'dashCrm', 'dashGerencial', 'kanban', 'clientes', 'dailyGoal',
   'leads', 'aulas', 'visitas', 'settings', 'profile', 'billing', 'superadmin', 'ficha', 'rotinas', 'relatorios', 'loja',
   'professores', 'professorPerfil', 'consultorPerfil', 'inicio', 'financeiro', 'gradeHorarios', 'agenda', 'ocupacao',
+  'clientesBloqueados', 'mensagens', 'feed', 'pesquisas', 'clube',
 ];
 
 describe('SCREENS', () => {
@@ -51,7 +52,7 @@ describe('SCREENS', () => {
 
   it('primeiro segmento de cada tela, sem repetição', () => {
     expect([...FIRST_LEVEL_SEGMENTS].sort()).toEqual([
-      'agenda', 'carreira', 'clientes', 'configuracoes', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'loja', 'meta-diaria', 'ocupacao', 'perfil-da-academia',
+      'agenda', 'carreira', 'clientes', 'clientes-bloqueados', 'clube', 'configuracoes', 'feed', 'ficha', 'financeiro', 'grade-de-horarios', 'inicio', 'leads', 'loja', 'mensagens', 'meta-diaria', 'ocupacao', 'perfil-da-academia', 'pesquisas',
       'pipeline', 'plano-e-faturas', 'relatorios', 'rotinas', 'super-admin', 'visao-geral',
     ]);
     expect(Object.isFrozen(FIRST_LEVEL_SEGMENTS)).toBe(true);
@@ -401,7 +402,7 @@ describe('sub-tela no caminho', () => {
   it('Configurações lê as dez seções e devolve o id interno', () => {
     const pares = [
       ['visao-geral', 'overview'], ['equipe', 'team'], ['transferencia', 'transfer'],
-      ['indicacoes', 'referral-owners'], ['importacao', 'import'], ['ritmo', 'pace'],
+      ['importacao', 'import'], ['ritmo', 'pace'],
       ['agenda', 'sched'], ['funis', 'funnels'], ['catalogos', 'catalogs'], ['stronizap', 'zap'],
     ];
     for (const [seg, id] of pares) {
@@ -426,15 +427,17 @@ describe('sub-tela no caminho', () => {
   it('Relatórios lê os submenus, abre sem submenu e marca o desconhecido', () => {
     for (const [seg, id] of [
       ['entrada', 'entrada'], ['conversao', 'conversao'], ['visitas-e-aulas', 'visitas-e-aulas'], ['perdas', 'perdas'], ['parados', 'parados'],
+      // Os grupos, que são telas na STRONIX Gestão.
+      ['leads', 'leads'], ['clientes', 'clientes'], ['financeiro', 'financeiro'],
     ]) {
       const r = parseAppPath(`/${T}/relatorios/${seg}`);
       expect([r.screen, r.sub, r.subUnknown], seg).toEqual(['relatorios', id, false]);
     }
     expect(parseAppPath(`/${T}/relatorios`)).toMatchObject({ screen: 'relatorios', sub: null, subUnknown: false });
-    expect(parseAppPath(`/${T}/relatorios/clientes`)).toMatchObject({ screen: 'relatorios', subUnknown: true });
+    expect(parseAppPath(`/${T}/relatorios/nada`)).toMatchObject({ screen: 'relatorios', subUnknown: true });
     expect(hrefFor(T, 'relatorios', { sub: 'visitas-e-aulas' })).toBe(`/${T}/relatorios/visitas-e-aulas`);
     expect(hrefFor(T, 'relatorios', { sub: 'conversao' })).toBe(`/${T}/relatorios/conversao`);
-    expect(SCREENS.relatorios).toMatchObject({ title: 'Relatórios', subPadrao: 'entrada' });
+    expect(SCREENS.relatorios).toMatchObject({ title: 'Relatórios', subPadrao: 'leads' });
     expect(SCREENS.relatorios.gestor).toBeUndefined();
   });
 
@@ -495,7 +498,7 @@ describe('sub-tela no caminho', () => {
 
   it('nenhuma outra tela tem sub-tela nesta entrega', () => {
     const comSub = Object.keys(SCREENS).filter((id) => SCREENS[id].subs);
-    expect(comSub.sort()).toEqual(['consultorPerfil', 'ficha', 'financeiro', 'loja', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
+    expect(comSub.sort()).toEqual(['clube', 'consultorPerfil', 'feed', 'ficha', 'financeiro', 'loja', 'mensagens', 'pesquisas', 'professorPerfil', 'professores', 'relatorios', 'rotinas', 'settings']);
   });
 });
 
@@ -637,5 +640,21 @@ describe('Financeiro no endereço', () => {
 
   it('o título da aba é Financeiro · academia · STRONILEAD', () => {
     expect(documentTitle({ screen: 'financeiro', tenantName: 'STRONIX' })).toBe('Financeiro · STRONIX · STRONILEAD');
+  });
+});
+
+describe('Clientes bloqueados (contrato não assinado)', () => {
+  const comModulo = (extra) => ({ id: 'u1', role: 'gestor', tenantModules: ['faltosos'], ...extra });
+  it('só com o Stronix 2.0', () => {
+    expect(canAccess('clientesBloqueados', comModulo())).toBe(true);
+    expect(canAccess('clientesBloqueados', { id: 'u1', role: 'gestor', tenantModules: [] })).toBe(false);
+  });
+  it('quem só dá aula não abre', () => {
+    expect(canAccess('clientesBloqueados', comModulo({ role: 'professor', professorId: 'p1' }))).toBe(false);
+  });
+  it('saiu do menu (Johnny, 25/12/2026): o endereço de antes leva ao relatório, com a trava dos Relatórios', () => {
+    const ir = (over) => routeDecision(parseAppPath(`/${T}/clientes-bloqueados`), comModulo({ tenantId: T, ...over }));
+    expect(ir()).toMatchObject({ kind: 'redirect', to: `/${T}/relatorios/bloqueados`, notice: null, target: { screen: 'relatorios', sub: 'bloqueados' } });
+    expect(ir({ role: 'consultant', acesso: { atende: true, permissoes: ['tela.clientes'] } })).toMatchObject({ kind: 'redirect', to: `/${T}/inicio`, notice: 'nao-liberada' });
   });
 });

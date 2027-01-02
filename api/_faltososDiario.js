@@ -18,6 +18,7 @@ import { riscoDe } from '../src/lib/faltosos/risco.js';
 import { diaValido, hojeEmBrasilia } from '../src/lib/faltosos/dias.js';
 import { getSafeDateOrNull } from '../src/lib/dates.js';
 import { comTrancamento, trancamentosDaAcademia } from './_trancamentoDiario.js';
+import { pagarDoDia } from './_pagarDiario.js';
 import { stronizapDoDia } from './_loja.js';
 import { stronizapNoBoleto } from '../src/lib/stronizapNoBoleto.js';
 
@@ -176,13 +177,33 @@ export async function handleFaltososDiario(req, res) {
   // conta como ativo na conta dos faltosos, e quem tranca hoje sai dela.
   let trancamentoFalhou = 0;
   for (const t of todas.filter((x) => comTrancamento(x.dados))) {
-    try {
-      const r = await trancamentosDaAcademia(t.id, agora);
-      if (r.trancados || r.reativados || r.desmarcados) console.info('trancamento-diario', t.id, r);
-    } catch (err) {
+    const avisar = async (err) => {
       trancamentoFalhou += 1;
       await captureError(scrubbedError('trancamento-diario', err), req);
       console.error('trancamento-diario falhou', t.id, err?.code ?? err?.name);
+    };
+    try {
+      const r = await trancamentosDaAcademia(t.id, agora, avisar);
+      if (r.trancados || r.reativados || r.desmarcados) console.info('trancamento-diario', t.id, r);
+    } catch (err) {
+      await avisar(err);
+    }
+  }
+
+  // As contas a pagar que se repetem: o mês que falta nasce aqui, nas mesmas
+  // academias do trancamento (a Gestão que não está arquivada).
+  let pagarFalhou = 0;
+  for (const t of todas.filter((x) => comTrancamento(x.dados))) {
+    const avisar = async (err) => {
+      pagarFalhou += 1;
+      await captureError(scrubbedError('pagar-diario', err), req);
+      console.error('pagar-diario falhou', t.id, err?.code ?? err?.name);
+    };
+    try {
+      const r = await pagarDoDia(t.id, agora, avisar);
+      if (r.lancadas) console.info('pagar-diario', t.id, r);
+    } catch (err) {
+      await avisar(err);
     }
   }
 
@@ -222,5 +243,5 @@ export async function handleFaltososDiario(req, res) {
       console.error('faltosos-diario falhou', t.id, err?.code ?? err?.name);
     }
   }
-  return res.status(200).json({ ok: true, academias: tenants.length, falharam, puladas, ...(trancamentoFalhou ? { trancamentoFalhou } : {}), ...(stronizapFalhou ? { stronizapFalhou } : {}) });
+  return res.status(200).json({ ok: true, academias: tenants.length, falharam, puladas, ...(trancamentoFalhou ? { trancamentoFalhou } : {}), ...(pagarFalhou ? { pagarFalhou } : {}), ...(stronizapFalhou ? { stronizapFalhou } : {}) });
 }

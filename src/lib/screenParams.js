@@ -19,12 +19,16 @@
 import { CONTRACT_STATUS } from './contracts.js';
 import { FOCO_ORDER, FOCO_GRUPOS } from './metaFocoCodes.js';
 import { SOLO_TRAINING } from './professores.js';
+import { GRUPOS_DE_NOTA } from './pesquisasTela.js';
 import { addMonthsToKey, compareOptions } from './operacional/month.js';
+import { FILTROS_DAS_NOTAS, MESES_A_FRENTE, MESES_ATRAS } from './notaFiscalMes.js';
 import { PERIOD_SHORTCUTS, intervalRefusal } from './period.js';
 import { FUNCOES, VINCULOS } from './equipe/ficha.js';
 import { ACESSOS } from './equipe/equipe.js';
 import { periodoDe, periodoValido } from './carreira/periodo.js';
 import { PERIODO_PADRAO, diaValido, recusaDoIntervalo } from './financeiro/telaFinanceiro.js';
+import { FILTROS_DE_SITUACAO } from './contasPagar/contas.js';
+import { SITUACOES_FIT } from './financeiro/fit.js';
 import { PERIODOS_VENDAS } from './financeiro/vendas.js';
 
 const own = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
@@ -67,8 +71,10 @@ const FOCO_VALIDOS = new Set(Object.values(CAT_FOCO_POR_CODIGO));
 // e o que já foi lido nesta passada, porque comparar-com depende do mês.
 const param = (campo, ler, escrever) => Object.freeze({ campo, ler, escrever });
 
+// Dos últimos 12 meses ao atual. Só a tela que olha o que ainda vai vencer
+// (Relatórios > Renovações) passa ctx.mesesAFrente.
 const janelaDoMes = (v, ctx) =>
-  MES_RE.test(v || '') && v <= ctx.currentKey && v >= addMonthsToKey(ctx.currentKey, -11);
+  MES_RE.test(v || '') && v <= addMonthsToKey(ctx.currentKey, ctx.mesesAFrente || 0) && v >= addMonthsToKey(ctx.currentKey, -11);
 
 const mes = param(
   'monthKey',
@@ -177,10 +183,10 @@ const sit = param(
   },
 );
 
-// Risco de abandono em Clientes (spec 2026-12-01-risco-de-abandono): Alto e
-// Médio, na ordem da lista. Só com o Stronix 2.0 (ctx.riscoOn): sem o módulo a
-// tela não tem a pílula, e o link não pode prender um filtro sem como limpar.
-export const RISCOS = Object.freeze(['alto', 'medio']);
+// Risco de abandono em Clientes, na ordem da lista: do mais grave ao mais
+// tranquilo (riscoNaLista.js). Só com o Stronix 2.0 (ctx.riscoOn): sem o módulo
+// a tela não tem o filtro, e o link não pode prender um que não se limpa.
+export const RISCOS = Object.freeze(['sem_vir', 'alto', 'medio', 'baixo']);
 const risco = param(
   'risco',
   (raw, ctx) => (ctx.riscoOn && raw ? RISCOS.filter((r) => lista(raw).includes(r)) : []),
@@ -360,6 +366,17 @@ const origem = param(
   (v, ctx) => ((ctx.origens || []).includes(v) ? v : null),
 );
 
+// Plano e professor dos relatórios de Clientes: os ids escolhidos, dos que a
+// tela oferece (ctx.planos e ctx.profs). O que saiu da lista é ignorado.
+const escolhidos = (campo, oferta) => param(
+  campo,
+  (raw, ctx) => (raw ? lista(raw).filter((id) => existe(ctx[oferta], id)) : []),
+  (v, ctx) => {
+    const ids = (Array.isArray(v) ? v : []).filter((id) => existe(ctx[oferta], id));
+    return ids.length ? ids.join(',') : null;
+  },
+);
+
 // Filtro da lista dos Relatórios, no formato "tipo:valor"
 // (situacao:matricularam, origem:Instagram, consultor:<id>). Aqui só se confere
 // o formato; se o valor existe no submenu aberto, quem confere é a conta do
@@ -422,7 +439,10 @@ const ciclo = param('ciclo',
 
 // Equipe & acessos (Configurações → Equipe). Ausente é Ativos e todas as
 // funções, vínculos e acessos. A busca pelo nome nunca vai para o endereço.
+// Os grupos da Meta do Coordenador e do Gestor (views/meta/MetaDaCoordenacao).
+const GRUPOS_DA_COORDENACAO = ['voce', 'cancelar', 'renovar', 'vencidos', 'avaliacoes', 'equipe'];
 const umDe = (campo, valores) => param(campo, (raw) => (valores.includes(raw) ? raw : null), (v) => (valores.includes(v) ? v : null));
+const idDaCategoria = (v) => (typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v) ? v : null);
 const situacaoEquipe = param('situacao', (raw) => (raw === 'desligados' ? 'desligados' : 'ativos'), (v) => (v === 'desligados' ? 'desligados' : null));
 // Tela Contratos (spec 2026-11-28-contratos-e-configuracoes): o que a tabela
 // mostra (contratos ou freepass; ausente é tudo) e a modalidade, conferida
@@ -455,24 +475,35 @@ const mesDasMetas = param(
 );
 
 // A meta escolhida no acompanhamento: só um id das metas do mês aberto
-// (ctx.metaIds). Sem ela, a tela mostra a primeira.
+// (ctx.metaIds). Sem ela, a tela mostra só a lista.
 const metaEscolhida = param(
   'metaEscolhida',
   (raw, ctx) => ((ctx.metaIds || []).includes(raw) ? raw : null),
   (v, ctx) => ((ctx.metaIds || []).includes(v) ? v : null),
 );
 
-// O perfil escolhido em Perfis de acesso: só um id dos perfis lidos
-// (ctx.perfilIds). Sem ele, a tela mostra o primeiro.
-const perfilEscolhido = param(
-  'perfilEscolhido',
-  (raw, ctx) => ((ctx.perfilIds || []).includes(raw) ? raw : null),
-  (v, ctx) => ((ctx.perfilIds || []).includes(v) ? v : null),
-);
+// O perfil aberto em Perfis de acesso (`novo` é o que ainda não existe). Sem
+// ele, a página mostra a lista; o id que ninguém tem, quem trata é a página,
+// que é quem sabe se os perfis já chegaram.
+const idDePerfil = (v) => (/^[\w-]{1,80}$/.test(v || '') ? v : null);
+const perfilEscolhido = param('perfilEscolhido', idDePerfil, idDePerfil);
 
 // A aba de Comissões (spec 2026-11-29-comissoes, PR 2): ausente é Regras, e
 // `mes` é a conta do mês da equipe. O mês reaproveita o `mes` das Metas.
 const abaComissoes = umDe('abaComissoes', ['mes']);
+
+// O grupo aberto na entrada das Configurações da Gestão: ausente é o primeiro
+// grupo que a pessoa abre (ctx.grupos, os da sessão).
+const grupoDasConfiguracoes = param(
+  'grupoDasConfiguracoes',
+  (raw, ctx) => ((ctx.grupos || []).slice(1).includes(raw) ? raw : null),
+  (v, ctx) => ((ctx.grupos || []).slice(1).includes(v) ? v : null),
+);
+
+// A aba da configuração da nota fiscal, na Loja da Gestão (Johnny, 22/12/2026:
+// "os menuzinhos no topo, um ao lado do outro"): ausente é Empresa.
+export const ABAS_DA_NOTA = Object.freeze(['servico', 'texto', 'formas', 'cartao']);
+const abaDaNota = umDe('abaDaNota', ABAS_DA_NOTA);
 
 // Financeiro (spec 2026-12-01-financeiro-contas-a-receber). O `resp` é o de
 // sempre, com a equipe toda como padrão para todos os papéis (a tela manda
@@ -482,12 +513,14 @@ const abaComissoes = umDe('abaComissoes', ['mes']);
 // nunca passa de hoje (ctx.hoje), e hoje é o padrão. As regras do período são
 // as de telaFinanceiro.js, as mesmas do balão.
 const intervaloFinanceiro = (ja) => recusaDoIntervalo(ja?.de, ja?.ate) === null;
-// A aba Vendas (spec 2026-12-02-financeiro-vendas) usa o mesmo período e tem o
-// Mês passado, que o A receber trata como o padrão dele (janelaAReceber).
+// A aba Vendas (spec 2026-12-02-financeiro-vendas) usa o mesmo período, com o
+// padrão dela (ctx.periodoPadrao, o dia de hoje), e tem o Mês passado, que o A
+// receber trata como o padrão dele (janelaAReceber).
+const periodoPadrao = (ctx) => ctx.periodoPadrao || PERIODO_PADRAO;
 const periodoAReceber = param(
   'periodoAReceber',
-  (raw) => (PERIODOS_VENDAS.includes(raw) ? raw : PERIODO_PADRAO),
-  (v, ctx, ja) => (PERIODOS_VENDAS.includes(v) && v !== PERIODO_PADRAO && !intervaloFinanceiro(ja) ? v : null),
+  (raw, ctx) => (PERIODOS_VENDAS.includes(raw) ? raw : periodoPadrao(ctx)),
+  (v, ctx, ja) => (PERIODOS_VENDAS.includes(v) && v !== periodoPadrao(ctx) && !intervaloFinanceiro(ja) ? v : null),
 );
 // A leitura guarda o valor cru: quem decide se o par vale é o ajuste.
 const dataDoFinanceiro = (campo) => param(campo, (raw) => raw, (v, ctx, ja) => (intervaloFinanceiro(ja) ? v : null));
@@ -495,6 +528,37 @@ const diaDoCaixa = param(
   'diaCaixa',
   (raw, ctx) => (diaValido(raw) && ctx.hoje && raw < ctx.hoje ? raw : (ctx.hoje || null)),
   (v, ctx) => (diaValido(v) && ctx.hoje && v < ctx.hoje ? v : null),
+);
+// A aba Notas fiscais (spec 2026-12-16-nota-fiscal-design): o mês das notas,
+// ausente é o de hoje, e o filtro da lista por dia.
+const mesDasNotas = param(
+  'mesNotas',
+  (raw, ctx) => (mesDeNotaValido(raw, ctx) ? raw : (ctx.hoje ? ctx.hoje.slice(0, 7) : null)),
+  (v, ctx) => (mesDeNotaValido(v, ctx) && v !== ctx.hoje.slice(0, 7) ? v : null),
+);
+function mesDeNotaValido(v, ctx) {
+  if (!ctx.hoje || !MES_RE.test(v || '')) return false;
+  const atual = ctx.hoje.slice(0, 7);
+  return v >= addMonthsToKey(atual, -MESES_ATRAS) && v <= addMonthsToKey(atual, MESES_A_FRENTE);
+}
+const FILTROS_NA_URL = FILTROS_DAS_NOTAS.map((f) => f.id).filter((id) => id !== 'todas');
+const filtroDasNotas = param(
+  'filtroNotas',
+  (raw) => (FILTROS_NA_URL.includes(raw) ? raw : 'todas'),
+  (v) => (FILTROS_NA_URL.includes(v) ? v : null),
+);
+const FILTROS_FIT_NA_URL = Object.keys(SITUACOES_FIT);
+const filtroDoFit = param(
+  'filtroFit',
+  (raw) => (FILTROS_FIT_NA_URL.includes(raw) ? raw : 'todos'),
+  (v) => (FILTROS_FIT_NA_URL.includes(v) ? v : null),
+);
+// As contas a pagar: o dia escolhido no calendário (dentro do mês da tela, que
+// é o mesmo `mes` das notas), a categoria e a situação. Ausente é sem recorte.
+const diaDeVencer = param(
+  'diaPagar',
+  (raw, ctx, ja) => (diaValido(raw) && raw.slice(0, 7) === ja?.mesNotas ? raw : null),
+  (v, ctx, ja) => (diaValido(v) && v.slice(0, 7) === ja?.mesNotas ? v : null),
 );
 function ajustaFinanceiro(valores) {
   return intervaloFinanceiro(valores) ? valores : { ...valores, de: null, ate: null };
@@ -551,11 +615,22 @@ const aulaAberta = param(
 // he_/hv_ são os do quadro antigo de Modalidades e unidades; ou r_ mais o id
 // do agendamento fora da lista) e só vale com a vista.
 const vistaDaAgenda = umDe('vista', ['exp']);
+// O professor abre nas turmas dele; `todas` mostra as dos outros também.
+const turmasDaAgenda = umDe('turmas', ['todas']);
 const BLOCO_RE = /^(?:h[ev]?_[a-z0-9]{1,8}|r_[A-Za-z0-9]{1,40})$/;
 const blocoAberto = param(
   'bloco',
   (raw, ctx, ja) => (ja.vista === 'exp' && BLOCO_RE.test(raw || '') ? raw : null),
   (v, ctx, ja) => (ja?.vista === 'exp' && BLOCO_RE.test(v || '') ? v : null),
+);
+
+// As Pesquisas dos alunos: a pesquisa que a tela mostra (ausente é a que está
+// aberta ou a última com resposta), e o filtro dos comentários, pela nota e
+// pelo professor.
+const pesquisaDaTela = param(
+  'pesquisa',
+  (raw, ctx) => (existe(ctx.pesquisas, raw) ? raw : null),
+  (v, ctx) => (existe(ctx.pesquisas, v) ? v : null),
 );
 
 const TABELA = {
@@ -567,7 +642,7 @@ const TABELA = {
   leads: { funil: funilDaTela, fase, resp, origem, ordem: ordemDosLeads },
   aulas: { dia, de: dataDoPeriodo('de'), ate: dataDoPeriodo('ate'), resp, prof },
   visitas: { dia, de: dataDoPeriodo('de'), ate: dataDoPeriodo('ate'), resp },
-  dailyGoal: { cat, prof: profMeta, consultor: consultorMeta },
+  dailyGoal: { cat, prof: profMeta, consultor: consultorMeta, ver: umDe('ver', ['minha']), foco: umDe('foco', GRUPOS_DA_COORDENACAO) },
   professores: { trilha: trilhaDaLista, ciclo },
   professorPerfil: { ciclo },
   consultorPerfil: { ciclo },
@@ -582,6 +657,7 @@ const TABELA = {
     meta: metaEscolhida,
     aba: abaComissoes,
     perfil: perfilEscolhido,
+    grupo: grupoDasConfiguracoes,
   },
   relatorios: {
     mes: soNoModoMes(mes),
@@ -592,16 +668,30 @@ const TABELA = {
     resp,
     origem,
     funil: funilRecorte,
+    plano: escolhidos('planoIds', 'planos'),
+    prof: escolhidos('profIds', 'profs'),
     recorte,
+    // A lista inteira de um relatório da STRONIX Gestão ("Ver todos"). Com
+    // recorte, a lista já é a dele e o `lista` não precisa vir.
+    lista: ligado('lista'),
   },
-  agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, bloco: blocoAberto },
+  agenda: { semana: semanaDaAgenda, mod: modDaAgenda, grade: gradeDaAgenda, prof: profDaAgenda, aula: aulaAberta, vista: vistaDaAgenda, turmas: turmasDaAgenda, bloco: blocoAberto },
   ocupacao: { semana: semanaDaAgenda, mod: modDaAgenda },
+  loja: { aba: abaDaNota },
+  pesquisas: { pesquisa: pesquisaDaTela, nota: umDe('nota', GRUPOS_DE_NOTA.map(([id]) => id)), prof: profDaAgenda },
   financeiro: {
     resp,
     periodo: periodoAReceber,
     de: dataDoFinanceiro('de'),
     ate: dataDoFinanceiro('ate'),
     dia: diaDoCaixa,
+    mes: mesDasNotas,
+    vence: diaDeVencer,
+    // O id da categoria, que pode ser uma criada pela academia.
+    cat: param('catPagar', idDaCategoria, idDaCategoria),
+    sit: umDe('sitPagar', FILTROS_DE_SITUACAO.map((f) => f.id)),
+    notas: filtroDasNotas,
+    fit: filtroDoFit,
   },
 };
 // O endereço curto /<academia> é a mesma tela do Operacional.

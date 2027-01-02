@@ -154,7 +154,11 @@ describe('correctableOutcome', () => {
     expect(correctableOutcome({ ...base, appointmentOutcome: 'no_show' }, now)).toBe('no_show');
   });
 
-  it('nada a corrigir: cancelado, sem desfecho, desfecho de ontem ou agendamento em outro dia', () => {
+  it('o desfecho marcado hoje de um agendamento que já passou também se corrige', () => {
+    expect(correctableOutcome({ ...base, appointmentScheduledFor: new Date(2026, 8, 27, 9) }, now)).toBe('attended');
+  });
+
+  it('nada a corrigir: cancelado, sem desfecho, desfecho de ontem ou agendamento num dia à frente', () => {
     expect(correctableOutcome({ ...base, appointmentOutcome: 'cancelled' }, now)).toBeNull();
     expect(correctableOutcome({ ...base, appointmentOutcome: null }, now)).toBeNull();
     expect(correctableOutcome({ ...base, appointmentOutcomeAt: new Date(2026, 8, 28, 14) }, now)).toBeNull();

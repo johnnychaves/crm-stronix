@@ -8,11 +8,24 @@ import { MemoryRouter } from 'react-router';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const montagens = vi.hoisted(() => ({ n: 0 }));
-vi.mock('../../components/dailygoal/professor/ProfessorMetaScreen.jsx', () => ({
-  ProfessorMetaScreen: (p) => {
+vi.mock('../../views/meta/MetaDoProfessorGestao.jsx', () => ({
+  MetaDoProfessorGestao: (p) => {
     useState(() => { montagens.n += 1; });
     return h('div', { 'data-testid': 'prof', 'data-gestor': String(p.gestorVendo), 'data-nome': p.nomeVisto }, h('header', null, p.seletor));
   },
+}));
+// Na Gestão o seletor é a Escolha das listas (menu do Radix); aqui vira um select.
+vi.mock('../../views/lista/filtros.jsx', () => ({
+  Escolha: ({ valor, onValor, itens }) => h('select', { value: valor, onChange: (e) => onValor(e.target.value) },
+    itens.map((i) => h('option', { key: i.id, value: i.id }, [i.name, i.nota].filter(Boolean).join(', ')))),
+}));
+vi.mock('../../views/meta/MetaGestao.jsx', async () => {
+  const { DailyGoalView } = await import('../../views/DailyGoalView.jsx');
+  return { MetaGestao: (p) => h('div', { 'data-gestao': '' }, h(DailyGoalView, p)) };
+});
+vi.mock('../../views/meta/MetaDaCoordenacao.jsx', () => ({
+  MetaDaCoordenacao: (p) => h('div', { 'data-testid': 'academia', 'data-gestor': String(p.gestor), 'data-foco': p.foco || '' },
+    h('header', null, p.seletor), h('button', { type: 'button', onClick: () => p.onFoco('equipe') }, 'equipe'), h('button', { type: 'button', onClick: () => p.onVerProfessor('p1') }, 'ver p1')),
 }));
 // O seletor vai para dentro da DailyGoalView (faixa do topo), e não antes dela.
 // O botão "filtro" troca a categoria pelo endereço, como o "Foco em" da Meta.
@@ -91,11 +104,32 @@ describe('MetaDiariaRoute', () => {
     expect(q('consultor')).not.toBeNull();
     expect(document.querySelector('select')).toBeNull();
   });
-  it('gestor sem ?prof: a DailyGoalView e o seletor em Minha meta', async () => {
+  const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent === texto);
+  const clicar = (texto) => act(async () => { botao(texto).click(); });
+  it('gestor: abre na academia, e troca para os leads dele e de volta', async () => {
     await montar(gestor);
-    expect(q('consultor')).not.toBeNull();
-    expect(document.querySelector('select').value).toBe('');
+    expect(q('academia').dataset.gestor).toBe('true');
+    expect(document.querySelector('header select').value).toBe('');
+    await clicar('Meus leads');
+    expect(q('academia')).toBeNull();
+    expect(q('consultor').closest('[data-gestao]')).not.toBeNull();
     expect(q('consultor').querySelector('select')).not.toBeNull();
+    // O filtro dos leads não prende o gestor lá.
+    await clicar('filtro');
+    await clicar('Academia');
+    expect(q('academia')).not.toBeNull();
+  });
+  it('gestor num link com filtro da Meta de vendas: os leads dele', async () => {
+    await montar(gestor, '?cat=atrasado');
+    expect(q('consultor').dataset.vendo).toBe('');
+  });
+  it('gestor: o grupo fica no endereço, e ver um professor abre a Meta dele', async () => {
+    await montar(gestor, '?foco=vencidos');
+    expect(q('academia').dataset.foco).toBe('vencidos');
+    await clicar('equipe');
+    expect(q('academia').dataset.foco).toBe('equipe');
+    await clicar('ver p1');
+    expect(q('prof').dataset.nome).toBe('Heloísa');
   });
   it('gestor sem o módulo: o seletor tem só os consultores ativos, e a Meta escolhida abre só para olhar', async () => {
     await montar({ id: 'g', role: 'admin', tenantModules: [] });
@@ -107,10 +141,11 @@ describe('MetaDiariaRoute', () => {
       sel.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(q('consultor').dataset.vendo).toBe('c1');
+    expect(q('consultor').closest('[data-gestao]')).toBeNull();
   });
-  it('gestor com o módulo: consultores e professores em grupos', async () => {
+  it('gestor com o módulo: consultores e professores na mesma lista', async () => {
     await montar(gestor, '?consultor=c1');
-    expect([...document.querySelectorAll('select optgroup')].map((g) => g.label)).toEqual(['Consultores', 'Professores']);
+    expect([...document.querySelectorAll('select option')].map((o) => o.textContent)).toEqual(['Minha meta', 'Ana Souza, Consultor', 'Gilson, Professor', 'Heloísa Dias, Professor']);
     expect(document.querySelector('select').value).toBe('c:c1');
     expect(q('consultor').dataset.vendo).toBe('c1');
   });
@@ -125,5 +160,39 @@ describe('MetaDiariaRoute', () => {
     await act(async () => { filtro.click(); });
     expect(q('consultor').dataset.vendo).toBe('c1');
     expect(document.querySelector('select').value).toBe('c:c1');
+  });
+  // Quem o perfil diz qual Meta segue (31/12/2026).
+  describe('pelo perfil', () => {
+    const comPerfil = (acesso) => ({ id: 'k', role: 'consultant', name: 'Carla', tenantModules: modulos, acesso: { atende: false, ...acesso } });
+    const coordenador = comPerfil({ perfilId: 'coordenador', meta: 'coordenador', permissoes: ['meta.verOutros'] });
+    it('coordenador: a Meta da coordenação, com o seletor de pessoas e sem a troca', async () => {
+      await montar(coordenador, '?ver=minha');
+      expect(q('academia').dataset.gestor).toBe('false');
+      expect(document.querySelector('select option').textContent).toBe('Minha meta');
+      expect(botao('Minha turma')).toBeUndefined();
+    });
+    it('coordenador que dá aula: troca entre a academia e a turma dele', async () => {
+      await montar({ ...coordenador, professorId: 'p2' });
+      expect(q('academia')).not.toBeNull();
+      await clicar('Minha turma');
+      expect(q('prof').dataset.gestor).toBe('false');
+      expect(document.querySelector('header select')).not.toBeNull();
+      await clicar('Academia');
+      expect(q('academia')).not.toBeNull();
+    });
+    it('coordenador olhando um consultor: a Meta dele, só para olhar', async () => {
+      await montar(coordenador, '?consultor=c1');
+      expect(q('consultor').dataset.vendo).toBe('c1');
+    });
+    it('perfil sem Meta, sem poder ver a dos outros: só o aviso', async () => {
+      await montar(comPerfil({ perfilId: 'recepcao', meta: 'nenhuma', permissoes: [] }));
+      expect(document.body.textContent).toContain('O seu perfil de acesso não segue uma Meta diária.');
+      expect(document.querySelector('select')).toBeNull();
+      expect(q('consultor')).toBeNull();
+    });
+    it('perfil que segue a Meta do professor, sem professor ligado: a tela da turma', async () => {
+      await montar(comPerfil({ perfilId: 'x', meta: 'professor', permissoes: [] }));
+      expect(q('prof').dataset.gestor).toBe('false');
+    });
   });
 });

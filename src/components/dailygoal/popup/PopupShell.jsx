@@ -17,7 +17,9 @@ const LABEL = 'mb-2 block text-[13px] font-semibold text-foreground';
 // `proof`: uma linha opcional entre a faixa do lead e o corpo, só para ler
 // (sem role e sem foco). Hoje só o Concluir contato a usa, com a prova do
 // contato pelo Stronizap (Parte B).
-export function PopupShell({ title, lead, context, chip = null, proof = null, busy = false, onClose, hint = '', actions, children }) {
+// `icone`: no lugar das iniciais, quando a janela não é de uma pessoa (a conta a
+// pagar).
+export function PopupShell({ title, icone: Icone = null, lead, context, chip = null, proof = null, busy = false, onClose, hint = '', actions, children }) {
   const contentRef = useRef(null);
   return (
     <Dialog open onOpenChange={(next) => { if (!next && !busy) onClose?.(); }}>
@@ -34,7 +36,7 @@ export function PopupShell({ title, lead, context, chip = null, proof = null, bu
           <DialogTitle className="font-display text-[19px] font-semibold leading-tight tracking-[-0.015em]">{title}</DialogTitle>
         </div>
         <div className="mx-5 mt-3.5 flex items-center gap-3 rounded-[14px] bg-muted px-3 py-2.5">
-          <Avatar name={lead?.name} size={38} />
+          {Icone ? <span aria-hidden="true" className="grid size-[38px] flex-none place-items-center rounded-full bg-muted text-muted-foreground"><Icone className="size-[18px]" /></span> : <Avatar name={lead?.name} size={38} />}
           <DialogDescription asChild>
             <div className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-semibold leading-tight text-foreground">{lead?.name || 'Lead sem nome'}</span>
@@ -56,7 +58,7 @@ export function PopupShell({ title, lead, context, chip = null, proof = null, bu
         <div className="grid gap-[18px] overflow-y-auto px-5 pb-1.5 pt-[18px]">{children}</div>
         <div className="flex flex-wrap items-center gap-3 px-5 pb-[18px] pt-4">
           {/* Existe desde o começo, para o leitor de tela ler o que falta quando muda. */}
-          <p role="status" className="min-w-0 flex-1 text-[12.5px] leading-snug text-rose-700 dark:text-rose-300">{hint}</p>
+          <p role="status" className={cn('min-w-0 flex-1 text-[12.5px] leading-snug text-rose-700 dark:text-rose-300', hint && 'basis-36')}>{hint}</p>
           <div className="ml-auto flex gap-2">{actions}</div>
         </div>
       </DialogContent>
@@ -142,15 +144,17 @@ const LINK = 'justify-self-start rounded-md text-[13px] font-semibold text-brand
 // o pop-up nascer curto. Abrir pelo clique leva o foco ao campo. Quem chega com
 // texto (o desfecho foi trocado e voltou) já vê o campo aberto, para nada ser
 // gravado sem estar na tela.
-export function NoteToggle({ placeholder, value, onChange }) {
+// `pede`: a observação virou obrigatória (o motivo "Outro"), então o campo abre
+// sozinho e o rótulo diz o que escrever.
+export function NoteToggle({ placeholder, value, onChange, pede = '' }) {
   const [open, setOpen] = useState(() => (value ? 'kept' : ''));
   const id = useId();
-  if (!open) {
+  if (!open && !pede) {
     return <button type="button" className={LINK} onClick={() => setOpen('clicked')}>+ Adicionar observação</button>;
   }
   return (
     <div>
-      <PopupLabel htmlFor={id}>Observação <span className="font-medium text-muted-foreground">(opcional)</span></PopupLabel>
+      <PopupLabel htmlFor={id}>{pede || <>Observação <span className="font-medium text-muted-foreground">(opcional)</span></>}</PopupLabel>
       <textarea
         id={id}
         autoFocus={open === 'clicked'}

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Plus, X } from 'lucide-react';
 import { fmtBRL, lerValorMensal } from '../lib/format.js';
+import { digitarReais } from '../lib/digitarReais.js';
 import { cn } from '../lib/utils.js';
 
 // A oferta do adicional de modalidade sob o plano (spec 2026-11-30-adicional-de-
@@ -8,12 +9,13 @@ import { cn } from '../lib/utils.js';
 // rodapé e a gravação o leem: aqui só se desenha.
 // `itens`: { id, nome, tabela, valor, aviso } com `valor` texto (o campo do valor
 // por mês) quando o adicional está incluído e null quando ainda é só a oferta.
+// `comMascara`: o valor por mês é digitado com a máscara de reais (a gaveta de lançamento).
 // `jaIncluidos`: nomes das modalidades que o plano já traz.
 // Foco: ao incluir, vai para o campo do valor; ao tirar, para o botão da oferta que
 // volta e, sem ele, para `fallbackSelector` (o plano escolhido no modal).
 const mesesTexto = (n) => (n === 1 ? '1 mês' : `${n} meses`);
 
-export function AdicionalBloco({ itens = [], jaIncluidos = [], meses = 0, fallbackSelector = null, animar = false, onIncluir, onValor, onTirar }) {
+export function AdicionalBloco({ itens = [], jaIncluidos = [], meses = 0, fallbackSelector = null, animar = false, comMascara = false, onIncluir, onValor, onTirar }) {
   const raiz = useRef(null);
   const foco = useRef(null);
   // Sem lista de dependências de propósito: roda depois de cada renderização e só age quando um clique pediu o foco.
@@ -65,7 +67,7 @@ export function AdicionalBloco({ itens = [], jaIncluidos = [], meses = 0, fallba
                     data-adicional-campo={item.id}
                     aria-invalid={valido ? undefined : true}
                     aria-describedby={valido ? undefined : erroId}
-                    onChange={(e) => onValor(item.id, e.target.value)}
+                    onChange={(e) => onValor(item.id, comMascara ? digitarReais(e) : e.target.value)}
                     className="num h-[34px] w-[104px] rounded-[10px] border border-border bg-card pl-8 pr-2 text-[13.5px] font-semibold text-foreground outline-none focus-visible:anel-foco"
                   />
                 </span>

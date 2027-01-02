@@ -33,9 +33,10 @@ describe('buildContextPatch', () => {
     expect(buildContextPatch('modalidade', 'Pilates ')).toEqual({ modalidade: 'Pilates ' });
   });
 
-  it('professor grava o id e o nome do catálogo, ou os dois nulos', () => {
+  it('professor grava o id e o nome do catálogo; Sem professor grava a marca', () => {
     expect(buildContextPatch('professorId', 'p1', { professores })).toEqual({ professorId: 'p1', professorName: 'Marcos Vieira' });
-    expect(buildContextPatch('professorId', null, { professores })).toEqual({ professorId: null, professorName: null });
+    expect(buildContextPatch('professorId', null, { professores })).toEqual({ professorId: null, professorName: null, semProfessor: true });
+    expect(buildContextPatch('professorId', 'p1', { professores, lead: { semProfessor: true } })).toEqual({ professorId: 'p1', professorName: 'Marcos Vieira', semProfessor: false });
   });
 
   it('professor: com o lead, a troca leva o histórico', () => {

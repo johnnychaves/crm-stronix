@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ToastContext } from '../../contexts/ToastContext.jsx';
+import { clicar, confirmar, escolherForma } from './fixtures/passosDoReceber.js';
 
 vi.mock('../financeiro/titulosWrites.js', () => ({ receberTitulos: vi.fn() }));
 const { receberTitulos } = await import('../financeiro/titulosWrites.js');
@@ -46,11 +47,7 @@ afterEach(async () => {
 
 const corpo = () => document.body.textContent;
 const botao = (texto) => [...document.body.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto)) || null;
-const clicar = async (el) => { await act(async () => { el.click(); }); };
-const receber = async () => {
-  await clicar([...document.body.querySelectorAll('[role="radio"]')].find((x) => x.textContent.trim() === 'Pix ou depósito'));
-  await clicar(botao('Receber agora'));
-};
+const receber = async () => { await escolherForma('Pix ou depósito'); await confirmar(); };
 const fechar = () => document.body.querySelector('[data-slot="recibo-fechar"]');
 const itemDoMenu = (texto) => [...document.body.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent.includes(texto));
 

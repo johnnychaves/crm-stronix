@@ -36,7 +36,9 @@ export function visitOutcomesByLead(interactions) {
   const map = new Map();
   const seen = new Set();
   (interactions || []).forEach((i) => {
-    if (i?.type !== 'daily_goal_done' || i.dailyGoalCategory !== DAILY_GOAL_CATEGORIES.VISITA_HOJE) return;
+    // O desfecho marcado noutro dia fecha o Atrasado e diz o compromisso no
+    // outcomeCategory (marcaDeOutroDia, em desfechoAtrasado.js).
+    if (i?.type !== 'daily_goal_done' || (i.outcomeCategory || i.dailyGoalCategory) !== DAILY_GOAL_CATEGORIES.VISITA_HOJE) return;
     const status = outcomeToAulaStatus(i.appointmentOutcome);
     if (!status || !i.leadId || !(i.createdAt instanceof Date)) return;
     if (i.id) {

@@ -2,7 +2,7 @@
 // a parcela vencida e a meta batida. Quem recebe cada uma, o id estável, a
 // parcela que some depois de paga ou cancelada e a meta que só avisa batida.
 import { describe, it, expect } from 'vitest';
-import { aniversarios, idAniversario, idMeta, idParcela, idVendaTrocada, metasBatidas, parcelasVencidas, tituloDaMetaBatida, vendasTrocadas } from '../inicio/avisosNovos.js';
+import { aniversarios, contasParaPagar, idAniversario, idMeta, idParcela, idVendaTrocada, metasBatidas, parcelasAVencer, parcelasVencidas, tituloDaMetaBatida, vendasTrocadas } from '../inicio/avisosNovos.js';
 import { medirMetas } from '../metas/medir.js';
 import { birthMonthDayOf, planBirthMonthDay } from '../aniversario.js';
 import { normalizeContracts } from '../operacional/base.js';
@@ -61,6 +61,23 @@ describe('a parcela vencida', () => {
     expect(parcelasVencidas({ titulos: pago, contratos, appUser: ana, hoje: HOJE })).toEqual([]);
     const cancelado = titulos.map((t) => (t.id === 't1' ? { ...t, status: 'cancelado' } : t));
     expect(parcelasVencidas({ titulos: cancelado, contratos, appUser: ana, hoje: HOJE })).toEqual([]);
+  });
+});
+
+describe('a parcela a vencer', () => {
+  const t = (id, vencimento, extra) => ({ ...titulos[0], id, vencimento, ...extra });
+
+  it('pega de hoje até daqui a 3 dias, a mais próxima primeiro, com id próprio', () => {
+    const lista = [t('longe', '2026-11-24'), t('limite', '2026-11-23'), t('hoje', HOJE), t('venceu', '2026-11-19'), t('paga', HOJE, { status: 'pago' })];
+    const saida = parcelasAVencer({ titulos: lista, contratos, appUser: gestor, hoje: HOJE });
+    expect(saida.map((p) => p.id)).toEqual(['a-vencer:hoje', 'a-vencer:limite']);
+    expect(saida[0].id).not.toBe(idParcela('hoje'));
+  });
+
+  it('o consultor recebe só a dos contratos dele, e o professor nenhuma', () => {
+    const lista = [t('daAna', HOJE)];
+    const de = (appUser) => parcelasAVencer({ titulos: lista, contratos, appUser, hoje: HOJE }).length;
+    expect([de(ana), de(bruno), de(professor)]).toEqual([1, 0, 0]);
   });
 });
 
@@ -219,5 +236,21 @@ describe('a venda registrada para outra pessoa', () => {
     expect(feed.vendasTrocadas.map((v) => [v.id, v.unread])).toEqual([['venda-trocada:k1', true]]);
     expect(feed.idsNovos).toEqual(['venda-trocada:k1']);
     expect(feed.unreadCount).toBe(1);
+  });
+});
+
+describe('contasParaPagar', () => {
+  const conta = (id, vencimento, extra) => ({ id, descricao: `Conta ${id}`, vencimento, valorCentavos: 100, status: 'aberto', ...extra });
+  it('separa as atrasadas das de hoje, e a paga, a cancelada e a de amanhã ficam fora', () => {
+    const { contasAtrasadas, contasDeHoje } = contasParaPagar({
+      contas: [
+        conta('hoje', '2026-11-30'), conta('velha', '2026-11-10', { parcela: { n: 2, de: 3 } }), conta('velhinha', '2026-10-01'),
+        conta('amanha', '2026-12-01'), conta('paga', '2026-11-10', { status: 'pago' }), conta('fora', '2026-11-30', { status: 'cancelado' }),
+      ],
+      hoje: '2026-11-30',
+    });
+    expect(contasAtrasadas.map((c) => c.id)).toEqual(['pagar-atrasada:velhinha', 'pagar-atrasada:velha']);
+    expect(contasDeHoje.map((c) => [c.id, c.contaId, c.nome])).toEqual([['pagar-hoje:hoje', 'hoje', 'Conta hoje']]);
+    expect(contasParaPagar({ contas: null, hoje: '2026-11-30' })).toEqual({ contasAtrasadas: [], contasDeHoje: [] });
   });
 });

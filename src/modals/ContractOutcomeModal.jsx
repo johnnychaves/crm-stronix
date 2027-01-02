@@ -1,33 +1,21 @@
 import { useState } from 'react';
 import { Ban, PlayCircle } from 'lucide-react';
-import {
-  CONTRACT_CANCEL_REASONS,
-  CONTRACT_STATUS,
-  buildContractCancel,
-  buildContractResume,
-  buildRenewalCancel,
-  isRenewalNotStarted
-} from '../lib/contracts.js';
-import { commitContractPatch } from '../lib/contractsWrites.js';
-import { inUseReplacementOf } from '../lib/contractsTab.js';
-import { passouDoLimiteNaReativacao, passouDoLimiteTexto } from '../lib/contratosRegras.js';
-// Este arquivo tem um ACTIONS próprio (as ações do contrato): o do perfil de
-// acesso vem pelo nome do módulo.
-import * as acesso from '../lib/acesso.js';
-import { calendarDaysBetween, daysBetween, fromDateInputValue, getSafeDateOrNull, toDateInputValue } from '../lib/dates.js';
+import { CONTRACT_CANCEL_REASONS } from '../lib/contracts.js';
+import { getSafeDateOrNull } from '../lib/dates.js';
 import { hasModule, MODULES } from '../lib/modules.js';
-import { aulasDoAluno } from '../lib/agenda/aulasGravadas.js';
-import { cancelarAulasDoContrato } from '../lib/agenda/agendaWrites.js';
-import { somarDias } from '../lib/faltosos/dias.js';
 import { cn } from '../lib/utils.js';
-import { useToast } from '../contexts/ToastContext.jsx';
-import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog.jsx';
 import { Checkbox } from '../components/ui/checkbox.jsx';
 import { fmtBRL } from '../lib/format.js';
-import { montarReativacao } from '../lib/trancamento.js';
+import { fmtDate, useDesfecho } from '../hooks/useDesfecho.js';
+import { hojeEmBrasilia } from '../lib/financeiro/titulos.js';
+import { ehContratoRecorrente } from '../lib/pay/recorrencia.js';
+import { payLigado } from '../lib/pay/link.js';
 import { TrancamentoModal } from './TrancamentoModal.jsx';
-import { DarDiasModal, TransferirContratoModal } from './TransferenciaModal.jsx';
+import { DesfechoGestao } from './DesfechoGestao.jsx';
+import { TransferirContratoModal } from './TransferenciaModal.jsx';
+import { EncerrarRecorrenteModal } from './EncerrarRecorrenteModal.jsx';
+import { FimDaRecorrenciaModal } from './FimDaRecorrenciaModal.jsx';
 
 // Desfechos do contrato VIGENTE, ou do contrato em uso quando há renovação
 // marcada: cancelar e reativar, com uma data, às vezes um motivo, e a
@@ -35,9 +23,8 @@ import { DarDiasModal, TransferirContratoModal } from './TransferenciaModal.jsx'
 // (TrancamentoModal), aberta pelo mesmo nome. O Reativar ajusta as parcelas
 // adiadas pelo trancamento aos dias parados (montarReativacao).
 //
-// O que gravar vive em lib/contracts.js; o como, em lib/contractsWrites.js.
-
-const fmtDate = (d) => (d ? d.toLocaleDateString('pt-BR') : '—');
+// As regras moram em hooks/useDesfecho.js, que a janela da Gestão
+// (DesfechoGestao) também usa. O desenho daqui é o do Stronilead.
 
 const ACTIONS = {
   cancelar: {
@@ -75,229 +62,44 @@ const TONE_CLASS = {
 // própria, com a data de volta e as parcelas (TrancamentoModal).
 const ACOES_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer', 'desmarcar']);
 
+// O contrato recorrente que já começou se encerra com aviso prévio, no dia
+// escolhido (Johnny, 24/12/2026: "no momento que for cancelar o contrato e
+// apenas em contratos recorrentes"). O cancelamento na hora continua nessa
+// janela, e segue para a de sempre. O que ainda não começou só tem a de sempre.
+const encerraComAviso = ({ action, contract, appUser }) => action === 'cancelar' && ehContratoRecorrente(contract)
+  && payLigado(appUser) && diaDo(contract.startsAt) <= hojeEmBrasilia();
+const diaDo = (valor) => {
+  const d = getSafeDateOrNull(valor);
+  return d ? hojeEmBrasilia(d) : '';
+};
+
 function ContractOutcomeModal(props) {
+  const [naHora, setNaHora] = useState(false);
+  if (props.action === 'desfazerSaida') return <FimDaRecorrenciaModal tipo="desfazer" lead={props.lead} contrato={props.contract} fimDia={diaDo(props.contract?.endsAt)} onClose={props.onClose} />;
+  if (!naHora && encerraComAviso(props)) return <EncerrarRecorrenteModal {...props} fimDia={diaDo(props.contract.endsAt)} onNaHora={() => setNaHora(true)} />;
   if (props.action === 'transferir') return <TransferirContratoModal {...props} />;
-  if (props.action === 'darDias') return <DarDiasModal {...props} />;
-  return ACOES_DO_TRANCAMENTO.has(props.action) ? <TrancamentoModal {...props} /> : <DesfechoModal {...props} />;
+  return ACOES_DO_TRANCAMENTO.has(props.action) ? <TrancamentoModal {...props} />
+    : hasModule(props.appUser?.tenantModules, MODULES.FALTOSOS) ? <DesfechoGestao {...props} /> : <DesfechoModal {...props} />;
 }
 
 function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titulos = null, titulosErro = false, onClose, onDone }) {
-  const toast = useToast();
   const cfg = ACTIONS[action] || ACTIONS.cancelar;
   const tone = TONE_CLASS[cfg.tone];
   const Icon = cfg.icon;
-
-  const [dateStr, setDateStr] = useState(toDateInputValue(new Date()));
-  const [reason, setReason] = useState(null);
-  const [note, setNote] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  // A renovação desfeita que foi confirmada. Enquanto grava, a escrita local já
-  // chega à ficha, que passa ao modal o contrato de volta: sem isto, o título e
-  // a prévia virariam os do cancelamento comum até a janela fechar.
-  const [sentUndo, setSentUndo] = useState(null);
-  // As parcelas em aberto do contrato, congeladas ao confirmar: a escrita
-  // local cancela as parcelas na lista antes de a janela fechar.
-  const [cancelarParcelas, setCancelarParcelas] = useState(true);
-  const [parcelasEnviadas, setParcelasEnviadas] = useState(null);
-  const contratoAlvoId = contract ? contract.id : lead?.currentContractId;
-  const parcelasAbertas = parcelasEnviadas || (action === 'cancelar' && titulos
-    ? titulos.filter((t) => t.contratoId === contratoAlvoId && t.status === 'aberto')
-    : []);
-  const totalAberto = parcelasAbertas.reduce((s, t) => s + (Number(t.valorCentavos) || 0), 0);
-
-  const when = fromDateInputValue(dateStr);
-  const pausedAt = getSafeDateOrNull(contract?.pausedAt);
-  const endsAt = getSafeDateOrNull(contract?.endsAt);
-
-  // Cancelar uma renovação que ainda não começou desfaz a renovação: o cliente
-  // volta ao contrato que ela renovava (buildRenewalCancel). A data decide: até
-  // o dia do início, desfaz; depois dele, é o cancelamento comum.
-  const { contratos, planos } = useGeneralConfig();
-  const previous = contract?.renewedFromId
-    ? (contratos || []).find(c => c.id === contract.renewedFromId) || null
-    : null;
-  // Em que contrato o desfecho age. O último (currentContractId) grava o resumo
-  // do lead como sempre; o contrato em uso, com renovação marcada, grava só o
-  // bloco "em uso" (role 'inUse' dos construtores de contracts.js), e `next` é
-  // a renovação marcada: o cancelamento tira dela a marca de emendada, e o
-  // trancamento avisa que ela começa do mesmo jeito. O papel sai do contrato
-  // recebido, nunca do resumo do lead.
-  const isCurrent = !contract?.id || contract.id === lead?.currentContractId;
-  const role = isCurrent ? 'current' : 'inUse';
-  // O último contrato cancelado não é renovação marcada: o em uso é desfeito
-  // sem aviso de renovação e sem patch ligado (revisão final de 01/10/2026).
-  const latest = isCurrent ? null : (contratos || []).find(c => c.id === lead?.currentContractId) || null;
-  const next = latest && latest.status !== CONTRACT_STATUS.CANCELADO ? latest : null;
-  const nextStart = getSafeDateOrNull(next?.startsAt);
-  const renovacao = next?.planName ? `A renovação (Plano ${next.planName})` : 'A renovação';
-  // Só o último contrato desfaz renovação: o contrato em uso que é ele mesmo
-  // uma renovação, com a data no início dele, é cancelamento comum.
-  const undo = sentUndo || (isCurrent && action === 'cancelar' && when && isRenewalNotStarted(contract, previous, when)
-    ? buildRenewalCancel({ contract, previous, cancelledAt: when, reason, note: note.trim() || null })
-    : null);
-  const primeiro = (lead?.name || '').trim().split(/\s+/)[0] || 'o cliente';
-  // Decisão do Johnny (01/10/2026): com dois contratos ativos, cancelar um
-  // deixa o cliente ativo pelo outro. Cancelando o último contrato (fora o
-  // desfazer da renovação), o contrato que continua é o em uso de início
-  // mais recente entre os da pessoa (inUseReplacementOf), e o resumo do lead
-  // passa para ele (buildContractCancel com `replacement`). Trancar não
-  // passa: o Reativar mora no card do contrato trancado.
-  const replacement = isCurrent && action === 'cancelar' && !undo
-    ? inUseReplacementOf({
-      contracts: (contratos || []).filter((c) => c?.leadId === lead?.id),
-      excludeId: contract?.id || lead?.currentContractId || null,
-      now: new Date()
-    })
-    : null;
-
-  // Prévia da reativação: quantos dias pararam e para onde o término anda.
-  const pausedDays = action === 'reativar' && pausedAt && when
-    ? Math.max(0, daysBetween(pausedAt, when) || 0)
-    : 0;
-
-  // O Reativar nunca bloqueia: quando a pausa passou do limite do contrato,
-  // o texto diz quanto.
-  const parcelasIlegiveis = action === 'cancelar' && titulosErro && !parcelasEnviadas;
-  const barrado = parcelasIlegiveis;
-  const passouNaReativacao = action === 'reativar' ? passouDoLimiteNaReativacao(contract, pausedDays) : 0;
-
-  const preview = (() => {
-    if (undo) {
-      // O contrato renovado pode já ter vencido, quando a renovação começaria
-      // depois de um intervalo. O último dia ainda é dele.
-      // Contrato importado pode vir sem nome de plano: a frase sai sem ele.
-      const plano = String(undo.leadPatch.currentPlanName || '').trim();
-      const fim = undo.leadPatch.currentContractEndsAt;
-      if (fim && calendarDaysBetween(undo.contractPatch.cancelledAt, fim) < 0) {
-        return `A renovação é desfeita e ${primeiro} volta ao contrato anterior${plano ? ` (${plano})` : ''}, que venceu em ${fmtDate(fim)}.`;
-      }
-      const detalhe = [plano, fim ? `até ${fmtDate(fim)}` : ''].filter(Boolean).join(', ');
-      return `A renovação é desfeita e ${primeiro} volta ao contrato em uso${detalhe ? ` (${detalhe})` : ''}.`;
-    }
-    if (action === 'reativar') {
-      const novo = buildContractResume({ contract, resumedAt: when || new Date(), role });
-      const base = pausedDays > 0
-        ? `${pausedDays} ${pausedDays === 1 ? 'dia parado' : 'dias parados'}: o término vai de ${fmtDate(endsAt)} para ${fmtDate(novo.newEndsAt)}.`
-        : 'Nenhum dia parado: a vigência segue igual.';
-      const limite = passouNaReativacao > 0 ? ` ${passouDoLimiteTexto(passouNaReativacao)}` : '';
-      // O fim novo passa do início da renovação: os dois valem juntos nesse trecho.
-      const cruza = nextStart && novo.newEndsAt && novo.newEndsAt.getTime() >= nextStart.getTime();
-      return cruza ? `${base} ${renovacao} começa em ${fmtDate(nextStart)} do mesmo jeito, e os dois contratos valem juntos até ${fmtDate(novo.newEndsAt)}.${limite}` : `${base}${limite}`;
-    }
-    if (nextStart) {
-      return `O contrato é encerrado${when ? ` em ${fmtDate(when)}` : ''}. ${renovacao} continua marcada para ${fmtDate(nextStart)}, e até lá ${primeiro} fica sem contrato.`;
-    }
-    if (replacement) {
-      // O cliente continua pelo contrato em uso: ativo até o fim dele, ou
-      // trancado, sem data, porque o fim do trancado ainda anda.
-      const plano = replacement.planName ? `o contrato Plano ${replacement.planName}` : 'o outro contrato';
-      const fim = getSafeDateOrNull(replacement.endsAt);
-      const continua = replacement.status === CONTRACT_STATUS.TRANCADO
-        ? `O cliente continua com ${plano}, que está trancado.`
-        : `O cliente continua ativo ${replacement.planName ? `pelo contrato Plano ${replacement.planName}` : 'pelo outro contrato'}${fim ? `, que vale até ${fmtDate(fim)}` : ''}.`;
-      return `O contrato é encerrado${when ? ` em ${fmtDate(when)}` : ''}. ${continua}`;
-    }
-    return `O contrato é encerrado${when ? ` em ${fmtDate(when)}` : ''} e ${primeiro} passa a contar como inativo. O histórico fica registrado.`;
-  })();
-
+  const {
+    dateStr, setDateStr, reasons, reason, setReason, note, setNote, submitting,
+    cancelarParcelas, setCancelarParcelas, parcelasAbertas, totalAberto, pausedAt, endsAt, undo,
+    hojeStr, trancadoStr, parcelasIlegiveis, barrado, previaTexto, handleConfirm,
+  } = useDesfecho({ lead, appUser, db, contract, action, titulos, titulosErro, onDone });
   const handleClose = (open) => { if (!open && !submitting) onClose && onClose(); };
-
-  const handleConfirm = async () => {
-    if (!when) { toast.warning('Informe a data.'); return; }
-    if (cfg.reasons && !reason) { toast.warning('Escolha o motivo.'); return; }
-    if (barrado) return;
-
-    setSubmitting(true);
-    if (undo) setSentUndo(undo);
-    setParcelasEnviadas(parcelasAbertas);
-    try {
-      const planName = contract?.planName || lead?.currentPlanName;
-      const built = undo || (action === 'cancelar'
-        ? buildContractCancel({ planName, cancelledAt: when, reason, note: note.trim() || null, role, contract, next, replacement })
-        : montarReativacao({
-            contrato: contract, lead, quando: when, role, titulos: titulos || [],
-            ajustarParcelas: Boolean(titulos) && acesso.can(appUser, acesso.ACTIONS.FIN_VENCIMENTO),
-          }));
-
-      // O contrato gravado é o recebido; só sem ele vale o último do resumo. O
-      // contrato ligado do batch: desfeita a renovação que encurtou o contrato
-      // renovado, o fim de antes volta a ele; cancelado o contrato em uso, a
-      // renovação marcada perde a marca de emendada (nextPatch).
-      // O quanto a pausa passou do limite vai depois do texto de sempre: o contractEventOf lê o plano até o " — " e não muda.
-      const passouAoReativar = action === 'reativar' && !undo ? passouDoLimiteNaReativacao(contract, built.pausedDays) : 0;
-      const limiteTexto = passouAoReativar > 0 ? ` ${passouDoLimiteTexto(passouAoReativar)}` : '';
-      await commitContractPatch({
-        db,
-        lead,
-        appUser,
-        contractId: contract ? contract.id : lead?.currentContractId,
-        contractPatch: built.contractPatch,
-        leadPatch: built.leadPatch,
-        interactionText: `${built.interactionText}${limiteTexto}`,
-        linkedContractId: undo?.previousPatch ? previous.id : (built.nextPatch ? next.id : null),
-        linkedContractPatch: undo?.previousPatch || built.nextPatch || null,
-        titulosCancelados: action === 'cancelar' && cancelarParcelas ? parcelasAbertas.map((t) => t.id) : [],
-        titulosAdiados: built.titulosAdiados || [],
-        registro: {
-          acao: undo ? 'cancelarRenovacao' : action,
-          contract: contract || null,
-          linkedContract: undo?.previousPatch ? previous : (built.nextPatch ? next : null),
-          motivo: action === 'reativar' && !undo ? (passouAoReativar > 0 ? passouDoLimiteTexto(passouAoReativar) : null)
-            : [reason, note.trim() || null, limiteTexto.trim() || null].filter(Boolean).join(' · ') || null,
-          parcelas: action === 'reativar' ? (titulos || []) : parcelasAbertas
-        }
-      });
-
-      toast.success(
-        undo ? 'Renovação cancelada.'
-          : action === 'cancelar' ? 'Contrato cancelado.'
-              : 'Contrato reativado.'
-      );
-      // A cascata da Agenda (PR 3 das Agendas, decisão 24): as aulas marcadas
-      // depois do fim liberam a vaga, sem crédito. Desfazer a renovação não
-      // entra, porque o contrato anterior volta e a leitura acerta sozinha.
-      if (action === 'cancelar' && !undo && hasModule(appUser?.tenantModules, MODULES.FALTOSOS)) {
-        // O contrato já está cancelado: a falha da Agenda só avisa, nunca desfaz.
-        try {
-          const contratoId = contract ? contract.id : lead?.currentContractId;
-          const doAluno = (contratos || []).filter((c) => c?.leadId === lead?.id);
-          const base = contract || doAluno.find((c) => c.id === contratoId);
-          if (base) {
-            const aPartirDe = somarDias(dateStr, 1);
-            const aulas = await aulasDoAluno({ db, leadId: lead.id });
-            const chaves = aulas.filter((a) => a.dia >= aPartirDe && (a.status ?? 'aberta') === 'aberta').map((a) => a.id);
-            if (chaves.length) {
-              await cancelarAulasDoContrato({
-                db, appUser, leadId: lead.id, chaves, aPartirDe, agora: new Date(), planos,
-                contratoCancelado: { ...base, ...built.contractPatch },
-                contratosQueFicam: doAluno.filter((c) => c.id !== contratoId),
-              });
-            }
-          }
-        } catch (e) {
-          // Sem nome de aluno: só o código do erro.
-          console.error('Agenda depois do cancelamento do contrato:', e?.code || e?.message || 'erro');
-          toast.warning('O contrato foi cancelado, mas as aulas marcadas depois do fim continuam na Agenda. Cancele pela aba Frequência da ficha.');
-        }
-      }
-      onDone && onDone();
-    } catch (e) {
-      console.error('Erro no desfecho do contrato:', e);
-      toast.error('Não foi possível salvar. Tente novamente.');
-      setSentUndo(null);
-      setParcelasEnviadas(null);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   return (
     <Dialog open onOpenChange={handleClose}>
       <DialogContent
         overlayClassName="z-[210]"
-        className="z-[210] max-w-[520px] gap-0 p-0 block overflow-hidden rounded-2xl border-border"
+        className="z-[210] flex max-h-[calc(100dvh-2rem)] max-w-[520px] flex-col gap-0 overflow-hidden rounded-2xl border-border p-0"
       >
-        <div className="flex items-start gap-3.5 px-6 pt-5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+        <div className="flex flex-none items-start gap-3.5 px-6 pt-5 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
           <span className={cn('size-10 flex-none rounded-xl grid place-items-center', tone.chip)}>
             <Icon size={19} />
           </span>
@@ -310,14 +112,12 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           </div>
         </div>
 
-        <div className="px-6 py-5 flex flex-col gap-4">
-          {cfg.reasons && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-4">
+          {reasons && (
             <div>
-              <div className="text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 mb-2">
-                Motivo
-              </div>
+              <div className="text-[9.5px] font-bold uppercase tracking-[.08em] text-slate-500 dark:text-slate-400 mb-2">Motivo</div>
               <div className="flex flex-wrap gap-1.5">
-                {cfg.reasons.map(r => (
+                {reasons.map(r => (
                   <button
                     key={r}
                     type="button"
@@ -343,6 +143,7 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
                 id="contract-outcome-date"
                 type="date"
                 value={dateStr}
+                {...(action === 'reativar' ? { min: trancadoStr || undefined, max: hojeStr } : {})}
                 onChange={e => setDateStr(e.target.value)}
                 className="num h-10 w-[190px] rounded-[10px] border border-border bg-card text-[13px] px-3 outline-none focus:border-brand-400 transition"
               />
@@ -394,11 +195,11 @@ function DesfechoModal({ lead, appUser, db, contract, action = 'cancelar', titul
           )}
 
           <p className="text-[12px] leading-[1.5] text-slate-600 dark:text-slate-300 text-pretty rounded-[10px] bg-slate-50 dark:bg-white/[0.03] px-3 py-2.5">
-            {preview}
+            {previaTexto}
           </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
+        <div className="flex flex-none items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-100 dark:border-white/[0.06]">
           <button
             type="button"
             onClick={() => onClose && onClose()}

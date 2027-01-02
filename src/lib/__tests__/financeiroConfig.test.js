@@ -17,7 +17,10 @@ describe('config.js', () => {
 });
 
 describe('configFinanceiro', () => {
-  const VAZIA = { multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, taxas: { credito: {} } };
+  const VAZIA = {
+    multaPercent: null, jurosMesPercent: null, toleranciaDias: 0, taxas: { credito: {} },
+    bloqueio: { ligado: false, dias: 5, recepcao: true, app: true, equipe: true },
+  };
 
   it('sem documento: sem multa, sem juros, tolerância zero e sem taxas', () => {
     expect(configFinanceiro(null)).toEqual(VAZIA);

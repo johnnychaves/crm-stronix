@@ -127,12 +127,13 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, volto
         <>
           <ul>
             {shown.map((e) => {
-              const Icon = DG_CATEGORY_META[e.slug].Icon;
               const cliente = e.slug === C.RENOVACAO || e.slug === C.VENCIDO;
               // A espera mostra o trecho da mensagem no lugar da origem (mockup A).
               const trecho = e.lead.awaitingReplyPreview ? `“${e.lead.awaitingReplyPreview}”` : null;
               const sub = e.slug === FOCO_ESPERA ? trecho : cliente ? e.lead.currentPlanName : e.lead.source;
               const why = whyOf(e);
+              const tipo = why.tipo || e.slug;
+              const Icon = DG_CATEGORY_META[tipo].Icon;
               return (
                 <li key={e.key} className={cn('border-b border-border last:border-b-0', e.key === voltouKey && 'meta-voltou')}>
                   <button
@@ -148,7 +149,7 @@ export function FilaDepois({ items, sla, onPick, whyOf, comEspera = false, volto
                       </span>
                       <span className="flex min-w-0 items-center gap-1.5 text-[12.5px] text-muted-foreground">
                         <Icon size={12} aria-hidden="true" className="flex-none" />
-                        <span className="truncate">{CATEGORY_ONE[e.slug]}{sub ? ` · ${sub}` : ''}</span>
+                        <span className="truncate">{CATEGORY_ONE[tipo]}{sub ? ` · ${sub}` : ''}</span>
                         {e.lead.hasOtherActivityToday && <InteractedTag className="flex-none" />}
                       </span>
                       {/* No celular o motivo desce para a linha de baixo: na coluna dele, "12 dias sem próximo passo, crítico" empurrava a seta para fora e o nome sumia. */}

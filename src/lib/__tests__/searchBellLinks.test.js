@@ -3,10 +3,12 @@
 // embrulhado por um espião, para simular o clique chamando o onClick que o
 // AppLink entregou a ele.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter } from 'react-router';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
+import { CascaDaGestao } from '../../components/layout/cascaDaGestao.js';
 import { deriveLeadState, getTone } from '../leadState.js';
 import { hrefFor } from '../routes.js';
 
@@ -27,7 +29,7 @@ vi.mock('../firebase.js', () => ({
 }));
 
 const { SearchResultRow } = await import('../../components/layout/GlobalSearch.jsx');
-const { NotificationRow } = await import('../../components/layout/NotificationBell.jsx');
+const { AvisoLinha } = await import('../../components/notificacoes/AvisosPartes.jsx');
 
 const TENANT = 'acad';
 const profile = {
@@ -127,29 +129,61 @@ describe('busca global', () => {
 });
 
 describe('sino', () => {
-  const linha = (props) => render(createElement(NotificationRow, {
-    icon: null, tone: 'bg-brand-50', title: 'Ana Lima é sua responsabilidade agora',
-    subtitle: 'Passado por Bruno', time: 'há 2 h', unread: true, ...props,
+  const linha = (props) => render(createElement(AvisoLinha, {
+    aviso: { key: 'h-abc123', tipo: 'transferencia', titulo: 'Ana Lima passou para você', texto: 'Passado por Bruno', at: null, nova: true, leadId: 'abc123' },
+    ...props,
   }));
 
-  it('"Passaram para você" é link para a ficha', () => {
-    const html = linha({ leadId: 'abc123', action: 'Abrir ficha', onNavigate: () => {} });
+  it('a transferência de carteira é link para a ficha', () => {
+    const html = linha({ onNavigate: () => {} });
     expect(html).toContain('href="/acad/ficha/abc123"');
-    expect(html).toContain('Ana Lima é sua responsabilidade agora');
-  });
-
-  it('a novidade, sem lead, continua botão', () => {
-    const html = linha({ title: 'Novidade do sistema', onClick: () => {} });
-    expect(html).toContain('<button');
-    expect(html).not.toContain('<a ');
+    expect(html).toContain('Ana Lima passou para você');
   });
 
   it('o clique simples fecha o sino e o Ctrl+clique não', () => {
     const onNavigate = vi.fn();
-    linha({ leadId: 'abc123', onNavigate });
+    linha({ onNavigate });
     ultimoLink().onClick(click());
     expect(onNavigate).toHaveBeenCalledTimes(1);
     ultimoLink().onClick(click({ metaKey: true }));
     expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Bug de 28/12/2026: no visual novo da Gestão a busca do topo ficou encostada na
+// esquerda e a situação de cada pessoa virou um texto cinza.
+describe('a busca do topo na Gestão', () => {
+  const DIA = 864e5;
+  const contrato = (status, fimEmDias) => ({
+    ...LEAD, status: 'Venda', lifecycleStage: 'cliente', isConverted: true, currentContractId: 'c1', currentContractStatus: status,
+    currentContractStartsAt: new Date(Date.now() - 400 * DIA), currentContractEndsAt: new Date(Date.now() + fimEmDias * DIA),
+  });
+  const linhaDe = (lead) => {
+    const state = deriveLeadState(lead, new Date(), 30);
+    const row = { lead, matchKind: 'phone', matchRange: null, state, tone: getTone(state.tone), splitHex: null };
+    return renderToString(createElement(MemoryRouter, null, createElement(LeadProfileContext.Provider, { value: profile },
+      createElement(CascaDaGestao.Provider, { value: true }, createElement(SearchResultRow, { row, index: 0, active: false, onHover: () => {}, onNavigate: () => {} })))));
+  };
+
+  it.each([
+    ['Cliente ativo', 'tranquilo', contrato('ativo', 200)],
+    ['A vencer', 'laranja', contrato('ativo', 10)],
+    ['Trancado', 'atencao', contrato('trancado', 200)],
+    ['Inativo', 'neutro', contrato('ativo', -40)],
+    ['Cancelado', 'grave', contrato('cancelado', 200)],
+    ['Lead', 'azul', LEAD],
+    ['Lead perdido', 'grave', { ...LEAD, status: 'Perda' }],
+  ])('%s leva a cor dele na pílula e no anel da foto', (nome, assunto, lead) => {
+    const html = linhaDe(lead);
+    expect(html).toContain(`>${nome}<`);
+    expect(html.match(new RegExp(`data-assunto="${assunto}"`, 'g'))).toHaveLength(2);
+  });
+
+  it('fica no centro: os dois lados do topo dividem a sobra por igual', () => {
+    const ler = (arquivo) => readFileSync(new URL(`../../${arquivo}`, import.meta.url), 'utf8');
+    const app = ler('App.jsx');
+    expect(app).toContain("min-w-0 ${gestao ? 'sm:flex-1' : ''}");
+    expect(app).toContain('items-center gap-1 sm:flex-1 sm:justify-end');
+    expect(ler('components/layout/GlobalSearch.jsx')).toContain('sm:basis-[clamp(18rem,100%-36rem,28rem)]');
   });
 });

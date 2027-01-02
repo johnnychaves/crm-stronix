@@ -140,6 +140,14 @@ describe('A seguir na ficha', () => {
     expect(agendarAberto()).toBe(false);
   });
 
+  it('visita de outro dia sem desfecho: o Compareceu grava pela ficha', async () => {
+    await montar({ ...LEAD, appointmentScheduledFor: D(10, 14, 19), nextFollowUp: D(10, 14, 19) });
+    await escolher('attended');
+    expect(writeAppointmentOutcome.mock.calls[0][0]).toMatchObject({
+      outcome: 'attended', categorySlug: DAILY_GOAL_CATEGORIES.VISITA_HOJE, promote: true, writeGoalDone: true,
+    });
+  });
+
   it('não grava a marca do dia de novo quando a visita já tem a de hoje', async () => {
     timeline = [{ id: 'm1', leadId: 'l1', type: 'daily_goal_done', dailyGoalCategory: DAILY_GOAL_CATEGORIES.VISITA_HOJE, goalOwnerId: 'u2', appointmentOutcome: 'no_show', text: '❌ Não compareceu', createdAt: D(10, 16, 9) }];
     await montar();

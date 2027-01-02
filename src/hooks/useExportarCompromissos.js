@@ -1,0 +1,141 @@
+// O relatório de Aulas e Visitas em PDF e planilha, que as duas telas dividem. Os
+// filtros são próprios da janela e a leitura também, porque o período pode ser
+// maior que o da tela. O filtro e as colunas moram em lib/appointmentReport.js.
+import { useState } from 'react';
+import { collection, query, getDocs } from 'firebase/firestore';
+import { useGeneralConfig } from '../contexts/GeneralConfigContext.jsx';
+import { useToast } from '../contexts/ToastContext.jsx';
+import { REPORT_OUTCOME_OPTIONS, getReportColumns, buildReportRows, rowsToCsv, buildReportHtml } from '../lib/appointmentReport.js';
+import { downloadCsv } from '../lib/csvExport.js';
+import { fromDateInputValue, toDateInputValue } from '../lib/dates.js';
+import { appId, LEADS_PATH } from '../lib/firebase.js';
+import { appointmentsInWindowQuerySpec } from '../lib/leadQueries.js';
+import { getLeadAppointmentDate, getLeadAppointmentType } from '../lib/leads.js';
+import { SOLO_TRAINING, SOLO_TRAINING_LABEL } from '../lib/professores.js';
+import { specToConstraints } from './usePagedLeads.js';
+
+const DAY_MS = 86400000;
+
+const fmtShort = (d) => d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+export function useExportarCompromissos({ db, appointmentType, isAula, usersList }) {
+  const toast = useToast();
+  const { professores, modalities } = useGeneralConfig();
+
+  const today = new Date();
+  const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+  const [draftStart, setDraftStart] = useState(() => toDateInputValue(monthStart));
+  const [draftEnd, setDraftEnd] = useState(() => toDateInputValue(today));
+  const [respIds, setRespIds] = useState([]);
+  const [profIds, setProfIds] = useState([]);
+  const [modalityNames, setModalityNames] = useState([]);
+  const [outcomes, setOutcomes] = useState([]);
+  const [busy, setBusy] = useState(null); // null | 'print' | 'csv'
+
+  const toggle = (setter) => (value) =>
+    setter((prev) => (prev.includes(value) ? prev.filter((x) => x !== value) : [...prev, value]));
+
+  const respOptions = (usersList || []).map((u) => ({ value: u.id, label: u.name }));
+  const profOptions = [
+    ...(professores || []).map((p) => ({ value: p.id, label: p.nome })),
+    { value: SOLO_TRAINING, label: SOLO_TRAINING_LABEL },
+  ];
+  const modalityOptions = (modalities || []).map((m) => ({ value: m.name, label: m.name }));
+
+  const buildSubheading = (start, end) => {
+    const parts = [`${fmtShort(start)} – ${fmtShort(end)}`];
+    parts.push(respIds.length > 0 ? `${respIds.length} responsável${respIds.length > 1 ? 'is' : ''}` : 'Toda a equipe');
+    if (isAula) {
+      parts.push(profIds.length > 0 ? `${profIds.length} professor${profIds.length > 1 ? 'es' : ''}` : 'Todos os professores');
+      parts.push(modalityNames.length > 0 ? modalityNames.join(', ') : 'Todas as modalidades');
+    }
+    parts.push(
+      outcomes.length > 0
+        ? outcomes.map((o) => REPORT_OUTCOME_OPTIONS.find((opt) => opt.value === o)?.label || o).join(', ')
+        : 'Todos os desfechos'
+    );
+    return parts.join(' · ');
+  };
+
+  // Busca a JANELA do período escolhido (índice #5, mesmo mecanismo da tela) e
+  // aplica os demais filtros client-side via buildReportRows.
+  const fetchRows = async () => {
+    const start = fromDateInputValue(draftStart);
+    const end = fromDateInputValue(draftEnd);
+    if (!start || !end) {
+      toast.warning('Informe o período (de/até).');
+      return null;
+    }
+    if (end.getTime() < start.getTime()) {
+      toast.warning('O fim precisa ser depois do início.');
+      return null;
+    }
+    try {
+      const startMs = new Date(start.getFullYear(), start.getMonth(), start.getDate()).getTime();
+      const endMs = new Date(end.getFullYear(), end.getMonth(), end.getDate()).getTime() + DAY_MS;
+      const spec = appointmentsInWindowQuerySpec(appointmentType, startMs, endMs);
+      const colRef = collection(db, 'artifacts', appId, 'public', 'data', LEADS_PATH);
+      const snap = await getDocs(query(colRef, ...specToConstraints(spec)));
+      const leads = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((l) => getLeadAppointmentType(l) === appointmentType && getLeadAppointmentDate(l));
+      const rows = buildReportRows(leads, {
+        isAula,
+        now: new Date(),
+        filters: { start, end, respIds, profIds, modalities: modalityNames, outcomes },
+      });
+      return { rows, subheading: buildSubheading(start, end) };
+    } catch (e) {
+      console.error('AppointmentExportModal fetchRows', e);
+      toast.error('Não foi possível gerar o relatório. Tente novamente.');
+      return null;
+    }
+  };
+
+  const handlePrint = async () => {
+    if (busy) return;
+    setBusy('print');
+    try {
+      const result = await fetchRows();
+      if (!result) return;
+      const columns = getReportColumns(isAula);
+      const html = buildReportHtml({
+        title: isAula ? 'Aulas experimentais' : 'Visitas',
+        subheading: result.subheading,
+        columns,
+        rows: result.rows,
+      });
+      const win = window.open('', '_blank');
+      if (!win) {
+        toast.error('Pop-up bloqueado. Permita pop-ups para imprimir o relatório.');
+        return;
+      }
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      win.print();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleDownloadCsv = async () => {
+    if (busy) return;
+    setBusy('csv');
+    try {
+      const result = await fetchRows();
+      if (!result) return;
+      const columns = getReportColumns(isAula);
+      const csv = rowsToCsv(result.rows, columns);
+      downloadCsv(`${isAula ? 'aulas' : 'visitas'}_${draftStart}_a_${draftEnd}.csv`, csv);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return {
+    draftStart, setDraftStart, draftEnd, setDraftEnd, busy,
+    respIds, profIds, modalityNames, outcomes, setRespIds, setProfIds, setModalityNames, setOutcomes,
+    toggle, respOptions, profOptions, modalityOptions, handlePrint, handleDownloadCsv,
+  };
+}

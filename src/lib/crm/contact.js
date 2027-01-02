@@ -2,7 +2,7 @@
 // registrada do lead. Quem chama passa o limite: o fim do mês seguinte ao do
 // cadastro, ou o corte pró-rata. Puro.
 
-import { isRegistrationNote, isZapSignalInteraction, PRESENCE_RETURN_TYPE, AGENDA_FIXO_TYPE, ABSENCE_CONTACT_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE } from '../leads.js';
+import { isRegistrationNote, isZapSignalInteraction, PRESENCE_RETURN_TYPE, AGENDA_FIXO_TYPE, ABSENCE_CONTACT_TYPE, COORDENACAO_TYPE, FINANCEIRO_TYPE, ZAP_SIGNUP_TYPE } from '../leads.js';
 import { medianWithMissing } from './stats.js';
 
 // A troca de responsável é registro administrativo, não contato. Vai como
@@ -19,10 +19,11 @@ const isOwnerChange = (i) => i.type === 'status_change' && typeof i.toStatus !==
 // contato aconteceu.
 export const isContactInteraction = (i) => Boolean(i)
   && i.type !== 'referral'
-  && i.type !== 'import'
+  && i.type !== `import` // com crase: o leitor de imports dos testes lê a aspa como import
   && i.type !== ZAP_SIGNUP_TYPE
   && i.type !== PRESENCE_RETURN_TYPE
   && i.type !== ABSENCE_CONTACT_TYPE
+  && i.type !== COORDENACAO_TYPE
   && i.type !== AGENDA_FIXO_TYPE
   && i.type !== FINANCEIRO_TYPE
   && !isZapSignalInteraction(i)

@@ -62,6 +62,7 @@ const ESPERADO = 4; // uma chamada, um erro: 4 chamadas na sequência abaixo
 const CHAVE = `szk_${'f1e2d3c4'.repeat(6)}`; // 52 chars, formato de generateZapKey (api/_zapAuth.js)
 const CHAVE_COACH = `sck_${'b1c2d3e4'.repeat(6)}`; // formato de generateCoachKey (api/_coachKey.js)
 const CHAVE_CATRACA = `ctk_${'a9b8c7d6'.repeat(6)}`; // 52 chars, formato de generateCatracaKey (api/_catracaKey.js)
+const CHAVE_APARELHO = `cta_${'c6d5e4f3'.repeat(2)}_${'d7e6f5a4'.repeat(6)}`; // formato de generateAparelhoKey (api/_catracaAparelhoKey.js)
 const CHAVE_TV = `tvk_${'b8c7d6e5'.repeat(6)}`; // 52 chars, formato de generateTvKey (api/_tvKey.js)
 // Chave do Resend inventada (re_, 8 caracteres, sublinhado e 24 caracteres).
 // Cada erro simulado a repete no texto, como faria uma recusa do Resend que a
@@ -69,7 +70,13 @@ const CHAVE_TV = `tvk_${'b8c7d6e5'.repeat(6)}`; // 52 chars, formato de generate
 // sentryScrub: a primeira, o corte na origem, está no envio (api/_mail.js) e
 // não neste handler.
 const CHAVE_RESEND = `re_a1b2c3d4_${'e5f6a7b8'.repeat(3)}`;
-const RECUSA_RESEND = `O Resend recusou a chave ${CHAVE_RESEND}`;
+// Chaves da Stripe (STRONIX Pay) e do Asaas (cobrança do SaaS) inventadas, no
+// mesmo texto: a segunda camada também as mascara (api/_stripePay.js nunca põe
+// a chave em erro).
+const CHAVE_STRIPE = `sk_test_51${'f0e9D8c7'.repeat(4)}`;
+const SEGREDO_STRIPE = `whsec_${'A1b2C3d4'.repeat(4)}`;
+const CHAVE_ASAAS = `$aact_hmlg_000${'MzkwODA2'.repeat(4)}::$aach_${'a1b2c3d4'.repeat(2)}`;
+const RECUSA_RESEND = `O Resend recusou a chave ${CHAVE_RESEND} (e a Stripe a ${CHAVE_STRIPE} e o ${SEGREDO_STRIPE}, e o Asaas a ${CHAVE_ASAAS})`;
 const TENANT = 'academia-verificacao';
 const TEL_BODY = '5511987654321'; // telefone do lote, no corpo do POST match
 const TEL_QUERY = '5521912345678'; // telefone do GET, na query
@@ -82,9 +89,13 @@ const QUERY_GET = `?tenant=${TENANT}&phone=${TEL_QUERY}`;
 const MARCAS = {
   'chave do zap': CHAVE,
   'chave da catraca': CHAVE_CATRACA,
+  'chave do computador da catraca': CHAVE_APARELHO,
   'chave do coach': CHAVE_COACH,
   'chave da TV': CHAVE_TV,
   'chave do resend': CHAVE_RESEND,
+  'chave da stripe': CHAVE_STRIPE,
+  'segredo de webhook da stripe': SEGREDO_STRIPE,
+  'chave do asaas': CHAVE_ASAAS,
   'telefone do lote (corpo)': TEL_BODY,
   'telefone da query (GET)': TEL_QUERY,
   'CPF da avaliação (corpo)': CPF_AVALIACAO,
@@ -271,7 +282,7 @@ async function rodarRodada(variante) {
   });
   const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-  const corpoMatch = { action: 'match', tenant: TENANT, phones: [TEL_BODY], cpf: CPF_AVALIACAO, titularCpf: CPF_AVALIACAO, birthDate: NASC_BODY, comprovanteId: COMPROVANTE_ID, chave: CHAVE_COACH, marca: CORPO_MARCA };
+  const corpoMatch = { action: 'match', tenant: TENANT, phones: [TEL_BODY], cpf: CPF_AVALIACAO, titularCpf: CPF_AVALIACAO, birthDate: NASC_BODY, comprovanteId: COMPROVANTE_ID, chave: CHAVE_COACH, chaveAparelho: CHAVE_APARELHO, marca: CORPO_MARCA };
   const headersPadrao = { 'x-stronizap-key': CHAVE, 'x-catraca-key': CHAVE_CATRACA, 'x-coach-key': CHAVE_COACH, 'x-tv-key': CHAVE_TV, 'content-type': 'application/json', 'user-agent': 'verificar-vazamento-sentry' };
   // R2 a R4 lançam direto no handler (formato "handler"): é o único jeito de
   // telefone(s) e chave estarem na pilha para a variável local vazar. R1

@@ -60,9 +60,9 @@ describe('a página do comprovante', () => {
   it('mostra o recibo claro, em A4, e o título da aba só com a academia', async () => {
     await montar();
     for (const t of [
-      'Academia Exemplo', 'REC-20261201-X7K2', 'Pagamento recebido', 'Mariana Teste · Clube+ Start', 'Parcela 2 de 10',
+      'Academia Exemplo', 'REC-20261201-X7K2', 'Pagamento recebido', 'Mariana Teste', 'Clube+ Start', 'Parcela 2 de 10',
       'venceu em 20/11/2026', 'Multa', 'R$ 2,62', 'Juros', 'R$ 0,48', 'Total pago', 'R$ 133,90', 'Cartão de crédito, 1x',
-      '01/12/2026', 'Ana Souza', 'Porto Alegre - RS', 'Comprovante gerado pelo Stronilead',
+      '01/12/2026', 'Ana Souza', 'Porto Alegre - RS', 'Comprovante gerado pelo STRONIX Gestão',
     ]) expect(corpo(), t).toContain(t);
     expect(pagina().dataset.formato).toBe('a4');
     expect(regraDaFolha()).toContain('size: A4');
@@ -88,6 +88,29 @@ describe('a página do comprovante', () => {
     expect(corpo()).toContain('venceu em 01/12/2026');
     expect(corpo()).toContain('vence em 20/12/2026');
     expect(corpo()).not.toContain('vence em 01/12/2026');
+  });
+
+  it('com a nota emitida, mostra o número, o código e o botão de baixar', async () => {
+    resposta.body = { ...RESPOSTA, comprovante: { ...COMP, notas: [{ numero: '482', verificacao: 'ABC-123', pdf: 'https://focus/482.pdf' }] } };
+    await montar();
+    expect(corpo()).toContain('NFS-e nº 482');
+    expect(corpo()).toContain('ABC-123');
+    const baixar = [...document.querySelectorAll('.cpv-acoes a')].find((a) => a.textContent === 'Baixar a nota fiscal');
+    expect(baixar.getAttribute('href')).toBe('https://focus/482.pdf');
+    expect(baixar.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('com uma nota por repasse, cada número é o link da sua nota, sem o botão', async () => {
+    resposta.body = { ...RESPOSTA, comprovante: { ...COMP, notas: [{ numero: '482', verificacao: null, pdf: 'https://focus/482.pdf' }, { numero: '510', verificacao: null, pdf: null }] } };
+    await montar();
+    expect([...document.querySelectorAll('.cpv-notas a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['nº 482', 'https://focus/482.pdf']]);
+    expect(document.querySelector('.cpv-notas').textContent).toContain('nº 510');
+    expect(corpo()).not.toContain('Baixar a nota fiscal');
+  });
+
+  it('sem nota, nada de nota fiscal aparece', async () => {
+    await montar();
+    expect(corpo().toLowerCase()).not.toContain('nota');
   });
 
   it('com a logo, mostra a imagem com o nome da academia', async () => {

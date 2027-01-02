@@ -49,3 +49,6 @@ export const HELP = {
   plans: 'Planos vendidos no mês, por valor. Combinação de modalidades é um plano próprio: Musculação + Pilates não entra em Musculação nem em Pilates.',
   sources: 'De onde veio o lead que virou contrato no mês. Não é o volume de leads de cada canal, que fica no painel CRM.'
 };
+
+// A dica do valor vendido, nas duas telas.
+export const CASH_WARNING = 'Valor de contrato vendido, não caixa recebido';

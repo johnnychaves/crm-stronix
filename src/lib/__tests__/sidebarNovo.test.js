@@ -34,7 +34,7 @@ const HOJE = new Date(2026, 9, 8, 9, 0);
 // depois dela, senão o clique rápido no ícone cairia nele.
 // No jsdom o new URL relativo não é file:, então o caminho sai do import.meta.url como texto.
 const APP = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../App.jsx'), 'utf8');
-const MENU_MS = Number(APP.match(/className=\{`group\/sidebar [^`]*?transition-\[transform,width,box-shadow\] duration-(\d+) /)?.[1]);
+const MENU_MS = Number(APP.match(/className=\{[^`]*`group\/sidebar [^`]*?transition-\[transform,width,box-shadow\] duration-(\d+) /)?.[1]);
 const nav = { pathname: null };
 function Where() {
   const location = useLocation();

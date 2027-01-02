@@ -17,6 +17,7 @@
 // Mudou o Agendar ou o composer, o teste quebra até a regra acompanhar. Aí é
 // mudar a regra, publicar no console e só depois fazer o merge.
 import { describe, it, expect } from 'vitest';
+import { fonteDaFicha } from './fixtures/fonteDaFicha.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildSchedulePatch, appointmentTaskOwnerFor } from '../schedulePatch.js';
@@ -263,7 +264,7 @@ function corpoDoAgendar(ler) {
 }
 
 describe('as ações do professor na ficha passam pelo logInteraction', () => {
-  const ficha = ler('../../views/LeadProfileView.jsx');
+  const ficha = fonteDaFicha();
   const HANDLERS = ['saveInteraction', 'handleSendWhatsAppMessage', 'handleLogCall', 'handleWizardConfirm'];
   // O handler do Agendar só chama o gravarAgendamento; a varredura lê a função.
   const corpoDaAcao = (nome) => (nome === 'handleWizardConfirm' ? corpoDoAgendar(ler) : corpoDe(ficha, nome));

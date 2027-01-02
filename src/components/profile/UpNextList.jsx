@@ -60,7 +60,7 @@ export function UpNextList({ items, canOutcome = false, loading = false, savingI
                   <span className="text-[13.5px] font-semibold">{item.title}</span>
                   {item.overdue && (
                     <span className="inline-flex h-5 items-center rounded-full bg-amber-500/12 px-2 text-[11.5px] font-semibold text-amber-700 dark:text-amber-300">
-                      Atrasado
+                      {item.semDesfecho ? 'Sem desfecho' : 'Atrasado'}
                     </span>
                   )}
                 </div>

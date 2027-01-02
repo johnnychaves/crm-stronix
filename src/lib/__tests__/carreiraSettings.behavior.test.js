@@ -11,10 +11,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O Popper do Radix mede o conteúdo com ResizeObserver, que o jsdom não tem.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
-const s = vi.hoisted(() => ({ trilhas: null, salvar: null }));
+const s = vi.hoisted(() => ({ trilhas: null, salvar: null, erro: null }));
 vi.mock('../firebase.js', () => ({ appId: 'acad', db: {}, auth: {} }));
 vi.mock('../../hooks/useCarreira.js', () => ({
-  useCarreira: () => ({ carreira: { doc: null, erro: null }, trilhas: s.trilhas }),
+  useCarreira: () => ({ carreira: { doc: null, erro: s.erro }, trilhas: s.trilhas }),
 }));
 vi.mock('../carreiraWrites.js', () => ({ salvarTrilha: (...args) => s.salvar(...args) }));
 
@@ -60,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   s.trilhas = trilhasDe({ trilhas: { 'trilha-arq': ARQUIVADA } });
   s.salvar = vi.fn(async () => {});
+  s.erro = null;
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -100,7 +101,7 @@ const digitar = async (el, v) => {
 };
 
 describe('a lista das trilhas', () => {
-  it('um cartão por trilha, com o link, para quem e as pessoas, e as arquivadas recolhidas', async () => {
+  it('uma linha por trilha, com o link, os níveis e as pessoas, e as arquivadas embaixo', async () => {
     await render('/acad/configuracoes/carreira');
     expect(cartoes().map((a) => a.getAttribute('href'))).toEqual([
       '/acad/configuracoes/carreira/professor',
@@ -108,14 +109,12 @@ describe('a lista das trilhas', () => {
       '/acad/configuracoes/carreira/consultor',
     ]);
     const [professor, estagiario, consultor] = cartoes();
-    expect(professor.textContent).toContain('Para professores formados, 3 pessoas');
-    expect(professor.textContent).toContain('Avaliação em dezembro');
-    expect(professor.textContent).toContain('4 números contam');
-    expect(estagiario.textContent).toContain('Para estagiários, 1 pessoa');
-    expect(estagiario.textContent).toContain('Avaliação em junho e dezembro');
-    expect(consultor.textContent).toContain('Para consultores, ninguém');
-    expect(document.body.querySelector('summary').textContent).toBe('Arquivadas (1)');
-    expect(document.body.textContent).toContain('Pilates teste');
+    expect(professor.textContent).toBe('ProfessorJúnior, Pleno, Sênior3 pessoas');
+    expect(estagiario.textContent).toContain('1 pessoa');
+    expect(consultor.textContent).toContain('Ninguém');
+    const arquivadas = document.body.querySelector('section[aria-label="Arquivadas"]');
+    expect(arquivadas.textContent).toContain('Pilates teste');
+    expect(arquivadas.querySelector('a')).toBeNull();
   });
 
   it('o id que não existe e a trilha arquivada caem na lista', async () => {
@@ -176,6 +175,19 @@ describe('a trilha aberta', () => {
     expect(toast.success).toHaveBeenCalledWith('Trilha arquivada.');
     expect(nav.location.pathname).toBe('/acad/configuracoes/carreira');
     expect(nav.type).toBe('REPLACE');
+  });
+});
+
+// Code review de 22/12/2026: com a leitura falhada, a tela abria as trilhas
+// padrão e o Salvar gravava por cima da trilha da academia.
+describe('a leitura das trilhas falhou', () => {
+  it('só mostra o aviso, na lista e na trilha aberta', async () => {
+    s.erro = new Error('permission-denied');
+    for (const entrada of ['/acad/configuracoes/carreira', '/acad/configuracoes/carreira/professor']) {
+      await render(entrada);
+      expect(container.textContent).toBe('Não deu para ler as trilhas gravadas. Recarregue a página.');
+      expect(container.querySelector('button, input')).toBeNull();
+    }
   });
 });
 

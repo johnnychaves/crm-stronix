@@ -8,7 +8,7 @@
 // aparar: há catálogo gravado com espaço no fim, e Todos os leads e as
 // Configurações comparam o nome exato. Só o valor em branco vira vazio.
 import { professorNameById } from './professores.js';
-import { professorChangePatch } from './professorHistory.js';
+import { professorChangePatch, semProfessorPatch } from './professorHistory.js';
 
 const str = (v) => String(v ?? '').trim();
 const filled = (v) => (str(v) ? String(v) : null);
@@ -28,8 +28,9 @@ export function buildContextPatch(field, value, { usersList = [], professores = 
     case 'professorId': {
       // A troca passa pelo montador do histórico. Escolher o mesmo professor
       // regrava os dois campos como antes, sem histórico.
-      const id = value || null;
-      const name = id ? professorNameById(professores, id) : null;
+      if (!value) return semProfessorPatch(lead, now);
+      const id = value;
+      const name = professorNameById(professores, id);
       return professorChangePatch(lead, id, name, now) || { professorId: id, professorName: name };
     }
     case 'tags':

@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { normalizeContracts } from '../operacional/base.js';
 import {
-  estadoDaPesquisa, fimPassou, novaPesquisa, podeAbrir, npsDoCiclo, paraGravar, PERGUNTA_PRINCIPAL_PADRAO,
-  pesquisaEmCurso, problemaDaPesquisa, progressoDaTurma, recebeRespostas, resumoDaPesquisa, turmasDoDia,
+  estadoDaPesquisa, fimPassou, notaDaAcademia, notasDaResposta, novaPesquisa, oQueAvalia, podeAbrir, npsDoCiclo, paraGravar,
+  PERGUNTA_ACADEMIA, PERGUNTA_PRINCIPAL_PADRAO, perguntasDoAluno, perguntasDoRascunho, pesquisaEmCurso, problemaDaPesquisa,
+  progressoDaTurma, recebeRespostas, respostasDaPesquisa, semProfessorNoDia, textoDaPergunta, turmasDoDia,
 } from '../professor/pesquisas.js';
 import { somarResposta } from '../professor/nps.js';
 
@@ -44,6 +45,7 @@ describe('paraGravar', () => {
     expect(paraGravar(form({ nome: '  Junho  ', perguntas: [{ texto: ' A ', principal: false }, { texto: 'B', principal: true }] }))).toEqual({
       nome: 'Junho', inicio: '2027-06-01', fim: '2027-06-20', ciclo: 2027,
       perguntas: [{ id: 'p1', texto: 'A', principal: false }, { id: 'p2', texto: 'B', principal: true }],
+      perguntaAcademia: PERGUNTA_ACADEMIA,
     });
   });
 });
@@ -195,12 +197,100 @@ describe('npsDoCiclo', () => {
   });
 });
 
-describe('resumoDaPesquisa', () => {
-  it('soma as respostas e a turma da pesquisa em curso', () => {
+describe('respostasDaPesquisa', () => {
+  it('soma as respostas e a turma da pesquisa', () => {
     const p = { id: 'a', situacao: 'aberta', inicio: '2027-06-01', fim: '2027-06-20', turmas: { p1: 20, p2: 24 } };
     const totais = [{ pesquisaId: 'a', professorId: 'p1', respostas: 14 }, { pesquisaId: 'a', professorId: 'p2', respostas: 9 }, { pesquisaId: 'x', professorId: 'p1', respostas: 3 }];
-    expect(resumoDaPesquisa([p], totais, '2027-06-10')).toEqual({ pesquisa: p, respostas: 23, turma: 44 });
-    expect(resumoDaPesquisa([p], totais, '2027-06-21')).toBeNull();
+    expect(respostasDaPesquisa(p, totais)).toEqual({ respostas: 23, turma: 44 });
+  });
+
+  // Quem respondeu as duas está nos dois totais: somar tudo contaria a pessoa duas vezes.
+  it('com a nota da academia, conta cada pessoa uma vez e inclui quem não tem professor', () => {
+    const p = { id: 'a', situacao: 'aberta', inicio: '2027-06-01', fim: '2027-06-20', turmas: { p1: 20 }, semProfessor: 5, perguntaAcademia: 'E a academia?' };
+    const totais = [{ pesquisaId: 'a', professorId: 'p1', respostas: 14 }, { pesquisaId: 'a', academia: true, respostas: 16 }];
+    expect(respostasDaPesquisa(p, totais)).toEqual({ respostas: 16, turma: 25 });
+  });
+});
+
+describe('a pergunta com o nome', () => {
+  it('usa o tratamento do cadastro e, sem ele, só o primeiro nome', () => {
+    const t = (prof) => textoDaPergunta(PERGUNTA_PRINCIPAL_PADRAO, prof);
+    expect(t({ nome: 'Bruno Carvalho', tratamento: 'professor' })).toBe('De 0 a 10, como você avalia o atendimento do professor Bruno?');
+    expect(t({ nome: 'Ana Souza', tratamento: 'professora' })).toBe('De 0 a 10, como você avalia o atendimento da professora Ana?');
+    expect(t({ nome: 'Ana Souza' })).toBe('De 0 a 10, como você avalia o atendimento de Ana?');
+    expect(t(null)).toBe('De 0 a 10, como você avalia o atendimento do professor?');
+    expect(textoDaPergunta('[professor] explica bem?', { nome: 'Ana', tratamento: 'professora' })).toBe('professora Ana explica bem?');
+  });
+
+  // Bug do review de 22/12/2026: "do [professor]" virava "do professora Ana".
+  it('a palavra que o gestor escreve antes do [professor] acompanha quem dá a aula', () => {
+    const bruno = { nome: 'Bruno', tratamento: 'professor' };
+    const ana = { nome: 'Ana', tratamento: 'professora' };
+    const t = (texto, prof) => textoDaPergunta(texto, prof);
+    for (const antes of ['de', 'do', 'da', 'do professor', 'da professora']) {
+      expect([bruno, ana, { nome: 'Ana' }, null].map((p) => t(`O treino ${antes} [professor]?`, p)))
+        .toEqual(['O treino do professor Bruno?', 'O treino da professora Ana?', 'O treino de Ana?', 'O treino do professor?']);
+    }
+    expect([t('Recomendaria o [professor]?', ana), t('Recomendaria o [professor]?', { nome: 'Ana' })]).toEqual(['Recomendaria a professora Ana?', 'Recomendaria Ana?']);
+    expect([t('Nota ao [professor]', ana), t('Treina com [professor]?', bruno), t('Treina com [professor]?', { nome: 'Ana' })])
+      .toEqual(['Nota à professora Ana', 'Treina com o professor Bruno?', 'Treina com Ana?']);
+    expect(t('Na saída [professor] ajuda?', ana)).toBe('Na saída professora Ana ajuda?');
+  });
+
+  it('só a pergunta padrão de antes é trocada no rascunho', () => {
+    expect(perguntasDoRascunho([
+      { texto: 'De 0 a 10, quanto você recomendaria essas aulas a um amigo?', principal: true }, { texto: 'Gostou?', principal: false },
+    ]).map((q) => q.texto)).toEqual([PERGUNTA_PRINCIPAL_PADRAO, 'Gostou?']);
+  });
+});
+
+describe('a nota da academia', () => {
+  const p = { id: 'a', perguntas: [{ id: 'p1', texto: 'Atendimento de [professor]?', principal: true }], perguntaAcademia: 'E a academia?' };
+  it('é o NPS e a média do total dela, e null na pesquisa que não pergunta', () => {
+    let total = { pesquisaId: 'a', academia: true };
+    [10, 9, 8, 3].forEach((n) => { total = somarResposta(total, { academia: n }); });
+    expect(notaDaAcademia(p, [{ pesquisaId: 'a', professorId: 'p1', respostas: 9 }, total])).toEqual({ respostas: 4, nps: 25, media: 7.5, promotores: 2, neutros: 1, detratores: 1 });
+    expect(notaDaAcademia(p, [])).toMatchObject({ respostas: 0, nps: null, media: null });
+    expect(notaDaAcademia({ ...p, perguntaAcademia: undefined }, [total])).toBeNull();
+  });
+
+  it('quem não tem professor responde só a da academia', () => {
+    expect(perguntasDoAluno(p, { nome: 'Ana' }).map((q) => q.texto)).toEqual(['Atendimento de Ana?', 'E a academia?']);
+    expect(perguntasDoAluno(p, null).map((q) => q.id)).toEqual(['academia']);
+    expect(notasDaResposta({ academia: 9 }, perguntasDoAluno(p, null))).toEqual({ notas: {}, notaAcademia: 9 });
+    expect(notasDaResposta({ p1: 9 }, perguntasDoAluno(p, { nome: 'Ana' }))).toBeNull();
+    expect(notasDaResposta({}, [])).toBeNull();
+  });
+});
+
+describe('quem responde', () => {
+  const agora = new Date(2027, 5, 10, 12);
+  const contrato = (leadId, planId, over = {}) => ({ leadId, planId, status: 'ativo', value: 100, startsAt: new Date(2027, 0, 1), endsAt: new Date(2027, 11, 31), createdAt: new Date(2027, 0, 1), ...over });
+  const planos = [{ id: 'move', modalityIds: ['func'] }, { id: 'start', modalityIds: ['musc'] }];
+  const ana = { id: 'p1', nome: 'Ana', modalidadeIds: ['func'] };
+  const pesquisa = { id: 'a', turmas: { p1: 1 }, perguntaAcademia: 'E a academia?' };
+  const quem = (over = {}) => oQueAvalia({
+    pesquisa, lead: { id: 'l1', professorId: 'p1' }, professor: ana, contratos: normalizeContracts([contrato('l1', 'move')]), planos, agora, ...over,
+  });
+
+  it('o aluno da carteira avalia os dois', () => expect(quem()).toEqual({ professor: ana, academia: true }));
+
+  it('sem professor, fora da modalidade dele, professor desligado ou sem turma: só a academia', () => {
+    const so = { professor: null, academia: true };
+    expect(quem({ lead: { id: 'l1' }, professor: null })).toEqual(so);
+    expect(quem({ contratos: normalizeContracts([contrato('l1', 'start')]) })).toEqual(so);
+    expect(quem({ professor: { ...ana, ativo: false } })).toEqual(so);
+    expect(quem({ pesquisa: { ...pesquisa, turmas: { p2: 4 } } })).toEqual(so);
+  });
+
+  it('sem contrato em vigor ninguém responde, e a pesquisa de antes não chama quem não tem professor', () => {
+    expect(quem({ contratos: normalizeContracts([contrato('l1', 'move', { endsAt: new Date(2027, 4, 1) })]) })).toBeNull();
+    expect(quem({ pesquisa: { ...pesquisa, perguntaAcademia: undefined }, lead: { id: 'l1' }, professor: null })).toBeNull();
+  });
+
+  it('conta quem tem contrato em vigor fora de toda turma', () => {
+    const contratos = normalizeContracts([contrato('l1', 'move'), contrato('l2', 'start'), contrato('l3', 'move', { endsAt: new Date(2027, 1, 1) })]);
+    expect(semProfessorNoDia({ clientes: [{ id: 'l1' }, { id: 'l2' }, { id: 'l3' }], contratos, agora, turmas: { p1: 1 } })).toBe(1);
   });
 });
 

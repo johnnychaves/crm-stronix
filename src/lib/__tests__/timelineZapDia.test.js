@@ -169,3 +169,59 @@ describe('TimelineEvent: o cartão do dia', () => {
     expect(out).toContain('Resposta de Ana Souza.');
   });
 });
+
+describe('a mensagem automática da régua dos leads (parte 4)', () => {
+  const REGUA = zap(9, 'regua', 'regua_enviou', at(9, 10, 2), {
+    answering: false, consultantName: null, reguaNome: 'Faltou à aula experimental', etapaN: 2, etapaTotal: 5,
+    text: 'Oi, Bruna! Ainda dá para remarcar sua aula experimental de Funcional.',
+  });
+
+  it('cai no dia do id e no cartão do dia, com rótulo, régua, etapa e o que foi dito', () => {
+    expect(zapSignalDayOf(REGUA)).toBe('2026-11-09');
+    expect(zapSignalLabel(REGUA)).toBe('Mensagem automática');
+    expect(zapDayRows([REGUA])[0]).toEqual({
+      id: REGUA.id, time: '10:02', label: 'Mensagem automática', extra: 'Régua Faltou à aula experimental, etapa 2 de 5',
+      quote: '“Oi, Bruna! Ainda dá para remarcar sua aula experimental de Funcional.”',
+    });
+    const out = groupZapSignalDays(classificar([EQUIPE, LEAD, REGUA]));
+    expect(out).toHaveLength(1);
+    expect(out[0].rows.map((r) => r.id)).toEqual([EQUIPE.id, LEAD.id, REGUA.id]);
+  });
+
+  it('não conta como resposta da equipe nem vira o último registro', () => {
+    const lista = classificar([REGUA, LEAD]);
+    expect(zapDayRows(lista).find((r) => r.id === LEAD.id).extra).toBe('“Oi, queria saber o valor da musculação”');
+    expect(lastRecordOf(lista)).toBeNull();
+  });
+
+  it('enquanto o WhatsApp não confirma, a linha diz que aguarda; a que não saiu diz o motivo', () => {
+    expect(zapDayRows([{ ...REGUA, entrega: 'saindo' }])[0].extra).toBe('Régua Faltou à aula experimental, etapa 2 de 5 · aguardando o WhatsApp confirmar');
+    const falhou = zapDayRows([{ ...REGUA, entrega: 'falhou', motivo: 'O número não tem WhatsApp.' }])[0];
+    expect(falhou.label).toBe('Mensagem automática não saiu');
+    expect(falhou.extra).toBe('Régua Faltou à aula experimental, etapa 2 de 5 · O número não tem WhatsApp.');
+  });
+
+  it('a do aluno no WhatsApp entra na conversa do dia; o e-mail e o app ganham cartão próprio', () => {
+    const auto = (id, canal, extra = {}) => ({
+      id: `auto-${id}`, type: 'zap_signal', signal: 'automacao_enviou', canal, dia: '2026-11-09', entrega: 'enviada',
+      automacaoNome: 'Aniversário', text: 'Feliz aniversário, Bruna!', createdAt: at(9, 10, 2), ...extra,
+    });
+    const EMAIL = auto('e', 'email', { assunto: 'Parabéns, Bruna' });
+    const out = groupZapSignalDays(classificar([auto('z', 'zap'), EMAIL, auto('p', 'app'), LEAD]));
+    expect(out.map((c) => [c.id, c._semZap === true, c.rows.map((r) => r.id)])).toEqual([
+      ['zapdia-2026-11-09', false, expect.arrayContaining(['auto-z', LEAD.id])],
+      ['autodia-2026-11-09', true, ['auto-e', 'auto-p']],
+    ]);
+    expect(zapDayRows([EMAIL])[0]).toMatchObject({ label: 'E-mail automático', extra: 'Aniversário', quote: '“Parabéns, Bruna”' });
+    expect(zapSignalLabel(auto('p', 'app'))).toBe('Aviso automático no app');
+    const html = renderToString(h(TimelineEvent, { i: out[1], statuses: [], stageTransitions: {}, outcomeOrigin: {} }));
+    expect(html).toContain('Mensagens automáticas');
+    expect(html).not.toContain('Stronizap');
+    expect(lastRecordOf(out)).toBeNull();
+  });
+
+  it('texto longo é cortado', () => {
+    const longo = { ...REGUA, text: 'a'.repeat(300) };
+    expect(zapDayRows([longo])[0].quote).toBe(`“${'a'.repeat(160)}…”`);
+  });
+});

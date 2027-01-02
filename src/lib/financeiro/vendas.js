@@ -7,11 +7,14 @@ import { getSafeDateOrNull } from '../dates.js';
 import { soldContracts } from '../gerencial/sales.js';
 import { SALE_TYPES, saleMoment, saleTypeOf } from '../gerencial/scope.js';
 import { indexContracts } from '../operacional/base.js';
-import { hojeEmBrasilia } from './titulos.js';
+import { hojeEmBrasilia, totalRecebidoCentavos } from './titulos.js';
+import { ehFit, FIT_NOME, mesDaMensalidade, ORIGEM_FIT } from './fit.js';
 import { ddmm, recusaDoIntervalo, somarDias } from './telaFinanceiro.js';
 
 export const PERIODOS_VENDAS = Object.freeze(['hoje', 'semana', 'mes', 'mes-passado']);
-const PADRAO = 'semana';
+// A aba abre sempre no dia (Johnny, 25/12/2026: "As vendas, sempre aparecer do
+// dia como padrão"); a A vencer segue na semana.
+export const PERIODO_DAS_VENDAS = 'hoje';
 const ROTULO = Object.freeze({ hoje: 'Hoje', semana: 'Esta semana', mes: 'Este mês', 'mes-passado': 'Mês passado' });
 // 0 é domingo, como o getUTCDay.
 const diaDaSemana = (dia) => new Date(Date.UTC(Number(dia.slice(0, 4)), Number(dia.slice(5, 7)) - 1, Number(dia.slice(8, 10)))).getUTCDay();
@@ -24,7 +27,7 @@ export function janelaVendas({ periodo = null, de = null, ate = null } = {}, hoj
     const fim = ate > hoje ? hoje : ate;
     return { tipo: 'intervalo', de, ate: fim, rotulo: `${ddmm(de)} a ${ddmm(fim)}` };
   }
-  const p = PERIODOS_VENDAS.includes(periodo) ? periodo : PADRAO;
+  const p = PERIODOS_VENDAS.includes(periodo) ? periodo : PERIODO_DAS_VENDAS;
   if (p === 'hoje') return { tipo: p, de: hoje, ate: hoje, rotulo: ROTULO[p] };
   if (p === 'semana') return { tipo: p, de: somarDias(hoje, -((diaDaSemana(hoje) + 6) % 7)), ate: hoje, rotulo: ROTULO[p] };
   if (p === 'mes') return { tipo: p, de: `${hoje.slice(0, 8)}01`, ate: hoje, rotulo: ROTULO[p] };
@@ -40,6 +43,7 @@ export const TIPOS_VENDA = Object.freeze([
   { tipo: SALE_TYPES.UPGRADE, rotulo: 'Upgrade' },
   { tipo: SALE_TYPES.RETORNO, rotulo: 'Retorno' },
   { tipo: 'avulsa', rotulo: 'Avulsa' },
+  { tipo: ORIGEM_FIT, rotulo: FIT_NOME },
 ]);
 const SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -112,7 +116,24 @@ export function vendasDoPeriodo({ contratos, titulos, janela, resp = [], dono = 
       };
     })
     .filter((v) => v.dia && v.dia >= janela.de && v.dia <= janela.ate);
-  const todas = [...doContrato, ...avulsas];
+  // A mensalidade do STRONIX Fit é venda da academia e de ninguém da equipe: sai
+  // com um consultor escolhido e para quem só vê os dele.
+  const doFit = (resp?.length || dono ? [] : titulos || [])
+    .filter((t) => ehFit(t) && t.status === 'pago' && t.recebimento.data >= janela.de && t.recebimento.data <= janela.ate)
+    .map((t) => ({
+      id: t.id,
+      tipo: ORIGEM_FIT,
+      leadId: t.leadId || null,
+      nome: null,
+      detalhe: `Mensalidade de ${mesDaMensalidade(t)}`,
+      vendeu: 'Academia',
+      pagamento: 'Paga',
+      centavos: totalRecebidoCentavos(t.recebimento),
+      cancelada: false,
+      momento: getSafeDateOrNull(t.criadoEm),
+      dia: t.recebimento.data,
+    }));
+  const todas = [...doContrato, ...avulsas, ...doFit];
   const soma = (l) => l.reduce((s, v) => s + v.centavos, 0);
   const porDia = new Map();
   todas.forEach((v) => { if (!porDia.has(v.dia)) porDia.set(v.dia, []); porDia.get(v.dia).push(v); });
@@ -128,6 +149,7 @@ export function vendasDoPeriodo({ contratos, titulos, janela, resp = [], dono = 
     total: { centavos: soma(todas), qtd: todas.length },
     contratos: { centavos: soma(doContrato), qtd: doContrato.length },
     avulsas: { centavos: soma(avulsas), qtd: avulsas.length },
+    fit: { centavos: soma(doFit), qtd: doFit.length },
     canceladosCentavos: soma(doContrato.filter((v) => v.cancelada)),
     porTipo: TIPOS_VENDA
       .map(({ tipo, rotulo }) => { const l = todas.filter((v) => v.tipo === tipo); return { tipo, rotulo, qtd: l.length, centavos: soma(l) }; })

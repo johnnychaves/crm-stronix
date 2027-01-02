@@ -39,13 +39,13 @@ import {
   APPOINTMENT_OUTCOMES,
   getAppointmentOutcomeMeta,
   getInteractionSecurityFields,
-  DAILY_GOAL_CATEGORY_LABEL,
   outcomeAppliesToAula,
   goalOwnerFields
 } from './leads.js';
 import { applyOutcomeToAula, clearAulaOutcome } from './aulasWrites.js';
 import { logInteraction } from './interactions.js';
 import { withBucket } from './leadDerived.js';
+import { marcaDeOutroDia, nomeDoDesfecho } from './desfechoAtrasado.js';
 import { planPromotion, planAttendedUndo, correctionText, revertStageText, consumedFields } from './outcomeCorrection.js';
 
 const leadRef = (db, id) => doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, id);
@@ -86,7 +86,7 @@ export async function writeAppointmentOutcome({
     throw new Error(`Desfecho inválido: ${outcome}`);
   }
   const meta = getAppointmentOutcomeMeta(outcome);
-  const categoryLabel = DAILY_GOAL_CATEGORY_LABEL[categorySlug] || categorySlug;
+  const categoryLabel = nomeDoDesfecho(lead, categorySlug);
   const { toStatus, promotedFrom } = planPromotion({ lead, outcome, categorySlug, statuses, promote });
 
   const leadUpdate = {
@@ -124,6 +124,8 @@ export async function writeAppointmentOutcome({
       type: 'daily_goal_done',
       dailyGoalCategory: categorySlug,
       ...goalOwnerFields(lead, categorySlug),
+      // O desfecho de outro dia fecha o Atrasado do dono do lead.
+      ...marcaDeOutroDia(lead, categorySlug),
       appointmentOutcome: outcome,
       ...(correction ? { outcomeCorrection: true } : {}),
       createdAt: serverTimestamp()

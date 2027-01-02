@@ -44,7 +44,28 @@ describe('rolagem lateral segura o gesto de voltar do navegador', () => {
   });
 
   it('a varredura enxerga o board do Pipeline (não está cega)', () => {
-    const text = readFileSync(join(SRC, 'views/KanbanView.jsx'), 'utf8');
-    expect([...text.matchAll(SCROLL_X_RE)].length).toBeGreaterThan(0);
+    for (const tela of ['views/KanbanView.jsx', 'views/pipeline/PipelineGestao.jsx']) {
+      const text = readFileSync(join(SRC, tela), 'utf8');
+      expect([...text.matchAll(SCROLL_X_RE)].length, tela).toBeGreaterThan(0);
+    }
+  });
+});
+
+// Bug de 24/12/2026: nas abas do Clube de recompensas aparecia, no Windows, uma
+// barrinha de rolagem em pé no canto direito. O traço da aba ativa desce 1 px
+// além da lista, e a lista que rola para o lado passa a rolar também para baixo.
+// Por isso a lista de abas que rola leva overflow-y-hidden.
+describe('lista de abas não ganha barra de rolagem em pé', () => {
+  const TABS_LIST_RE = /<TabsList\b[^>]*?className="([^"]*)"/g;
+  const listas = sourceFiles(SRC).flatMap((file) => {
+    const text = readFileSync(file, 'utf8');
+    return [...text.matchAll(TABS_LIST_RE)]
+      .filter((m) => /\boverflow-x-(?:auto|scroll)\b/.test(m[1]))
+      .map((m) => ({ onde: `${relative(SRC, file)}:${text.slice(0, m.index).split('\n').length}`, classes: m[1] }));
+  });
+
+  it('toda TabsList que rola para o lado leva overflow-y-hidden', () => {
+    expect(listas.length).toBeGreaterThan(0);
+    expect(listas.filter((l) => !/\boverflow-y-hidden\b/.test(l.classes)).map((l) => l.onde)).toEqual([]);
   });
 });

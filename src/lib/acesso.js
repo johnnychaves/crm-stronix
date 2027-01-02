@@ -107,7 +107,7 @@ export const ACTIONS = Object.freeze({
   CONTRATO_DESFAZER_TRANCAMENTO: 'contrato.desfazerTrancamento',
   CONTRATO_CANCELAR: 'contrato.cancelar',
   CONTRATO_RESPONSAVEL: 'contrato.responsavel',
-  // Passar os dias do contrato a outra pessoa e dar dias de bônus (Registro
+  // Passar os dias do contrato a outra pessoa e mudar a validade (Registro
   // geral, fase 2, transferencia.js).
   CONTRATO_TRANSFERIR: 'contrato.transferir',
   CONTRATO_DAR_DIAS: 'contrato.darDias',
@@ -119,6 +119,11 @@ export const ACTIONS = Object.freeze({
   FIN_COBRANCA: 'fin.cobranca',
   FIN_CANCELAR: 'fin.cancelar',
   FIN_DESFAZER: 'fin.desfazer',
+  PAGAR_VER: 'pagar.ver',
+  PAGAR_LANCAR: 'pagar.lancar',
+  PAGAR_PAGAR: 'pagar.pagar',
+  PAGAR_CANCELAR: 'pagar.cancelar',
+  PAGAR_CATEGORIAS: 'pagar.categorias',
   META_VER_OUTROS: 'meta.verOutros',
   ROTINAS_MONTAR: 'rotinas.montar',
   RELATORIOS_EXPORTAR: 'relatorios.exportar',
@@ -131,6 +136,11 @@ export const ACTIONS = Object.freeze({
   AGENDA_GRADE: 'agenda.grade',
   AGENDA_EXCECAO: 'agenda.excecao',
   AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
+  MENSAGENS_MONTAR: 'mensagens.montar',
+  FEED_POSTAR: 'feed.postar',
+  PESQUISAS_MONTAR: 'pesquisas.montar',
+  CLUBE_ENTREGAR: 'clube.entregar',
+  CLUBE_MONTAR: 'clube.montar',
   CFG_CONTRATOS: 'cfg.contratos',
   CFG_CRM: 'cfg.crm',
   CFG_METAS: 'cfg.metas',
@@ -154,10 +164,15 @@ export const AREAS = Object.freeze([
   area('clientes', 'Clientes e ficha', [A.TELA_CLIENTES], [A.CADASTRO_EDITAR, A.INDICACAO_CADASTRAR, A.CLIENTES_EXPORTAR, A.FICHA_REGISTRO], true),
   area('contratos', 'Contratos e freepass', [], [A.CONTRATO_EDITAR, A.CONTRATO_CORRIGIR, A.CONTRATO_TRANCAR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_CANCELAR, A.CONTRATO_RESPONSAVEL, A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS, A.FREEPASS_LANCAR, A.FREEPASS_REPETIR]),
   area('financeiro', 'Financeiro', [A.TELA_FINANCEIRO], [A.FIN_RECEBER, A.FIN_VENCIMENTO, A.FIN_RENEGOCIAR, A.FIN_COBRANCA, A.FIN_CANCELAR, A.FIN_DESFAZER], true),
+  area('pagar', 'Contas a pagar', [], [A.PAGAR_VER, A.PAGAR_LANCAR, A.PAGAR_PAGAR, A.PAGAR_CANCELAR, A.PAGAR_CATEGORIAS]),
   area('meta', 'Meta diária e rotinas', [], [A.META_VER_OUTROS, A.ROTINAS_MONTAR]),
   area('relatorios', 'Relatórios', [A.TELA_RELATORIOS], [A.RELATORIOS_EXPORTAR], true),
   area('carreira', 'Carreira', [], [A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR]),
   area('agenda', 'Agenda', [A.TELA_AGENDA, A.TELA_OCUPACAO], [A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA]),
+  area('mensagens', 'Automações', [], [A.MENSAGENS_MONTAR]),
+  area('feed', 'Feed da academia', [], [A.FEED_POSTAR]),
+  area('pesquisas', 'Pesquisas dos alunos', [], [A.PESQUISAS_MONTAR]),
+  area('clube', 'Clube de recompensas', [], [A.CLUBE_ENTREGAR, A.CLUBE_MONTAR]),
   area('config', 'Configurações', [], [A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO]),
 ]);
 
@@ -169,23 +184,31 @@ const AREAS_COM_ALCANCE = Object.freeze(AREAS.filter((a) => a.alcance).map((a) =
 const SO_DO_GESTOR = Object.freeze([
   A.LEAD_EXCLUIR, A.CONTRATO_TRANCAR_ACIMA, A.CONTRATO_DESFAZER_TRANCAMENTO, A.CONTRATO_RESPONSAVEL, A.FREEPASS_REPETIR,
   A.CONTRATO_TRANSFERIR, A.CONTRATO_DAR_DIAS,
-  A.FIN_CANCELAR, A.FIN_DESFAZER, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
+  A.FIN_CANCELAR, A.FIN_DESFAZER, A.PAGAR_VER, A.PAGAR_LANCAR, A.PAGAR_PAGAR, A.PAGAR_CANCELAR, A.PAGAR_CATEGORIAS,
+  A.META_VER_OUTROS, A.ROTINAS_MONTAR,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR, A.AGENDA_GRADE,
-  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA,
+  A.AGENDA_EXCECAO, A.AGENDA_CANCELAR_AULA, A.MENSAGENS_MONTAR, A.FEED_POSTAR, A.PESQUISAS_MONTAR, A.CLUBE_MONTAR,
   A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
 ]);
 
 // `atende` é o Atende leads do perfil e `coach`, o papel no STRONIX Coach
 // (perfis livres, PR 2). Nos de fábrica o Atende leads não muda.
 const fabrica = (id, nome, atende, coach, permissoes) => Object.freeze({
-  id, nome, atende, coach, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
+  id, nome, atende, coach, meta: id, permissoes: Object.freeze(permissoes), alcance: Object.freeze({}),
 });
-// Os perfis que já vêm prontos. O Gestor não está aqui: ele é o papel
-// 'admin' e pode tudo (can). O professor fica com Clientes e a Agenda (só para ver); na ficha ele
+// Os perfis fixos: não se excluem, e cada um diz qual Meta diária a pessoa
+// segue (Johnny, 31/12/2026). O Gestor não está aqui: ele é o papel 'admin' e
+// pode tudo (can). O professor fica com Clientes e a Agenda (só para ver); na ficha ele
 // registra anotação, WhatsApp, ligação e agendamento, que não passam pelo
 // catálogo, e as travas dele moram em firestore.rules.
 export const PERFIS_FABRICA = Object.freeze({
   consultor: fabrica('consultor', 'Consultor', true, 'off', CATALOGO_IDS.filter((p) => !SO_DO_GESTOR.includes(p))),
+  coordenador: fabrica('coordenador', 'Coordenador', false, 'coordenacao', [
+    A.TELA_OPERACIONAL, A.TELA_LEADS, A.TELA_CLIENTES, A.CADASTRO_EDITAR, A.FICHA_REGISTRO,
+    A.CONTRATO_TRANCAR, A.FREEPASS_LANCAR, A.TELA_FINANCEIRO, A.META_VER_OUTROS, A.ROTINAS_MONTAR,
+    A.TELA_AGENDA, A.TELA_OCUPACAO, A.AGENDA_MARCAR, A.AGENDA_FIXO, A.AGENDA_GRADE, A.AGENDA_EXCECAO,
+    A.AGENDA_CANCELAR_AULA, A.TELA_RELATORIOS, A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
+  ]),
   professor: fabrica('professor', 'Professor', false, 'professor', [A.TELA_CLIENTES, A.TELA_AGENDA]),
 });
 
@@ -210,6 +233,17 @@ export function can(user, action) {
   return permissoesDe(user).includes(action);
 }
 
+// Quem troca a trilha e o nível de uma pessoa no plano de carreira: quem tem a
+// carreira da equipe, menos os próprios. Só o gestor troca os dele. As regras
+// do Firestore recusam o mesmo (carreiraKept). `pessoa` é { tipo, id }, com o id
+// de stronix_professores no professor e o de stronix_users no consultor.
+export function podeTrocarNivel(user, pessoa) {
+  if (!can(user, ACTIONS.CARREIRA_EQUIPE) || !pessoa?.id) return false;
+  if (isGestor(user)) return true;
+  if (pessoa.tipo === 'professor') return user.professorId !== pessoa.id;
+  return user.id !== pessoa.id;
+}
+
 // "Toda a academia" ('tudo') ou "Só os dele" ('meu') numa área com alcance.
 // Sem a cópia gravada, toda a academia, como sempre foi.
 export function alcanceDe(user, areaId) {
@@ -220,8 +254,10 @@ export function alcanceDe(user, areaId) {
 
 // As permissões que abrem alguma seção de Configurações (spec 2026-12-01, PRs
 // 4b e 4c). O settingsRail.test.js confere que todo `perm` do trilho está aqui.
+// CFG_MANUTENCAO fica de fora: ela só vale para Importar clientes, que é da
+// sessão assumida, e quem só tem ela abriria uma tela vazia.
 export const PERMS_DE_CONFIG = Object.freeze([
-  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES, A.CFG_MANUTENCAO,
+  A.CFG_CONTRATOS, A.CFG_CRM, A.CFG_METAS, A.CFG_EQUIPE, A.CFG_DIAADIA, A.CFG_CONEXOES,
   A.CARREIRA_EQUIPE, A.FALTOSOS_IMPORTAR,
 ]);
 export const podeConfigurar = (user) => isGestor(user) || PERMS_DE_CONFIG.some((p) => can(user, p));
@@ -238,6 +274,31 @@ export function donoFiltro(user, areaId) {
 // professor ou coordenação. O gestor é sempre o dono, fora daqui.
 export const COACH_PAPEIS = Object.freeze(['off', 'professor', 'coordenacao']);
 
+// A Meta diária de cada perfil (Johnny, 31/12/2026). Os fixos seguem a deles;
+// o perfil da academia escolhe uma, ou nenhuma. Quem atende leads segue sempre a
+// do Consultor, senão os leads dele ficariam sem ninguém cobrando.
+export const METAS = Object.freeze(['nenhuma', 'consultor', 'coordenador', 'professor']);
+export const metasDoPerfil = (atende) => (atende ? ['consultor'] : ['nenhuma', 'coordenador', 'professor']);
+
+// A Meta gravada no perfil ou na cópia e, no que é de antes dela, a que o papel
+// no STRONIX Coach já dizia.
+export function metaDoPerfil(dados, atende) {
+  if (atende) return 'consultor';
+  if (metasDoPerfil(false).includes(dados?.meta)) return dados.meta;
+  if (dados?.coach === 'coordenacao') return 'coordenador';
+  return dados?.coach === 'professor' ? 'professor' : 'nenhuma';
+}
+
+// Qual Meta diária a pessoa segue: 'gestor', 'consultor', 'coordenador',
+// 'professor' ou 'nenhuma'. Quem dá aula num perfil sem Meta continua com a da
+// turma dele, para nenhum faltoso ficar sem dono.
+export function metaDe(user) {
+  if (!user) return 'nenhuma';
+  if (isGestor(user)) return 'gestor';
+  const meta = metaDoPerfil(user.acesso, atendeLeads(user));
+  return meta === 'nenhuma' && daAula(user) ? 'professor' : meta;
+}
+
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
 // O que impede salvar um perfil, ou '' quando nada impede. A tela e o
@@ -250,6 +311,7 @@ export function problemaDoPerfil(perfil, { nomesUsados = [], comModulo = false }
   if (typeof perfil.atende !== 'boolean') return 'Diga se quem está no perfil atende leads.';
   if (!perfil.atende && !comModulo) return 'O perfil que não atende leads só existe com o Stronix 2.0.';
   if (!COACH_PAPEIS.includes(perfil.coach)) return 'Escolha o papel no STRONIX Coach.';
+  if (!metasDoPerfil(perfil.atende).includes(perfil.meta)) return 'Escolha a Meta diária do perfil.';
   if (!Array.isArray(perfil.permissoes) || perfil.permissoes.some((p) => !CATALOGO_IDS.includes(p))) {
     return 'Há uma permissão que não existe mais. Recarregue a página.';
   }
@@ -271,8 +333,10 @@ export const PROFESSOR_SCREENS = Object.freeze(['inicio', 'dailyGoal', 'clientes
 // Quem não atende abre as telas do professor e as que têm permissão própria
 // (`def` é a entrada da tela em SCREENS: `perm` ou `cfg`), que o canAccess
 // confere em seguida.
+// A Meta diária é de quem segue uma, ou de quem pode ver a dos outros.
 export function canOpenScreen(user, screenId, def = null) {
   if (!user || atendeLeads(user)) return true;
+  if (screenId === 'dailyGoal') return metaDe(user) !== 'nenhuma' || can(user, ACTIONS.META_VER_OUTROS);
   if (PROFESSOR_SCREENS.includes(screenId)) return true;
   return Boolean(def?.perm || def?.cfg);
 }

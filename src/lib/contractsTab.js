@@ -1,7 +1,7 @@
-// A aba Contratos da ficha: quem é o destaque, o próximo e o Histórico, o
-// encaixe entre os dois, a contagem e os botões do card, os fatos de cada
-// contrato e a geometria da linha do tempo, já em porcentagem. Puro: sem React
-// e sem SDK, e recebe os docs como chegam do Firestore (Timestamp ou Date).
+// A aba Contratos da ficha: quem é o destaque, o próximo e os anteriores, o
+// encaixe entre os dois, a contagem e os botões do card e os fatos de cada
+// contrato (os textos saem do contratoNaFicha.js). Puro: sem React e sem SDK, e
+// recebe os docs como chegam do Firestore (Timestamp ou Date).
 // Spec: docs/superpowers/specs/2026-09-30-contrato-em-uso-e-historico-design.md
 
 import { CONTRACT_STATUS, closedPausesOf, contractDiscountOf, deriveContractStatus, isImportPause, neverTookEffect } from './contracts.js';
@@ -9,8 +9,7 @@ import {
   CONTRACT_ORIGIN, closedPauseOf, contractEndOf, contractOriginOf, historyStatusOf, isInUseAt, runningPredecessorOf
 } from './contractHistory.js';
 import { addDays, addMonths, calendarDaysBetween, daysBetween, getSafeDateOrNull, startOfLocalDay } from './dates.js';
-import { SEAM_KIND, computeSeam, contractVigencia, vigenciaRefDate } from './renewal.js';
-import { DEFAULT_RENEWAL_CHECKPOINTS } from './renewalGoal.js';
+import { SEAM_KIND, computeSeam } from './renewal.js';
 import { adicionaisDoContrato } from './adicionais.js';
 
 const DAY_MS = 86400000;
@@ -19,7 +18,6 @@ const fmtDia = (d) => {
   return date ? date.toLocaleDateString('pt-BR') : '—';
 };
 const dias = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
-const round1 = (n) => Math.round(n * 10) / 10;
 
 // Início do contrato: o gravado, ou a criação no importado sem início, como
 // no Operacional.
@@ -77,7 +75,7 @@ export function contractsTabModel({ lead, contracts, now = new Date() } = {}) {
   }
   const history = list.filter((c) => c.id !== hero?.id && c.id !== next?.id).sort(byStartDesc);
   // O encaixe do próximo com o em uso (computeSeam). Com o em uso trancado, o
-  // fim dele ainda anda: os dias que sobram correm junto com o próximo.
+  // fim dele ainda anda, e o início do próximo anda junto.
   const join = !next ? null
     : hero?.status === CONTRACT_STATUS.TRANCADO ? { kind: JOIN_LOCKED, gapDays: 0, overlapDays: 0 }
       : computeSeam(contractEndOf(hero), contractStartOf(next));
@@ -117,15 +115,15 @@ export function inUseReplacementOf({ contracts, excludeId = null, now = new Date
   return list.filter((c) => c.id !== excludeId && isInUseAt(c, ref, list)).sort(byStartDesc)[0] || null;
 }
 
-// O encaixe quando o contrato em uso está trancado: o fim dele ainda anda, e
-// os dias que sobram correm junto com o próximo (decisão do Johnny,
-// 30/09/2026). A faixa e a linha do tempo dizem a mesma coisa.
+// O encaixe quando o contrato em uso está trancado: o fim dele ainda anda, e o
+// início do próximo acompanha (decisão do Johnny, 28/12/2026; a conta mora em
+// proximoDoTrancado.js).
 const JOIN_LOCKED = 'trancado';
 
 // O encaixe do próximo com o contrato em uso, na faixa do próximo.
 export function joinTextOf(join) {
   if (!join) return null;
-  if (join.kind === JOIN_LOCKED) return 'O contrato em uso está trancado. Quando este começar, os dias que sobram dele correm junto.';
+  if (join.kind === JOIN_LOCKED) return 'O contrato em uso está trancado. Este começa quando ele terminar.';
   if (join.kind === SEAM_KIND.EMENDA) return 'sem intervalo';
   if (join.kind === SEAM_KIND.LACUNA) return `${dias(join.gapDays)} sem contrato antes`;
   return `${dias(join.overlapDays)} junto com o atual`;
@@ -167,11 +165,11 @@ const PERMISSAO_DO_BOTAO = Object.freeze({
   renovar: 'vender', matricula: 'vender', ativar: 'corrigir', corrigir: 'corrigir',
   trancar: 'trancar', reativar: 'trancar', cancelar: 'cancelar',
   mudarVolta: 'trancar', desfazer: 'desfazerTrancamento',
-  transferir: 'transferir', darDias: 'darDias',
+  transferir: 'transferir',
 });
 // Os botões que só aparecem com a permissão dada em `pode` (a que o consultor
 // de fábrica não tem): sem ela, somem.
-const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir', 'darDias']);
+const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir']);
 
 // `marcado` (o trancamento marcado para uma data futura, com a faixa no card)
 // tira o Trancar. No trancado entram o Mudar a volta e o Desfazer trancamento
@@ -181,15 +179,21 @@ const SO_COM_PERMISSAO = new Set(['desfazer', 'transferir', 'darDias']);
 // contrato (Johnny, 11/12/2026): somem Trancar, Mudar a volta e Desfazer, e o
 // trancado de antes fica só com Reativar e Cancelar, para ninguém ficar preso.
 const SO_DO_TRANCAMENTO = new Set(['trancar', 'mudarVolta', 'desfazer']);
+// `encerra` é o encerramento programado do contrato recorrente (faixa no card,
+// com o Desfazer): o que mexe no fim dele espera a faixa sair.
+const FORA_DO_ENCERRAMENTO = new Set(['renovar', 'transferir', 'cancelar']);
 
-export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, pode = {}, trancamento = true } = {}) {
+export function heroActionsOf({ status, hasNext = false, podeTrancar = true, marcado = false, encerra = false, pode = {}, trancamento = true } = {}) {
   const r = acoesDoCard({ status, hasNext });
+  const semFimMarcado = (a) => !encerra || !FORA_DO_ENCERRAMENTO.has(a);
   const deixa = (botao) => (SO_COM_PERMISSAO.has(botao) ? pode[PERMISSAO_DO_BOTAO[botao]] === true : pode[PERMISSAO_DO_BOTAO[botao]] !== false);
   const trancado = status === CONTRACT_STATUS.TRANCADO;
+  const vencido = status === CONTRACT_STATUS.VENCIDO;
   const semTrancamento = (a) => trancamento || (!SO_DO_TRANCAMENTO.has(a) && (!trancado || a === 'reativar' || a === 'cancelar'));
   return {
-    primary: r.primary && deixa(r.primary) && semTrancamento(r.primary) ? r.primary : null,
-    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a) && semTrancamento(a)),
+    primary: r.primary && deixa(r.primary) && semTrancamento(r.primary) && semFimMarcado(r.primary) ? r.primary : null,
+    actions: r.actions.filter((a) => ((podeTrancar && !marcado) || a !== 'trancar') && deixa(a) && semTrancamento(a) && semFimMarcado(a)
+      && (!vencido || a !== 'corrigir' || pode.darDias === true)),
   };
 }
 
@@ -199,14 +203,18 @@ function acoesDoCard({ status, hasNext }) {
   // 30/09/2026). Com próximo, o destaque é o contrato em uso no último dia
   // dele (vencido por instante, em uso por dia do calendário): continua
   // com Trancar e Cancelar, nunca a matrícula nova (revisão final).
-  if (!hasNext && (status === CONTRACT_STATUS.VENCIDO || status === CONTRACT_STATUS.CANCELADO)) return { primary: 'matricula', actions: [] };
+  // O vencido abre o Corrigir só para mudar a validade (na Gestão, com a
+  // permissão): com uma data à frente ele volta a valer, o mês bônus dado
+  // depois do fim. Quem tira o botão dos outros é o heroActionsOf.
+  if (!hasNext && status === CONTRACT_STATUS.CANCELADO) return { primary: 'matricula', actions: [] };
+  if (!hasNext && status === CONTRACT_STATUS.VENCIDO) return { primary: 'matricula', actions: ['corrigir'] };
   const paused = status === CONTRACT_STATUS.TRANCADO;
   if (hasNext) return { primary: null, actions: paused ? ['reativar', 'mudarVolta', 'desfazer', 'cancelar'] : ['trancar', 'cancelar'] };
-  // Transferir e Dar dias (transferencia.js) só no último contrato: com
-  // próximo, mexer no fim dele cruzaria a renovação marcada.
-  if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'darDias', 'cancelar'] };
-  if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'darDias', 'cancelar'] };
-  return { primary: 'renovar', actions: ['corrigir', 'trancar', 'transferir', 'darDias', 'cancelar'] };
+  // Transferir (transferencia.js) só no último contrato: com próximo, mexer no
+  // fim dele cruzaria a renovação marcada.
+  if (status === CONTRACT_STATUS.AGENDADO) return { primary: 'ativar', actions: ['corrigir', 'cancelar'] };
+  if (paused) return { primary: 'reativar', actions: ['mudarVolta', 'corrigir', 'desfazer', 'cancelar'] };
+  return { primary: 'renovar', actions: ['corrigir', 'trancar', 'transferir', 'cancelar'] };
 }
 
 // Os períodos de trancamento: os encerrados (pauseHistory, ou um refeito pelo
@@ -325,123 +333,4 @@ export function contractFactsOf(contract, leadContracts, now = new Date(), thres
     // ele (closedPauseOf).
     lockedAtRenewalStart: Boolean(run)
   };
-}
-
-// A linha do tempo de todos os contratos do cliente, num eixo do início mais
-// antigo até o fim mais distante ou até hoje. Um segmento por contrato que
-// chegou a valer (a renovação desfeita fica de fora): em uso, próximo,
-// encerrado ou cancelado (até o cancelamento). O trancado em uso projeta o fim
-// pelos dias parados. Contratos que se cruzam vão para a primeira trilha em
-// que cabem. Os trancamentos, as marcas de ano, os marcos de renovação do em
-// uso (contractVigencia) e o marcador de hoje saem em porcentagem do eixo.
-// `joinsPrev`/`joinsNext` dizem se o segmento encosta no vizinho da trilha
-// (até um dia do calendário), para o canto não ser arredondado ali. Null sem
-// contrato que valeu.
-export function contractTimelineOf({
-  contracts, heroId = null, nextId = null, now = new Date(), checkpoints = DEFAULT_RENEWAL_CHECKPOINTS, handled = []
-} = {}) {
-  const ref = getSafeDateOrNull(now) || new Date();
-  const items = (Array.isArray(contracts) ? contracts : [])
-    .filter((c) => c && !neverTookEffect(c))
-    .map((c) => {
-      const start = contractStartOf(c);
-      const recorded = getSafeDateOrNull(c.endsAt);
-      // O trancado projeta o fim pelos dias parados: até hoje, ou até o início
-      // do sucessor que o alcançou (closedPauseOf), quando ele volta a correr.
-      const locked = c.status === CONTRACT_STATUS.TRANCADO && recorded ? pausesOf(c, ref, contracts) : null;
-      const end = c.id === nextId ? recorded
-        : locked ? (locked.run?.end || addDays(recorded, locked.openDays))
-          : contractEndOf(c);
-      return { contract: c, start, end };
-    })
-    .filter((it) => it.start && it.end && it.end.getTime() >= it.start.getTime())
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-  if (!items.length) return null;
-
-  const t0 = items[0].start.getTime();
-  const t1 = Math.max(ref.getTime(), ...items.map((it) => it.end.getTime()));
-  const span = Math.max(t1 - t0, 1);
-  const pct = (t) => Math.max(0, Math.min(100, ((t - t0) / span) * 100));
-
-  const lanes = [];
-  const laneLast = [];
-  let heroLane = null;
-  items.forEach((it) => {
-    const c = it.contract;
-    const kind = c.id === heroId ? 'em_uso'
-      : c.id === nextId ? 'proximo'
-        : c.status === CONTRACT_STATUS.CANCELADO ? 'cancelado' : 'encerrado';
-    let lane = laneLast.findIndex((last) => last.end.getTime() < it.start.getTime());
-    if (lane === -1) {
-      lane = lanes.length;
-      lanes.push([]);
-      laneLast.push(null);
-    }
-    const prev = laneLast[lane];
-    const joinsPrev = Boolean(prev && calendarDaysBetween(prev.end, it.start) <= 1);
-    if (joinsPrev) prev.segment.joinsNext = true;
-    const plano = c.planName || 'Contrato';
-    const title = kind === 'em_uso' ? `${plano} · em uso até ${fmtDia(it.end)}`
-      : kind === 'proximo' ? `${plano} · começa em ${fmtDia(it.start)}`
-        : kind === 'cancelado' ? `${plano} · cancelado em ${fmtDia(it.end)}`
-          : `${plano} · ${fmtDia(it.start)} a ${fmtDia(it.end)}`;
-    const left = pct(it.start.getTime());
-    const right = pct(it.end.getTime());
-    const pauses = pausesOf(c, ref, contracts).pauses.map((p) => {
-      const from = Math.max(p.from.getTime(), it.start.getTime());
-      const to = Math.min((p.to || ref).getTime(), it.end.getTime());
-      if (to <= from) return null;
-      return {
-        leftPct: round1(pct(from)),
-        widthPct: round1(pct(to) - pct(from)),
-        title: p.to ? `Trancado de ${fmtDia(p.from)} a ${fmtDia(p.to)}` : `Trancado desde ${fmtDia(p.from)}`
-      };
-    }).filter(Boolean);
-    const segment = { id: c.id, kind, leftPct: round1(left), widthPct: round1(right - left), title, joinsPrev, joinsNext: false, pauses };
-    lanes[lane].push(segment);
-    laneLast[lane] = { end: it.end, segment };
-    if (kind === 'em_uso') heroLane = lane;
-  });
-
-  const years = [];
-  for (let y = new Date(t0).getFullYear() + 1; y <= new Date(t1).getFullYear(); y += 1) {
-    const jan = new Date(y, 0, 1).getTime();
-    if (jan > t0 && jan < t1) years.push({ year: y, pct: round1(pct(jan)) });
-  }
-
-  // Os marcos de renovação da academia, só no contrato em uso, com o mesmo
-  // title da régua de antes. A régua congela no trancamento (vigenciaRefDate).
-  const heroItem = heroId ? items.find((it) => it.contract.id === heroId) : null;
-  const vig = heroItem
-    ? contractVigencia({ startsAt: heroItem.start, endsAt: heroItem.contract.endsAt, checkpoints, handled, now: vigenciaRefDate(heroItem.contract, ref) })
-    : null;
-  const marks = (vig?.marks || []).map((m) => ({
-    days: m.days,
-    pct: round1(pct(m.date.getTime())),
-    date: m.date,
-    active: m.active,
-    passed: m.passed,
-    handled: m.handled,
-    title: `Marco de ${m.days} dias · ${fmtDia(m.date)}${m.handled ? ' · contato feito' : m.passed ? ' · passou sem contato' : ''}`
-  }));
-
-  return { start: new Date(t0), end: new Date(t1), todayPct: round1(pct(ref.getTime())), years, lanes, heroLane, marks };
-}
-
-// A legenda da vigência só mostra o que está desenhado no eixo: uma legenda de
-// cinco itens para um cliente com um contrato só era ruído. A ordem é fixa
-// (em uso, próximo, encerrado, cancelado, trancado, marcos de renovação), e quem
-// desenha troca cada chave pelo rótulo e pela cor. Segmento ou pausa de largura
-// zero não aparece no eixo e não entra: o contrato trancado hoje tem a pausa
-// até o início de hoje, e a legenda dizia "trancado" sem nada amarelo.
-const LEGEND_SEGMENT_ORDER = ['em_uso', 'proximo', 'encerrado', 'cancelado'];
-
-export function legendKeysOf(timeline) {
-  if (!timeline) return [];
-  const segments = (timeline.lanes || []).flat().filter((s) => s.widthPct > 0);
-  const kinds = new Set(segments.map((s) => s.kind));
-  const keys = LEGEND_SEGMENT_ORDER.filter((k) => kinds.has(k));
-  if (segments.some((s) => (s.pauses || []).some((p) => p.widthPct > 0))) keys.push('trancado');
-  if ((timeline.marks || []).length > 0) keys.push('marcos');
-  return keys;
 }

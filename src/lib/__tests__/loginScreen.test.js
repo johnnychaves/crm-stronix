@@ -36,7 +36,8 @@ const MEMORIA = 'stronilead:recuperar-senha';
 // As classes que as caixas de erro do login já tinham antes de virarem o
 // AuthAlert, com o mb-4.
 const CAIXA_DO_ERRO = 'mb-4 flex items-start gap-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 px-3.5 py-2.5 text-[12.5px] text-rose-700 dark:text-rose-300'.split(' ').sort();
-const classesDe = (el) => [...el.classList].sort();
+// As `gestao:` só valem na moldura da STRONIX: aqui se confere a caixa das outras academias.
+const classesDe = (el) => [...el.classList].filter((c) => !c.startsWith('gestao:')).sort();
 
 // Mostra o endereço e o estado de agora, e o login fora do /recuperar-senha. O
 // tipo da navegação diz se a entrada do histórico foi trocada (REPLACE) ou se

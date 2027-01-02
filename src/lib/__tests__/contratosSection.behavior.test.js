@@ -18,6 +18,8 @@ const grava = vi.hoisted(() => ({
   motivoParaNaoExcluir: vi.fn(async () => null),
 }));
 vi.mock('../contratosWrites.js', () => grava);
+// A gaveta lista os modelos de contrato (etapa 2); aqui não há banco.
+vi.mock('../../hooks/useModelosDeContrato.js', () => ({ useModelosDeContrato: () => ({ modelos: [], erro: false }) }));
 const { ContratosSection } = await import('../../views/settings/contratos/ContratosSection.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,13 +37,13 @@ const freepassTypes = [{ id: 'f1', name: 'Pilates 2 aulas', modalidadeId: 'm2', 
 
 let root = null;
 let avisos = [];
-async function montar(url = '/acad/configuracoes/contratos') {
+async function montar(url = '/acad/configuracoes/contratos', props = {}) {
   const el = document.createElement('div');
   document.body.appendChild(el);
   root = createRoot(el);
   await act(async () => {
     root.render(h(MemoryRouter, { initialEntries: [url] }, h(ToastContext.Provider, { value: toast },
-      h(ContratosSection, { db: {}, planos, freepassTypes, modalities, onLeadsChanged: vi.fn() }))));
+      h(ContratosSection, { db: {}, planos, freepassTypes, modalities, onLeadsChanged: vi.fn(), ...props }))));
   });
 }
 beforeEach(() => {
@@ -58,7 +60,7 @@ afterEach(async () => {
   expect(avisos).toEqual([]);
 });
 
-const linhas = () => [...document.querySelectorAll('tbody tr')].map((tr) => tr.textContent);
+const linhas = () => [...document.querySelectorAll('ul > li')].map((li) => li.textContent);
 const botao = (texto) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(texto));
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 const gaveta = () => document.querySelector('[data-slot="sheet-content"]');
@@ -72,47 +74,39 @@ const digitar = async (input, texto) => {
 };
 const status = () => gaveta().querySelector('[role="status"]').textContent;
 
-describe('tabela de Contratos', () => {
-  it('mostra os contratos, com os fora da venda no fim, e os freepass num bloco', async () => {
+describe('listas da página Planos', () => {
+  it('abre nos planos, com os fora da venda no fim', async () => {
     await montar();
     const l = linhas();
+    expect(l).toHaveLength(3);
     expect(l[0]).toContain('Clube+ Start');
-    expect(l[0]).toContain('Sem recorrência');
-    expect(l[0]).toContain('12 meses');
+    expect(l[0]).toContain('Musculação · 12 meses · Em até 12x no cartão');
     expect(l[0]).toContain('R$ 109,00 por mês');
-    expect(l[0]).toContain('Até 90 dias, 2 vezes');
-    expect(l[0]).toContain('Em até 12x no cartão');
-    expect(l[0]).toContain('100% na meta');
     expect(l[1]).toContain('Flex Pilates');
-    expect(l[1]).toContain('50% na meta');
-    expect(l[1]).not.toContain('R$ 30');
-    expect(l[1]).toContain('Sem limite');
     expect(l[1]).toContain('À vista');
+    expect(l[1]).not.toContain('por mês');
     expect(l[2]).toContain('Start antigo');
     expect(l[2]).toContain('Fora da venda');
-    expect(l[3]).toBe('Freepass');
-    expect(l[4]).toContain('Pilates 2 aulas');
-    expect(l[4]).toContain('Padrão');
-    expect(l[4]).toContain('Pilates');
-    expect(l[4]).toContain('2 aulas');
-    expect(l[4]).toContain('Grátis');
-    expect([...document.querySelectorAll('thead th')].map((t) => t.textContent)).toContain('Comissão');
   });
 
-  it('as pílulas filtram pelo tipo, com a contagem', async () => {
+  it('as pílulas trocam a lista e o botão de criar', async () => {
     await montar();
-    expect(botao('Todos').textContent).toContain('4');
-    expect(botao('Todos').getAttribute('aria-pressed')).toBe('true');
-    await clicar(botao('Freepass'));
-    expect(botao('Freepass').getAttribute('aria-pressed')).toBe('true');
-    expect(linhas()).toEqual(['Freepass', expect.stringContaining('Pilates 2 aulas')]);
-    await clicar(botao('Contratos'));
-    expect(linhas()).toHaveLength(3);
+    expect(botao('Planos').getAttribute('aria-pressed')).toBe('true');
+    await clicar(botao('Passes livres'));
+    expect(linhas()).toEqual([expect.stringContaining('Pilates 2 aulas')]);
+    expect(linhas()[0]).toContain('Pilates · Padrão da modalidade');
+    await clicar(botao('Novo passe livre'));
+    expect(gaveta().querySelector('[data-slot="sheet-title"]').textContent).toBe('Novo passe livre');
+  });
+
+  it('o adicional diz quantos planos o aceitam', async () => {
+    await montar('/acad/configuracoes/contratos?tipo=adicionais', { adicionais: [{ id: 'a1', name: 'Mais Pilates', modalidadeId: 'm2', valorMensal: 50, ativo: true }] });
+    expect(linhas()).toEqual([expect.stringContaining('Pilates · Aceito por 0 planos')]);
   });
 
   it('o filtro de modalidade vem do endereço', async () => {
     await montar('/acad/configuracoes/contratos?mod=m2');
-    expect(linhas()).toEqual([expect.stringContaining('Flex Pilates'), 'Freepass', expect.stringContaining('Pilates 2 aulas')]);
+    expect(linhas()).toEqual([expect.stringContaining('Flex Pilates')]);
   });
 });
 
@@ -122,7 +116,7 @@ describe('gaveta', () => {
     await clicar(botao('Clube+ Start'));
     expect(gaveta().textContent).toContain('O tipo não muda depois de criado.');
     const opcoes = [...gaveta().querySelectorAll('[role="radiogroup"][aria-label="Tipo"] [role="radio"]')];
-    expect(opcoes.map((o) => o.disabled)).toEqual([true, true, true, true]);
+    expect(opcoes.map((o) => o.disabled)).toEqual([true, true]);
     expect(opcoes[0].getAttribute('aria-checked')).toBe('true');
     expect(campo('Nome').value).toBe('Clube+ Start');
     expect(campo('Dias de trancamento').value).toBe('90');
@@ -131,9 +125,33 @@ describe('gaveta', () => {
     expect(botao('Excluir')).toBeTruthy();
   });
 
+  it('com o STRONIX Pay ligado, o contrato com recorrência pede o valor do mês e a escolha do fim', async () => {
+    await montar(undefined, { payOn: true });
+    await clicar(botao('Novo plano'));
+    await clicar(botao('Com recorrência'));
+    expect(campo('Duração (meses)').value).toBe('12');
+    expect(gaveta().textContent).not.toContain('Parcelamento no cartão');
+    await digitar(campo('Nome'), 'Clube 12 meses');
+    await digitar(campo('Valor por mês (R$)'), '273,90');
+    expect(gaveta().textContent).toContain('São 12 cobranças de R$ 273,90. Contrato de R$ 3.286,80.');
+    await clicar(botao('Renova sozinho'));
+    expect(campo('Dias de aviso antes de renovar').value).toBe('30');
+    await clicar(botao('Salvar'));
+    expect(grava.gravarContrato.mock.calls[0][1].payload).toMatchObject({
+      tipo: 'com_recorrencia', value: 3286.8, durationMonths: 12, parcelasCartao: 1, recorrencia: { renova: true, avisoDias: 30 },
+    });
+  });
+
+  it('sem o STRONIX Pay, o contrato com recorrência não se cria', async () => {
+    await montar();
+    await clicar(botao('Novo plano'));
+    expect(botao('Com recorrência').disabled).toBe(true);
+    expect(botao('Com recorrência').textContent).toContain('Ligue o STRONIX Pay');
+  });
+
   it('o contrato novo grava o tipo, o trancamento e o parcelamento', async () => {
     await montar();
-    await clicar(botao('Novo contrato'));
+    await clicar(botao('Novo plano'));
     expect(botao('Excluir')).toBeUndefined();
     await digitar(campo('Nome'), 'Clube+ Move');
     await digitar(campo('Duração (meses)'), '12');
@@ -158,7 +176,7 @@ describe('gaveta', () => {
   // a gaveta não tem mais o campo e não grava a chave.
   it('o percentual da meta e o Gera comissão, sem o campo de comissão por venda', async () => {
     await montar();
-    await clicar(botao('Novo contrato'));
+    await clicar(botao('Novo plano'));
     await digitar(campo('Nome'), 'Clube+ Flow');
     await digitar(campo('Duração (meses)'), '12');
     await digitar(campo('Valor total (R$)'), '2.988,00');
@@ -181,20 +199,19 @@ describe('gaveta', () => {
 
   it('não salva sem nome e diz o que falta', async () => {
     await montar();
-    await clicar(botao('Novo contrato'));
+    await clicar(botao('Novo plano'));
     await clicar(botao('Salvar'));
     expect(grava.gravarContrato).not.toHaveBeenCalled();
     expect(status()).toBe('Dê um nome ao contrato.');
     expect(campo('Nome').getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('no novo, escolher Freepass troca os campos e grava na lista de freepass', async () => {
-    await montar();
-    await clicar(botao('Novo contrato'));
-    await clicar(gaveta().querySelector('[role="radio"][value="freepass"]'));
+  it('o passe livre novo tem os campos dele e grava na lista de freepass', async () => {
+    await montar('/acad/configuracoes/planos?tipo=freepass');
+    await clicar(botao('Novo passe livre'));
     expect(gaveta().textContent).toContain('Vale por');
     expect(gaveta().textContent).not.toContain('Parcelamento no cartão');
-    expect(gaveta().querySelector('[data-slot="sheet-title"], h2').textContent).toBe('Novo freepass');
+    expect(gaveta().querySelector('[data-slot="sheet-title"], h2').textContent).toBe('Novo passe livre');
     await clicar(botao('Salvar'));
     expect(status()).toBe('Dê um nome ao freepass.');
     await digitar(campo('Nome'), 'Musculação 7 dias');
@@ -267,7 +284,7 @@ describe('gaveta', () => {
 
     it('sem modalidade marcada, pede uma', async () => {
       await montar();
-      await clicar(botao('Novo contrato'));
+      await clicar(botao('Novo plano'));
       expect(gaveta().textContent).toContain('Marque uma modalidade para definir a agenda.');
     });
 

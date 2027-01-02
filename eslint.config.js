@@ -6,7 +6,7 @@ import react from 'eslint-plugin-react'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'docs', 'catraca/dist', 'catraca/.cache']),
+  globalIgnores(['dist', 'docs', 'catraca/dist', 'catraca/.cache', 'catraca/app/dist-main', 'catraca/app/dist-tela', 'catraca/app/dist-instalador', 'catraca/app/node_modules']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

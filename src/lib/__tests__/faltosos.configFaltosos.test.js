@@ -52,8 +52,8 @@ describe('normalizarConfigFaltosos', () => {
   });
 
   it('risco: os limites da academia por cima dos padrões, campo a campo', () => {
-    expect(normalizarConfigFaltosos({ risco: { quedaAlto: 60, tarefaMedio: true, baseMinima: 99 } }).risco)
-      .toEqual({ ...RISCO_PADRAO, quedaAlto: 60, tarefaMedio: true });
+    expect(normalizarConfigFaltosos({ risco: { vinhaSemana: 4, tarefaMedio: true, diasNovo: 999 } }).risco)
+      .toEqual({ ...RISCO_PADRAO, vinhaSemana: 4, tarefaMedio: true });
   });
 
   it('ultimaContaCatraca: dia válido, senão null', () => {

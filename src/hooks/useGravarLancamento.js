@@ -21,6 +21,8 @@ export function useGravarLancamento({ onDone, toast }) {
   const [erroEm, setErroEm] = useState(null);
   // A venda gravada pelo "Receber agora": o recebimento toma o lugar da gaveta.
   const [recebimento, setRecebimento] = useState(null);
+  // O plano com recorrência: a janela do cartão do aluno toma o lugar da gaveta.
+  const [cartao, setCartao] = useState(null);
 
   const terminar = useCallback(() => onDoneRef.current?.({ stale: !mountedRef.current }), [onDoneRef]);
 
@@ -37,11 +39,15 @@ export function useGravarLancamento({ onDone, toast }) {
     setErroEm(null);
     return true;
   };
-  const concluir = async (promessa, { receber = false, chaveForm, descongelar, sucesso, contrato }) => {
+  const concluir = async (promessa, { receber = false, pedirCartao = false, chaveForm, descongelar, sucesso, contrato }) => {
     try {
       const gravado = await promessa;
       toast.success(sucesso);
       const titulos = gravado?.titulos || [];
+      if (pedirCartao && mountedRef.current && gravado?.contractId && titulos.length) {
+        setCartao({ contratoId: gravado.contractId, titulos });
+        return;
+      }
       const primeiro = receber && mountedRef.current ? titulos.find((t) => t.ordem === 0) || titulos[0] : null;
       if (primeiro) {
         setRecebimento({ titulo: primeiro, titulos, contrato });
@@ -61,5 +67,5 @@ export function useGravarLancamento({ onDone, toast }) {
 
   const limparErro = () => setErroEm(null);
 
-  return { enviando, erroEm, recebimento, iniciar, concluir, terminar, limparErro };
+  return { enviando, erroEm, recebimento, cartao, iniciar, concluir, terminar, limparErro };
 }

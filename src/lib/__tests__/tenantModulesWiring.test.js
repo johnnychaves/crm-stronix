@@ -43,6 +43,12 @@ describe('módulos da academia no appUser', () => {
     for (const o of objetos) expect(o, o.slice(0, 80)).toMatch(/\btenantModules\b/);
   });
 
+  it('quem é da equipe leva tenantCoach, também depois do ...userDoc.data(): a aba STRONIX Fit depende dele', () => {
+    const comCadastro = objetos.filter((o) => o.includes('...userDoc.data()'));
+    for (const o of comCadastro) expect(o.indexOf('tenantCoach'), o.slice(0, 80)).toBeGreaterThan(o.indexOf('...userDoc.data()'));
+    expect(app).toMatch(/let tenantCoach = false;/);
+  });
+
   it('o módulo vem da academia, nunca do cadastro da pessoa: o campo fica depois do ...userDoc.data()', () => {
     const comCadastro = objetos.filter((o) => o.includes('...userDoc.data()'));
     expect(comCadastro).toHaveLength(2);

@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // O Popper do Radix mede o conteúdo com ResizeObserver, que o jsdom não tem.
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+// Trocar de página leva a tela ao começo da lista, e o jsdom não rola.
+Element.prototype.scrollIntoView ??= () => {};
 
 const s = vi.hoisted(() => ({ carreiraErro: null, argsDados: null, dados: null, carteira: [], nps: null, npsArgs: null, respostas: [], conversao: null }));
 vi.mock('../../hooks/useNpsDados.js', () => ({
@@ -87,6 +89,7 @@ let root;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ now: new Date(2027, 1, 10, 10, 0), toFake: ['Date'] });
+  s.pesquisasLigadas = true;
   s.dados = {
     carregando: false,
     erro: null,
@@ -122,7 +125,7 @@ afterEach(() => {
 
 const render = async (entry, appUser = GESTOR) => {
   await act(async () => {
-    root.render(h(MemoryRouter, { initialEntries: [entry] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { professores: s.dados.professores, modalities: [] } }, h(Screen, { appUser })))));
+    root.render(h(MemoryRouter, { initialEntries: [entry] }, h(ToastContext.Provider, { value: toast }, h(GeneralConfigContext.Provider, { value: { professores: s.dados.professores, modalities: [], pesquisas: { ligada: s.pesquisasLigadas !== false, pronta: true } } }, h(Screen, { appUser })))));
   });
 };
 const byLabel = (label) => document.body.querySelector(`[aria-label="${label}"]`);
@@ -138,6 +141,11 @@ const mousedown = async (el) => {
 };
 const aba = (comeco) => [...document.body.querySelectorAll('[role="tab"]')].find((t) => t.textContent.startsWith(comeco));
 const pilula = (comeco) => [...document.body.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.startsWith(comeco));
+// O quadro mostra o número; a conta mora na gaveta que abre no toque.
+const gaveta = async (nome) => {
+  await click([...byLabel('Números do plano de carreira').querySelectorAll('button')].find((b) => b.textContent === nome));
+  return document.body.querySelector('[role="dialog"]').textContent;
+};
 const alunos = () => [...document.body.querySelectorAll('[aria-label="Carteira do professor"] li')].map((li) => li.querySelector('.truncate').textContent);
 
 describe('o que cada papel vê', () => {
@@ -162,24 +170,35 @@ describe('o que cada papel vê', () => {
     expect(document.body.textContent).toContain('Onde você está no plano de carreira');
   });
 
+  // Quem dá aula e tem a carreira da equipe via "Só leitura" com os botões, e
+  // podia se promover. Agora edita o perfil dos outros, e o nível dele não.
+  it('a coordenação que também dá aula edita os outros, menos o próprio nível', async () => {
+    const acesso = { atende: false, permissoes: ['carreira.equipe'] };
+    await render('/acad/carreira/professor/p2', { ...PROFESSOR, acesso });
+    expect(document.body.textContent).not.toContain('Só leitura');
+    expect(button('Trilha e nível')).toBeUndefined();
+    await render('/acad/carreira/professor/p2', { ...PROFESSOR, professorId: 'p9', acesso });
+    expect(document.body.textContent).not.toContain('Só leitura');
+    expect(button('Trilha e nível')).toBeTruthy();
+  });
+
   it('o placar mostra a trilha, o nível e a linha do próximo nível', async () => {
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
     expect(placar.textContent).toContain('Trilha Professor, Júnior');
-    expect(placar.textContent).toMatch(/Para Pleno: /);
+    expect(await gaveta('Renovação da carteira')).toMatch(/Para Pleno: /);
   });
 
   it('o placar mostra a renovação e a conversão, e NPS e aderência sem dados', async () => {
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
-    expect(placar.textContent).toContain('6 de 9 contratos renovaram');
     // Júnior com 67% contra a meta de 45%, e conversão de 53% contra a
     // academia (45%): os dois na meta.
     expect(placar.textContent).toContain('Na meta do Júnior');
-    expect(placar.textContent).toContain('8 de 15 pessoas se matricularam');
     expect(placar.textContent).not.toContain('Abaixo da meta');
     expect(placar.textContent).toContain('Sem pesquisa ainda');
     expect(placar.textContent).toContain('Sem dados ainda');
+    expect(await gaveta('Renovação da carteira')).toContain('6 de 9 contratos renovaram');
   });
 });
 
@@ -213,12 +232,33 @@ describe('a carteira', () => {
     expect(document.body.textContent).toContain('Clube+ Move');
   });
 
+  // Mesmo bug da renovação do consultor (22/12/2026): a carteira abria inteira.
+  it('a carteira longa vem em páginas de 20, e trocar a pílula volta à primeira', async () => {
+    s.carteira = Array.from({ length: 125 }, (_, i) => linha(`l${i}`, `Aluno ${i}`, i < 30 ? 'renovou' : 'vencer'));
+    await render('/acad/carreira/professor/p2');
+    expect(alunos()).toHaveLength(20);
+    expect(pilula('Todos').textContent).toBe('Todos 125');
+    await click(byLabel('Página 7'));
+    expect(alunos()).toHaveLength(5);
+    await click(pilula('Renovou'));
+    expect(alunos()).toHaveLength(20);
+    expect(document.body.textContent).toContain('1 a 20 de 30');
+  });
+
+  it('quem está na tolerância tem a própria pílula', async () => {
+    s.carteira = [linha('l5', 'Bianca Teles', 'nao'), linha('l6', 'Rita Prado', 'tolerancia')];
+    await render('/acad/carreira/professor/p2');
+    await click(pilula('Na tolerância'));
+    expect(alunos()).toEqual(['Rita Prado']);
+    expect(document.body.querySelector('[aria-label="Carteira do professor"] li').textContent).toContain('Ainda dá para renovar');
+  });
+
   it('conversão igual à da academia não passa', async () => {
     s.conversao = { professor: { vieram: 7, matricularam: 2, taxa: 29 }, academia: { vieram: 21, matricularam: 6, taxa: 29 }, passa: false, incompleto: false };
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
-    expect(placar.textContent).toContain('7 pessoas');
     expect(placar.textContent).toContain('Abaixo da meta do Júnior');
+    expect(await gaveta('Conversão em matrícula')).toContain('7 pessoas');
   });
 
   it('o trancado mostra Trancado, e não um vencimento que já passou', async () => {
@@ -347,8 +387,8 @@ describe('a pesquisa dos alunos no perfil', () => {
     await render('/acad/carreira/professor/p2');
     const placar = byLabel('Números do plano de carreira');
     expect(placar.textContent).toContain('9,33');
-    expect(placar.textContent).toContain('83% deram 9 ou 10');
     expect(placar.textContent).toContain('Na meta do Júnior');
+    expect(await gaveta('Nota dos alunos')).toContain('83% deram 9 ou 10');
   });
 
   it('a aba NPS: o gestor vê quem respondeu; o professor, só os totais', async () => {
@@ -378,6 +418,15 @@ describe('a pesquisa dos alunos no perfil', () => {
     expect(button('Gerar novo link')).toBeUndefined();
   });
 
+  it('com as Pesquisas desligadas na Loja, o link não aparece: ele não receberia nota', async () => {
+    s.dados.professores[0].npsCode = 'k7q2mx9pla';
+    s.pesquisasLigadas = false;
+    await render('/acad/carreira/professor/p2');
+    expect(document.body.textContent).not.toContain('/avaliar/acad/');
+    expect(button('Copiar link')).toBeUndefined();
+    expect(button('Gerar novo link')).toBeUndefined();
+  });
+
   it('sem link, o gestor gera e o professor lê o aviso', async () => {
     await render('/acad/carreira/professor/p2');
     await click(button('Gerar link'));
@@ -401,12 +450,12 @@ describe('a aderência no perfil', () => {
     await render('/acad/carreira/professor/p2/aderencia');
     const placar = byLabel('Números do plano de carreira');
     expect(placar.textContent).toContain('67%');
-    expect(placar.textContent).toContain('Período em andamento');
     expect(document.body.textContent).toContain('25/01 a 29/01');
     expect(document.body.textContent).toContain('janeiro a junho de 2027');
-    await click(button('Ver quem chamar'));
+    await click(document.body.querySelector('button[aria-label^="Ver quem chamar"]'));
     expect(document.body.textContent).toContain('Não vieram');
     expect(document.body.textContent).toContain('Rita Souza');
+    expect(await gaveta('Aderência às aulas')).toContain('Período em andamento');
   });
 
   it('antes da primeira importação, sem dados', async () => {

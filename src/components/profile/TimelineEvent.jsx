@@ -6,15 +6,11 @@ import { getTone, phaseToneName } from '../../lib/leadState.js';
 import {
   timelineStamp,
   timelineTypeLabel,
-  contractEventOf,
-  parseAppointment,
-  extractStageNameFromInteractionText,
   funnelChangeOf,
-  isOwnerChangeText,
-  ownerChangeText,
   zapScheduleTitle,
   appointmentOriginText,
 } from '../../lib/timeline.js';
+import { leituraDoEvento, tempoNaEtapa } from '../../lib/timelineEvento.js';
 import { cn } from '../../lib/utils.js';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.jsx';
 import { AiBadge } from '../brand/AiBadge.jsx';
@@ -37,10 +33,6 @@ import { ZapDayCard } from './ZapDayCard.jsx';
 // o "Ver no histórico" do compositor acabou de abrir). O id de cada evento é
 // `ev-<id da interação>`, e ele aceita o foco sem entrar no Tab, para o "Ver no
 // histórico" levar o foco até ele.
-
-// Eventos de contrato que ganham faixa de destaque: os que mudam a situação do
-// cliente. Trancamento, reativação e correção seguem como linha comum.
-const CONTRACT_MILESTONE_KINDS = new Set(['matricula', 'renovacao', 'cancelamento']);
 
 const OUTCOME_SEALS = {
   attended: { label: 'Compareceu', className: 'bg-emerald-500/[0.12] text-emerald-700 dark:text-emerald-300' },
@@ -144,55 +136,17 @@ function TimelineEventBase({ i, statuses, funnels = [], stageTransitions, outcom
   // outras linhas.
   const zapTitle = i._kind === 'appointment' ? zapScheduleTitle(i) : null;
   const zapAi = Boolean(zapTitle) && isAiInteraction(i);
-  const appt = i._kind === 'appointment' ? parseAppointment(i) : null;
-  const stageName = i._kind === 'status' ? extractStageNameFromInteractionText(i.text) : '';
-  // Troca de responsável: linha simples com o texto sem colchetes, nunca
-  // mudança de fase nem perda (isOwnerChangeText, em lib/timeline.js).
-  const ownerChange = i._kind === 'status' && isOwnerChangeText(i.text);
-  // O evento de contrato vem do próprio texto: tipo, plano e valor dele, e não
-  // os do contrato de hoje (contractEventOf, em lib/timeline.js).
-  const contractEvent = i._kind === 'contract' ? contractEventOf(i.text) : null;
-  const isContractMilestone = Boolean(contractEvent && CONTRACT_MILESTONE_KINDS.has(contractEvent.kind));
-  const contractCancel = contractEvent?.kind === 'cancelamento';
-  const lowerText = String(i.text || '').toLowerCase();
-  // Perda: o status_change que encerra a oportunidade não traz etapa entre
-  // colchetes, vem como "Lead perdido. Motivo: ...". Evento do funil Upgrade
-  // nunca é perda de lead, mesmo que o motivo configurado diga "Perda de contato".
-  const isLoss = i._kind === 'status' && !stageName && !ownerChange && !/^upgrade: /.test(lowerText) && /perdid|perda/i.test(lowerText);
-  const isWin = i._kind === 'status' && /^venda$/i.test(stageName);
-
-  // Corpo limpo: tira os prefixos que o compositor injeta (📲 e 📞 das
-  // conversas, "Obs:" das notas, ✅, 🔄 e 🔔 dos eventos de sistema). O tipo no
-  // cabeçalho já diz o que a linha é.
-  const cleanBody = ownerChange ? ownerChangeText(i.text) : String(i.text || '')
-    .replace(/^📲\s*Mensagem WhatsApp enviada:\s*/i, '')
-    .replace(/^📞\s*Ligação:\s*/i, '')
-    .replace(/^OBSERVAÇÃO DO CADASTRO:\s*/i, '')
-    .replace(/^Obs:\s*/i, '')
-    .replace(/^[✅🔄🔔]\s*/u, '')
-    .trim();
+  const { appt, stageName, ownerChange, contractCancel, isLoss, isWin, cleanBody, milestone } = leituraDoEvento(i);
 
   // ---- Faixa de marco (matrícula, venda, perda): largura inteira, régua no topo.
-  if (isContractMilestone || isWin || isLoss) {
-    const lossReason = isLoss ? (String(i.text || '').match(/motivo:\s*([^.·\n]+)/i)?.[1] || '').trim() : '';
+  if (milestone) {
     const band = contractCancel || isLoss
       ? { ring: 'border-rose-500', bg: 'bg-rose-50 dark:bg-rose-500/10', dot: 'bg-rose-500', Icon: Ban }
       : isWin
         ? { ring: 'border-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-500/10', dot: 'bg-emerald-500', Icon: CheckCircle }
         : { ring: 'border-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-500/10', dot: 'bg-emerald-500', Icon: GraduationCap };
 
-    const title = isLoss
-      ? `Oportunidade encerrada${lossReason ? ` · ${lossReason}` : ''}`
-      : isWin
-        ? 'Virou cliente, etapa Venda'
-        : contractCancel
-          ? (/^renova/i.test(cleanBody) ? 'Renovação cancelada' : 'Contrato cancelado')
-          : contractEvent?.kind === 'renovacao' ? 'Contrato renovado'
-            : (contractEvent?.planName || 'Matrícula fechada');
-
-    const subtitle = isWin ? `Fase alterada por ${author}` : cleanBody;
-    // Valor só na matrícula e na renovação, e o do próprio evento.
-    const eventValue = isContractMilestone && !contractCancel ? contractEvent.value : null;
+    const { title, subtitle, value: eventValue } = milestone;
 
     return (
       <div
@@ -223,17 +177,13 @@ function TimelineEventBase({ i, statuses, funnels = [], stageTransitions, outcom
   if (i._zapDay) {
     // Cartão do dia do Stronizap (groupZapSignalDays, em lib/timeline.js): as
     // linhas do dia num bloco só, sem o cabeçalho de tipo e autor.
-    body = <ZapDayCard rows={i.rows} />;
+    body = <ZapDayCard rows={i.rows} semZap={i._semZap === true} />;
   } else if (i._kind === 'status' && stageName) {
     // Mudança de fase: dois chips e a duração na etapa anterior. O nó leva a
     // cor da etapa de destino.
     stageTone = getTone(phaseToneName(stageName, statuses));
     const t = stageTransitions[i.id] || {};
-    const durationText = t.days == null
-      ? null
-      : t.fromCreation
-        ? `após ${t.days}d desde o cadastro`
-        : t.from ? `após ${t.days}d em ${t.from}` : null;
+    const durationText = tempoNaEtapa(t);
     body = (
       <div className="mt-1 flex flex-wrap items-center gap-2">
         {t.from && (

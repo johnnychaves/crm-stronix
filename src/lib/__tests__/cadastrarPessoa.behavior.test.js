@@ -145,13 +145,14 @@ describe('Cadastrar pessoa', () => {
     await escrever('nome', 'Paula Martins');
     await clicar(botao('Continuar'));
     await clicar(botao('Funcional'));
+    await clicar(botao('Professora'));
     await clicar(botao('Continuar'));
     await clicar(botao('Estágio'));
     await clicar(botao('Continuar'));
     await clicar(botao('Sem acesso por enquanto'));
     await clicar(botao('Cadastrar'));
     expect(feito.criadas).toHaveLength(1);
-    expect(feito.criadas[0]).toMatchObject({ funcao: 'professor', nome: 'Paula Martins', modalidadeIds: ['m-func'], vinculo: 'estagio', acesso: 'sem', ordem: 1 });
+    expect(feito.criadas[0]).toMatchObject({ funcao: 'professor', nome: 'Paula Martins', modalidadeIds: ['m-func'], tratamento: 'professora', vinculo: 'estagio', acesso: 'sem', ordem: 1 });
     expect(feito.acessos).toEqual([]);
     expect(document.body.textContent).toContain('Paula Martins entrou na equipe');
     expect(document.activeElement.textContent).toContain('Paula Martins entrou na equipe');
@@ -338,6 +339,7 @@ describe('Cadastrar pessoa', () => {
     await clicar(botao('Continuar'));
     await clicar(botao('Funcional'));
     await clicar(botao('Continuar'));
+    expect(botao('Professora')).toBeUndefined();
     expect(botao('CLT')).toBeUndefined();
     expect(botao('Mandar convite')).toBeUndefined();
     expect(botao('Sem acesso por enquanto')).toBeUndefined();
@@ -388,6 +390,9 @@ describe('Cadastrar pessoa', () => {
       await new Promise((r) => setTimeout(r, 10));
     });
     expect(document.activeElement.textContent).toContain('Consultor');
+    await tecla('keydown', 'ArrowDown');
+    await tecla('keyup', 'ArrowDown');
+    expect(document.activeElement.textContent).toContain('Coordenador');
     await tecla('keydown', 'ArrowDown');
     await tecla('keyup', 'ArrowDown');
     expect(document.activeElement.textContent).toContain('Professor');
@@ -475,8 +480,8 @@ describe('Dar acesso', () => {
   it('professor sem ficha: cria a ficha antes e manda o fichaId', async () => {
     await abrir(marina);
     expect(botao('Sem acesso por enquanto')).toBeUndefined();
-    // Só os perfis que dão aula, porque a ficha é de professor.
-    expect([...document.querySelector('select[name="perfil"]').options].map((o) => o.value)).toEqual(['professor']);
+    // Só os perfis que não atendem leads, porque a ficha é de professor.
+    expect([...document.querySelector('select[name="perfil"]').options].map((o) => o.value)).toEqual(['coordenador', 'professor']);
     await escrever('email', 'marina@x.com');
     await clicar(botao('Criar com senha temporária'));
     await clicar([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Dar acesso'));

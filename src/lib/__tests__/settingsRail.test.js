@@ -11,10 +11,10 @@ import { describe, it, expect } from 'vitest';
 import { SETTINGS_SECTIONS, SCREENS, hrefFor } from '../routes.js';
 import {
   SETTINGS_RAIL_GROUPS, SETTINGS_RAIL_GROUPS_2, SETTINGS_RAIL_IDS, SETTINGS_DEFAULT_SECTION,
-  settingsRailGroups, settingsSection, filtrarTrilho,
+  settingsRailGroups, settingsSection, buscarConfiguracao, grupoDaSecao, itemDaSecao, secoesDoItem,
 } from '../settingsRail.js';
 import { SETTINGS_GROUP_ICONS, SETTINGS_ITEM_ICONS, EXTERNAL_ICON } from '../../views/settings/settingsRailIcons.js';
-import { ACTIONS, PERMS_DE_CONFIG } from '../acesso.js';
+import { ACTIONS, PERMS_DE_CONFIG, podeConfigurar } from '../acesso.js';
 
 const T = 'academia-alpha';
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
@@ -78,7 +78,8 @@ describe('trilho das Configurações', () => {
     expect(idsDo(false, [])).toEqual(todosOsItens.map((i) => i.id).filter((id) => id !== 'import'));
     // Importar clientes é o único item que some, e o grupo dele continua com os outros dois.
     for (const modulos of [MOD, []]) {
-      expect(settingsRailGroups(false, modulos).find((g) => g.id === 'base').items.map((i) => i.id)).toEqual(['transfer', 'referral-owners']);
+      const grupo = settingsRailGroups(false, modulos).find((g) => g.items.some((i) => i.id === 'transfer'));
+      expect(grupo.items.map((i) => i.id)).not.toContain('import');
     }
   });
 
@@ -102,9 +103,9 @@ describe('trilho das Configurações', () => {
 
   // O plano de carreira mora atrás do módulo da STRONIX (Stronix 2.0, chave
   // faltosos), como as telas de professores.
-  it('Plano de carreira só aparece com o módulo, logo depois de Equipe & acessos', () => {
+  it('Plano de carreira só aparece com o módulo, no grupo Equipe', () => {
     const equipe = (modulos) => settingsRailGroups(false, modulos).find((g) => g.id === 'equipe').items.map((i) => i.label);
-    expect(equipe(MOD)).toEqual(['Equipe & acessos', 'Plano de carreira', 'Perfis de acesso']);
+    expect(equipe(MOD)).toEqual(['Pessoas', 'Perfis de acesso', 'Plano de carreira', 'Rotinas', 'Transferir carteira']);
     expect(equipe([])).toEqual(['Equipe & acessos']);
     expect(equipe(undefined)).toEqual(['Equipe & acessos']);
     expect(idsDo(true, [])).not.toContain('carreira');
@@ -125,7 +126,7 @@ describe('trilho das Configurações', () => {
   });
 
   it('as seções novas do Stronix 2.0 têm endereço próprio', () => {
-    const novas = { contratos: 'contratos', modalidades: 'modalidades', tags: 'etiquetas', sources: 'origens', loss: 'perdas', dores: 'dores' };
+    const novas = { contratos: 'contratos', modelosContrato: 'modelos-de-contrato', modalidades: 'modalidades', tags: 'etiquetas', sources: 'origens', loss: 'perdas', dores: 'dores' };
     for (const [id, seg] of Object.entries(novas)) {
       expect(SETTINGS_SECTIONS[id], id).toBe(seg);
       expect(hrefFor(T, 'settings', { sub: id })).toBe(`/${T}/configuracoes/${seg}`);
@@ -134,12 +135,24 @@ describe('trilho das Configurações', () => {
 });
 
 describe('trilho do Stronix 2.0', () => {
+  it('cada grupo tem a cor dele, sem repetir', () => {
+    const cores = SETTINGS_RAIL_GROUPS_2.map((g) => g.assunto);
+    expect(cores.every(Boolean)).toBe(true);
+    expect(new Set(cores).size).toBe(cores.length);
+  });
+
   const grupos2 = (canImport = false) => settingsRailGroups(canImport, MOD);
   const ids2 = (canImport = false) => grupos2(canImport).flatMap((g) => g.items.map((i) => i.id));
 
-  it('com o módulo, os grupos do mockup A, sem a Visão geral nem o Plano & faturas', () => {
-    expect(grupos2().map((g) => g.label)).toEqual(['Academia', 'Equipe', 'Administrativo', 'CRM', 'Dia a dia', 'Conexões', 'Manutenção da base']);
-    expect(ids2()).toEqual(['profile', 'team', 'carreira', 'perfis', 'contratos', 'modalidades', 'metas', 'comissoes', 'financeiro', 'funnels', 'tags', 'sources', 'loss', 'dores', 'pace', 'rotinas', 'zap', 'catraca', 'coach', 'tv', 'transfer', 'referral-owners']);
+  it('com o módulo, os cinco grupos aprovados em 27/12/2026, sem a Visão geral nem o plano', () => {
+    expect(grupos2().map((g) => g.label)).toEqual(['Academia', 'Equipe', 'Vendas', 'Leads e alunos', 'Conexões']);
+    expect(ids2()).toEqual([
+      'profile', 'logo', 'modalidades', 'financeiro',
+      'team', 'perfis', 'carreira', 'rotinas', 'transfer',
+      'contratos', 'modelosContrato', 'metas', 'comissoes',
+      'funnels', 'cadastro', 'sources', 'pace', 'renovacao', 'faltas',
+      'zap', 'catraca', 'coach', 'tv', 'pay',
+    ]);
     expect(ids2(true)).toContain('import');
     expect(settingsRailGroups(true, MOD)).toBe(SETTINGS_RAIL_GROUPS_2);
   });
@@ -178,23 +191,31 @@ describe('trilho do Stronix 2.0', () => {
     expect(settingsSection('billing', false, [])).toBe('billing');
   });
 
-  it('a busca acha pelo nome do item ou do grupo, sem acento e sem caixa', () => {
-    const g = grupos2();
-    expect(filtrarTrilho(g, '')).toBe(g);
-    expect(filtrarTrilho(g, '  ')).toBe(g);
-    // Pedaço do nome: "orig" acha Origens (o "origem" do singular não é pedaço de "origens").
-    expect(filtrarTrilho(g, 'orig').flatMap((x) => x.items.map((i) => i.id))).toEqual(['sources']);
-    expect(filtrarTrilho(g, 'etiqueta').flatMap((x) => x.items.map((i) => i.id))).toEqual(['tags']);
-    expect(filtrarTrilho(g, 'ADMINISTRATIVO').flatMap((x) => x.items.map((i) => i.id))).toEqual(['contratos', 'modalidades', 'metas', 'comissoes', 'financeiro']);
-    expect(filtrarTrilho(g, 'conexoes').flatMap((x) => x.items.map((i) => i.id))).toEqual(['zap', 'catraca', 'coach', 'tv']);
-    expect(filtrarTrilho(g, 'xyz')).toEqual([]);
+  it('a busca acha pelo nome, pela frase, pelo grupo e pelas outras palavras, sem acento e sem caixa', () => {
+    const acha = (texto) => buscarConfiguracao(grupos2(), texto).map((x) => x.item.id);
+    expect(acha('')).toEqual([]);
+    expect(acha('  ')).toEqual([]);
+    expect(acha('etiqueta')).toEqual(['sources']);
+    expect(acha('MULTA')).toEqual(['financeiro']);
+    expect(acha('conexoes')).toEqual(expect.arrayContaining(['zap', 'catraca', 'coach', 'tv', 'pay']));
+    expect(acha('xyz')).toEqual([]);
+  });
+
+  it('as Listas do cadastro são uma página com quatro endereços', () => {
+    const listas = itemDaSecao(grupos2(), 'sources');
+    expect(secoesDoItem(listas)).toEqual(['sources', 'dores', 'tags', 'loss']);
+    for (const id of secoesDoItem(listas)) {
+      expect(settingsSection(id, false, MOD)).toBe(id);
+      expect(itemDaSecao(grupos2(), id)).toBe(listas);
+      expect(grupoDaSecao(grupos2(), id).id).toBe('crm');
+    }
   });
 });
 
 describe('Perfis de acesso no trilho', () => {
-  it('fica no grupo Equipe do trilho do Stronix 2.0, depois do Plano de carreira', () => {
+  it('fica no grupo Equipe da Gestão, depois de Pessoas', () => {
     const equipe = SETTINGS_RAIL_GROUPS_2.find((g) => g.id === 'equipe');
-    expect(equipe.items.map((i) => i.id)).toEqual(['team', 'carreira', 'perfis']);
+    expect(equipe.items.map((i) => i.id)).toEqual(['team', 'perfis', 'carreira', 'rotinas', 'transfer']);
     expect(equipe.items.find((i) => i.id === 'perfis').novoAte).toBe('2027-01-01');
     expect(SETTINGS_RAIL_GROUPS.flatMap((g) => g.items).some((i) => i.id === 'perfis')).toBe(false);
   });
@@ -206,7 +227,7 @@ describe('o trilho segue a permissão (perfis de acesso, PR 4b)', () => {
   const ids = (u) => settingsRailGroups(false, MOD, u).flatMap((g) => g.items.map((i) => i.id));
 
   it('mostra só as seções da permissão de quem abre', () => {
-    expect(ids(comPerfil([ACTIONS.CFG_CRM]))).toEqual(['funnels', 'tags', 'sources', 'loss', 'dores']);
+    expect(ids(comPerfil([ACTIONS.CFG_CRM]))).toEqual(['funnels', 'sources']);
     expect(ids(comPerfil([ACTIONS.CFG_METAS]))).toEqual(['metas', 'comissoes']);
   });
   it('o gestor e quem não passa usuário veem o trilho inteiro', () => {
@@ -221,11 +242,19 @@ describe('o trilho segue a permissão (perfis de acesso, PR 4b)', () => {
     expect(settingsSection('team', false, MOD, metas)).toBe('metas');
     expect(settingsSection('billing', false, MOD, metas)).toBe('metas');
     expect(settingsSection('comissoes', false, MOD, metas)).toBe('comissoes');
-    expect(settingsSection(undefined, false, MOD, comPerfil([ACTIONS.FALTOSOS_IMPORTAR]))).toBe('pace');
+    expect(settingsSection(undefined, false, MOD, comPerfil([ACTIONS.FALTOSOS_IMPORTAR]))).toBe('faltas');
+  });
+  it('Indicações sem dono saiu do sistema: o endereço antigo cai na seção padrão, sem tela vazia', () => {
+    for (const mods of [[], MOD]) {
+      expect(settingsSection('referral-owners', true, mods)).toBe('team');
+      expect(settingsRailGroups(true, mods).flatMap((g) => g.items).map((i) => i.label)).not.toContain('Indicações sem dono');
+    }
+    // Só importava para essa página: sem ela, a permissão sozinha não abre Configurações.
+    expect(podeConfigurar(comPerfil([ACTIONS.CFG_MANUTENCAO]))).toBe(false);
   });
   it('todo perm do trilho abre a tela de Configurações', () => {
     const perms = [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2].flatMap((g) => g.items)
-      .flatMap((i) => [].concat(i.perm ?? [])).filter((p) => p !== ACTIONS.ROTINAS_MONTAR);
+      .flatMap((i) => [].concat(i.perm ?? [])).filter((p) => p !== ACTIONS.ROTINAS_MONTAR && p !== ACTIONS.CFG_MANUTENCAO);
     expect(perms.filter((p) => !PERMS_DE_CONFIG.includes(p))).toEqual([]);
     for (const g of [...SETTINGS_RAIL_GROUPS, ...SETTINGS_RAIL_GROUPS_2]) {
       for (const i of g.items) expect('perm' in i, i.id).toBe(true);

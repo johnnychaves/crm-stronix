@@ -239,7 +239,7 @@ describe('as abas no endereço', () => {
 
 describe('a casca liga a aba ao endereço', () => {
   it('o App passa a sub-tela como aba e troca de aba pelo goToSub', () => {
-    const inicio = APP.indexOf('<RotinasView');
+    const inicio = APP.indexOf('<Rotinas\n');
     const bloco = APP.slice(inicio, APP.indexOf('/>', inicio));
     expect(bloco).toContain('tab={sub}');
     expect(bloco).toContain("onTab={(subId) => goToSub('rotinas', subId)}");

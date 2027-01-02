@@ -1,23 +1,24 @@
 // O "Renegociar" (spec 2026-12-01-financeiro-contas-a-receber, "As janelas"):
-// as parcelas em aberto de um contrato, vencidas primeiro, com caixas de
-// marcar; o novo total (começa na soma das marcadas e acompanha a seleção até
+// as parcelas em aberto de um contrato, vencidas primeiro, cada uma com o
+// toque que marca; o novo total (começa na soma das marcadas e acompanha a seleção até
 // a pessoa digitar), em quantas, o primeiro vencimento e o motivo. As escolhidas
 // são canceladas como "Renegociada" e nascem as novas no mesmo contrato.
 import { useId, useMemo, useRef, useState } from 'react';
+import { Minus, Plus, RefreshCw } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext.jsx';
-import { Checkbox } from '../components/ui/checkbox.jsx';
-import { PopupButton, PopupLabel, PopupNote, PopupShell } from '../components/dailygoal/popup/PopupShell.jsx';
-import { POPUP_ALERT, POPUP_FIELD } from '../components/dailygoal/popup/popupKit.js';
 import { fmtBRL } from '../lib/format.js';
 import { descontoDaRenegociacao, problemaRenegociacao, RENEGOCIACAO_MAX, somaDosTitulos, vezesTexto } from '../lib/financeiro/cobranca.js';
 import { lerReais, maskReais } from '../lib/financeiro/recebimento.js';
-import { hojeEmBrasilia, tituloLegivel } from '../lib/financeiro/titulos.js';
+import { gerarParcelas, hojeEmBrasilia, tituloLegivel } from '../lib/financeiro/titulos.js';
 import { renegociar } from '../lib/financeiro/titulosWrites.js';
 import { diaCurto } from '../lib/financeiro/telaFinanceiro.js';
-import { cn } from '../lib/utils.js';
 import { ACTIONS, can } from '../lib/acesso.js';
+import { Button } from '../components/gestao/button.jsx';
+import { CampoDaJanela, DiaDaJanela, NumeroGrande } from '../views/ficha/CamposDaJanela.jsx';
+import { Grupo, JanelaDaFicha, Linha, Marcar, Muda } from '../views/ficha/JanelaDaFicha.jsx';
 
 const brl = (centavos) => fmtBRL((Number(centavos) || 0) / 100);
+const ddmmaaaa = (iso) => iso.split('-').reverse().join('/');
 
 export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados = [], onClose, onDone, agora = null }) {
   const toast = useToast();
@@ -35,26 +36,24 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState('');
   const enviando = useRef(false);
-  const baseId = useId();
-  const grupoId = useId();
-  const totalId = useId();
-  const vezesId = useId();
   const primeiroId = useId();
-  const motivoId = useId();
 
   const escolhidos = lista.filter((t) => sel.includes(t.id));
   const soma = somaDosTitulos(escolhidos);
   const totalTexto = totalDigitado ?? maskReais(String(soma));
   const total = lerReais(totalTexto);
   // Desconto na renegociação é de quem cancela parcela (o gestor, no perfil de fábrica): o aviso vem antes de gravar.
-  const problema = problemaRenegociacao({ titulos: escolhidos, totalCentavos: total, vezes, primeiroVencimento: primeiro, motivo, hoje, podeDesconto: can(appUser, ACTIONS.FIN_CANCELAR) });
+  const podeDesconto = can(appUser, ACTIONS.FIN_CANCELAR);
+  const problema = problemaRenegociacao({ titulos: escolhidos, totalCentavos: total, vezes, primeiroVencimento: primeiro, motivo, hoje, podeDesconto });
   const desconto = descontoDaRenegociacao(escolhidos, total ?? 0);
-  const hint = problema || (desconto > 0 ? `Desconto de ${brl(desconto)} na renegociação.` : '');
+  const notaDoTotal = !escolhidos.length || !total ? null
+    : total < soma ? (podeDesconto ? `Desconto de ${brl(desconto)}` : `Desconto de ${brl(desconto)}, que só o gestor pode dar`)
+      : total > soma ? `${brl(total - soma)} a mais do que essas parcelas somam`
+        : 'É a soma das parcelas escolhidas';
+  const novas = escolhidos.length && total > 0 && primeiro ? gerarParcelas({ totalCentavos: total, vezes, primeiroVencimento: primeiro }) : [];
 
-  const alternar = (id, marcar) => {
-    setErro('');
-    setSel((atual) => (marcar ? [...atual, id] : atual.filter((x) => x !== id)));
-  };
+  const mexeu = (fn) => (v) => { setErro(''); fn(v); };
+  const alternar = mexeu((id) => setSel((atual) => (atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id])));
 
   const confirmar = async () => {
     if (enviando.current || problema) return;
@@ -75,80 +74,65 @@ export function RenegociarModal({ db, lead, appUser, contrato, titulos, marcados
   };
 
   return (
-    <PopupShell
-      title="Renegociar"
-      lead={lead}
-      context={contrato?.planName || ''}
-      busy={busy}
-      onClose={onClose}
-      hint={hint}
-      actions={(
-        <>
-          <PopupButton kind="ghost" onClick={onClose} disabled={busy}>Cancelar</PopupButton>
-          <PopupButton onClick={confirmar} disabled={busy || Boolean(problema)}>{busy ? 'Renegociando...' : 'Renegociar'}</PopupButton>
-        </>
-      )}
+    <JanelaDaFicha
+      titulo="Renegociar"
+      sub={[lead?.name, contrato?.planName].filter(Boolean).join(' · ')}
+      assunto="roxo"
+      tamanho="larga"
+      Icone={RefreshCw}
+      botao="Renegociar"
+      falta={problema}
+      nota={desconto > 0 ? `Desconto de ${brl(desconto)} na renegociação.` : ''}
+      salvando={busy}
+      salvandoTexto="Renegociando…"
+      erro={erro}
+      onConfirmar={confirmar}
+      onVoltar={onClose}
+      onFechar={onClose}
     >
-      <div>
-        <PopupLabel id={grupoId}>Parcelas que entram</PopupLabel>
-        <div role="group" aria-labelledby={grupoId} className="grid gap-1.5">
+      <section data-falta={!escolhidos.length || undefined}>
+        <h4 className="px-1 pb-1.5 text-[14px] font-semibold">Quais parcelas entram?</h4>
+        <div role="group" aria-label="Parcelas que entram" className="grid gap-2 sm:grid-cols-2">
           {lista.map((t) => {
-            const id = `${baseId}-${t.id}`;
+            const vencida = t.vencimento < hoje;
             return (
-              <div key={t.id} className="flex items-center gap-2.5 rounded-xl border border-border px-3 py-2">
-                <Checkbox id={id} checked={sel.includes(t.id)} onCheckedChange={(v) => alternar(t.id, v === true)} />
-                <label htmlFor={id} className="min-w-0 flex-1 text-[13.5px]">
-                  {tituloLegivel(t.rotulo)} · {t.vencimento < hoje ? 'venceu' : 'vence'} {diaCurto(t.vencimento, hoje)}
-                </label>
-                <span className="num text-[13.5px] font-semibold">{brl(t.valorCentavos)}</span>
-              </div>
+              <Marcar
+                key={t.id}
+                nome={tituloLegivel(t.rotulo)}
+                nota={`${vencida ? 'Venceu' : 'Vence'} ${diaCurto(t.vencimento)}`}
+                notaClasse={vencida ? 'font-medium text-grave-texto' : undefined}
+                valor={brl(t.valorCentavos)}
+                ligada={sel.includes(t.id)}
+                onClick={() => alternar(t.id)}
+              />
             );
           })}
         </div>
+      </section>
+      <div data-falta={(escolhidos.length > 0 && !total) || undefined}>
+        <NumeroGrande nome="Novo total" visivel valor={totalTexto} onMudar={mexeu(setTotalDigitado)} />
+        <p className="text-center text-[14px] leading-5 text-muted-foreground">{notaDoTotal}</p>
       </div>
-      <div className="grid grid-cols-2 gap-2.5">
-        <div>
-          <PopupLabel htmlFor={totalId}>Novo total</PopupLabel>
-          <input
-            id={totalId}
-            inputMode="numeric"
-            value={totalTexto}
-            onChange={(e) => { setErro(''); setTotalDigitado(maskReais(e.target.value)); }}
-            className={cn(POPUP_FIELD, 'num w-full')}
-          />
-        </div>
-        <div>
-          <PopupLabel htmlFor={vezesId}>Em quantas</PopupLabel>
-          <select id={vezesId} value={vezes} onChange={(e) => { setErro(''); setVezes(Number(e.target.value)); }} className={cn(POPUP_FIELD, 'w-full')}>
-            {Array.from({ length: RENEGOCIACAO_MAX }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={n}>{total && total >= n ? vezesTexto(total, n) : `${n}x`}</option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div>
-        <PopupLabel htmlFor={primeiroId}>Primeiro vencimento</PopupLabel>
-        <input id={primeiroId} type="date" min={hoje} value={primeiro} onChange={(e) => { setErro(''); setPrimeiro(e.target.value); }} className={cn(POPUP_FIELD, 'w-full')} />
-      </div>
-      <div>
-        <PopupLabel htmlFor={motivoId}>Motivo</PopupLabel>
-        <textarea
-          id={motivoId}
-          data-autofocus=""
-          rows={2}
-          maxLength={200}
-          value={motivo}
-          onChange={(e) => { setErro(''); setMotivo(e.target.value); }}
-          placeholder="Por que a dívida está sendo renegociada"
-          className={cn(POPUP_FIELD, 'h-auto w-full resize-none py-2.5 leading-[1.45]')}
-        />
-      </div>
-      {escolhidos.length > 0 && (
-        <PopupNote>
-          {escolhidos.length === 1 ? 'A parcela escolhida é cancelada' : `As ${escolhidos.length} parcelas escolhidas são canceladas`} como "Renegociada" e {vezes === 1 ? 'nasce 1 nova' : `nascem ${vezes} novas`} no mesmo contrato.
-        </PopupNote>
+      <Grupo>
+        <Linha nome="Em quantas parcelas">
+          <span className="flex shrink-0 items-center gap-1.5">
+            <Button type="button" variant="secondary" size="icon-lg" aria-label="Menos uma parcela" disabled={vezes <= 1} onClick={() => mexeu(setVezes)(vezes - 1)}><Minus /></Button>
+            <output className="min-w-9 text-center text-[17px] font-semibold tabular-nums">{vezes}x</output>
+            <Button type="button" variant="secondary" size="icon-lg" aria-label="Mais uma parcela" disabled={vezes >= RENEGOCIACAO_MAX} onClick={() => mexeu(setVezes)(vezes + 1)}><Plus /></Button>
+          </span>
+        </Linha>
+        <Linha nome={<label htmlFor={primeiroId}>{vezes > 1 ? 'A primeira vence em' : 'Vence em'}</label>}>
+          <DiaDaJanela id={primeiroId} nome="Primeiro vencimento" valor={primeiro} onMudar={mexeu(setPrimeiro)} hoje={hoje} min={hoje} />
+        </Linha>
+      </Grupo>
+      {novas.length > 0 && (
+        <Muda nome={escolhidos.length === 1 ? '1 parcela vira' : `${escolhidos.length} parcelas viram`} para={vezesTexto(total, vezes)}>
+          {novas.length > 1 ? `De ${ddmmaaaa(novas[0].vencimento)} até ${ddmmaaaa(novas.at(-1).vencimento)}.` : `Vence em ${ddmmaaaa(novas[0].vencimento)}.`} As escolhidas ficam canceladas como renegociadas, no mesmo contrato.
+        </Muda>
       )}
-      {erro && <p role="alert" className={POPUP_ALERT}>{erro}</p>}
-    </PopupShell>
+      <div data-falta={!motivo.trim() || undefined}>
+        <CampoDaJanela nome="Motivo" maxLength={200} value={motivo} onChange={(e) => mexeu(setMotivo)(e.target.value)} placeholder="O que foi combinado com o cliente" />
+      </div>
+    </JanelaDaFicha>
   );
 }

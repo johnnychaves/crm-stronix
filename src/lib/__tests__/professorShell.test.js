@@ -56,7 +56,8 @@ describe('casca do App para o professor', () => {
     for (const [chave, rotulo] of itens) {
       const idx = menu.indexOf(`label="${rotulo}"`);
       expect(idx, rotulo).toBeGreaterThan(-1);
-      const guarda = menu.lastIndexOf(`{nav.${chave} && `, idx);
+      // O Pipeline e os Leads soltos são do Stronilead: na Gestão eles moram no grupo CRM (menuCrm.test.js).
+      const guarda = Math.max(menu.lastIndexOf(`{nav.${chave} && `, idx), menu.lastIndexOf(`{!gestao && nav.${chave} && `, idx));
       expect(guarda, rotulo).toBeGreaterThan(-1);
       // Entre a guarda e o rótulo não pode haver outro item do menu.
       expect(menu.slice(guarda, idx).match(/label="/g) ?? [], rotulo).toEqual([]);
@@ -64,7 +65,7 @@ describe('casca do App para o professor', () => {
   });
 
   // O Financeiro (spec 2026-12-01) fica logo depois de Clientes e antes da
-  // Meta diária, acende pela tela aberta e manda a aba e a query pelo goToSub.
+  // Meta diária, acende pela seção aberta e manda a aba e a query pelo goToSub.
   // A key pela academia remonta a tela no "Acessar como" (os hooks não têm a
   // academia nas dependências), e o contratosProntos diz se os contratos da
   // academia da sessão já chegaram.
@@ -75,9 +76,14 @@ describe('casca do App para o professor', () => {
     const meta = menu.indexOf('label="Meta diária"');
     expect(financeiro).toBeGreaterThan(clientes);
     expect(financeiro).toBeLessThan(meta);
-    const item = menu.slice(menu.lastIndexOf('{nav.financeiro && ', financeiro), menu.indexOf('/>', financeiro));
-    expect(item).toContain("href={menuHref('financeiro')}");
-    expect(item).toContain("active={activeTab === 'financeiro'}");
+    // Um grupo que desliza, com os submenus do useMenuFinanceiro (25/12/2026).
+    const grupo = menu.slice(menu.lastIndexOf('{nav.financeiro && ', financeiro), menu.indexOf('</SidebarGroup>', financeiro));
+    expect(grupo).toContain('<SidebarGroup');
+    expect(grupo).toContain('active={isFinanceiroTab}');
+    expect(grupo).toMatch(/itensDoFinanceiro\.map\(i => \(\s*<SidebarSubItem\s/);
+    expect(grupo).toContain("href={menuHref('financeiro', { sub: i.sub })}");
+    expect(grupo).toContain('active={i.ativo}');
+    expect(app).toContain("abre: nav.financeiro, naTela: activeTab === 'financeiro', aba: sub");
     expect(app).toContain("import { FinanceiroView } from './views/financeiro/FinanceiroView.jsx';");
     expect(app).toContain("{activeTab === 'financeiro' && 'Financeiro'}");
     expect(app).toMatch(/\{activeTab === 'financeiro' && <FinanceiroView [^>]*aba=\{sub\}[^>]*onAba=\{\(id, query\) => goToSub\('financeiro', id, undefined, query\)\}[^>]*\/>\}/);

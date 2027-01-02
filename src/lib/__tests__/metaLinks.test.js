@@ -107,6 +107,23 @@ describe('Meta diária', () => {
     expect(html.slice(b, html.indexOf('>', i))).toContain('relative z-10');
   });
 
+  it('DoneCard: o desfecho de outro dia, que fechou o Atrasado, também se corrige e se remarca', () => {
+    const onCorrect = vi.fn();
+    const html = render(createElement(DoneCard, {
+      lead: {
+        ...TASK, categorySlugs: ['atrasado'], categoryStatus: { atrasado: true },
+        appointmentType: 'aula_experimental', appointmentOutcome: 'no_show',
+        appointmentOutcomeAt: new Date('2026-09-22T14:00:00'),
+        appointmentScheduledFor: new Date('2026-09-20T06:00:00'),
+      },
+      now: new Date('2026-09-22T15:00:00'),
+      onReschedule: () => {},
+      onCorrect,
+    }));
+    expect(html).toContain('Abrir para corrigir"');
+    expect(html).toContain('title="Remarcar agendamento"');
+  });
+
   it('DoneCard sem onCorrect continua mostrando só o texto do desfecho', () => {
     const html = render(createElement(DoneCard, {
       lead: {

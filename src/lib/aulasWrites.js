@@ -2,7 +2,7 @@
 // das escritas existentes do lead. Consultas por campo único (índice automático).
 import { collection, doc, addDoc, getDoc, getDocs, updateDoc, query, where, serverTimestamp } from 'firebase/firestore';
 import { appId, AULAS_PATH, LEADS_PATH } from './firebase.js';
-import { professorChangePatch } from './professorHistory.js';
+import { professorChangePatch, treinaSemProfessor } from './professorHistory.js';
 import {
   AULA_STATUS, APPOINTMENT_RECORD_TYPES, isAulaRecord, outcomeToAulaStatus, pickConvertingAula, aulaRecordFields,
   recordPlanFor, recordMatchesAppointment
@@ -275,7 +275,8 @@ export async function clearAulaOutcome({ db, lead }) {
 }
 
 // Ao converter: marca a última aula atendida do lead como convertida.
-export async function markConvertingAula({ db, leadId }) {
+// `carimbaProfessor` false é quando a venda já disse quem é o professor.
+export async function markConvertingAula({ db, leadId, carimbaProfessor = true }) {
   if (!leadId) return;
   const snap = await getDocs(query(aulasCol(db), where('leadId', '==', leadId)));
   const aulas = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -285,12 +286,15 @@ export async function markConvertingAula({ db, leadId }) {
   // Carteira do professor: ao converter, carimba no lead o professor da aula que
   // fechou a venda (a menos que seja treino solo / sem professor). Cobre os três
   // caminhos de conversão (ficha, ContractModal, Kanban) num lugar só.
-  if (chosen.professorId && !chosen.soloTraining) {
+  if (carimbaProfessor && chosen.professorId && !chosen.soloTraining) {
     // Lê o lead para a troca entrar no histórico (professorHistory.js). O
     // mesmo professor não regrava nada.
     const leadRef = doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, leadId);
     const leadSnap = await getDoc(leadRef);
-    const patch = professorChangePatch(leadSnap.exists() ? leadSnap.data() : {}, chosen.professorId, chosen.professorName || null);
+    const lead = leadSnap.exists() ? leadSnap.data() : {};
+    // Quem disse "Sem professor" fica sem: o da aula não entra no lugar.
+    if (treinaSemProfessor(lead)) return;
+    const patch = professorChangePatch(lead, chosen.professorId, chosen.professorName || null);
     if (patch) await updateDoc(leadRef, patch);
   }
 }

@@ -1,0 +1,9 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/space-grotesk";
+@import "../../../src/index.css";
+@source "./";
+:root { --font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif; --font-display: 'Space Grotesk Variable', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif; }
+body { font-family: var(--font-sans); }
+.num { font-variant-numeric: tabular-nums; }
+dialog::backdrop { background: rgb(8 13 34 / .45); }
+.dark dialog::backdrop { background: rgb(0 0 0 / .6); }

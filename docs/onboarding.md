@@ -65,6 +65,7 @@ git status                                # lockfile não deve mudar
 | Asaas | `ASAAS_API_KEY` e a base de URL | Sem a chave, a cobrança fica desligada |
 | Asaas, webhook | `ASAAS_WEBHOOK_TOKEN` | Sem ele o webhook de cobrança não valida. `ASAAS_USER_AGENT` identifica as chamadas |
 | Resend | `RESEND_API_KEY`, `MAIL_FROM` | A chave só existe em produção, e sem ela o "Esqueci a senha" responde 503. No Preview, sem a chave, o e-mail inteiro vai para o log da Vercel |
+| Nota fiscal (Focus NFe) | `FOCUS_NFE_TOKEN`, `FOCUS_NFE_AMBIENTE`, `FOCUS_NFE_ACADEMIA`, `FOCUS_NFE_AVISO_SEGREDO` | Só em Production. Sem o token e a academia, nenhuma nota é criada. Só `producao` emite de verdade |
 | Sentry | `SENTRY_DSN`, `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Os três últimos são do build |
 | App Check | `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`, `VITE_APPCHECK_DEBUG_TOKEN` | Ver `docs/APPCHECK_SETUP.md` |
 

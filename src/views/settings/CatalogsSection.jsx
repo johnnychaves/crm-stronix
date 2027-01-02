@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, DollarSign, Filter, HeartPulse, Pencil, Plus, Tag, ThumbsDown, Trash2, X } from 'lucide-react';
 import { collection, doc, addDoc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
-import {
-  appId, DORES_PATH, LEADS_PATH, LOSS_REASONS_PATH, PLANS_PATH, SOURCES_PATH, TAGS_PATH
-} from '../../lib/firebase.js';
+import { appId, LEADS_PATH, PLANS_PATH } from '../../lib/firebase.js';
+import { ITENS_DO_CADASTRO, quantosUsam } from '../../lib/itensDoCadastro.js';
+import { useItensDoCadastro } from '../../hooks/useItensDoCadastro.js';
 import { commitOpsInChunks } from '../../lib/funnels.js';
 import { leadsWhere } from '../../lib/settingsLeads.js';
 import { fmtBRL, parseValorBRL, valorToInput } from '../../lib/format.js';
@@ -21,9 +21,6 @@ import {
 // Mesma casca, mesma mecânica: o que muda entre elas é a coluna 2, a nota de
 // rodapé e o campo do lead que a renomeação precisa alcançar.
 //
-// Com o Stronix 2.0 cada catálogo é um item do trilho (`only`): a seção mostra
-// um catálogo só, sem as abas, e o Planos aparece em Contratos.
-//
 // Exceção deliberada: Planos edita em diálogo, não na linha. Um plano carrega
 // valor, duração, modalidades e o estado ativo/inativo — quatro campos que não
 // cabem numa linha de duas colunas sem perder informação.
@@ -40,28 +37,24 @@ const colorFor = (item, fallbackSeed) => {
   return SETTINGS_COLOR_OPTIONS[h % SETTINGS_COLOR_OPTIONS.length];
 };
 
+const usoDe = (qual) => (item, leads) => quantosUsam(ITENS_DO_CADASTRO[qual], item.name, leads);
+
 const CATALOGS = {
   tags: {
     label: 'Etiquetas', singular: 'etiqueta', gender: 'f',
-    icon: Tag, path: TAGS_PATH, colorful: true, leadField: 'tags', leadOp: 'array-contains',
+    icon: Tag, colorful: true,
     title: 'Etiquetas', description: 'Marcadores rápidos para segmentar e filtrar leads no Pipeline.',
     col2Label: 'Usada para', col2Field: 'description', col2Placeholder: 'Ex: Quem quer contrato longo',
     note: 'Renomear uma etiqueta atualiza todos os leads que a carregam. Excluir só é possível se nenhum lead a usar.',
-    countOf: (item, leads) => (leads || []).filter(l => Array.isArray(l.tags) && l.tags.includes(item.name)).length,
-    cascade: (leads, oldName, newName) => (leads || [])
-      .filter(l => (l.tags || []).includes(oldName))
-      .map(l => ({ id: l.id, data: { tags: (l.tags || []).map(t => (t === oldName ? newName : t)) } }))
+    countOf: usoDe('tags')
   },
   sources: {
     label: 'Origens', singular: 'origem', gender: 'f',
-    icon: Filter, path: SOURCES_PATH, leadField: 'source', leadOp: '==',
+    icon: Filter,
     title: 'Origens', description: 'De onde os leads chegam. É a base do relatório de canais.',
     col2Label: 'Canal', col2Field: 'channel', col2Placeholder: 'Ex: Orgânico, Pago, Offline',
     note: 'Toda origem em uso continua contando no Gerencial mesmo depois de renomeada.',
-    countOf: (item, leads) => (leads || []).filter(l => l.source === item.name).length,
-    cascade: (leads, oldName, newName) => (leads || [])
-      .filter(l => l.source === oldName)
-      .map(l => ({ id: l.id, data: { source: newName } }))
+    countOf: usoDe('sources')
   },
   plans: {
     label: 'Planos', singular: 'plano', gender: 'm',
@@ -76,25 +69,19 @@ const CATALOGS = {
   },
   loss: {
     label: 'Motivos de perda', singular: 'motivo', gender: 'm',
-    icon: ThumbsDown, path: LOSS_REASONS_PATH, leadField: 'lossReason', leadOp: '==',
+    icon: ThumbsDown,
     title: 'Motivos de perda', description: 'Justificativas padronizadas para a análise de perdas.',
     col2Label: 'Observação', col2Field: 'note', col2Placeholder: 'Ex: Achou caro / sem orçamento',
     note: 'Sem motivos cadastrados, os descartes ficam sem justificativa e o relatório de perdas fica cego.',
-    countOf: (item, leads) => (leads || []).filter(l => l.lossReason === item.name).length,
-    cascade: (leads, oldName, newName) => (leads || [])
-      .filter(l => l.lossReason === oldName)
-      .map(l => ({ id: l.id, data: { lossReason: newName } }))
+    countOf: usoDe('loss')
   },
   dores: {
     label: 'Dores', singular: 'dor', gender: 'f',
-    icon: HeartPulse, path: DORES_PATH, leadField: 'dor', leadOp: '==',
+    icon: HeartPulse,
     title: 'Dores', description: 'O que o lead quer resolver. É escolhida na ficha e usada como argumento.',
     col2Label: 'O que o lead procura', col2Field: 'description', col2Placeholder: 'Ex: Perda de peso e medidas',
     note: 'Escolhida na ficha do lead. Boas dores rendem melhores argumentos na negociação.',
-    countOf: (item, leads) => (leads || []).filter(l => l.dor === item.name).length,
-    cascade: (leads, oldName, newName) => (leads || [])
-      .filter(l => l.dor === oldName)
-      .map(l => ({ id: l.id, data: { dor: newName } }))
+    countOf: usoDe('dores')
   }
 };
 
@@ -102,13 +89,12 @@ const CATALOG_KEYS = ['tags', 'sources', 'plans', 'loss', 'dores'];
 
 const newLabel = (cfg) => `${cfg.gender === 'f' ? 'Nova' : 'Novo'} ${cfg.singular}`;
 
-function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modalities, leads, focusId, onFocusHandled, onLeadsChanged, only }) {
+function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modalities, leads, focusId, onFocusHandled, onLeadsChanged }) {
   const toast = useToast();
+  const itens = useItensDoCadastro({ db, onLeadsChanged, confirmar: ({ titulo }) => window.confirm(titulo) });
   const { contratos } = useGeneralConfig();
 
-  const [chosen, setActive] = useState(only || 'tags');
-  // Com `only` a seção é um catálogo só, e a chave ativa nunca troca.
-  const active = only || chosen;
+  const [active, setActive] = useState('tags');
   const [draft, setDraft] = useState(null); // null | {id|null, name, col2, color}
   const [saving, setSaving] = useState(false);
 
@@ -122,9 +108,9 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   // Atalho da Visão geral pode pedir uma aba específica.
   useEffect(() => {
     if (!focusId) return;
-    if (!only && CATALOG_KEYS.includes(focusId)) setActive(focusId);
+    if (CATALOG_KEYS.includes(focusId)) setActive(focusId);
     onFocusHandled?.();
-  }, [focusId, onFocusHandled, only]);
+  }, [focusId, onFocusHandled]);
 
   // Trocar de catálogo descarta a linha de criação em andamento.
   const selectCatalog = (key) => { setActive(key); setDraft(null); };
@@ -143,48 +129,18 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   });
 
   const saveDraft = async () => {
-    if (saving) return;
-    const trimmed = (draft?.name || '').trim();
-    if (!trimmed) { toast.warning(`Informe o nome ${cfg.gender === 'f' ? 'da' : 'do'} ${cfg.singular}.`); return; }
-    const dup = rows.find(r => r.id !== draft.id && (r.name || '').trim().toLowerCase() === trimmed.toLowerCase());
-    if (dup) { toast.warning(`"${dup.name}" já existe neste catálogo.`); return; }
-
-    setSaving(true);
-    try {
-      const payload = { name: trimmed, updatedAt: serverTimestamp() };
-      if (cfg.col2Field) payload[cfg.col2Field] = draft.col2.trim();
-      if (cfg.colorful) payload.color = draft.color;
-
-      if (draft.id) {
-        const old = rows.find(r => r.id === draft.id);
-        await setDoc(doc(colRef(), draft.id), payload, { merge: true });
-        // O lead guarda o NOME, não o id — renomear sem cascata deixaria a base
-        // apontando para um valor que não existe mais no catálogo.
-        if (old && old.name !== trimmed) {
-          const ops = cfg.cascade(await leadsUsing(cfg, old.name), old.name, trimmed);
-          if (ops.length > 0) {
-            await commitOpsInChunks(db, ops.map(o => ({
-              ref: doc(db, 'artifacts', appId, 'public', 'data', LEADS_PATH, o.id),
-              data: o.data
-            })), 400);
-            onLeadsChanged?.(); // a coluna "Em uso" conta pela lista da tela
-          }
-        }
-        toast.success('Item atualizado.');
-      } else {
-        await addDoc(colRef(), { ...payload, createdAt: serverTimestamp() });
-        toast.success('Item criado.');
-      }
-      setDraft(null);
-    } catch (err) {
-      console.error(err);
-      toast.error('Não foi possível salvar o item.');
-    } finally {
-      setSaving(false);
-    }
+    const campos = {
+      ...(cfg.col2Field ? { [cfg.col2Field]: draft.col2.trim() } : {}),
+      ...(cfg.colorful ? { color: draft.color } : {})
+    };
+    if (await itens.salvar(ITENS_DO_CADASTRO[active], rows, { id: draft.id, nome: draft.name, campos })) setDraft(null);
   };
 
   const removeItem = async (item) => {
+    if (active !== 'plans') {
+      if (await itens.excluir(ITENS_DO_CADASTRO[active], item) && draft?.id === item.id) setDraft(null);
+      return;
+    }
     let inUse;
     try {
       inUse = cfg.countOf(item, await leadsUsing(cfg, item.name));
@@ -199,12 +155,10 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
     }
     // Contratos no histórico referenciam o plano por planId — excluir deixaria
     // a referência órfã. Desativar preserva o vínculo.
-    if (active === 'plans') {
-      const inHistory = (contratos || []).filter(c => c.planId === item.id).length;
-      if (inHistory > 0) {
-        toast.warning(`O plano "${item.name}" tem ${inHistory} contrato(s) no histórico. Desative-o em vez de excluir.`);
-        return;
-      }
+    const inHistory = (contratos || []).filter(c => c.planId === item.id).length;
+    if (inHistory > 0) {
+      toast.warning(`O plano "${item.name}" tem ${inHistory} contrato(s) no histórico. Desative-o em vez de excluir.`);
+      return;
     }
     if (!window.confirm(`Excluir "${item.name}"?`)) return;
     try {
@@ -214,8 +168,7 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
       toast.error('Não foi possível excluir o item.');
       return;
     }
-    if (draft?.id === item.id) setDraft(null);
-    toast.success('Item excluído.');
+    toast.success('Plano excluído.');
   };
 
   // --- Planos (diálogo próprio) -------------------------------------------
@@ -305,9 +258,6 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   ]), [cfg.col2Label]);
 
   const Icon = cfg.icon;
-  // O catálogo que é a própria seção (`only`) já tem o nome e a frase no
-  // cabeçalho: o cartão fica só com o botão, sem repetir os dois.
-  const repete = Boolean(only);
   const onCreate = cfg.dialogOnly ? () => openPlan(null) : startCreate;
 
   const col2Of = (item) => {
@@ -345,7 +295,7 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
       ) : <span />}
       <div className="flex items-center justify-end gap-1.5">
         <RowAction kind="neutral" icon={<X size={13} />} title="Cancelar" onClick={() => setDraft(null)} />
-        <RowAction icon={<Check size={13} />} title="Salvar" onClick={saveDraft} disabled={saving} />
+        <RowAction icon={<Check size={13} />} title="Salvar" onClick={saveDraft} disabled={itens.saving} />
       </div>
     </div>
   );
@@ -353,11 +303,11 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
   return (
     <div className="flex flex-col gap-5">
       <SettingsSectionHeader
-        title={only ? CATALOGS[only].title : 'Catálogos'}
-        hint={only ? CATALOGS[only].description : 'As cinco listas que alimentam os campos do lead. Clique numa linha para editar.'}
+        title="Catálogos"
+        hint="As cinco listas que alimentam os campos do lead. Clique numa linha para editar."
       />
 
-      {!only && <div className="inline-flex w-fit p-1 gap-[3px] rounded-xl bg-muted" role="tablist">
+      <div className="inline-flex w-fit p-1 gap-[3px] rounded-xl bg-muted" role="tablist">
         {CATALOG_KEYS.map(key => {
           const on = active === key;
           return (
@@ -378,11 +328,11 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
             </button>
           );
         })}
-      </div>}
+      </div>
 
       <section className="rounded-2xl border border-border bg-card shadow-card overflow-hidden">
-        <header className={cn('px-5 py-4 flex items-start gap-3', repete ? 'justify-end' : 'justify-between')}>
-          {!repete && <div className="flex items-start gap-3 min-w-0">
+        <header className="px-5 py-4 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
             <span className="size-[34px] rounded-[10px] grid place-items-center shrink-0 bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
               <Icon size={16} />
             </span>
@@ -390,7 +340,7 @@ function CatalogsSection({ db, tags, sources, planos, lossReasons, dores, modali
               <h3 className="text-[14.5px] font-semibold leading-tight">{cfg.title}</h3>
               <p className="text-[12px] text-muted-foreground leading-snug mt-1">{cfg.description}</p>
             </div>
-          </div>}
+          </div>
           <SettingsBtn kind="primary" size={36} icon={<Plus size={13} />} onClick={onCreate}>
             {newLabel(cfg)}
           </SettingsBtn>

@@ -5,8 +5,9 @@ import {
   ROLES, roleOf, isGestor, isProfessor, isSeller, isMetaParticipant, ROLE_LABELS, roleLabel,
   ACTIONS, can, PROFESSOR_SCREENS, canOpenScreen, atendeLeads, daAula, soDaAula,
   AREAS, CATALOGO_IDS, PERFIS_FABRICA, permissoesDe, alcanceDe, problemaDoPerfil,
+  metaDe, metaDoPerfil, metasDoPerfil,
 } from '../acesso.js';
-import { SCREENS } from '../routes.js';
+import { canAccess, SCREENS } from '../routes.js';
 
 const gestor = { id: 'u1', role: 'admin', authUid: 'uid-1' };
 const consultor = { id: 'u2', role: 'consultant', authUid: 'uid-2' };
@@ -135,11 +136,17 @@ describe('tabelas', () => {
       FIN_RENEGOCIAR: 'fin.renegociar',
       FIN_COBRANCA: 'fin.cobranca',
       FIN_CANCELAR: 'fin.cancelar',
+      PAGAR_VER: 'pagar.ver',
+      PAGAR_LANCAR: 'pagar.lancar',
+      PAGAR_PAGAR: 'pagar.pagar',
+      PAGAR_CANCELAR: 'pagar.cancelar',
+      PAGAR_CATEGORIAS: 'pagar.categorias',
       FIN_DESFAZER: 'fin.desfazer',
       META_VER_OUTROS: 'meta.verOutros',
       ROTINAS_MONTAR: 'rotinas.montar',
       RELATORIOS_EXPORTAR: 'relatorios.exportar',
       CARREIRA_EQUIPE: 'carreira.equipe',
+      PESQUISAS_MONTAR: 'pesquisas.montar',
       FALTOSOS_IMPORTAR: 'faltosos.importar',
       TELA_AGENDA: 'tela.agenda',
       TELA_OCUPACAO: 'tela.ocupacao',
@@ -148,6 +155,10 @@ describe('tabelas', () => {
       AGENDA_GRADE: 'agenda.grade',
       AGENDA_EXCECAO: 'agenda.excecao',
       AGENDA_CANCELAR_AULA: 'agenda.cancelarAula',
+      MENSAGENS_MONTAR: 'mensagens.montar',
+      FEED_POSTAR: 'feed.postar',
+      CLUBE_ENTREGAR: 'clube.entregar',
+      CLUBE_MONTAR: 'clube.montar',
       CFG_CONTRATOS: 'cfg.contratos',
       CFG_CRM: 'cfg.crm',
       CFG_METAS: 'cfg.metas',
@@ -180,8 +191,8 @@ const ANTIGAS = ['lead.criar', 'cadastro.editar', 'ficha.mudarFase', 'contrato.e
   'freepass.lancar', 'indicacao.cadastrar', 'clientes.exportar', 'relatorios.exportar'];
 // O que era isGestor e virou permissão: o consultor de fábrica não tem.
 const SO_DO_GESTOR = ['lead.excluir', 'contrato.trancarAcima', 'contrato.responsavel', 'contrato.transferir', 'contrato.darDias', 'freepass.repetir',
-  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'faltosos.importar', 'agenda.grade',
-  'agenda.excecao', 'agenda.cancelarAula',
+  'fin.cancelar', 'fin.desfazer', 'meta.verOutros', 'rotinas.montar', 'carreira.equipe', 'pesquisas.montar', 'faltosos.importar', 'agenda.grade',
+  'agenda.excecao', 'agenda.cancelarAula', 'clube.montar',
   'cfg.contratos', 'cfg.crm', 'cfg.metas', 'cfg.equipe', 'cfg.diaadia', 'cfg.conexoes', 'cfg.manutencao'];
 
 describe('can, sem perfil gravado: igual ao código de antes', () => {
@@ -301,7 +312,7 @@ describe('alcanceDe', () => {
 });
 
 describe('problemaDoPerfil', () => {
-  const ok = { nome: 'Estagiário', atende: true, coach: 'off', permissoes: ['tela.leads'], alcance: { leads: 'meu' } };
+  const ok = { nome: 'Estagiário', atende: true, coach: 'off', meta: 'consultor', permissoes: ['tela.leads'], alcance: { leads: 'meu' } };
   const ctx = { nomesUsados: ['Gestor', 'Consultor'], comModulo: true };
 
   it('perfil certo não tem problema', () => {
@@ -319,10 +330,18 @@ describe('problemaDoPerfil', () => {
     expect(problemaDoPerfil({ ...ok, atende: undefined }, ctx)).toBe('Diga se quem está no perfil atende leads.');
     expect(problemaDoPerfil({ ...ok, atende: 'sim' }, ctx)).toBe('Diga se quem está no perfil atende leads.');
     expect(problemaDoPerfil({ ...ok, atende: false }, { ...ctx, comModulo: false })).toBe('O perfil que não atende leads só existe com o Stronix 2.0.');
-    expect(problemaDoPerfil({ ...ok, atende: false }, ctx)).toBe('');
+    expect(problemaDoPerfil({ ...ok, atende: false, meta: 'nenhuma' }, ctx)).toBe('');
     expect(problemaDoPerfil({ ...ok, coach: 'chefe' }, ctx)).toBe('Escolha o papel no STRONIX Coach.');
     expect(problemaDoPerfil({ ...ok, coach: undefined }, ctx)).toBe('Escolha o papel no STRONIX Coach.');
     for (const coach of ['off', 'professor', 'coordenacao']) expect(problemaDoPerfil({ ...ok, coach }, ctx)).toBe('');
+  });
+
+  it('a Meta diária: quem atende leads segue a do Consultor; quem não atende escolhe, ou fica sem', () => {
+    const recusa = 'Escolha a Meta diária do perfil.';
+    expect(problemaDoPerfil({ ...ok, meta: undefined }, ctx)).toBe(recusa);
+    for (const meta of ['nenhuma', 'coordenador', 'professor', 'gestor']) expect(problemaDoPerfil({ ...ok, meta }, ctx)).toBe(recusa);
+    for (const meta of ['nenhuma', 'coordenador', 'professor']) expect(problemaDoPerfil({ ...ok, atende: false, meta }, ctx)).toBe('');
+    expect(problemaDoPerfil({ ...ok, atende: false, meta: 'consultor' }, ctx)).toBe(recusa);
   });
 
   it('permissão fora do catálogo ou lista que não é lista', () => {
@@ -333,6 +352,39 @@ describe('problemaDoPerfil', () => {
   it('alcance só nas áreas que têm, com tudo ou meu', () => {
     expect(problemaDoPerfil({ ...ok, alcance: { contratos: 'meu' } }, ctx)).toBe('Há um alcance que não existe. Recarregue a página.');
     expect(problemaDoPerfil({ ...ok, alcance: { leads: 'nenhum' } }, ctx)).toBe('Há um alcance que não existe. Recarregue a página.');
+  });
+});
+
+describe('a Meta diária de cada pessoa', () => {
+  const com = (acesso, resto = {}) => ({ id: 'x', role: 'consultant', authUid: 'x', acesso: { permissoes: [], alcance: {}, ...acesso }, ...resto });
+
+  it('os quatro perfis fixos ditam a Meta; sem cópia, vale a do papel', () => {
+    expect(metaDe(gestor)).toBe('gestor');
+    expect(metaDe(consultor)).toBe('consultor');
+    expect(metaDe(professor)).toBe('professor');
+    expect(Object.values(PERFIS_FABRICA).map((p) => [p.id, p.meta])).toEqual([['consultor', 'consultor'], ['coordenador', 'coordenador'], ['professor', 'professor']]);
+    expect(metaDe(com({ perfilId: 'coordenador', atende: false, coach: 'coordenacao', meta: 'coordenador' }))).toBe('coordenador');
+  });
+
+  it('a cópia de antes do campo segue o papel no Coach, e quem dá aula não perde a da turma', () => {
+    expect(metaDe(com({ atende: false, coach: 'coordenacao' }))).toBe('coordenador');
+    expect(metaDe(com({ atende: false, coach: 'off' }))).toBe('nenhuma');
+    expect(metaDe(com({ atende: true, coach: 'off' }))).toBe('consultor');
+    expect(metaDe(com({ atende: false, coach: 'off' }, { professorId: 'p1' }))).toBe('professor');
+    expect(metaDe(com({ atende: false, coach: 'off', meta: 'nenhuma' }, { professorId: 'p1' }))).toBe('professor');
+  });
+
+  it('a Meta que o Atende leads não permite nunca vale', () => {
+    expect(metasDoPerfil(true)).toEqual(['consultor']);
+    expect(metaDoPerfil({ meta: 'professor' }, true)).toBe('consultor');
+    expect(metaDoPerfil({ meta: 'consultor', coach: 'off' }, false)).toBe('nenhuma');
+  });
+
+  it('sem Meta não abre a tela, a não ser para ver a dos outros', () => {
+    expect(canOpenScreen(com({ atende: false, coach: 'off', meta: 'nenhuma' }), 'dailyGoal')).toBe(false);
+    expect(canOpenScreen(com({ atende: false, coach: 'off', meta: 'nenhuma', permissoes: [ACTIONS.META_VER_OUTROS] }), 'dailyGoal')).toBe(true);
+    expect(canOpenScreen(com({ atende: false, coach: 'coordenacao', meta: 'coordenador' }), 'dailyGoal')).toBe(true);
+    expect(canOpenScreen(consultor, 'dailyGoal')).toBe(true);
   });
 });
 
@@ -416,7 +468,11 @@ describe('canOpenScreen de quem não atende leads', () => {
     expect(canOpenScreen(recepcao, 'clientes', SCREENS.clientes)).toBe(true);
     expect(canOpenScreen(recepcao, 'financeiro', SCREENS.financeiro)).toBe(true);
     expect(canOpenScreen(recepcao, 'settings', SCREENS.settings)).toBe(true);
-    expect(canOpenScreen(recepcao, 'consultorPerfil', SCREENS.consultorPerfil)).toBe(false);
+    // O perfil do consultor tem a permissão Carreira da equipe: a porta abre
+    // aqui, e o canAccess recusa quem não a tem.
+    expect(canOpenScreen(recepcao, 'consultorPerfil', SCREENS.consultorPerfil)).toBe(true);
+    expect(canAccess('consultorPerfil', { ...recepcao, tenantModules: ['faltosos'] })).toBe(false);
+    expect(canOpenScreen(recepcao, 'loja', SCREENS.loja)).toBe(false);
   });
 
   it('quem atende leads, com o papel professor, abre tudo', () => {

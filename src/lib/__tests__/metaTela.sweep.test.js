@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const aqui = dirname(fileURLToPath(import.meta.url));
+// As regras moram no useMetaDiaria, dividido com a tela da Gestão.
+const REGRAS = readFileSync(join(aqui, '../../hooks/useMetaDiaria.js'), 'utf8');
 const VIEW = readFileSync(join(aqui, '../../views/DailyGoalView.jsx'), 'utf8');
 const APP = readFileSync(join(aqui, '../../App.jsx'), 'utf8');
 const corpo = VIEW.slice(VIEW.indexOf('function DailyGoalView('));
@@ -24,7 +26,7 @@ describe('a tela da Meta na DailyGoalView', () => {
 
   it('o contrato salvo pelo Renovou e pelo Reativou grava a marca do dia', () => {
     expect(corpo).toContain('handleRenewalContractSaved(matriculaTarget); }}');
-    expect(corpo).toMatch(/handleRenewalContractSaved = async[\s\S]*renewedGoalDoneInteraction\(target\.categorySlug\)[\s\S]*logInteraction\(db, target\.lead, appUser, mark\)/);
+    expect(REGRAS).toMatch(/handleRenewalContractSaved = async[\s\S]*renewedGoalDoneInteraction\(target\.categorySlug\)[\s\S]*logInteraction\(db, target\.lead, appUser, mark\)/);
   });
 
   it('as ações da tela são os handlers da view', () => {
@@ -44,11 +46,11 @@ describe('a tela da Meta na DailyGoalView', () => {
   });
 
   it('trocar de foco escreve pelo setParams', () => {
-    expect(corpo).toContain('const setFilter = (v) => setParams({ cat: v });');
+    expect(REGRAS).toContain('const setFilter = (v) => setParams({ cat: v });');
   });
 
   it('o relógio da tela congela na pausa por inatividade', () => {
-    expect(corpo).toContain('const now = useFrozenWhileIdle(liveNow, listenersActive);');
+    expect(REGRAS).toContain('const now = useFrozenWhileIdle(liveNow, listenersActive);');
   });
 });
 
@@ -72,7 +74,7 @@ describe('o número de urgentes no título da aba', () => {
 
   it('o título leva o número só com uma tela de sessão aberta', () => {
     expect(APP).toContain('const titleUrgent = titleScreen ? metaUrgent : 0;');
-    expect(APP).toContain('documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent })');
+    expect(APP).toContain('documentTitle({ screen: titleScreen, tenantName: titleTenant, urgent: titleUrgent, marca: titleMarca })');
   });
 });
 

@@ -15,6 +15,10 @@ const porDia = (a, b) => a.dia.localeCompare(b.dia) || String(a.inicio).localeCo
 // A reserva que conta na semana: a mesma regra do usoNaSemana.
 export const contaNaSemana = (r) => CONTA.has(r?.status) || (r?.status === 'cancelada' && r.canceladaNoPrazo === false);
 
+// A aula do horário fixo que só mudou de lugar na semana (`doFixo`, gravado pelo
+// reagendar do Coach) continua sendo do fixo: cancelada depois, dá o crédito dele.
+export const ehDoFixo = (r) => r?.origem === 'fixo' || (r?.doFixo === true && r.origem !== 'reposicao');
+
 // 'academia', 'fixo', 'aluno' ou null. A reposição cancelada no prazo não gera
 // crédito: ela devolve o que gastou, porque deixa de contar nos gastos. Pelo
 // mesmo motivo, a reposição que a academia cancelou não gera crédito da academia.
@@ -23,7 +27,7 @@ export const contaNaSemana = (r) => CONTA.has(r?.status) || (r?.status === 'canc
 export function creditoNascido(r) {
   if (r?.status !== 'cancelada') return null;
   if (r.creditoDaAcademia === true) return r.origem === 'reposicao' ? null : 'academia';
-  if (r.canceladaNoPrazo === true && r.origem === 'fixo') return 'fixo';
+  if (r.canceladaNoPrazo === true && ehDoFixo(r)) return 'fixo';
   if (r.canceladaNoPrazo === true && r.origem !== 'reposicao') return 'aluno';
   return null;
 }
@@ -54,7 +58,7 @@ export function saldoDeReposicao({ leadId, modalidadeId, dia, contratos, planos,
       if (!tipo || (tipo === 'aluno' && !(quantidade > 0))) continue;
       const s = segundaDe(a.dia);
       if (!porSemana.has(s)) porSemana.set(s, []);
-      porSemana.get(s).push({ tipo, dia: a.dia, inicio: a.inicio, chave: a.id ?? a.chave, doFixo: r.origem === 'fixo' });
+      porSemana.get(s).push({ tipo, dia: a.dia, inicio: a.inicio, chave: a.id ?? a.chave, doFixo: ehDoFixo(r) });
     }
   }
 

@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import { LeadProfileContext } from '../../contexts/LeadProfileContext.jsx';
 import { caixaDoDia } from '../financeiro/cobranca.js';
+import { saidasDoDia } from '../contasPagar/caixa.js';
 import { CaixaAba } from '../../views/financeiro/CaixaAba.jsx';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,6 +30,42 @@ async function montar(props) {
 }
 afterEach(async () => { await act(async () => { root?.unmount(); }); root = null; document.body.innerHTML = ''; vi.clearAllMocks(); });
 const botao = (rotulo) => document.body.querySelector(`[aria-label="${rotulo}"]`);
+
+const paga = (id, forma, valorCentavos, extra = {}) => ({
+  id, descricao: 'Conta', status: 'pago', fornecedorNome: '', valorCentavos,
+  pagamento: { valorCentavos, forma, data: HOJE, porNome: 'Rita Alves', registradoEm: new Date('2026-12-01T15:30:00-03:00') }, ...extra,
+});
+const saidas = (contas) => ({ resumo: contas && saidasDoDia(contas), erro: false });
+const cartao = (titulo) => document.body.querySelector(`section[aria-label="${titulo}"]`)?.textContent.replace(/\u00a0/g, ' ');
+
+describe('o que saiu, para quem vê o Contas a pagar', () => {
+  it('mostra as saídas, o saldo por forma e as duas pontas na mesma lista', async () => {
+    await montar({ saidas: saidas([paga('luz', 'Pix', 30000, { fornecedorNome: 'Companhia de Luz', descricao: 'Luz' }), paga('cafe', 'Dinheiro do caixa', 1500, { descricao: 'Café' })]) });
+    expect(cartao('Entradas')).toContain('R$ 333,90');
+    expect(cartao('Saídas')).toContain('R$ 315,00');
+    const saldo = cartao('Saldo das contas lançadas');
+    expect(saldo).toContain('R$ 18,90');
+    // O dinheiro do caixa sai da mesma linha do dinheiro que entra.
+    expect(saldo).toContain('Pix− R$ 26,10');
+    expect(saldo).toContain('Dinheiro− R$ 15,00');
+    const linhas = [...document.body.querySelectorAll('tbody tr')].map((l) => l.textContent.replace(/\u00a0/g, ' '));
+    expect(linhas).toHaveLength(4);
+    expect(linhas[0]).toMatch(/^15:30Companhia de Luz15:30 · PixLuzPix− R\$ 300,00—Rita Alves$/);
+    expect(linhas.some((l) => l.includes('+ R$ 273,90'))).toBe(true);
+  });
+
+  it('sem as duas pontas não há saldo, nunca um número pela metade', async () => {
+    await montar({ saidas: { resumo: null, erro: true } });
+    expect(cartao('Saídas')).toContain('Não deu para ler as contas pagas');
+    expect(document.body.querySelector('[data-slot="saldo"]')).toBeNull();
+  });
+
+  it('com só parte dos recebimentos à vista, o saldo diz por que não aparece', async () => {
+    await montar({ saidas: saidas([paga('luz', 'Pix', 30000)]), porque: 'Tire o filtro de consultor para ver o saldo do dia.' });
+    expect(cartao('Saldo das contas lançadas')).toContain('Tire o filtro');
+    expect(document.body.querySelector('[data-slot="saldo"]')).toBeNull();
+  });
+});
 
 describe('Caixa do dia', () => {
   it('mostra as formas, o total, as pessoas e os recebimentos', async () => {
@@ -89,7 +126,7 @@ describe('Caixa do dia', () => {
     ];
     await montar({ caixa: caixaDoDia(comTaxa) });
     const t = document.body.textContent;
-    expect(t).toContain('Taxa da maquininha');
+    expect(t).toContain('Taxas do cartão');
     expect(t).toContain('R$ 4,66');
     expect(t).toContain('Líquido');
     expect(t).toContain('R$ 329,24');

@@ -31,7 +31,7 @@ globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {
 describe('StickyMini', () => {
   const props = (extra = {}) => ({
     visible: true, name: 'Rafael Moreira', photoUrl: null, tone: 'brand', stateText: 'Lead',
-    onWhatsApp: vi.fn(), onCall: vi.fn(), ...extra,
+    onWhatsApp: vi.fn(), ...extra,
   });
 
   const abrirConversar = async () => {
@@ -39,7 +39,7 @@ describe('StickyMini', () => {
   };
   const item = (texto) => [...document.body.querySelectorAll('[role="menuitem"]')].find((x) => x.textContent.includes(texto));
 
-  it('visível: nome, estado, Conversar (WhatsApp) e Ligar funcionam', async () => {
+  it('visível: nome, estado, e Conversar (WhatsApp) funcionam', async () => {
     const p = props();
     await render(<StickyMini {...p} />);
     expect(barra().textContent).toContain('Rafael Moreira');
@@ -47,9 +47,7 @@ describe('StickyMini', () => {
     expect(barra().hasAttribute('inert')).toBe(false);
     await abrirConversar();
     await act(async () => { item('WhatsApp').click(); });
-    await act(async () => { botao('Ligar').click(); });
     expect(p.onWhatsApp).toHaveBeenCalledTimes(1);
-    expect(p.onCall).toHaveBeenCalledTimes(1);
   });
 
   it('com o Stronizap conectado, o Conversar abre a conversa no Stronizap', async () => {
@@ -67,11 +65,10 @@ describe('StickyMini', () => {
     expect(item('Stronizap').getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('repete os botões do cabeçalho: fica fora do Tab e da leitura de tela', async () => {
+  it('repete o Conversar do cabeçalho: fica fora do Tab e da leitura de tela', async () => {
     await render(<StickyMini {...props()} />);
     expect(barra().getAttribute('aria-hidden')).toBe('true');
     expect(botao('Conversar').getAttribute('tabindex')).toBe('-1');
-    expect(botao('Ligar').getAttribute('tabindex')).toBe('-1');
   });
 
   it('o clique não leva o foco para a barra, que some sem deixar o foco no body', async () => {

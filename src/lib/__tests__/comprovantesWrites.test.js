@@ -87,6 +87,12 @@ describe('gerarComprovante', () => {
     expect(m.writes).toHaveLength(0);
   });
 
+  it('recusa a mensalidade do STRONIX Fit, que não é recebimento da recepção', async () => {
+    m.store.set(T('t2'), { ...pago, contratoId: null, origem: 'fit' });
+    await expect(gerarComprovante({ db: {}, lead, titulo: { id: 't2' } })).rejects.toMatchObject({ code: 'fit' });
+    expect(m.writes).toHaveLength(0);
+  });
+
   it('recusa o título de outro cliente', async () => {
     m.store.set(T('t2'), { ...pago, leadId: 'l2' });
     await expect(gerarComprovante({ db: {}, lead, titulo: { id: 't2' } })).rejects.toMatchObject({ code: 'outro-lead' });

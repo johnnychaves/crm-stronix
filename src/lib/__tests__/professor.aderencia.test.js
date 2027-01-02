@@ -59,12 +59,12 @@ describe('aderenciaPorSemana', () => {
   });
 
   it('contrato que começa no meio da semana perde aquela semana e conta na seguinte', () => {
-    const quarta = normalizeContracts([contrato('ana', { startsAt: new Date('2027-03-03T12:00:00'), createdAt: new Date('2027-03-03T12:00:00') })]);
+    const quarta = normalizeContracts([contrato('ana', { startsAt: new Date('2027-03-03T12:00:00'), createdAt: new Date('2027-03-03T12:00:00') }), contrato('bia')]);
     const r = aderenciaPorSemana({
-      presencas: [{ leadId: 'ana', semana: '2027-03-01', presencas: 2 }, { leadId: 'ana', semana: '2027-03-08', presencas: 2 }],
-      leads: [{ id: 'ana', professorId: 'p1' }], contratos: quarta, planos: PLANOS, professor: PROF, asOf: new Date('2027-03-24T12:00:00'),
+      presencas: ['2027-03-01', '2027-03-08'].flatMap((semana) => ['ana', 'bia'].map((leadId) => ({ leadId, semana, presencas: 2 }))),
+      leads: [{ id: 'ana', professorId: 'p1' }, { id: 'bia', professorId: 'p1' }], contratos: quarta, planos: PLANOS, professor: PROF, asOf: new Date('2027-03-24T12:00:00'),
     });
-    expect(r.map((l) => [l.semana, l.contam])).toEqual([['2027-03-08', 1], ['2027-03-01', 0]]);
+    expect(r.map((l) => [l.semana, l.contam])).toEqual([['2027-03-08', 2], ['2027-03-01', 1]]);
   });
 
   it('a renovação emendada não perde a primeira semana', () => {
@@ -92,6 +92,31 @@ describe('aderência sem presença importada para a turma', () => {
     const linhas = aderenciaPorSemana({ presencas, leads, contratos, planos: PLANOS, professor: { id: 'pm', modalidadeIds: ['musc'] }, asOf: new Date('2027-03-24T12:00:00') });
     expect(linhas).toEqual([]);
     expect(aderenciaResumo(linhas, semestresDoCiclo(2027), new Date('2027-03-24T12:00:00')).taxa).toBeNull();
+  });
+});
+
+// Code review de 22/12/2026: a catraca começou meses depois do relatório da Next
+// Fit, que só tinha o funcional, e as semanas de antes entravam como 0% para o
+// professor de musculação.
+describe('aderência antes de o registro cobrir a turma', () => {
+  const contratos = normalizeContracts([contrato('dani', { planId: 'start' })]);
+  const conta = (presencas, barra) => aderenciaPorSemana({
+    presencas, leads: [{ id: 'dani', professorId: 'pm' }], contratos, planos: PLANOS,
+    professor: { id: 'pm', modalidadeIds: ['musc'] }, asOf: new Date('2027-03-31T12:00:00'), barra,
+  });
+
+  it('a lista começa na primeira semana com presença da turma, e a semana vazia de depois conta', () => {
+    const linhas = conta([
+      { leadId: 'ana', semana: '2027-03-01', presencas: 3 },
+      { leadId: 'dani', semana: '2027-03-08', presencas: 3 },
+      { leadId: 'ana', semana: '2027-03-15', presencas: 3 },
+    ]);
+    expect(linhas.map((l) => [l.semana, l.taxa])).toEqual([['2027-03-15', 0], ['2027-03-08', 100]]);
+  });
+
+  it('com a barra em 3, quem veio 2 vezes aparece entre os que vieram menos', () => {
+    const [linha] = conta([{ leadId: 'dani', semana: '2027-03-08', presencas: 2 }], 3);
+    expect(linha).toMatchObject({ contam: 1, aderentes: 0, umaPresenca: 1, nenhuma: 0, umaIds: ['dani'] });
   });
 });
 

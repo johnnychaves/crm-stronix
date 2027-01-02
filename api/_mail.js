@@ -77,6 +77,8 @@ export async function sendMail(msg, deps = {}) {
           subject: msg.subject,
           html: msg.html,
           text: msg.text,
+          // O List-Unsubscribe das mensagens automáticas de relacionamento.
+          ...(msg.headers && typeof msg.headers === 'object' ? { headers: msg.headers } : {}),
         }),
         signal: ctrl.signal,
       });

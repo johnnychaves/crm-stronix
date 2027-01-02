@@ -169,7 +169,7 @@ describe('Confirmar e receber agora (PR 2)', () => {
     expect(caixa('Parcela 1 de 2').getAttribute('aria-checked')).toBe('true');
     expect(caixa('Parcela 2 de 2').getAttribute('aria-checked')).toBe('false');
     expect(onDone).not.toHaveBeenCalled();
-    await clicar(botao('Receber depois'));
+    await clicar(document.body.querySelector('[data-slot="dialog-close"]'));
     expect(onDone).toHaveBeenCalledWith({ stale: false });
   });
 
@@ -179,7 +179,7 @@ describe('Confirmar e receber agora (PR 2)', () => {
     await montar(comModulo, onDone);
     await clicar(botao('Confirmar matrícula'));
     expect(onDone).toHaveBeenCalledWith({ stale: false });
-    expect(corpo()).not.toContain('Receber depois');
+    expect(document.body.querySelector('[data-slot="receber"]')).toBeNull();
   });
 });
 

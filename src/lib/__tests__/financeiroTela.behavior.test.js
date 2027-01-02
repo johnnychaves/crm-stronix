@@ -11,16 +11,22 @@ import { MemoryRouter } from 'react-router';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
-const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null, criados: [] }));
+const s = vi.hoisted(() => ({ vencidas: [], periodo: [], pagos: {}, totais: null, leads: new Map(), titulosDoLead: null, erroTitulos: false, erro: false, modal: null, getDoc: null, criados: [], doCartao: [] }));
+vi.mock('../../hooks/useContasPagar.js', () => ({
+  useContasPagasNoDia: vi.fn(() => ({ contas: [], erro: false })), useCategoriasDoPagar: () => ({ categorias: [], pronta: true, erro: false }),
+}));
 vi.mock('../../hooks/useTitulosFinanceiro.js', () => ({
   useTitulosVencidos: vi.fn(() => ({ titulos: s.vencidas, erro: s.erro })),
   useTitulosAbertosEntre: vi.fn(() => ({ titulos: s.periodo, erro: false })),
   useTitulosPagosNoDia: vi.fn(({ dia }) => ({ titulos: s.pagos[dia] ?? [], erro: false })),
   useTotaisAReceber: vi.fn(() => s.totais),
   useTitulosCriadosEntre: vi.fn(() => ({ titulos: s.criados, erro: false })),
+  useTitulosComLink: vi.fn(() => ({ titulos: null, erro: false })),
+  useTitulosDosContratos: vi.fn(() => ({ titulos: s.doCartao, erro: false })),
 }));
 // Só o getDoc do lead que a tela ainda não leu (AcoesFinanceiro) é dublê.
 vi.mock('firebase/firestore', async (orig) => ({ ...(await orig()), doc: vi.fn(() => ({})), getDoc: vi.fn(() => s.getDoc()) }));
+vi.mock('../../hooks/useFitDaAcademia.js', () => ({ useFitDaAcademia: ({ active }) => ({ fit: active ? { ligada: true, casa: false, assinantes: [] } : null, erro: '', tentar: () => {} }) }));
 vi.mock('../../hooks/useLeadsPorId.js', () => ({ useLeadsPorId: () => s.leads }));
 vi.mock('../../hooks/useLeadTitulos.js', () => ({ useLeadTitulos: () => ({ titulos: s.titulosDoLead, erro: s.erroTitulos }) }));
 vi.mock('../../hooks/useMinuteClock.js', () => ({ useMinuteClock: () => new Date(Date.UTC(2026, 11, 1, 15, 0)), useFrozenWhileIdle: (n) => n }));
@@ -41,8 +47,10 @@ vi.mock('../../modals/ReceberTitulosModal.jsx', async () => ({ ReceberTitulosMod
 vi.mock('../../modals/CancelarTituloModal.jsx', async () => ({ CancelarTituloModal: await janela('cancelar')() }));
 vi.mock('../../modals/TrocarVencimentoModal.jsx', async () => ({ TrocarVencimentoModal: await janela('trocar')() }));
 vi.mock('../../modals/RenegociarModal.jsx', async () => ({ RenegociarModal: await janela('renegociar')() }));
+vi.mock('../../modals/CartaoDoAlunoModal.jsx', async () => ({ CartaoDoAlunoModal: await janela('cartao')() }));
 vi.mock('../../modals/NovaCobrancaModal.jsx', async () => ({ NovaCobrancaModal: await janela('nova')() }));
 
+const { useContasPagasNoDia } = await import('../../hooks/useContasPagar.js');
 const hooks = await import('../../hooks/useTitulosFinanceiro.js');
 const { ToastContext } = await import('../../contexts/ToastContext.jsx');
 const { LeadProfileContext } = await import('../../contexts/LeadProfileContext.jsx');
@@ -67,8 +75,8 @@ const pago = { id: 'p1', leadId: 'l1', contratoId: 'k1', rotulo: '2 de 10', stat
 
 let root = null;
 const onAba = vi.fn();
-const arvore = (url, props) => h(MemoryRouter, { initialEntries: [url] },
-  h(ToastContext.Provider, { value: toast }, h(LeadProfileContext.Provider, { value: PERFIL }, h(GeneralConfigContext.Provider, { value: { contratos: CONTRATOS } },
+const arvore = (url, { cfg = { contratos: CONTRATOS }, ...props }) => h(MemoryRouter, { initialEntries: [url] },
+  h(ToastContext.Provider, { value: toast }, h(LeadProfileContext.Provider, { value: PERFIL }, h(GeneralConfigContext.Provider, { value: cfg },
     h(FinanceiroView, { db: {}, appUser: GESTOR, usersList: USERS, listenersActive: true, aba: null, onAba, ...props })))));
 async function montar(url = '/acad/financeiro', props = {}) {
   root = createRoot(document.body.appendChild(document.createElement('div')));
@@ -92,11 +100,45 @@ const aba = (nome) => [...document.body.querySelectorAll('[role="tab"]')].find((
 const mousedown = async (el) => { await act(async () => { el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); }); };
 
 describe('tela Financeiro', () => {
+  it('Recorrentes: só com o Pay, com o número de quem pede atenção, e o Mandar o link abre a janela do cartão', async () => {
+    const recorrente = { id: 'k9', leadId: 'l1', leadName: 'Carla Menezes', planName: 'Flow Recorrente', status: 'ativo', consultantId: 'u1', recorrenciaRegra: { renova: true } };
+    const cfg = { contratos: [...CONTRATOS, recorrente] };
+    const aba = () => [...document.querySelectorAll('[role="tab"]')].find((x) => x.textContent.startsWith('Recorrentes'));
+    await montar();
+    expect(aba()).toBeUndefined();
+    await act(async () => { root.unmount(); });
+    const comPay = { appUser: { ...GESTOR, tenantPay: { ligado: true } }, aba: 'recorrentes', cfg };
+    s.titulosDoLead = [];
+    await montar('/acad/financeiro/recorrentes', comPay);
+    expect(aba().textContent).toContain('1 aluno pede atenção');
+    expect(texto()).toContain('Falta o cartão');
+    await act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent.startsWith('Mandar o link')).click(); });
+    expect(s.modal.nome).toBe('cartao');
+    expect(s.modal.props).toMatchObject({ contratoId: 'k9', plano: 'Flow Recorrente' });
+  });
+
+  it('STRONIX Fit: só o gestor, e só com o Coach ligado; para os outros o endereço abre o Cobrar', async () => {
+    const abrir = async (appUser) => {
+      await montar('/acad/financeiro/stronix-fit', { aba: 'fit', appUser });
+      const tem = document.querySelector('h1, h2')?.textContent === 'STRONIX Fit';
+      const cobrar = aba('Cobrar')?.getAttribute('aria-selected') === 'true';
+      const t = texto();
+      await act(async () => { root.unmount(); });
+      return { tem, cobrar, vazia: t.includes('Ninguém assina ainda') };
+    };
+    expect(await abrir({ ...GESTOR, tenantCoach: true })).toEqual({ tem: true, cobrar: false, vazia: true });
+    expect(await abrir(GESTOR)).toEqual({ tem: false, cobrar: true, vazia: false });
+    const consultor = { ...GESTOR, id: 'u1', role: 'consultant', tenantCoach: true };
+    expect(await abrir(consultor)).toEqual({ tem: false, cobrar: true, vazia: false });
+  });
+
   it('mostra o cabeçalho, a faixa da academia e a fila', async () => {
     await montar();
-    expect(texto()).toContain('Quem deve, o que vence e o que entrou.');
-    expect(texto()).toContain('R$ 4.892,05');
-    expect(texto()).toContain('412 parcelas');
+    expect(document.body.querySelector('h1').textContent).toBe('Contas a receber');
+    expect(texto()).toContain('Quem está devendo e o que ainda vai vencer.');
+    // O vencido (R$ 463,78 em 3) tem número próprio e sai do A receber.
+    expect(texto()).toContain('R$ 4.428,27');
+    expect(texto()).toContain('409 parcelas no prazo');
     expect(texto()).toContain('R$ 463,78');
     expect(texto()).toContain('3 clientes');
     expect(texto()).toContain('R$ 273,90');
@@ -108,7 +150,7 @@ describe('tela Financeiro', () => {
     const meu = { id: 'c', name: 'Bia', role: 'consultant', authUid: 'u-bia', tenantId: 'acad', tenantModules: ['faltosos'],
       acesso: { perfilId: 'x', permissoes: ['tela.financeiro', 'fin.receber'], alcance: { financeiro: 'meu' }, versao: 1 } };
     await montar('/acad/financeiro', { appUser: meu });
-    expect(texto()).toContain('Suas parcelas: quem deve, o que vence e o que entrou.');
+    expect(texto()).toContain('Suas parcelas: quem está devendo e o que ainda vai vencer.');
     expect(hooks.useTitulosVencidos.mock.lastCall[0]).toMatchObject({ dono: 'u-bia' });
     expect(hooks.useTotaisAReceber.mock.lastCall[0]).toMatchObject({ dono: 'u-bia' });
     expect([...document.querySelectorAll('button')].some((b) => b.textContent.includes('Consultor'))).toBe(false);
@@ -152,10 +194,10 @@ describe('tela Financeiro', () => {
 
   it('trocar de aba leva a query, e a Cobrar é o endereço curto', async () => {
     await montar('/acad/financeiro?resp=u2');
-    await mousedown(aba('A receber'));
+    await mousedown(aba('A vencer'));
     expect(onAba).toHaveBeenLastCalledWith('a-receber', '?resp=u2');
     await act(async () => { root.unmount(); });
-    await montar('/acad/financeiro/caixa', { aba: 'caixa' });
+    await montar('/acad/financeiro/a-receber', { aba: 'a-receber' });
     await mousedown(aba('Cobrar'));
     expect(onAba).toHaveBeenLastCalledWith(null, '');
   });
@@ -224,6 +266,16 @@ describe('tela Financeiro', () => {
     const chamadas = hooks.useTitulosPagosNoDia.mock.calls.map((c) => c[0]);
     expect(chamadas.some((c) => c.dia === '2026-11-30' && c.active === true)).toBe(true);
     expect(texto()).toContain('30/11/2026');
+    // O gestor vê o Contas a pagar, então o que saiu é lido no mesmo dia.
+    expect(useContasPagasNoDia.mock.calls.at(-1)[0]).toMatchObject({ dia: '2026-11-30', active: true });
+    expect(texto()).toContain('Saldo das contas lançadas');
+  });
+
+  it('sem ver o Contas a pagar, o Caixa é só dos recebimentos e nada do que saiu é lido', async () => {
+    await montar('/acad/financeiro/caixa', { aba: 'caixa', appUser: { ...GESTOR, id: 'c', role: 'consultant', authUid: 'uc' } });
+    expect(useContasPagasNoDia.mock.calls.every((c) => !c[0].active)).toBe(true);
+    expect(texto()).not.toContain('Saídas');
+    expect(texto()).not.toContain('Saldo');
   });
 
   it('a linha da A receber que some depois de gravar leva o foco ao painel da aba, e não ao body', async () => {
@@ -293,12 +345,62 @@ describe('tela Financeiro', () => {
     erro.mockRestore();
   });
 
-  it('a aba Vendas lê as parcelas criadas na semana e mostra a lista', async () => {
+  it('a aba Vendas abre no dia: lê as parcelas criadas hoje e mostra a lista', async () => {
     s.criados = [{ id: 'av1', leadId: 'l3', contratoId: null, origem: 'cobranca', descricao: 'Reavaliação física', status: 'pago', valorCentavos: 6900, criadoEm: new Date(Date.UTC(2026, 11, 1, 13, 0)), criadoPorId: 'u1', criadoPorNome: 'Ana Souza' }];
     await montar('/acad/financeiro/vendas', { aba: 'vendas' });
-    expect(hooks.useTitulosCriadosEntre).toHaveBeenLastCalledWith(expect.objectContaining({ de: '2026-11-30', ate: '2026-12-01', active: true }));
+    expect(hooks.useTitulosCriadosEntre).toHaveBeenLastCalledWith(expect.objectContaining({ de: '2026-12-01', ate: '2026-12-01', active: true }));
     expect(document.body.textContent).toContain('Reavaliação física');
     expect(document.body.textContent).toContain('Vendido no período');
+    expect(document.body.textContent).toContain('Hoje, 01/12');
+    expect(document.body.textContent).not.toContain('01/12 a');
+  });
+
+  // O menu em grupo (Johnny, 25/12/2026): cada submenu é uma seção, com o
+  // próprio título, só as abas dela e só as leituras do que mostra.
+  it('cada submenu tem o título e as abas dele, e a faixa e o Nova cobrança são de Contas a receber', async () => {
+    const abas = () => [...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent.replace(/\d.*/, ''));
+    const titulo = () => document.body.querySelector('h1').textContent;
+    const comPay = { ...GESTOR, tenantPay: { ligado: true } };
+    const DO_PAY = ['Resumo', 'Pagamentos', 'Links', 'Recorrentes', 'Repasses'];
+    const rerender = await montar('/acad/financeiro', { appUser: comPay });
+    expect([titulo(), abas()]).toEqual(['Contas a receber', ['Cobrar', 'A vencer']]);
+    expect(botao('Nova cobrança')).not.toBeNull();
+    for (const [sub, nome, lista] of [['caixa', 'Caixa do dia', []], ['vendas', 'Vendas', []], ['links', 'STRONIX Pay', DO_PAY], ['recorrentes', 'STRONIX Pay', DO_PAY]]) {
+      await rerender({ aba: sub });
+      expect([titulo(), abas()], sub).toEqual([nome, lista]);
+      expect(botao('Nova cobrança'), sub).toBeNull();
+      expect(texto(), sub).not.toContain('Entrou hoje');
+      // Sem lista de abas, o painel não se diz painel de uma aba que não existe.
+      const visiveis = [...document.body.querySelectorAll('[role="tabpanel"]:not([hidden])')];
+      expect(visiveis.length, sub).toBe(lista.length ? 1 : 0);
+      for (const p of visiveis) expect(document.getElementById(p.getAttribute('aria-labelledby')), sub).not.toBeNull();
+    }
+  });
+
+  it('fora de Contas a receber, a fila, a semana e a soma da academia não são lidas', async () => {
+    await montar('/acad/financeiro/vendas', { aba: 'vendas' });
+    for (const nome of ['useTitulosVencidos', 'useTitulosAbertosEntre', 'useTitulosPagosNoDia', 'useTotaisAReceber']) {
+      expect(hooks[nome].mock.calls.some(([p]) => p.active), nome).toBe(false);
+    }
+    await act(async () => { root.unmount(); });
+    vi.clearAllMocks();
+    await montar('/acad/financeiro/caixa', { aba: 'caixa' });
+    expect(hooks.useTitulosPagosNoDia.mock.calls.some(([p]) => p.dia === HOJE && p.active)).toBe(true);
+    expect(hooks.useTitulosVencidos.mock.lastCall[0].active).toBe(false);
+  });
+
+  it('o Agora escolhido pelo Pular também volta depois de ir a outro submenu', async () => {
+    const rerender = await montar();
+    await clicar(botao('Pular', agora()));
+    await rerender({ aba: 'vendas' });
+    await rerender({ aba: null });
+    expect(agora().textContent).toContain('Diego Ramos');
+  });
+
+  it('o endereço do STRONIX Pay desligado abre Contas a receber, e não uma tela vazia', async () => {
+    await montar('/acad/financeiro/links', { aba: 'links' });
+    expect(document.body.querySelector('h1').textContent).toBe('Contas a receber');
+    expect(agora().textContent).toContain('Carla Menezes');
   });
 
   it('fora da aba Vendas, a leitura das parcelas criadas fica parada', async () => {

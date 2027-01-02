@@ -15,6 +15,7 @@
 // validação e o que se grava moram em
 // src/lib/comissoes/regras.js, e a gravação em comissoesWrites.js.
 import { useMemo, useState } from 'react';
+import { useAssunto } from '../../../components/layout/cascaDaGestao.js';
 import { ChartNoAxesColumn, Check, Equal } from 'lucide-react';
 import { cn } from '../../../lib/utils.js';
 import { fmtBRL } from '../../../lib/format.js';
@@ -29,16 +30,17 @@ import {
 import { excluirRegra, salvarRegra } from '../../../lib/comissoes/comissoesWrites.js';
 import { faltaParaExemplo, fraseDoExemplo, premioDoMes, regraDoRascunho } from '../../../lib/comissoes/exemplo.js';
 import { useToast } from '../../../contexts/ToastContext.jsx';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/ui/sheet.jsx';
-import { RadioGroup, RadioGroupOption } from '../../../components/ui/radio-group.jsx';
-import { FIELD_INPUT, SettingsBtn } from '../settingsBits.jsx';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '../../../components/gestao/sheet.jsx';
+import { RadioGroup, RadioGroupOption } from '../../../components/gestao/radio-group.jsx';
+import { useConfirmar } from '../../configuracoes/confirmar.jsx';
+import { SettingsBtn } from '../../configuracoes/bits.jsx';
+import { FIELD_INPUT } from '../../configuracoes/estilos.js';
 import { Bloco, Campo } from '../contratos/ContratoGaveta.jsx';
-import { corDoNivel } from '../metas/metasVisual.js';
 
-const HINT = 'mt-2 text-[12.5px] leading-snug text-muted-foreground';
-const OPCAO = 'inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold outline-none focus-visible:anel-foco';
-const OPCAO_ON = 'border-brand-600 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300';
-const OPCAO_OFF = 'border-border bg-card text-slate-700 hover:bg-muted dark:text-slate-300';
+const HINT = 'mt-2 text-[13px] leading-snug text-muted-foreground';
+const OPCAO = 'inline-flex h-[34px] pointer-coarse:h-11 items-center gap-1.5 rounded-full border px-3 text-[14px] font-semibold outline-none focus-visible:anel-foco';
+const OPCAO_ON = 'border-assunto-texto bg-tinta text-foreground';
+const OPCAO_OFF = 'border-border bg-card text-foreground hover:bg-muted';
 
 // Uma pílula que liga e desliga, para as listas de escolha múltipla.
 function Alternar({ on, onClick, disabled, children }) {
@@ -76,7 +78,7 @@ function Segmento({ rotulo, value, onChange, opcoes, disabled }) {
           key={id}
           value={id}
           disabled={disabled || off}
-          className={cn('h-8 rounded-lg px-3 text-[13px] font-semibold disabled:opacity-50', value === id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
+          className={cn('h-8 rounded-xl px-3 text-[14px] font-semibold disabled:opacity-50', value === id ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground')}
         >
           {texto}
         </RadioGroupOption>
@@ -170,7 +172,7 @@ function QualMeta({ d, set, planos, niveis, errado, dica }) {
       <Escolha rotulo="Qual meta" value={d.metaTipo} onChange={trocarMeta} invalido={errado('metaTipo')} opcoes={METAS_DA_REGRA.map((t) => [t.id, t.label])} />
       {d.metaTipo === 'vendas_contrato' && (
         <div className="mt-3">
-          <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Contrato da meta</p>
+          <p className="mb-1.5 text-[13px] font-semibold text-foreground">Contrato da meta</p>
           {doCatalogo.length === 0
             ? <p className={HINT}>Nenhum contrato cadastrado.</p>
             : <Escolha rotulo="Contrato da meta" value={d.metaPlanoId} onChange={(v) => set('metaPlanoId', v)} opcoes={doCatalogo.map((p) => [p.id, p.name])} />}
@@ -178,11 +180,10 @@ function QualMeta({ d, set, planos, niveis, errado, dica }) {
       )}
       {variosNiveis && (
         <div className="mt-3">
-          <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Qual nível</p>
+          <p className="mb-1.5 text-[13px] font-semibold text-foreground">Qual nível</p>
           <RadioGroup value={d.metaNivelId || NIVEL_META} onValueChange={(v) => set('metaNivelId', v)} aria-label="Qual nível" aria-invalid={errado('metaNivelId')} className="flex flex-wrap gap-1.5">
-            {niveis.map((n, i) => (
+            {niveis.map((n) => (
               <RadioGroupOption key={n.id} value={n.id} className={cn(OPCAO, (d.metaNivelId || NIVEL_META) === n.id ? OPCAO_ON : OPCAO_OFF)}>
-                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: corDoNivel(i) }} />
                 {n.nome}
               </RadioGroupOption>
             ))}
@@ -226,7 +227,7 @@ function CamposMeta({ d, set, planos, niveis, vendedores, errado }) {
         </div>
         {d.metaValor === 'percentual' && dinheiro ? (
           <div className="mt-3">
-            <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Sobre o quê</p>
+            <p className="mb-1.5 text-[13px] font-semibold text-foreground">Sobre o quê</p>
             <Escolha rotulo="Sobre o quê" value={d.percentualBase} onChange={(v) => set('percentualBase', v)} opcoes={BASES_PERCENTUAL.map((b) => [b.id, b.label])} />
             <p className={HINT}>O percentual incide sobre o que a pessoa fez, só sobre o que passou da parte dela ou sobre a própria parte, sempre no nível da regra. Quem não bate a parte não recebe.</p>
           </div>
@@ -246,7 +247,7 @@ function CamposMeta({ d, set, planos, niveis, vendedores, errado }) {
 }
 
 const FEZ_A_EQUIPE = { faturamento: 'a equipe vendeu', receita: 'entrou', alunos: 'a equipe tem', vendas_contrato: 'a equipe vendeu' };
-const OPCAO_CARTAO = 'flex items-start gap-2.5 rounded-[14px] border-[1.5px] p-3 text-left outline-none focus-visible:anel-foco';
+const OPCAO_CARTAO = 'flex items-start gap-2.5 rounded-2xl border-[1.5px] p-3 text-left outline-none focus-visible:anel-foco';
 
 // A simulação do prêmio com o mês de agora, como se o nível fosse batido. No
 // prêmio em percentual, `doPremio` ({ premio, texto }) é o prêmio do mês aberto.
@@ -267,7 +268,7 @@ function Simulacao({ d, simular, nomes, doPremio }) {
   else if (!(Number.isInteger(premio) && premio > 0)) aviso = porPercentual ? 'Informe o percentual da meta para simular.' : 'Informe o valor do prêmio para simular.';
   else if (!partes.length) aviso = 'Ninguém fez nada nesta meta ainda neste mês.';
   return (
-    <div className="mt-3 rounded-[14px] border border-border bg-muted/60 px-3.5 py-3 text-[13px]">
+    <div className="mt-3 rounded-2xl border border-border bg-muted/60 px-3.5 py-3 text-[14px]">
       <p className="text-muted-foreground">
         <b className="font-semibold text-foreground">Simulação com o mês de hoje</b>
         {valida && medida && <> · {FEZ_A_EQUIPE[d.metaTipo]} <span className="num">{valorTexto(d.metaTipo, total)}</span></>}
@@ -278,7 +279,7 @@ function Simulacao({ d, simular, nomes, doPremio }) {
             <li key={p.userId} className="grid grid-cols-[minmax(72px,130px)_minmax(0,1fr)_auto] items-center gap-2.5">
               <span className="truncate">{nomes?.[p.userId] || 'Fora da equipe'}</span>
               <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-border">
-                <span className="block h-full rounded-full bg-brand-600" style={{ width: `${igual ? 100 / partes.length : (p.feito / total) * 100}%` }} />
+                <span className="block h-full rounded-full bg-assunto" style={{ width: `${igual ? 100 / partes.length : (p.feito / total) * 100}%` }} />
               </span>
               <b className="num whitespace-nowrap text-right font-semibold text-foreground">{fmtBRL(p.valor / 100)}</b>
             </li>
@@ -302,15 +303,15 @@ function ComoFica({ d, planos, niveis, nomes, config, simular, medidas, noMes, m
   return (
     <Bloco titulo="Como fica">
       <p className={cn(HINT, 'mt-0')}>É uma simulação com o que a academia tem hoje. O valor de verdade sai no fechamento do mês.</p>
-      {equipe && doPremio?.premio != null && <p className="mt-3 text-[13px] text-foreground">{doPremio.texto}</p>}
+      {equipe && doPremio?.premio != null && <p className="mt-3 text-[14px] text-foreground">{doPremio.texto}</p>}
       {equipe ? <Simulacao d={d} simular={simular} nomes={nomes} doPremio={doPremio} /> : (
-        <div className="mt-3 rounded-[14px] border border-border bg-muted/60 px-3.5 py-3 text-[13px]">
+        <div className="mt-3 rounded-2xl border border-border bg-muted/60 px-3.5 py-3 text-[14px]">
           <p className={falta ? 'text-muted-foreground' : 'text-foreground'}>{falta || frase.texto}</p>
           {frase?.detalhe && <p className="mt-1 text-muted-foreground">{frase.detalhe}</p>}
         </div>
       )}
       {!falta && (
-        <div className="mt-3 rounded-[14px] border border-border px-3.5 py-3 text-[13px]">
+        <div className="mt-3 rounded-2xl border border-border px-3.5 py-3 text-[14px]">
           <h4 className="font-semibold text-foreground">Neste mês, com o que já foi feito até agora</h4>
           {doMes == null && <p className="mt-1.5 text-muted-foreground">Calculando…</p>}
           {doMes && !doMes.pessoas.length && <p className="mt-1.5 text-muted-foreground">Até agora, esta regra não pagaria nada em {mesTexto}.</p>}
@@ -362,7 +363,7 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
               </Campo>
             </div>
             <div className="mt-3">
-              <p className="mb-1.5 text-[12.5px] font-semibold text-foreground">Sobre qual nível</p>
+              <p className="mb-1.5 text-[13px] font-semibold text-foreground">Sobre qual nível</p>
               <Escolha
                 rotulo="Sobre qual nível"
                 value={d.percentualBase}
@@ -389,12 +390,12 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
             <RadioGroupOption
               key={id}
               value={id}
-              className={cn(OPCAO_CARTAO, d.rateio === id ? 'border-brand-600 bg-brand-50 dark:bg-brand-500/15' : 'border-border bg-card hover:bg-muted')}
+              className={cn(OPCAO_CARTAO, d.rateio === id ? 'border-assunto-texto bg-tinta' : 'border-border bg-card hover:bg-muted')}
             >
               <Icone size={18} strokeWidth={1.7} aria-hidden="true" className="mt-0.5 flex-none text-muted-foreground" />
               <span>
-                <span className="block text-[13.5px] font-semibold text-foreground">{titulo}</span>
-                <span className="block text-[12.5px] text-muted-foreground">{sub}</span>
+                <span className="block text-[14px] font-semibold text-foreground">{titulo}</span>
+                <span className="block text-[13px] text-muted-foreground">{sub}</span>
               </span>
             </RadioGroupOption>
           ))}
@@ -417,6 +418,8 @@ function CamposEquipe({ d, set, planos, niveis, vendedores, errado }) {
 // medidas), `noMes(regra)` (o que a regra sozinha pagaria no mês, ou null
 // enquanto as leituras chegam) e `mesTexto`.
 export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, onClose, simular, nomes, config, medidas, noMes, mesTexto }) {
+  // A gaveta abre no body, fora de quem tem a cor do grupo.
+  const assunto = useAssunto();
   const toast = useToast();
   const novo = !regra;
   const [d, setD] = useState(() => rascunhoDaRegra(regra));
@@ -441,8 +444,10 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
     }
   };
 
+  const { confirmar, pergunta } = useConfirmar();
   const excluir = async () => {
-    if (salvando || !window.confirm(`Excluir a regra "${regra.nome}"?`)) return;
+    if (salvando) return;
+    if (!(await confirmar({ titulo: `Excluir a regra "${regra.nome}"?`, frase: 'Ela deixa de contar no mês aberto. Os meses fechados não mudam.', botao: 'Excluir', grave: true }))) return;
     try {
       await excluirRegra({ db, id: regra.id });
     } catch (err) {
@@ -457,15 +462,12 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
   return (
     <Sheet open onOpenChange={(o) => { if (!o) onClose(); }}>
       <SheetContent
-        side="right"
-        showCloseButton={false}
-        overlayClassName="z-[130] bg-ink-950/35"
-        // Fundo opaco, como a gaveta do contrato: no escuro o bg-card é translúcido.
-        className="z-[130] w-full gap-0 border-border bg-white p-0 sm:max-w-[520px] xl:max-w-[940px] dark:bg-ink-900"
+        data-assunto={assunto}
+        className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px] data-[side=right]:xl:max-w-[940px]"
       >
-        <header className="border-b border-border px-6 pb-3.5 pt-5">
-          <SheetTitle className="font-display text-[20px] font-bold leading-tight text-foreground">{novo ? 'Nova regra' : regra.nome}</SheetTitle>
-          <SheetDescription className="mt-1 text-[13px] text-muted-foreground">
+        <header className="px-6 pt-6 pb-2 pr-14">
+          <SheetTitle className="text-[22px] font-bold tracking-[-.02em]">{novo ? 'Nova regra' : regra.nome}</SheetTitle>
+          <SheetDescription className="mt-1 text-[14px] text-muted-foreground">
             {novo ? 'Escolha primeiro se a regra paga por venda, por meta batida ou um prêmio para a equipe.' : 'As mudanças valem para a conta do mês aberto.'}
           </SheetDescription>
         </header>
@@ -498,14 +500,14 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
           </aside>
         </div>
         <footer className="flex flex-col gap-1 border-t border-border px-6 py-3.5">
-          <p role="status" className="min-h-[18px] text-[12.5px] font-semibold text-rose-600 dark:text-rose-400">{problema?.message || ''}</p>
+          <p role="status" className="min-h-[18px] text-[13px] font-semibold text-grave-texto">{problema?.message || ''}</p>
           <div className="flex items-center gap-2">
             {!novo && (
               <button
                 type="button"
                 onClick={excluir}
                 disabled={salvando}
-                className="h-9 rounded-[10px] px-3 text-[13px] font-semibold text-rose-700 outline-none hover:bg-rose-50 focus-visible:anel-foco dark:text-rose-300 dark:hover:bg-rose-500/10"
+                className="h-9 pointer-coarse:h-11 rounded-xl px-3 text-[14px] font-semibold text-grave-texto outline-none hover:bg-grave/10 dark:hover:bg-foreground/[.16] focus-visible:anel-foco"
               >
                 Excluir
               </button>
@@ -515,6 +517,7 @@ export function RegraGaveta({ db, regra, planos, vendedores, niveis, appUser, on
             <SettingsBtn kind="primary" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar regra'}</SettingsBtn>
           </div>
         </footer>
+        {pergunta}
       </SheetContent>
     </Sheet>
   );

@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 // O className só entra quando há mensagem, para a margem de quem usa não ficar
 // numa região escondida. O id vai para a região com ou sem mensagem, para um
 // aria-describedby poder apontar para ela.
-const ALERT_BOX = 'flex items-start gap-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 px-3.5 py-2.5 text-[12.5px] text-rose-700 dark:text-rose-300';
-const STATUS_BOX = 'flex items-start gap-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 px-3.5 py-2.5 text-[12.5px] text-emerald-700 dark:text-emerald-300';
+const ALERT_BOX = 'flex items-start gap-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 px-3.5 py-2.5 text-[12.5px] text-rose-700 dark:text-rose-300 gestao:rounded-2xl gestao:border-0 gestao:bg-muted gestao:text-[15px] gestao:leading-5 gestao:text-grave-texto';
+const STATUS_BOX = 'flex items-start gap-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 px-3.5 py-2.5 text-[12.5px] text-emerald-700 dark:text-emerald-300 gestao:rounded-2xl gestao:border-0 gestao:bg-muted gestao:text-[15px] gestao:leading-5 gestao:text-tranquilo-texto';
 
 // Erro que não é de um campo só, como o de e-mail ou senha do login.
 function AuthAlert({ message, className, id }) {

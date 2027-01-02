@@ -56,22 +56,22 @@ const codigo = (file) => stripComments(readFileSync(file, 'utf8'));
 // ficha, do Contexto comercial da ficha e de Metas & ritmo também passam pelo
 // isSeller. Tela nova com lista de pessoas entra aqui.
 const LISTAS_DE_QUEM_VENDE = [
-  'views/KanbanView.jsx',
-  'views/LeadsView.jsx',
-  'views/AppointmentTrackingView.jsx',
-  'views/dashboard/DashboardOperacionalView.jsx',
-  'views/dashboard/DashboardCrmView.jsx',
-  'views/settings/transferir/TransferirCarteiraSection.jsx',
+  'hooks/useKanbanBoard.js',
+  'hooks/useLeads.js',
+  'hooks/useCompromissos.js',
+  'hooks/useOperacional.js',
+  'hooks/usePainelCrm.js',
+  'hooks/useTransferencia.js',
   'views/settings/ImportClientsSection.jsx',
   // Já passam pelo isSeller desde as Tasks 6 e 8.
-  'views/ClientsView.jsx',
-  'views/LeadProfileView.jsx',
-  'components/profile/ContextCard.jsx',
-  'views/settings/PaceSection.jsx',
+  'hooks/useClientes.js',
+  'hooks/useFicha.js',
+  'hooks/useContexto.js',
+  'hooks/useRitmo.js',
   // Rotinas: quem pode seguir modelo (routineParticipants).
   'lib/rotinas.js',
   // Relatórios: o filtro de consultores e os nomes dos recortes.
-  'views/relatorios/RelatoriosView.jsx',
+  'hooks/useRelatorios.js',
   // Carreira: quem aparece como consultor (consultoresDaCarreira).
   'lib/carreiraConsultor.js',
 ];

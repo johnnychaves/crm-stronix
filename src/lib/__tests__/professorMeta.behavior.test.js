@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-// A tela da Meta diária do professor (src/components/dailygoal/professor/).
+// A tela da Meta diária do professor (src/views/meta/MetaDoProfessorGestao.jsx).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createElement as h, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 
-const { ProfessorMetaScreen } = await import('../../components/dailygoal/professor/ProfessorMetaScreen.jsx');
-const { RegistrarContatoDialog } = await import('../../components/dailygoal/professor/RegistrarContatoDialog.jsx');
+const { MetaDoProfessorGestao } = await import('../../views/meta/MetaDoProfessorGestao.jsx');
+const { JanelaDoRegistro } = await import('../../views/meta/JanelasDaMeta.jsx');
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,7 +22,7 @@ const leads = new Map([
   ['b', { id: 'b', name: 'Rodrigo Saldanha', whatsapp: '51993715568' }],
 ]);
 const base = () => ({
-  now: NOW, live: true, saudacao: 'Bom dia', nomeVisto: 'Heloísa', gestorVendo: false, professorLigado: true,
+  now: NOW, live: true, nomeVisto: 'Heloísa', gestorVendo: false, professorLigado: true,
   ultimaImportacao: { dataFaltantes: '2026-11-23', importadoEm: new Date('2026-11-23T12:00:00Z') }, marcos: [7, 14, 30, 60],
   estados: [est('a', '2026-10-14', { urgente: true, contratoTerminaEm: '2026-12-10' }), est('b', '2026-10-21')],
   leadsById: leads, aulas: [], onRegistrar: vi.fn(), onJaVoltou: vi.fn(),
@@ -34,7 +34,7 @@ async function montar(p = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () => { root.render(h(MemoryRouter, null, h(ProfessorMetaScreen, props))); });
+  await act(async () => { root.render(h(MemoryRouter, null, h(MetaDoProfessorGestao, props))); });
   return props;
 }
 afterEach(async () => {
@@ -43,7 +43,10 @@ afterEach(async () => {
   root = null;
 });
 
-const agoraEl = () => document.querySelector('section[aria-label="Agora"]');
+const agoraEl = () => document.querySelector('section[aria-label^="Agora"]');
+const nomeNoAgora = () => agoraEl().querySelector('h2 .truncate').textContent;
+const secao = (titulo) => [...document.querySelectorAll('section')].find((s) => s.querySelector('h2, h3')?.textContent.startsWith(titulo));
+const abrirSecao = async (titulo) => { await clicar(secao(titulo).querySelector('button')); return secao(titulo); };
 const botao = (re) => [...document.querySelectorAll('button')].find((b) => (re instanceof RegExp ? re.test(b.textContent) : b.textContent.trim() === re));
 const clicar = async (el) => { await act(async () => { el.click(); }); };
 
@@ -51,7 +54,7 @@ describe('Meta do professor', () => {
   it('o urgente abre no Agora, com a frase e o motivo', async () => {
     await montar();
     const agora = agoraEl();
-    expect(agora.querySelector('h2').textContent).toBe('Marina Albuquerque');
+    expect(nomeNoAgora()).toBe('Marina Albuquerque');
     expect(agora.textContent).toContain('Não vem há 44 dias, desde 14/10.');
     expect(agora.textContent).toContain('O contrato termina em 10/12.');
     expect(agora.textContent).toContain('Urgente: o contrato termina em 10/12');
@@ -61,16 +64,16 @@ describe('Meta do professor', () => {
     await montar();
     await clicar(botao(/Rodrigo Saldanha/));
     const agora = agoraEl();
-    expect(agora.querySelector('h2').textContent).toBe('Rodrigo Saldanha');
+    expect(nomeNoAgora()).toBe('Rodrigo Saldanha');
     expect(agora.classList.contains('meta-entra')).toBe(true);
     expect(document.activeElement).toBe(agora);
-    expect(botao(/Marina Albuquerque/).classList.contains('meta-voltou')).toBe(true);
+    expect(botao(/Fazer agora: Marina Albuquerque/).closest('li').classList.contains('meta-voltou')).toBe(true);
   });
 
   it('Pular manda o Agora para o fim da fila', async () => {
     await montar();
     await clicar(botao('Pular por agora'));
-    expect(agoraEl().querySelector('h2').textContent).toBe('Rodrigo Saldanha');
+    expect(nomeNoAgora()).toBe('Rodrigo Saldanha');
   });
 
   it('o Agora não muda quando a ordem muda depois (nomes que chegam)', async () => {
@@ -82,10 +85,10 @@ describe('Meta do professor', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     const props = { ...base(), estados: [a, b], leadsById: new Map() };
-    await act(async () => { root.render(h(MemoryRouter, null, h(ProfessorMetaScreen, props))); });
-    expect(agoraEl().querySelector('h2').textContent).toBe('Aluno');
-    await act(async () => { root.render(h(MemoryRouter, null, h(ProfessorMetaScreen, { ...props, leadsById: zeca }))); });
-    expect(agoraEl().querySelector('h2').textContent).toBe('Zeca');
+    await act(async () => { root.render(h(MemoryRouter, null, h(MetaDoProfessorGestao, props))); });
+    expect(nomeNoAgora()).toBe('Aluno');
+    await act(async () => { root.render(h(MemoryRouter, null, h(MetaDoProfessorGestao, { ...props, leadsById: zeca }))); });
+    expect(nomeNoAgora()).toBe('Zeca');
   });
 
   it('sem ninguém na fila, não há Pular por agora', async () => {
@@ -106,16 +109,15 @@ describe('Meta do professor', () => {
     expect(p.onJaVoltou).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }));
   });
 
-  it('gestor vendo um professor vê o título e o aviso de autoria', async () => {
+  it('gestor vendo um professor vê o aviso de autoria', async () => {
     await montar({ gestorVendo: true });
-    expect(document.body.textContent).toContain('Você está vendo a Meta de Heloísa. O que você registrar aqui fica no seu nome.');
-    expect(document.querySelector('h1').textContent).toBe('Meta diária de Heloísa');
+    expect(document.body.textContent).toContain('Você está vendo a Meta de Heloísa. O que registrar aqui fica no seu nome.');
   });
 
   it('a agenda só diz Sem desfecho para aula agendada que já passou', async () => {
     const aula = (id, status) => ({ id, leadId: 'a', leadName: id, modality: 'Funcional', status, scheduledFor: new Date('2026-11-27T07:00:00-03:00') });
     await montar({ aulas: [aula('Pendente', 'agendada'), aula('Outra', 'rescheduled')] });
-    const itens = [...document.querySelectorAll('section[aria-label="Agenda de hoje"] li')];
+    const itens = [...secao('Agenda de hoje').querySelectorAll('li')];
     expect(itens.find((li) => li.textContent.includes('Pendente')).textContent).toContain('Sem desfecho');
     expect(itens.find((li) => li.textContent.includes('Outra')).textContent).not.toContain('Sem desfecho');
   });
@@ -128,7 +130,7 @@ describe('Meta do professor', () => {
 
   it('a agenda é só leitura e diz quem marca', async () => {
     await montar({ aulas: [{ id: 'x', leadId: 'a', leadName: 'Ana Clara', modality: 'Funcional', status: 'attended', scheduledFor: new Date('2026-11-27T07:00:00-03:00') }] });
-    const agenda = document.querySelector('section[aria-label="Agenda de hoje"]');
+    const agenda = secao('Agenda de hoje');
     expect(agenda.textContent).toContain('Compareceu');
     expect(agenda.textContent).toContain('Quem marca se o aluno veio é o consultor, na Meta dele.');
     expect(agenda.querySelector('button')).toBeNull();
@@ -145,32 +147,35 @@ describe('Meta do professor no modo catraca', () => {
   it('os feitos contam desde a segunda, e a linha fala da catraca', async () => {
     await montar({ estados, ultimaImportacao: { dataFaltantes: '2026-11-25', importadoEm: new Date('2026-11-25T12:00:00Z') }, ultimaContaCatraca: '2026-11-27' });
     expect(document.body.textContent).toContain('Faltosos pela catraca, contados todo dia de manhã.');
-    const sec = [...document.querySelectorAll('section')].find((s) => s.textContent.includes('Feitos nesta semana'));
+    const sec = await abrirSecao('Feitos nesta semana');
     expect(sec.textContent).toContain('Marina Albuquerque');
     expect(sec.textContent).not.toContain('Rodrigo Saldanha');
   });
 
   it('fora dele, os feitos contam da última importação', async () => {
     await montar({ estados, ultimaImportacao: { dataFaltantes: '2026-11-25', importadoEm: new Date('2026-11-25T12:00:00Z') } });
-    const sec = [...document.querySelectorAll('section')].find((s) => s.textContent.includes('Feitos nesta semana'));
+    const sec = await abrirSecao('Feitos nesta semana');
     expect(sec.textContent).toContain('Nenhum ainda.');
   });
 });
 
-describe('RegistrarContatoDialog', () => {
-  it('o balão grava canal, resultado e observação', async () => {
+describe('Registrar contato', () => {
+  it('a janela grava canal, resultado e observação', async () => {
     const onConfirm = vi.fn(() => Promise.resolve());
     const container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => {
-      root.render(h(RegistrarContatoDialog, { lead: { id: 'a', name: 'Marina' }, contexto: 'Urgente: o contrato termina em 10/12', onConfirm, onClose: () => {} }));
+      root.render(h(JanelaDoRegistro, { lead: { id: 'a', name: 'Marina' }, contexto: 'Urgente: o contrato termina em 10/12', onConfirm, onFechar: () => {} }));
     });
-    const radio = (re) => [...document.querySelectorAll('[role="radio"]')].find((r) => re.test(r.textContent));
-    await clicar(radio(/^Ligação/));
-    await clicar(radio(/Quer cancelar/));
+    await clicar(botao(/^Ligação/));
+    await clicar(botao(/Quer cancelar/));
     await clicar(botao('Registrar contato'));
-    expect(onConfirm).toHaveBeenCalledWith({ canal: 'ligacao', resultado: 'quer_cancelar', observacao: '' });
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Escolha o motivo.');
+    await clicar(botao(/^Falta de tempo/));
+    await clicar(botao('Registrar contato'));
+    expect(onConfirm).toHaveBeenCalledWith({ canal: 'ligacao', resultado: 'quer_cancelar', motivo: 'tempo', observacao: '' });
   });
 });
 
@@ -184,29 +189,28 @@ describe('Meta do professor: Em risco', () => {
     ['c', { id: 'c', name: 'Camila Duarte', whatsapp: '51987201409', risco: RISCO_C }],
     ['d', { id: 'd', name: 'Diego Lins', whatsapp: '51987201410', risco: RISCO_D }],
   ]);
-  const aba = (re) => [...document.querySelectorAll('[role="tab"]')].find((t) => re.test(t.textContent));
-  const abrirAba = async (t) => { await act(async () => { t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); }); };
+  const aba = (re) => botao(re);
 
   it('a barra Foco em ganha Em risco, com a contagem', async () => {
     await montar({ estados: [...base().estados, emRisco('c'), emRisco('d')], leadsById: comRisco() });
-    expect(aba(/^Faltosos/).getAttribute('aria-label')).toBe('Faltosos: 2 pendentes');
-    expect(aba(/^Em risco/).getAttribute('aria-label')).toBe('Em risco: 2 pendentes');
+    expect(aba(/^Faltosos/).textContent).toBe('Faltosos2');
+    expect(aba(/^Em risco/).textContent).toBe('Em risco2');
   });
 
-  it('o Agora do risco tem a frase da queda, a pílula e as mesmas ações', async () => {
+  it('o Agora do risco tem a frase da queda, a etiqueta e as mesmas ações', async () => {
     const p = await montar({ estados: [...base().estados, emRisco('c'), emRisco('d')], leadsById: comRisco() });
-    await abrirAba(aba(/^Em risco/));
+    await clicar(aba(/^Em risco/));
     const agora = agoraEl();
-    expect(agora.querySelector('h2').textContent).toBe('Camila Duarte');
+    expect(nomeNoAgora()).toBe('Camila Duarte');
     expect(agora.textContent).toContain('Ainda vem, mas caiu de 6 para 2 vezes a cada 2 semanas.');
-    expect(agora.querySelector('[data-slot="risco-pilula"]').textContent).toContain('Risco alto · −67%');
-    expect(agora.textContent).toContain('Nenhum contato de risco neste período');
+    expect(agora.textContent).toContain('Risco alto · −67%');
+    expect(agora.textContent).toContain('Nenhum de risco neste período');
     expect(p.onJaVoltou).not.toHaveBeenCalled();
   });
 
   it('a tarefa de risco não tem "Já voltou": o aluno nunca saiu', async () => {
     await montar({ estados: [emRisco('c')], leadsById: comRisco() });
-    expect(agoraEl().querySelector('h2').textContent).toBe('Camila Duarte');
+    expect(nomeNoAgora()).toBe('Camila Duarte');
     expect(botao('Já voltou')).toBeUndefined();
     expect(agoraEl().textContent).not.toContain('Já voltou');
     expect(botao('Registrar contato')).toBeTruthy();
@@ -221,33 +225,34 @@ describe('Meta do professor: Em risco', () => {
     expect(linha.textContent).toContain('Matriculou há 38 dias');
     await clicar(linha);
     expect(agoraEl().textContent.match(/Matriculou há/g)).toHaveLength(1);
-    expect(agoraEl().querySelector('[data-slot="risco-pilula"]').getAttribute('title')).toContain('Matriculou há 38 dias');
+    expect(agoraEl().textContent).toContain('Matriculou há 38 dias');
   });
 
   it('no aluno novo, a frase é o motivo, e a fila leva ao Agora', async () => {
     await montar({ estados: [emRisco('c'), emRisco('d', { criadaEm: '2026-11-27' })], leadsById: comRisco() });
-    await abrirAba(aba(/^Em risco/));
+    await clicar(aba(/^Em risco/));
     await clicar(botao(/Diego Lins/));
     const agora = agoraEl();
-    expect(agora.querySelector('h2').textContent).toBe('Diego Lins');
+    expect(nomeNoAgora()).toBe('Diego Lins');
     expect(agora.textContent).toContain('Matriculou há 25 dias e veio 1 vez nas últimas 2 semanas.');
-    expect(agora.querySelector('[data-slot="risco-pilula"]').textContent).toContain('Risco médio · aluno novo');
+    expect(agora.textContent).toContain('Risco médio · aluno novo');
   });
 
   it('Registrar contato abre o balão com o motivo do risco e grava com o estado', async () => {
     const p = await montar({ estados: [emRisco('c')], leadsById: comRisco() });
-    await abrirAba(aba(/^Em risco/));
+    await clicar(aba(/^Em risco/));
     await clicar(botao('Registrar contato'));
     expect(document.querySelector('[role="dialog"]').textContent).toContain('Risco alto de abandono');
-    const radio = [...document.querySelectorAll('[role="radio"]')].find((r) => /Vai voltar/.test(r.textContent));
+    const radio = botao(/^Vai voltar/);
     await clicar(radio);
+    await clicar(botao(/^Falta de tempo/));
     await clicar([...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Registrar contato'));
-    expect(p.onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ id: 'c' }), { canal: 'whatsapp', resultado: 'vai_voltar', observacao: '' });
+    expect(p.onRegistrar).toHaveBeenCalledWith(expect.objectContaining({ id: 'c' }), { canal: 'whatsapp', resultado: 'vai_voltar', motivo: 'tempo', observacao: '' });
   });
 
   it('sem faltoso, a Meta abre direto em Em risco', async () => {
     await montar({ estados: [emRisco('c')], leadsById: comRisco() });
-    expect(agoraEl().querySelector('h2').textContent).toBe('Camila Duarte');
+    expect(nomeNoAgora()).toBe('Camila Duarte');
   });
 });
 
@@ -277,7 +282,7 @@ describe('Meta do professor: estados da leitura e o último contato', () => {
     const feita = { marco: 7, urgente: false, status: 'feita', inicioFalta: '2026-10-14', criadaEm: '2026-10-21', feitaEm: new Date('2026-11-24T13:00:00Z'), feitaPorNome: 'Heloísa', canal: 'ligacao', resultado: 'vai_voltar' };
     await montar({ estados: [est('a', '2026-10-14', { urgente: true, contratoTerminaEm: '2026-12-10', ultimaFeita: feita })] });
     expect(agoraEl().textContent).toContain('Ligação em 24/11, por Heloísa: vai voltar');
-    expect(agoraEl().textContent).not.toContain('Nenhum contato de falta');
+    expect(agoraEl().textContent).not.toContain('Nenhum de falta');
   });
 
   it('sem o cadastro do aluno lido, o Registrar contato não abre', async () => {
@@ -297,8 +302,9 @@ describe('Meta do professor: estados da leitura e o último contato', () => {
     const err = Object.assign(new Error('mudou'), { code: 'tarefa-mudou' });
     await montar({ onRegistrar: vi.fn(() => Promise.reject(err)) });
     await clicar(botao('Registrar contato'));
-    const radio = [...document.querySelectorAll('[role="radio"]')].find((r) => /Vai voltar/.test(r.textContent));
+    const radio = botao(/^Vai voltar/);
     await clicar(radio);
+    await clicar(botao(/^Falta de tempo/));
     await clicar([...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent.trim() === 'Registrar contato'));
     expect(document.querySelector('[role="dialog"]').textContent).toContain('A situação deste aluno mudou com a janela aberta');
   });
@@ -309,13 +315,13 @@ describe('Meta do professor: a fila Depois não vira lista sem fim', () => {
     const muitos = Array.from({ length: 12 }, (_, i) => est(`x${i}`, `2026-10-${String(10 + i).padStart(2, '0')}`));
     const leadsById = new Map(muitos.map((e, i) => [e.id, { id: e.id, name: `Aluno ${String(i).padStart(2, '0')}`, whatsapp: '51999990000' }]));
     await montar({ estados: muitos, leadsById });
-    const fila = () => document.querySelector('section[aria-label="Depois"]');
+    const fila = () => secao('Depois');
     // 12 pendentes: 1 no Agora e 11 na fila, 7 à vista.
-    expect(fila().querySelectorAll('button.group')).toHaveLength(7);
+    expect(fila().querySelectorAll('li')).toHaveLength(7);
     expect(fila().textContent).toContain('11');
     await clicar(botao('Mostrar as outras 4'));
-    expect(fila().querySelectorAll('button.group')).toHaveLength(11);
+    expect(fila().querySelectorAll('li')).toHaveLength(11);
     await clicar(botao('Mostrar menos'));
-    expect(fila().querySelectorAll('button.group')).toHaveLength(7);
+    expect(fila().querySelectorAll('li')).toHaveLength(7);
   });
 });
