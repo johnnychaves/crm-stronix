@@ -156,7 +156,7 @@ select pg_temp.nao('não apaga o publicado', 'g', pg_temp.del('stronix_contrato_
 create or replace function pg_temp.automacao(extra jsonb default '{}') returns jsonb language sql as $$
   select '{"tenantId":"g1","nome":"Parcela vence","gatilho":"parcela_vencimento","tipo":"servico",
     "quando":{"referencia":"antes","dias":[3],"hora":"09:00"},"publico":{},"canais":["zap","email"],
-    "textos":{"zap":"Oi","email":"Oi","assunto":"Parcela"},"ligada":false,"modeloId":null,"criadoPorId":"m",
+    "textos":{"app":"","zap":"Oi","email":"Oi","assunto":"Parcela"},"ligada":false,"modeloId":null,"criadoPorId":"m",
     "criadoEm":{"__op":"agora"},"atualizadoPorId":"m","atualizadoPorNome":"Monta","atualizadoEm":{"__op":"agora"}}'::jsonb || extra
 $$;
 select pg_temp.pode('mensagens.montar cria automação desligada', 'm', pg_temp.set('stronix_mensagens_automacoes', 'A1', pg_temp.automacao()));
@@ -165,6 +165,10 @@ select pg_temp.nao('gatilho desconhecido', 'm', pg_temp.set('stronix_mensagens_a
 select pg_temp.nao('canal desconhecido', 'm', pg_temp.set('stronix_mensagens_automacoes', 'A1', pg_temp.automacao('{"canais":["sms"]}')));
 select pg_temp.nao('hora inválida', 'm', pg_temp.set('stronix_mensagens_automacoes', 'A1',
   pg_temp.automacao('{"quando":{"referencia":"antes","dias":[3],"hora":"25:00"}}')));
+select pg_temp.nao('sem o texto do app', 'm', pg_temp.set('stronix_mensagens_automacoes', 'A1',
+  pg_temp.automacao() #- '{textos,app}'));
+select pg_temp.nao('sem a hora', 'm', pg_temp.set('stronix_mensagens_automacoes', 'A1',
+  pg_temp.automacao('{"quando":{"referencia":"antes","dias":[3]}}')));
 select pg_temp.nao('consultor de fábrica não cria', 'c', pg_temp.set('stronix_mensagens_automacoes', 'A1', pg_temp.automacao()));
 select pg_temp.grava(pg_temp.set('stronix_mensagens_automacoes', 'A1',
   pg_temp.automacao('{"criadoEm":"2026-12-20T12:00:00.000000000Z","atualizadoEm":"2026-12-20T12:00:00.000000000Z"}')));
@@ -254,6 +258,9 @@ select pg_temp.pode('a academia responde', 'm', pg_temp.set('stronix_feed_coment
   "texto":"Obrigado!","autor":{"tipo":"academia","id":"m","nome":"Academia"},"respondeA":{"id":"CA","nome":"Ana S."},
   "oculto":false,"criadoEm":{"__op":"agora"}}'),
   pg_temp.upd('stronix_feed_comentarios', 'CA', '{"respondido":true}'));
+select pg_temp.nao('resposta sem dizer se está oculta', 'm', pg_temp.set('stronix_feed_comentarios', 'CN', '{"tenantId":"g1",
+  "postId":"F1","texto":"Oi","autor":{"tipo":"academia","id":"m","nome":"Academia"},"respondeA":null,"oculto":null,
+  "criadoEm":{"__op":"agora"}}'));
 select pg_temp.nao('o navegador não escreve como aluno', 'm', pg_temp.set('stronix_feed_comentarios', 'CN', '{"tenantId":"g1",
   "postId":"F1","texto":"Oi","autor":{"tipo":"aluno","id":"L1","nome":"Ana S."},"respondeA":null,"oculto":false,
   "criadoEm":{"__op":"agora"}}'));

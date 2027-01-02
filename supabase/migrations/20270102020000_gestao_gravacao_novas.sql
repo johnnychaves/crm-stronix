@@ -112,15 +112,17 @@ create function privado.automacao_ok(d jsonb) returns boolean language sql stabl
     and privado.e_mapa(d->'quando') and privado.chaves(d->'quando') <@ array['referencia', 'dias', 'hora']
     and privado.um_de(d#>'{quando,referencia}', array['antes', 'no_dia', 'depois', 'fato'])
     and privado.e_lista(d#>'{quando,dias}') and privado.tam(d#>'{quando,dias}') <= 3
+    and (d->'quando') ? 'hora'
     and (privado.nulo(d#>'{quando,hora}') or privado.casa(d#>'{quando,hora}', '([01][0-9]|2[0-3]):[0-5][0-9]'))
     and privado.e_mapa(d->'publico') and privado.chaves(d->'publico') <@ array['soDeContrato', 'venda']
     and privado.e_lista(d->'canais') and privado.tam(d->'canais') between 1 and 3
     and privado.lista_so_de(d->'canais', '["app", "zap", "email"]')
     and privado.e_mapa(d->'textos') and privado.chaves(d->'textos') <@ array['app', 'zap', 'email', 'assunto']
-    and (not (d->'textos') ? 'app' or (privado.e_texto(d#>'{textos,app}') and privado.tam(d#>'{textos,app}') <= 240))
-    and (not (d->'textos') ? 'zap' or (privado.e_texto(d#>'{textos,zap}') and privado.tam(d#>'{textos,zap}') <= 1500))
-    and (not (d->'textos') ? 'email' or (privado.e_texto(d#>'{textos,email}') and privado.tam(d#>'{textos,email}') <= 4000))
-    and (not (d->'textos') ? 'assunto' or (privado.e_texto(d#>'{textos,assunto}') and privado.tam(d#>'{textos,assunto}') <= 120))
+    -- Os quatro textos vão sempre (vazio no canal desligado), como no firestore.rules.
+    and privado.e_texto(d#>'{textos,app}') and privado.tam(d#>'{textos,app}') <= 240
+    and privado.e_texto(d#>'{textos,zap}') and privado.tam(d#>'{textos,zap}') <= 1500
+    and privado.e_texto(d#>'{textos,email}') and privado.tam(d#>'{textos,email}') <= 4000
+    and privado.e_texto(d#>'{textos,assunto}') and privado.tam(d#>'{textos,assunto}') <= 120
     and privado.e_bool(d->'ligada')
     and privado.texto_ate(d->'modeloId', 40)
     and d->>'atualizadoEm' = privado.agora()
@@ -297,7 +299,7 @@ create function privado.regra_feed_comentarios(op text, a jsonb, d jsonb) return
       and privado.e_mapa(d->'autor') and privado.chaves(d->'autor') <@ array['tipo', 'id', 'nome']
       and d#>>'{autor,tipo}' = 'academia'
       and (privado.nulo(d->'respondeA') or (privado.e_mapa(d->'respondeA') and privado.chaves(d->'respondeA') <@ array['id', 'nome']))
-      and coalesce(d->'oculto', 'false'::jsonb) = 'false'::jsonb
+      and d->'oculto' = 'false'::jsonb
       and d->>'criadoEm' = privado.agora()
     when 'update' then
       privado.mudou(a, d) <@ array['oculto', 'ocultoPorId', 'ocultoPorNome', 'ocultoEm', 'respondido']
