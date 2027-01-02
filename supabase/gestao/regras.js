@@ -246,3 +246,77 @@ ${politicas}
 grant select on ${nomes.map((t) => `gestao.${t}`).join(', ')} to authenticated;
 `;
 }
+
+// As tabelas das coleções que nasceram depois de 14/12 (TABELAS_NOVAS, em
+// tabelas.js), com o allow read de cada coleção no firestore.rules. As que só o
+// servidor lê (soServidor em tabelas.js) ficam sem política, como sem allow read.
+const veClube = `${modulo} and not privado.professor_de_fabrica() and privado.pode_padrao(array['clube.entregar', 'clube.montar'])`;
+const mensagens = `${modulo} and ${pode('mensagens.montar')}`;
+const feed = `${modulo} and ${pode('feed.postar')}`;
+const pagar = `${modulo} and ${pode('pagar.ver')}`;
+
+export const REGRAS_NOVAS = {
+  contrato_modelos: { leitura: modulo },
+  contrato_modelo_versoes: { leitura: modulo },
+  assinaturas: { leitura: `${modulo} and not privado.professor_de_fabrica()` },
+  notas: { leitura: financeiro('dono_auth_uid') },
+
+  mensagens_automacoes: { leitura: mensagens },
+  mensagens_config: { leitura: `id = 'ajustes' and ${mensagens}` },
+  mensagens_fila: { leitura: mensagens },
+  mensagens_saidas: { leitura: mensagens },
+  mensagens_reguas: { leitura: mensagens },
+  mensagens_reguas_config: { leitura: `id = 'leads' and ${mensagens}` },
+
+  feed_postagens: { leitura: feed },
+  feed_comentarios: { leitura: feed },
+  feed_config: { leitura: `id = 'pedidos' and ${feed}` },
+
+  contas_pagar: { leitura: pagar },
+  pagar_recorrentes: { leitura: pagar },
+  fornecedores: { leitura: pagar },
+
+  clube_premios: { leitura: veClube },
+  clube_resgates: { leitura: veClube },
+  clube_pix: { leitura: veClube },
+};
+
+// As respostas e os totais do NPS nasceram como tabelas só do servidor (passo 4),
+// mas a tela Pesquisas e a Carreira os leem pelo navegador (useNpsDados), como o
+// firestore.rules deixa. Sem a política, o app no Supabase os veria vazios.
+export const REGRAS_NPS = {
+  nps_respostas: { leitura: `${modulo} and ${pode('pesquisas.montar')}` },
+  nps_totais: {
+    leitura: `${modulo} and (${pode('carreira.equipe', 'pesquisas.montar')}
+      or (privado.da_aula() and professor_id = (privado.eu()).professor_id))`,
+  },
+};
+
+const COMENTARIOS_NPS = {
+  nps_respostas: 'Respostas da pesquisa de NPS (id é pesquisa_lead). Lê quem cuida das pesquisas. Firestore: artifacts/{academia}/public/data/stronix_nps_respostas/{id}.',
+  nps_totais: 'Totais da pesquisa de NPS por professor (id é pesquisa_professor). Lê quem cuida das pesquisas ou da carreira, e o professor os dele. Firestore: artifacts/{academia}/public/data/stronix_nps_totais/{id}.',
+};
+
+export function gerarRegrasNovas(regras = REGRAS_NOVAS, nps = REGRAS_NPS) {
+  const todas = { ...regras, ...nps };
+  const nomes = Object.keys(todas);
+  const politicas = nomes.map((t) => politica(t, todas[t])).join('\n\n');
+  const comentarios = Object.keys(nps)
+    .map((t) => `comment on table gestao.${t} is '${COMENTARIOS_NPS[t].replace(/'/g, "''")}';`)
+    .join('\n');
+  return `-- Regras de leitura (RLS) das tabelas das coleções que nasceram depois de 14/12/2026,
+-- e as do NPS que o navegador lê. GERADO por scripts/gerar-regras-gestao.js a partir de
+-- supabase/gestao/regras.js. Não edite à mão.
+--
+-- Quem lê cada tabela segue o allow read da coleção no firestore.rules. As que só o
+-- servidor lê (feed_curtidas, feed_vistas, catraca_aparelhos, catraca_liberacoes,
+-- pay_cartoes, comunidade_estado, notas_estado, mensagens_reguas_leads, clube_pontos,
+-- clube_estado e mensagens_emails) ficam sem política, e o navegador não as lê.
+
+${politicas}
+
+${comentarios}
+
+grant select on ${nomes.map((t) => `gestao.${t}`).join(', ')} to authenticated;
+`;
+}

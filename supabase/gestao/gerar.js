@@ -575,7 +575,7 @@ function caminhoDe(t) {
   return `artifacts/{academia}/public/data/${t.colecao}/{id}`;
 }
 
-function ddlDaTabela(t) {
+function ddlDaTabela(t, { soServidor = true } = {}) {
   const chaves = t.raiz ? ['id'] : ['academia_id', 'id'];
   const linhas = [
     ...(t.raiz ? [] : ['  academia_id text not null']),
@@ -589,7 +589,7 @@ function ddlDaTabela(t) {
   const nome = `${SCHEMA}.${t.tabela}`;
   return [
     `create table ${nome} (\n${linhas.join(',\n')}\n);`,
-    `comment on table ${nome} is ${lit(`${t.comentario ? t.comentario + ' ' : ''}Só o servidor. Firestore: ${caminhoDe(t)}.`)};`,
+    `comment on table ${nome} is ${lit(`${t.comentario ? t.comentario + ' ' : ''}${soServidor ? 'Só o servidor. ' : ''}Firestore: ${caminhoDe(t)}.`)};`,
     ...t.colunas.map(([nome2, campo]) => `comment on column ${nome}.${nome2} is ${lit(`Firestore: ${campo}`)};`),
     `alter table ${nome} enable row level security;`,
     ...(t.indices || []).map((cols) => {
@@ -643,6 +643,40 @@ ${linhasC.join(',\n')};`;
 // troca, ele apagaria a academia de ensaio inteira. Uma academia da lista que
 // também esteja no espelho com a Gestão continua sendo preenchida e limpa como
 // sempre (a lista não protege academia de verdade).
+
+// As coleções que nasceram depois de 14/12/2026 (TABELAS_NOVAS). Cada linha
+// leva o próprio `espelho`: as do app o espelho preenche e confere; a do topo
+// (mensagens_emails) é só do servidor. O preenchimento refeito não apaga a
+// academia de ensaio, como o da 20261213080000.
+export function gerarMigrationNovas(tabelas, { primeiraOrdem = 201 } = {}) {
+  const cabecalho = `-- GERADO por scripts/gerar-tabelas-gestao.js a partir de TABELAS_NOVAS em
+-- supabase/gestao/tabelas.js. Não edite à mão: mude a lista e gere de novo.
+--
+-- Etapa 4 da divisão (https://claude.ai/artifact/1LgyLPWsJGMCXkFoqRwRih): as
+-- tabelas das coleções que nasceram depois de 14/12/2026 (contrato para assinar,
+-- nota fiscal, mensagens e réguas, Feed, Contas a pagar, STRONIX Pay, programa
+-- da catraca, Comunidade e Clube). As do app o espelho preenche e confere; a
+-- mensagens_emails (do topo) é só do servidor. Quem lê cada uma está na
+-- 20270102010000_gestao_regras_novas; quem grava, na 20270102020000.`;
+
+  const linhasT = tabelas.map((x, i) => `  (${[
+    primeiraOrdem + i, lit(x.tabela), lit(x.colecao), x.raiz ? 'true' : 'false',
+    x.pai ? lit(x.pai) : 'null', 'null', x.comentario ? lit(x.comentario) : 'null',
+    lit(JSON.stringify(x.indices || [])), lit('[]'), x.espelho === false ? 'false' : 'true',
+  ].join(', ')})`);
+  const linhasC = tabelas.flatMap((x) => x.colunas.map(([nome, cmp, tipo], i) =>
+    `  (${lit(x.tabela)}, ${i + 1}, ${lit(nome)}, ${lit(cmp)}, ${lit(tipo)})`));
+  const lista2 = `
+insert into espelho.gestao_tabelas (ordem, tabela, colecao, global, pai, chave_pai, comentario, indices, somas, espelho) values
+${linhasT.join(',\n')};
+
+insert into espelho.gestao_colunas (tabela, ordem, coluna, campo, tipo) values
+${linhasC.join(',\n')};`;
+
+  const ddl = '\n' + tabelas.map((x) => ddlDaTabela(x, { soServidor: x.espelho === false || x.soServidor === true })).join('\n\n');
+
+  return [cabecalho, lista2, ddl, semApagarEnsaio(soDoEspelho(PREENCHER)), soDoEspelho(CONFERIR)].join('\n') + '\n';
+}
 
 const APAGA = `execute format('delete from ${SCHEMA}.%I x where not exists (select 1 from espelho.documentos d where %s and %s)',
       t.tabela, espelho.gestao_liga(t), espelho.gestao_filtro(t, '= any($1)'))

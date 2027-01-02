@@ -134,12 +134,18 @@ end $$;
 
 -- Toda tabela de gestao tem RLS e, menos as só do servidor, a política de leitura.
 select pg_temp.ok((select count(*) from pg_tables where schemaname = 'gestao' and not rowsecurity) = 0, 'RLS em toda tabela');
+-- Só do servidor: a tabela que o navegador não lê, com "Só o servidor." no
+-- comentário (as de espelho = false e as soServidor de tabelas.js). As do NPS
+-- nasceram assim e ganharam leitura depois, com o comentário trocado.
+create function pg_temp.so_do_servidor(t text) returns boolean language sql as $f$
+  select coalesce(obj_description(('gestao.' || quote_ident(t))::regclass, 'pg_class') like '% Só o servidor. Firestore:%', false)
+$f$;
 select pg_temp.ok((select count(*) from pg_tables t where schemaname = 'gestao'
-  and not exists (select 1 from espelho.gestao_tabelas g where g.tabela = t.tablename and not g.espelho)
+  and not pg_temp.so_do_servidor(t.tablename)
   and not exists (select 1 from pg_policies p where p.schemaname = 'gestao' and p.tablename = t.tablename)) = 0,
   'toda tabela tem política');
-select pg_temp.ok((select count(*) from pg_policies p join espelho.gestao_tabelas g on g.tabela = p.tablename
-  where p.schemaname = 'gestao' and not g.espelho) = 0, 'tabela só do servidor não tem política');
+select pg_temp.ok((select count(*) from pg_policies p
+  where p.schemaname = 'gestao' and pg_temp.so_do_servidor(p.tablename)) = 0, 'tabela só do servidor não tem política');
 select pg_temp.ok(not has_function_privilege('anon', 'privado.academia_ativa()', 'execute'), 'anon não chama as funções');
 
 delete from gestao.presenca_dias where academia_id like 'r_';

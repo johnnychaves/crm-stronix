@@ -25,6 +25,7 @@ run -o /dev/null -f gestao/teste_tabelas.sql
 run -o /dev/null -f gestao/teste_regras.sql
 # Antes do teste do lote, que troca a regra de gravação por uma de teste no fim.
 run -o /dev/null -f gestao/teste_gravacao.sql
+run -o /dev/null -f gestao/teste_novas.sql
 run -o /dev/null -f gestao/teste_servidor.sql
 run -o /dev/null -f gestao/teste_login.sql
 run -o /dev/null -f gestao/teste_lote.sql

@@ -52,7 +52,7 @@ insert into gestao.academias (id, nome, status, modulos) values
 insert into gestao.usuarios (academia_id, id, nome, papel, auth_uid) values ('s1', 'g', 'Gestora', 'admin', 'g');
 
 -- As tabelas entraram na lista, fora do espelho.
-select pg_temp.ok((select count(*) = 7 from espelho.gestao_tabelas where not espelho), 'sete tabelas só do servidor');
+select pg_temp.ok((select count(*) = 7 from espelho.gestao_tabelas where not espelho and ordem < 200), 'sete tabelas só do servidor');
 select pg_temp.ok((select bool_and(espelho) from espelho.gestao_tabelas where ordem < 100), 'as de antes seguem no espelho');
 
 -- O servidor grava nas três formas de caminho.
