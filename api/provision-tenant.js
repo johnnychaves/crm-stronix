@@ -9,6 +9,7 @@ import { withSentry } from './_sentry.js';
 import { tenantSlugProblem } from '../src/lib/tenantSlug.js';
 import { MODULES } from '../src/lib/modules.js';
 import { PRODUTOS, semCobranca } from '../src/lib/produto.js';
+import { claimsDaAcademia } from '../src/lib/loginSupabase.js';
 
 const USERS_PATH = 'stronix_users';
 const SOURCES_PATH = 'stronix_sources';
@@ -266,7 +267,8 @@ export default withSentry(async function handler(req, res) {
           throw err;
         }
         // claim de tenant no admin
-        await adminAuth.setCustomUserClaims(userRecord.uid, { tenantId: slug });
+        // Na Gestão, com a marca do Supabase (src/lib/loginSupabase.js).
+        await adminAuth.setCustomUserClaims(userRecord.uid, claimsDaAcademia(slug, modules));
       }
 
       // 2. registro do tenant (raiz) — com plano, status e trial.

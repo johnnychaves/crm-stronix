@@ -7,6 +7,7 @@ import { professorLinkRefusal } from './_professorLink.js';
 import { fichaDaAcademia, ligarFichaAoLogin, desfazerLogin, FICHA_DESLIGADA, FICHA_DESLIGADA_TEXTO } from './_equipe.js';
 import { ROLES, roleOf } from '../src/lib/acesso.js';
 import { normalizeModules } from '../src/lib/modules.js';
+import { claimsDaAcademia } from '../src/lib/loginSupabase.js';
 import { PROFESSOR_LINK_MESSAGES } from '../src/lib/teamRoles.js';
 import { withSentry } from './_sentry.js';
 import { lerPerfil, copiaPadraoDoPapel } from './_perfis.js';
@@ -157,7 +158,8 @@ export default withSentry(async function handler(req, res) {
     }
 
     // Claim de tenant + doc de usuário.
-    await adminAuth.setCustomUserClaims(userRecord.uid, { tenantId: slug });
+    // Na Gestão, com a marca do Supabase (src/lib/loginSupabase.js).
+    await adminAuth.setCustomUserClaims(userRecord.uid, claimsDaAcademia(slug, seats));
     await usersCollection(slug).doc(userRecord.uid).set({
       name: normalizedName,
       email,

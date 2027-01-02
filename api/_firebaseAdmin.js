@@ -1,4 +1,5 @@
 import admin from 'firebase-admin';
+import { bancoDaGestaoDoAmbiente, FieldValue, Timestamp } from './_bancoGestao.js';
 
 const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID;
 const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
@@ -21,12 +22,21 @@ if (!admin.apps.length) {
   });
 }
 
-export const adminDb = admin.firestore();
+// Com BANCO=supabase (o deploy da STRONIX Gestão no Supabase, etapa 4 do plano da
+// divisão), os dados vêm do banco da Gestão pela mesma API do Firestore do Admin
+// (_bancoGestao.js), e admin.firestore.FieldValue e Timestamp são os dele. O login
+// continua no Firebase. Sem a variável, nada muda.
+const naGestao = process.env.BANCO === 'supabase';
+export const adminDb = naGestao ? bancoDaGestaoDoAmbiente() : admin.firestore();
 export const adminAuth = admin.auth();
 // O bucket padrão do Storage. Chamado na hora do uso, para as funções que não
 // mexem com foto nunca carregarem o cliente do Storage.
 export const adminBucket = () => admin.storage().bucket();
-export { admin };
+const firestoreDaGestao = Object.assign(() => adminDb, { FieldValue, Timestamp });
+const adminDoAmbiente = naGestao
+  ? new Proxy(admin, { get: (alvo, chave) => (chave === 'firestore' ? firestoreDaGestao : Reflect.get(alvo, chave)) })
+  : admin;
+export { adminDoAmbiente as admin };
 
 // Verifica o Firebase ID token do header Authorization: Bearer <token>.
 // Retorna { uid, tenantId, superAdmin } do token verificado, ou null se
